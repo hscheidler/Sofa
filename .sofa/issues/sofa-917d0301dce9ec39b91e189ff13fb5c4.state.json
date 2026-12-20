@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-917d0301dce9ec39b91e189ff13fb5c4",
-  "rev": 89,
+  "rev": 93,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "a2f488377ae4860ca52775ab",
-    "expires": 1797728550.3297603
+    "token": "67cf4680355822d4f3641d0c",
+    "expires": 1797729686.4797494
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-917d0301dce9ec39b91e189ff13fb5c4",
     "sofa:deferred:implement.implement:2",
-    "sofa:q-failed-work"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-20T00:03:55Z",
+  "updated": "2026-12-20T00:27:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -95,7 +96,7 @@
         "tests/sofa/test_c6_candidate_suite_integrity.py",
         "tests/sofa/test_c11_protected_acceptance_untouched.py"
       ],
-      "next_step": "parked",
+      "next_step": "verify-done",
       "released_by": "83682b73502a40a6b01f1cd2f42ff103",
       "approval_required": true,
       "decision": {
@@ -263,33 +264,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_c6_the_runbook_move_breaks_no_prior_document_guard (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard)",
-                "AssertionError: 'including 240 seconds for the final answer' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
-                "FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup)",
-                "AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
-                "FAIL: test_c2_five_visitor_headings_lead_the_readme (tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme)",
-                "AssertionError: 5 not less than 0 : no section may lead before the five visitor topics",
-                "FAILED (failures=3)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
-                "total": 2325,
-                "passed": 2322,
-                "failed": 3
+                "total": 2328,
+                "passed": 2328
               },
-              "failures": [
-                "test_c6_the_runbook_move_breaks_no_prior_document_guard",
-                "test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup",
-                "test_c2_five_visitor_headings_lead_the_readme"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -356,6 +341,8 @@
           "tests.install.test_install.RevisionMarkerGuardTest.test_missing_git_records_unknown",
           "tests.install.test_install.RevisionMarkerGuardTest.test_subdirectory_of_a_checkout_records_unknown",
           "tests.install.test_install.RevisionMarkerTest.test_c3_revision_marker_is_the_git_head",
+          "tests.install.test_install_models_registry.ModelsRegistryInstallTests.test_install_allows_a_source_without_models_yaml",
+          "tests.install.test_install_models_registry.ModelsRegistryInstallTests.test_install_copies_models_yaml_when_present",
           "tests.install.test_install_partial_venv.PartialVenvCreateFailure.test_failed_venv_create_removes_partial_target",
           "tests.install.test_install_partial_venv.RmtreePlacementGuard.test_rmtree_lives_only_in_the_create_failure_catch",
           "tests.ottoman.test_atomic_write_fsync.AtomicWriteFsyncTests.test_atomic_write_fsyncs_temp_file_and_directory",
@@ -723,6 +710,8 @@
           "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
           "tests.sofa.test_criterion_checks_guard.ExecutedNonzeroTests.test_nonzero_exit_is_recorded_as_executed",
           "tests.sofa.test_criterion_checks_guard.FailureContainmentTests.test_unexpected_error_leaves_earlier_and_later_records",
+          "tests.sofa.test_criterion_checks_guard.ProseShapeTests.test_a_command_ending_with_a_dot_path_argument_still_runs",
+          "tests.sofa.test_criterion_checks_guard.ProseShapeTests.test_a_real_command_with_backtick_substitution_still_runs",
           "tests.sofa.test_criterion_checks_guard.ProseShapeTests.test_parenthesised_and_lowercase_prose_is_not_run",
           "tests.sofa.test_criterion_revision_guard.RecordShapeTests.test_run_criteria_records_keep_their_pinned_keys",
           "tests.sofa.test_criterion_revision_guard.WiringTests.test_criteria_accepts_a_pinned_revision",
@@ -788,12 +777,41 @@
           "tests.sofa.test_decision_unwind_in_writer.DecisionUnwindInsideWriterTest.test_terminal_decision_with_open_gate_is_repaired_on_close",
           "tests.sofa.test_decisions.ManualGateTests.test_a_live_gate_keeps_blocking_readiness_after_a_repair",
           "tests.sofa.test_decisions.ManualGateTests.test_a_reopened_gate_does_not_inherit_the_previous_answer",
+          "tests.sofa.test_decisions.ManualGateTests.test_approved_gate_leaves_pr_reconcile_unset",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_accepts_an_identical_replay_and_stays_unchanged",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_refuses_a_conflicting_replay",
           "tests.sofa.test_decisions.ManualGateTests.test_decide_refuses_a_gate_that_is_not_wired_to_the_waiter",
+          "tests.sofa.test_decisions.ManualGateTests.test_forge_closed_probe_contains_refusals",
+          "tests.sofa.test_decisions.ManualGateTests.test_ghforge_closed_reads_closed_and_merged_and_refuses_unreadable",
           "tests.sofa.test_decisions.ManualGateTests.test_manual_gate_is_a_prerequisite_of_its_waiter",
           "tests.sofa.test_decisions.ManualGateTests.test_open_gate_blocks_readiness_until_it_closes",
+          "tests.sofa.test_decisions.ManualGateTests.test_park_sets_pr_reconcile_pending_and_makes_no_forge_call",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_clears_a_pending_marker_when_a_close_refuses_but_the_forge_is_closed",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_clears_when_the_forge_says_already_closed",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_cli_prints_the_report_and_exits_nonzero_on_failure",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_cli_reports_a_real_gh_failure_per_item",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_cli_sweeps_through_the_real_forge_adapter",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_comments_closes_and_clears_pending",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_keeps_the_close_stage_when_the_forge_says_still_open",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_keeps_the_marker_when_the_comment_fails",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_keeps_the_recovery_marker_when_a_pending_close_refuses",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_names_the_clear_stage_when_the_clearing_write_fails",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_names_the_clear_stage_when_the_internal_clear_write_fails",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_names_the_mark_commented_stage_when_the_marker_write_fails",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_names_the_reread_stage_when_the_internal_recheck_fails",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_names_the_reread_stage_when_the_live_record_is_unreadable",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_names_the_skip_stage_when_the_skip_write_fails",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_reads_dict_shaped_pr_numbers",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_real_probe_absorbs_a_closed_refusal",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_real_probe_keeps_the_close_failure_when_unreadable",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_rechecks_a_commented_waiter_before_the_retry_close",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_rechecks_the_live_waiter_before_acting",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_retries_a_commented_marker_without_reposting",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_skips_close_when_decide_lands_during_the_comment",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_skips_unreadable_and_missing_pr_numbers",
+          "tests.sofa.test_decisions.ManualGateTests.test_reconcile_prs_sweeps_an_earlier_waiter_and_spares_a_later_resumed_one",
+          "tests.sofa.test_decisions.ManualGateTests.test_resumed_and_reapproved_gate_is_not_swept",
           "tests.sofa.test_decisions.ManualGateTests.test_same_title_gate_reopens_after_an_earlier_answer",
           "tests.sofa.test_decisions.ManualGateTests.test_tick_drops_a_stale_label_only_when_the_waiter_stopped_waiting",
           "tests.sofa.test_decisions.ManualGateTests.test_tick_finishes_a_half_superseded_waiter",
@@ -863,9 +881,16 @@
           "tests.sofa.test_delivery_records.AdvanceConformance.test_matching_records_reach_verify_quality",
           "tests.sofa.test_delivery_records.AdvanceConformance.test_no_criterion_runs_when_the_configured_checks_fail",
           "tests.sofa.test_delivery_records.AdvanceConformance.test_unverifiable_only_reply_parks_with_label_and_cursor_removed",
+          "tests.sofa.test_delivery_records.CheckBuildFallbacks.test_blank_stored_head_does_not_refuse_the_candidate",
+          "tests.sofa.test_delivery_records.CheckBuildFallbacks.test_refused_criterion_run_keeps_check_build_green",
+          "tests.sofa.test_delivery_records.CheckBuildFallbacks.test_refused_head_read_binds_records_to_an_empty_head",
           "tests.sofa.test_delivery_records.CheckBuildRecords.test_records_stored_with_verified_head_and_one_record_per_executable_criterion",
           "tests.sofa.test_delivery_records.CriterionFailureReason.test_contradicted_pass_is_named_with_its_record",
           "tests.sofa.test_delivery_records.CriterionFailureReason.test_non_pass_row_keeps_its_own_evidence",
+          "tests.sofa.test_delivery_records.FailureText.test_contradicted_pass_names_the_command_and_exit",
+          "tests.sofa.test_delivery_records.FailureText.test_executed_record_with_unverifiable_verdict_reworks",
+          "tests.sofa.test_delivery_records.FailureText.test_executed_zero_exit_record_also_refutes_an_unverifiable_verdict",
+          "tests.sofa.test_delivery_records.FailureText.test_pass_over_a_zero_exit_run_stays_a_pass",
           "tests.sofa.test_delivery_records.VerificationUnverifiable.test_a_failure_a_full_pass_or_touched_integrity_does_not_park",
           "tests.sofa.test_delivery_records.VerificationUnverifiable.test_nothing_failed_and_evidence_missing_parks",
           "tests.sofa.test_delivery_records.VerifyDoneWiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality",
@@ -873,13 +898,23 @@
           "tests.sofa.test_delivery_records.VerifyRecords.test_pass_on_executed_zero_exit_and_not_run",
           "tests.sofa.test_delivery_records.VerifyRecords.test_records_argument_is_optional",
           "tests.sofa.test_delivery_records.VerifyRecords.test_unverifiable_on_executed_record_is_not_pass",
+          "tests.sofa.test_delivery_records.WorkerRecordsWiring.test_check_build_stores_criterion_records_bound_to_verified_head",
+          "tests.sofa.test_delivery_records.WorkerRecordsWiring.test_verify_done_forwards_stored_records_and_refuses_stale_head",
           "tests.sofa.test_delivery_records_guards.CheckBuildCriterionRecords.test_check_build_stores_criterion_records_bound_to_verified_head",
           "tests.sofa.test_delivery_records_guards.VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_a_path_absent_from_the_revision_has_no_body",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_body_is_read_from_the_pinned_base_commit",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies",
+          "tests.sofa.test_deploy.DeployOrderTests.test_run_fetches_merges_installs_and_reexecs_in_order",
+          "tests.sofa.test_deploy.DeployOrderTests.test_serve_releases_the_instance_then_runs_the_deploy_once",
+          "tests.sofa.test_deploy.DeployedRecordTests.test_a_failed_reexec_leaves_failed_with_the_target_kept",
+          "tests.sofa.test_deploy.DeployedRecordTests.test_the_deployed_record_names_the_synced_head_not_the_intent_target",
+          "tests.sofa.test_deploy.FailureTests.test_a_failed_install_keeps_the_failed_state_and_never_execs",
+          "tests.sofa.test_deploy.FailureTests.test_a_failed_record_retries_the_install",
           "tests.sofa.test_deploy.FallbackAttachBranchTests.test_a_module_naming_neither_entry_resolves_to_the_attached_refusal",
+          "tests.sofa.test_deploy.InstallerSeamTests.test_a_missing_installer_entry_point_is_refused_naming_the_tried_modules",
+          "tests.sofa.test_deploy.InstallerSeamTests.test_install_resolves_the_shipped_installer_and_hands_it_repo_and_prefix",
           "tests.sofa.test_deploy.LifecycleStatusFaultTests.test_a_diagnostics_fault_still_prints_one_json_report",
           "tests.sofa.test_deploy.PendingTests.test_installed_revision_reads_the_marker_or_none",
           "tests.sofa.test_deploy.PendingTests.test_pending_counts_only_deployable_commits",
@@ -898,6 +933,7 @@
           "tests.sofa.test_deploy.SafePointTests.test_state_deploying_makes_no_second_request",
           "tests.sofa.test_deploy.SafePointTests.test_worker_present_makes_no_deploy_request",
           "tests.sofa.test_deploy.SettingsTests.test_profile_loads_and_refuses_bad_after_merges",
+          "tests.sofa.test_deploy.ShutdownGateTests.test_an_ordinary_shutdown_never_fetches_merges_installs_or_execs",
           "tests.sofa.test_deploy.StatusFaultTests.test_diagnostics_degrades_transcript_paths_when_state_dir_faults",
           "tests.sofa.test_deploy.StatusFaultTests.test_launching_with_an_unresolvable_state_path_is_false",
           "tests.sofa.test_deploy.StatusFaultTests.test_missing_entry_point_reads_none_not_attribute_error",
@@ -940,6 +976,7 @@
           "tests.sofa.test_diff_render.C3Tests.test_c3_added_line_carries_head_number",
           "tests.sofa.test_diff_render.C6Tests.test_c6_elide_truncate_binary_empty",
           "tests.sofa.test_diff_render.C7Tests.test_c7_controls_stripped_tab_kept",
+          "tests.sofa.test_documentation_note_pointer_guard.DocumentationNotePointerGuard.test_the_note_points_at_requirements_section_seven_as_a_summary",
           "tests.sofa.test_duplicate_chain.DuplicateChainTest.test_cycle_refused",
           "tests.sofa.test_duplicate_chain.DuplicateChainTest.test_no_duplicate_of_duplicate_invariant",
           "tests.sofa.test_duplicate_chain.DuplicateChainTest.test_open_original_unchanged",
@@ -1075,7 +1112,8 @@
           "tests.sofa.test_gateway_price_headroom.StrataCommentRuleTest.test_strata_comment_does_not_claim_cap_equals_a_different_rate",
           "tests.sofa.test_gateway_price_headroom.VerifierRoutePriceHeadroomTest.test_glm_route_cap_is_strictly_above_declared_rate",
           "tests.sofa.test_gateway_price_headroom.VerifierRoutePriceHeadroomTest.test_glm_route_is_present_in_catalog",
-          "tests.sofa.test_guard_case_pins_head_content.EmptyEditsAcknowledgementGuard.test_acknowledgement_citing_no_head_line_is_refused",
+          "tests.sofa.test_guard_case_pins_head_content.EmptyEditsAcknowledgementGuard.test_acknowledgement_accepts_path_without_line_and_stale_line_hint",
+          "tests.sofa.test_guard_case_pins_head_content.EmptyEditsAcknowledgementGuard.test_acknowledgement_citing_missing_path_is_refused",
           "tests.sofa.test_guard_case_pins_head_content.EmptyEditsAcknowledgementGuard.test_acknowledgement_missing_a_criterion_is_refused",
           "tests.sofa.test_guard_case_pins_head_content.EmptyEditsAcknowledgementGuard.test_empty_edits_with_a_citable_acknowledgement_are_accepted",
           "tests.sofa.test_guard_case_pins_head_content.EmptyEditsAcknowledgementGuard.test_empty_edits_without_an_acknowledgement_are_refused",
@@ -1138,6 +1176,7 @@
           "tests.sofa.test_implement.ModelTurnTests.test_an_empty_assistant_reply_is_reasked_once",
           "tests.sofa.test_implement.ModelTurnTests.test_malformed_edits_are_rejected_and_reasked_instead_of_crashing",
           "tests.sofa.test_implement.ModelTurnTests.test_merge_conflict_is_told_to_reason_concisely",
+          "tests.sofa.test_implement.ModelTurnTests.test_the_verify_done_context_carries_only_records_bound_to_the_candidate_head",
           "tests.sofa.test_implement.ModelTurnTests.test_the_verify_done_context_carries_the_recorded_baseline",
           "tests.sofa.test_implement.MutationHintTests.test_a_failed_preimage_echoes_the_declared_lines",
           "tests.sofa.test_implement.MutationHintTests.test_line_excerpt_clamps_a_range_past_the_file",
@@ -1161,6 +1200,7 @@
           "tests.sofa.test_implement.NoopEvidenceGuards.test_head_of_reads_the_tree_head_inside_version_control",
           "tests.sofa.test_implement.NoopValidationTests.test_accepts_a_noop_block_covering_every_linked_criterion",
           "tests.sofa.test_implement.NoopValidationTests.test_accepts_a_noop_entry_that_matches_the_head_line",
+          "tests.sofa.test_implement.NoopValidationTests.test_accepts_noop_by_content_when_line_is_missing_or_stale",
           "tests.sofa.test_implement.NoopValidationTests.test_apply_step_advances_on_a_noop_block_confirmed_at_head",
           "tests.sofa.test_implement.NoopValidationTests.test_apply_step_corrects_a_reply_carrying_both_a_noop_block_and_criteria",
           "tests.sofa.test_implement.NoopValidationTests.test_apply_step_refuses_a_noop_entry_the_head_cannot_confirm",
@@ -1191,6 +1231,13 @@
           "tests.sofa.test_implement.ReproduceProjectionTests.test_unreproduced_goes_to_the_unreproducible_queue",
           "tests.sofa.test_implement.ReviewBodyTests.test_commit_subject_uses_the_work_class",
           "tests.sofa.test_implement.ReviewBodyTests.test_review_body_is_human_readable",
+          "tests.sofa.test_implement.ScopeExpansionGuidelineTests.test_commit_edits_protection_accepts_existing_test_only_when_expanded",
+          "tests.sofa.test_implement.ScopeExpansionGuidelineTests.test_explicit_not_needed_edits_are_normalized",
+          "tests.sofa.test_implement.ScopeExpansionGuidelineTests.test_implement_edit_outside_touchpoints_without_expansion_stays_refused",
+          "tests.sofa.test_implement.ScopeExpansionGuidelineTests.test_implement_scope_expansion_records_path_on_task_and_commit",
+          "tests.sofa.test_implement.ScopeExpansionGuidelineTests.test_optional_edits_can_be_omitted_when_acknowledgement_is_present",
+          "tests.sofa.test_implement.ScopeExpansionGuidelineTests.test_parse_scope_expansion_accepts_entries_and_explicit_not_needed",
+          "tests.sofa.test_implement.ScopeExpansionGuidelineTests.test_protect_tests_existing_test_needs_scope_expansion_then_accepts_it",
           "tests.sofa.test_implement.StaleGuardFailuresRepairTests.test_stale_guard_failures_one_record_asks_for_wrong_change_not_a_preimage_copy",
           "tests.sofa.test_implement.StaleGuardFailuresRepairTests.test_stale_guard_failures_two_records_stay_joined_and_whole_inside_the_bound",
           "tests.sofa.test_implement.StaleGuardMessageTests.test_a_tail_entry_keeps_its_case_name_with_and_without_a_path",
@@ -1235,6 +1282,8 @@
           "tests.sofa.test_implement.UnknownRejectionGuardTests.test_out_of_scope_rejection_lists_the_permitted_files",
           "tests.sofa.test_implement.UnknownRejectionGuardTests.test_unknown_case_rejection_names_the_cause_and_permitted_files",
           "tests.sofa.test_implement.VerifyDoneGuardGateTests.test_verify_done_refuses_when_a_criterion_has_no_proof",
+          "tests.sofa.test_implement.VerifyDoneRecordHeadTests.test_records_at_the_current_head_are_accepted_when_protection_committed_after_implement",
+          "tests.sofa.test_implement.VerifyDoneRecordHeadTests.test_records_bound_to_another_head_still_route_a_correction",
           "tests.sofa.test_implement.WorkerConstructionTests.test_a_missing_step_path_fails_and_the_log_defaults",
           "tests.sofa.test_implement.WorktreeRelinkTests.test_a_failed_proof_is_not_carried_so_the_next_pass_re_proves_it",
           "tests.sofa.test_implement.WorktreeRelinkTests.test_a_pruned_admin_dir_is_detected_and_relinked",
@@ -1348,6 +1397,9 @@
           "tests.sofa.test_memory_graph.MemoryGraphTests.test_file_memory_leaf_notes_are_not_navigation_orphans",
           "tests.sofa.test_memory_graph.MemoryGraphTests.test_no_note_is_unreachable",
           "tests.sofa.test_memory_graph.MemoryGraphTests.test_the_entry_nodes_exist",
+          "tests.sofa.test_memory_graph.RequiredMemoryNoteGuards.test_each_required_note_file_exists_with_nonempty_recall_text",
+          "tests.sofa.test_memory_graph.RequiredMemoryNoteGuards.test_every_required_key_has_a_note_with_nonempty_recall_text",
+          "tests.sofa.test_memory_graph.RequiredMemoryNoteGuards.test_no_stale_required_key_name_survives_in_the_shipped_tree",
           "tests.sofa.test_merge_conflict_contract_guard.MergeConflictRegistrationGuard.test_merge_conflict_contract_and_step_key_are_registered_together",
           "tests.sofa.test_merge_conflict_contract_guard.MergeConflictRegistrationGuard.test_the_dispatcher_accepts_every_validate_cursor",
           "tests.sofa.test_merge_conflict_contract_guard.MergeConflictRegistrationGuard.test_the_merge_conflict_step_is_declared_and_dispatchable",
@@ -1509,7 +1561,7 @@
           "tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard",
           "tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c7_the_runbook_python_surface_stays_lint_clean",
           "tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_every_c4_runbook_fact_token_lands_under_docs_design",
-          "tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup",
+          "tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_later_readme_cleanup_removed_the_runbook_and_kept_the_moved_copy",
           "tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_the_moved_operations_runbook_carries_the_chufu_commands",
           "tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_the_moved_runbook_carries_the_classifier_pool_models",
           "tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_the_moved_runbook_carries_the_file_layout",
@@ -1570,8 +1622,12 @@
           "tests.sofa.test_profile.ProfileTests.test_returned_baseline_list_does_not_alias_the_profile",
           "tests.sofa.test_profile.ProfileTests.test_routed_outcomes_must_be_declared_signals",
           "tests.sofa.test_profile.ProfileTests.test_sofa_native_template_extends_the_default",
+          "tests.sofa.test_profile.ProfileTests.test_sofa_profile_config_drops_the_stale_memory_claims",
           "tests.sofa.test_profile.ProfileTests.test_sofa_profile_declares_memory_and_checks",
+          "tests.sofa.test_profile.ProfileTests.test_sofa_profile_declares_self_improvement_truthfully",
+          "tests.sofa.test_profile.ProfileTests.test_sofa_profile_required_memory_keys_are_the_renamed_notes",
           "tests.sofa.test_profile.ProfileTests.test_sofa_profile_retry_defaults_unchanged",
+          "tests.sofa.test_profile.ProfileTests.test_sofa_profile_self_improvement_config_is_truthful",
           "tests.sofa.test_profile.ProfileTests.test_sofa_review_skills_bind_the_25_rotation_perspectives",
           "tests.sofa.test_profile.ProfileTests.test_sofa_workflow_is_selectable_by_init",
           "tests.sofa.test_profile.ProfileTests.test_step_without_signals_stays_exempt",
@@ -1611,6 +1667,9 @@
           "tests.sofa.test_project_argument_guards.HelpOutputGuard.test_c4_subcommand_help_output_matches_the_base_contract",
           "tests.sofa.test_project_argument_guards.ParsedValuesGuard.test_c3_parsed_values_are_identical_to_base_for_every_subcommand",
           "tests.sofa.test_project_argument_guards.SingleDeclarationGuard.test_c1_single_declaration_ast_pin",
+          "tests.sofa.test_project_config_pair_guard.BoundModelsOrder.test_first_pool_member_is_the_active_alias",
+          "tests.sofa.test_project_config_pair_guard.CatalogFallbackDegradedStaleCheck.test_hosted_binding_missing_from_catalog_fallback_names_read_failure",
+          "tests.sofa.test_project_config_pair_guard.ChufuRegistryFallbackDiagnostic.test_unreadable_registry_names_the_fallback",
           "tests.sofa.test_project_config_pair_guard.GuardTests.test_both_present_init_completes",
           "tests.sofa.test_project_config_pair_guard.GuardTests.test_existing_refusal_text_and_carried_pair_are_pinned",
           "tests.sofa.test_project_config_pair_guard.GuardTests.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
@@ -1620,6 +1679,35 @@
           "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned",
           "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
           "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding",
+          "tests.sofa.test_project_config_pair_guard.LegacyBindingCarry.test_existing_refusal_text_and_carried_pair_are_pinned",
+          "tests.sofa.test_project_config_pair_guard.LegacyBindingCarry.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
+          "tests.sofa.test_project_config_pair_guard.LegacyBindingCarry.test_legacy_alias_binding_still_carries_its_defaults",
+          "tests.sofa.test_project_config_pair_guard.LegacyBindingCarry.test_refuses_ledger_without_operator_binding",
+          "tests.sofa.test_project_config_pair_guard.LocalBranchStaleCheck.test_hosted_binding_still_refuses_an_unregistered_member",
+          "tests.sofa.test_project_config_pair_guard.LocalBranchStaleCheck.test_single_model_binding_fails_closed_on_an_empty_registry",
+          "tests.sofa.test_project_config_pair_guard.LocalBranchStaleCheck.test_single_model_binding_passes_when_registry_omits_the_served_alias",
+          "tests.sofa.test_project_config_pair_guard.MalformedRegistryDegrade.test_malformed_registry_bytes_fall_back_to_the_catalog",
+          "tests.sofa.test_project_config_pair_guard.MalformedRegistryThroughTheRealLoader.test_malformed_document_degrades_every_reader",
+          "tests.sofa.test_project_config_pair_guard.PlannerProvidersSeam.test_registered_providers_come_from_the_model_registry",
+          "tests.sofa.test_project_config_pair_guard.PlannerProvidersSeam.test_unreadable_registry_reports_no_map_instead_of_raising",
+          "tests.sofa.test_project_config_pair_guard.PoolLocalModelsSeam.test_registry_local_ids_are_the_freeze_input",
+          "tests.sofa.test_project_config_pair_guard.PoolLocalModelsSeam.test_unreadable_registry_degrades_to_none",
+          "tests.sofa.test_project_config_pair_guard.PoolsBindingAcceptance.test_empty_pool_is_refused_naming_the_registry_file",
+          "tests.sofa.test_project_config_pair_guard.PoolsBindingAcceptance.test_existing_refusal_text_and_carried_pair_are_pinned",
+          "tests.sofa.test_project_config_pair_guard.PoolsBindingAcceptance.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
+          "tests.sofa.test_project_config_pair_guard.PoolsBindingAcceptance.test_operator_json_names_pools_and_drops_alias_keys",
+          "tests.sofa.test_project_config_pair_guard.PoolsBindingAcceptance.test_refuses_ledger_without_operator_binding",
+          "tests.sofa.test_project_config_pair_guard.PoolsBindingAcceptance.test_registry_absent_selection_refused_before_any_write",
+          "tests.sofa.test_project_config_pair_guard.PoolsBindingAcceptance.test_single_model_branch_writes_verification_null",
+          "tests.sofa.test_project_config_pair_guard.PoolsBindingAcceptance.test_stale_alias_binding_is_refused_with_rerun_init",
+          "tests.sofa.test_project_config_pair_guard.RegistryRateInWrittenBinding.test_written_rate_is_the_registry_entry_rate",
+          "tests.sofa.test_project_config_pair_guard.RegistrySourcing.test_both_registry_and_catalog_unreadable_fails_closed",
+          "tests.sofa.test_project_config_pair_guard.RegistrySourcing.test_registry_aliases_prefer_the_registry_then_degrade",
+          "tests.sofa.test_project_config_pair_guard.RegistrySourcing.test_registry_rates_win_over_the_catalog",
+          "tests.sofa.test_project_config_pair_guard.SelectionRefusalAttribution.test_catalog_fallback_omitting_member_names_the_read_failure",
+          "tests.sofa.test_project_config_pair_guard.SelectionRefusalAttribution.test_readable_registry_omitting_member_keeps_the_choice_text",
+          "tests.sofa.test_project_config_pair_guard.TouchpointSourcePins.test_chufu_freezes_delivery_with_pool_local_models",
+          "tests.sofa.test_project_config_pair_guard.TouchpointSourcePins.test_controller_reports_registered_providers_from_model_pools",
           "tests.sofa.test_project_config_pair_order.PairPreconditionOrderTest.test_ledger_without_binding_refuses_before_prompts",
           "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_alias_absent_from_the_catalog_falls_back_to_one",
           "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_cap_is_sourced_from_litellm_params",
@@ -1672,13 +1760,17 @@
           "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_every_metavar_token_is_a_runnable_subcommand",
           "tests.sofa.test_project_usage_metavar.UsageMetavarTruthGuard.test_metavar_names_exactly_the_listed_subcommands",
           "tests.sofa.test_promote.AbandonIdempotencyTests.test_a_refused_close_leaves_no_marker_so_a_retry_reaches_the_forge",
+          "tests.sofa.test_promote.AbandonIdempotencyTests.test_a_refused_park_comment_does_not_block_the_close",
           "tests.sofa.test_promote.AbandonIdempotencyTests.test_a_refused_reopen_keeps_the_marker",
+          "tests.sofa.test_promote.AbandonIdempotencyTests.test_a_retried_abandon_does_not_stack_a_second_identical_comment",
+          "tests.sofa.test_promote.AbandonIdempotencyTests.test_abandon_closes_with_patch_not_post",
           "tests.sofa.test_promote.AbandonIdempotencyTests.test_abandon_is_idempotent",
           "tests.sofa.test_promote.AbandonIdempotencyTests.test_abandon_without_a_number_is_a_noop_that_stores_no_marker",
           "tests.sofa.test_promote.AbandonIdempotencyTests.test_abandon_without_a_token_is_a_noop_that_stores_no_marker",
           "tests.sofa.test_promote.AbandonIdempotencyTests.test_resume_reopens_once_and_clears_the_marker",
           "tests.sofa.test_promote.AbandonIdempotencyTests.test_resume_without_a_number_clears_the_marker_without_a_forge_call",
           "tests.sofa.test_promote.AbandonIdempotencyTests.test_resume_without_a_token_keeps_the_marker_for_a_retry",
+          "tests.sofa.test_promote.AbandonIdempotencyTests.test_the_park_reason_reaches_the_forge_escaped_not_rendered",
           "tests.sofa.test_promote.AddressedFindingTests.test_an_all_addressed_round_accepts_even_with_major_severities",
           "tests.sofa.test_promote.AddressedFindingTests.test_an_empty_placeholder_finding_does_not_block_accept",
           "tests.sofa.test_promote.AddressedFindingTests.test_one_open_finding_still_reworks",
@@ -1789,6 +1881,8 @@
           "tests.sofa.test_promote.MetadataPatchTests.test_project_validate_persists_the_patch_with_explicit_nulls",
           "tests.sofa.test_promote.MetadataPatchTests.test_removed_review_map_keys_are_nulled_for_the_rfc_merge",
           "tests.sofa.test_promote.OperatorMergeApprovalTests.test_review_honors_a_prior_operator_merge_approval",
+          "tests.sofa.test_promote.ParkAbandonTests.test_park_without_a_pull_request_is_a_noop",
+          "tests.sofa.test_promote.ParkAbandonTests.test_parking_closes_the_open_pull_request_and_comments_the_reason",
           "tests.sofa.test_promote.PerspectiveTests.test_defaults_when_unclassified",
           "tests.sofa.test_promote.PerspectiveTests.test_perspectives_come_from_risk_and_severity",
           "tests.sofa.test_promote.PolishDispatchReanchorTests.test_polish_dispatch_writes_head_anchored_findings",
@@ -1844,6 +1938,8 @@
           "tests.sofa.test_promote.ReworkDispatchExecutedTests.test_a_missing_head_is_read_from_the_worktree",
           "tests.sofa.test_promote.ReworkDispatchExecutedTests.test_refused_rev_parse_falls_back_to_tree_clamped_locations",
           "tests.sofa.test_promote.ReworkDispatchExecutedTests.test_refused_rev_parse_still_clamps_the_line_to_the_tree",
+          "tests.sofa.test_promote.ReworkParkPersistenceTests.test_a_refused_park_keeps_the_worktree_for_intact_retry",
+          "tests.sofa.test_promote.ReworkParkPersistenceTests.test_the_park_persists_before_cleanup_clears_the_tree_field",
           "tests.sofa.test_promote.ReworkReanchorTests.test_polish_dispatch_also_anchors_the_findings",
           "tests.sofa.test_promote.ReworkReanchorTests.test_rework_dispatch_writes_head_anchored_findings_before_implement",
           "tests.sofa.test_promote.ReworkReanchorTests.test_rework_skips_reanchor_when_the_finding_dict_is_empty",
@@ -1904,6 +2000,26 @@
           "tests.sofa.test_push_and_open_lease.PushAndOpenLeaseShapeGuard.test_push_and_open_signature_return_keys_and_callers_unchanged",
           "tests.sofa.test_push_and_open_refusal.PushAndOpenRefusalGuard.test_a_refused_ls_remote_propagates",
           "tests.sofa.test_push_and_open_refusal.PushAndOpenRefusalGuard.test_a_refused_push_propagates",
+          "tests.sofa.test_quality.ComponentDiscoveryTests.test_invalid_model_grouping_falls_back_to_structural",
+          "tests.sofa.test_quality.ComponentDiscoveryTests.test_model_grouping_is_validated_and_persisted",
+          "tests.sofa.test_quality.ComponentDiscoveryTests.test_structural_map_assigns_source_and_mirrored_tests",
+          "tests.sofa.test_quality.QualityCliTests.test_cli_scan_and_report_run_on_demand",
+          "tests.sofa.test_quality.QualityCliTests.test_controller_status_reports_an_active_command_line_quality_scan",
+          "tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records",
+          "tests.sofa.test_quality.QualityScanTests.test_changes_and_trends_appear_after_three_snapshots",
+          "tests.sofa.test_quality.QualityScanTests.test_scan_project_reports_progress_messages",
+          "tests.sofa.test_quality.QualityScanTests.test_scan_scores_components_relative_to_the_project",
+          "tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting",
+          "tests.sofa.test_quality.QualityScanTests.test_slice_failure_marks_component_provisional_not_clean",
+          "tests.sofa.test_quality.QualitySchedulingTests.test_default_workflow_enables_heatmap_for_init",
+          "tests.sofa.test_quality.QualitySchedulingTests.test_monthly_schedule_fires_once_per_month_first_day",
+          "tests.sofa.test_quality.QualitySchedulingTests.test_quality_process_is_emitted_as_compute_worker_outside_planning_order",
+          "tests.sofa.test_quality.QualitySchedulingTests.test_review_processes_are_emitted_as_compute_workers",
+          "tests.sofa.test_quality.ReviewHookupTests.test_daily_review_distributes_lowest_quality_component_first",
+          "tests.sofa.test_quality.ReviewHookupTests.test_project_and_area_perspectives_partition_all_review_skills",
+          "tests.sofa.test_quality.ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes",
+          "tests.sofa.test_quality.ReviewHookupTests.test_quality_scheduler_fires_project_and_daily_reviews",
+          "tests.sofa.test_quality.ReviewHookupTests.test_refactoring_intake_evidence_fast_tracks",
           "tests.sofa.test_quality_schedule.QualityScheduleTests.test_planning_order_still_equals_the_served_reversal",
           "tests.sofa.test_quality_schedule.QualityScheduleTests.test_quality_processes_and_steps_are_declared",
           "tests.sofa.test_quality_schedule.QualityScheduleTests.test_quality_steps_pin_declared_inputs_and_costs",
@@ -1923,6 +2039,7 @@
           "tests.sofa.test_recovery.RecoveryEvidence.test_settled_turn_without_usable_output_cannot_be_dispatched_again",
           "tests.sofa.test_referee.CorrectionRoutingTests.test_dirty_fresh_branch_is_not_reset",
           "tests.sofa.test_referee.CorrectionRoutingTests.test_exhausted_correction_budget_goes_to_referee_once",
+          "tests.sofa.test_referee.CorrectionRoutingTests.test_fresh_branch_ahead_of_origin_main_resets_when_merge_ff_is_a_noop",
           "tests.sofa.test_referee.CorrectionRoutingTests.test_fresh_branch_on_diverged_store_commit_resets_to_origin_main",
           "tests.sofa.test_referee.CorrectionRoutingTests.test_referee_round_cap_falls_back_to_park",
           "tests.sofa.test_referee.CorrectionRoutingTests.test_stale_baseline_fast_forwards_only_from_the_branch_base",
@@ -2008,8 +2125,10 @@
           "tests.sofa.test_report_outcome.OutcomeTests.test_a_reason_that_leads_with_duplicate_is_a_duplicate",
           "tests.sofa.test_report_outcome.OutcomeTests.test_a_reason_that_only_mentions_duplicate_is_not",
           "tests.sofa.test_report_outcome.OutcomeTests.test_an_unknown_gate_state_is_still_a_gate",
+          "tests.sofa.test_report_outcome.OutcomeTests.test_completed_colon_code_uses_the_done_category",
           "tests.sofa.test_report_outcome.OutcomeTests.test_duplicate_is_keyed_off_the_marker_not_the_words",
           "tests.sofa.test_report_outcome.OutcomeTests.test_not_a_defect_and_colon_codes_are_clean_categories",
+          "tests.sofa.test_report_outcome.OutcomeTests.test_operator_close_reasons_map_to_clean_categories",
           "tests.sofa.test_report_outcome.OutcomeTests.test_the_named_categories_still_work",
           "tests.sofa.test_report_outcome.OutcomeTests.test_unknown_reason_keeps_dots_inside_filenames",
           "tests.sofa.test_report_protection.LedgerContractTests.test_ledger_groups_recorded_route_columns_and_totals",
@@ -2088,6 +2207,22 @@
           "tests.sofa.test_research_branch_agreement.TestResearchBranchAgreement.test_possibly_absent_branch_has_verify_instruction",
           "tests.sofa.test_research_issue_detail.ReadIssueBridgePassThroughTests.test_bridge_threads_read_issue_into_the_turn",
           "tests.sofa.test_research_issue_detail.ReadIssueOneCallTests.test_one_read_issue_call_carries_issue_gates_and_steps",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogContractTests.test_activity_record_writes_the_transcript_the_tail_serves",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogContractTests.test_read_issue_step_log_read_only_and_pinned_tail",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogContractTests.test_step_log_argument_carrying_a_separator_or_over_256_chars_is_refused",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogContractTests.test_step_log_tail_serves_the_pinned_6000_char_tail",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_foreign_run_serves_run_belongs_to_another_item",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_layer_slices_an_unflagged_long_dict_log_and_reports_the_cut",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_ledger_fault_on_owned_run_serves_log_unavailable",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_malformed_pin_row_serves_log_unavailable_not_absence",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_missing_log_file_serves_log_unavailable",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_non_file_symlinked_and_outside_log_targets_are_rejected",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_read_paths_touch_only_reads_and_never_write",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_step_log_arguments_over_the_cap_or_with_path_separators_are_refused",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_step_log_form_serves_last_6000_chars_from_the_pinned_dir",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_step_log_form_still_serves_the_joined_steps",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_steps_join_fault_is_named_and_never_served_as_empty",
+          "tests.sofa.test_research_issue_detail.ReadIssueStepLogGuardTests.test_tail_serves_the_transcript_activity_record_writes",
           "tests.sofa.test_research_issue_detail.ReadIssueStoreSuppliersTests.test_gate_metadata_json_text_keeps_its_decision",
           "tests.sofa.test_research_issue_detail.ReadIssueStoreSuppliersTests.test_over_cap_labels_report_truncated",
           "tests.sofa.test_research_issue_detail.ReadIssueStoreSuppliersTests.test_residual_refusals_and_degradations",
@@ -2511,7 +2646,7 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "842ae978e3ee795247e57b5eee203574064dda2c",
+        "test_inventory_revision": "6e15205257250f3990656a92aacc61c03fbf2b77",
         "guards": [
           {
             "criterion": "C10",
@@ -2685,7 +2820,7 @@
           }
         ],
         "guard_proof_carry": {
-          "head": "842ae978e3ee795247e57b5eee203574064dda2c",
+          "head": "6e15205257250f3990656a92aacc61c03fbf2b77",
           "digest": "81426f92a6892052590a287a8ff596708151bed1e78884e463fc4a55eab59a35",
           "proofs": [
             {
@@ -2695,7 +2830,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "842ae978e3ee795247e57b5eee203574064dda2c"
+              "head": "6e15205257250f3990656a92aacc61c03fbf2b77"
             },
             {
               "criterion": "C10",
@@ -2704,7 +2839,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "842ae978e3ee795247e57b5eee203574064dda2c"
+              "head": "6e15205257250f3990656a92aacc61c03fbf2b77"
             },
             {
               "criterion": "C8",
@@ -2713,7 +2848,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "842ae978e3ee795247e57b5eee203574064dda2c"
+              "head": "6e15205257250f3990656a92aacc61c03fbf2b77"
             },
             {
               "criterion": "C11",
@@ -2722,7 +2857,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "842ae978e3ee795247e57b5eee203574064dda2c"
+              "head": "6e15205257250f3990656a92aacc61c03fbf2b77"
             }
           ]
         },
@@ -2734,7 +2869,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "842ae978e3ee795247e57b5eee203574064dda2c"
+            "head": "6e15205257250f3990656a92aacc61c03fbf2b77"
           },
           {
             "criterion": "C10",
@@ -2743,7 +2878,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "842ae978e3ee795247e57b5eee203574064dda2c"
+            "head": "6e15205257250f3990656a92aacc61c03fbf2b77"
           },
           {
             "criterion": "C8",
@@ -2752,7 +2887,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "842ae978e3ee795247e57b5eee203574064dda2c"
+            "head": "6e15205257250f3990656a92aacc61c03fbf2b77"
           },
           {
             "criterion": "C11",
@@ -2761,18 +2896,18 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "842ae978e3ee795247e57b5eee203574064dda2c"
+            "head": "6e15205257250f3990656a92aacc61c03fbf2b77"
           }
         ],
         "guard_rejections": [],
         "criterion_records": {
-          "head": "842ae978e3ee795247e57b5eee203574064dda2c",
+          "head": "6e15205257250f3990656a92aacc61c03fbf2b77",
           "records": {
             "C8": {
               "id": "C8",
               "command": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "All checks passed!\nsrc/sofa/failure.py:295: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:105: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:611: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:367: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:478: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:292: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:293: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:398: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:407: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:755: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:991: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:834: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:154: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:185: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1724: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1483: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1491: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1495: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 59 source files\nreport\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmpthb8y4dy/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp6miepfcg/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp6miepfcg/prefix/lib/sofa/venvs/gateway/bin/litellm\n.................install: creating the LiteLLM gateway venv: /fast/tmptmn3l5ij/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmptmn3l5ij/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-19T23:37:49.396426+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-19T23:37:49.396711+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-19T23:37:49.396940+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.............................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x72288e017790>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x72288d711210>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..........................................................................................{\"time\":\"2026-12-19T23:37:54.394277+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-19T23:37:54.395853+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmphsooajt3/.sofa/project.json\"}\n..................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n............................................................................................................................................................{\"time\":\"2026-12-19T23:37:59.935832+00:00\",\"event\":\"controller.started\",\"pid\":2544,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-19T23:37:59.936167+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-u8wv64eu/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-19T23:37:59.936670+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-u8wv64eu/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-19T23:37:59.936985+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-u8wv64eu/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-19T23:37:59.937271+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-jivvwxqe/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-19T23:37:59.937427+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-19T23:38:00.087452+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-u8wv64eu/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-19T23:38:00.087684+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-19T23:38:00.288695+00:00\",\"event\":\"controller.stopped\",\"pid\":2544,\"error\":null}\n........................................................................................................................{\"time\":\"2026-12-19T23:38:02.803101+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpyddckhdp/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-19T23:38:02.803467+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp3k4lx65j/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-19T23:38:02.803606+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp3k4lx65j/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n.........................................................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n....................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.....adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n...................................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7228872796c0>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x722887279e40>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x72288727a200>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x72288727a2f0>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x72288d924130>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x72288da57f10>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................................................................................................................................................................................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7228874ec310>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7228874ec130>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7228874ec040>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...../usr/lib/python3.13/unittest/mock.py:799: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x72288727b3d0>\n  def __setattr__(self, name, value):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:799: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7228874ec040>\n  def __setattr__(self, name, value):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:799: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7228874ec8b0>\n  def __setattr__(self, name, value):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:799: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7228874ec220>\n  def __setattr__(self, name, value):\n",
+              "output": "All checks passed!\nsrc/sofa/failure.py:295: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:106: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:612: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:375: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:486: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:297: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:298: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:420: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:829: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1065: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:846: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:160: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:252: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1758: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1624: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1632: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1636: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 61 source files\nreport\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmp0vcp2hnn/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmphnbgqa58/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmphnbgqa58/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmpa_x68vd9/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpa_x68vd9/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-20T00:22:30.279422+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T00:22:30.280128+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T00:22:30.280709+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7c01068986d0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7c0105e62c50>\n  def __init__(self, start_mark, end_mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................................................................{\"time\":\"2026-12-20T00:22:36.427150+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-20T00:22:36.429192+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmph_yt_nmt/.sofa/project.json\"}\n....................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.......................................................................................................................................................................{\"time\":\"2026-12-20T00:22:43.111296+00:00\",\"event\":\"controller.started\",\"pid\":2765,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T00:22:43.111636+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-bca6l9b9/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T00:22:43.112216+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-bca6l9b9/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T00:22:43.112624+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-bca6l9b9/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T00:22:43.112983+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-91urg475/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T00:22:43.113178+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T00:22:43.263107+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-bca6l9b9/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T00:22:43.263342+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T00:22:43.464129+00:00\",\"event\":\"controller.stopped\",\"pid\":2765,\"error\":null}\n...........................................................................................................................{\"time\":\"2026-12-20T00:22:46.438892+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp40vjdu7z/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T00:22:46.439259+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpv_bll6il/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T00:22:46.439446+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpv_bll6il/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n......................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n.......................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n....................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.....adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n..............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n........................................................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7c0105e9f3d0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
@@ -3155,7 +3290,12 @@
           "complete": false
         }
       },
-      "park_reason": "referee: External README change, not this task's diff. Three failing cases are README guards: tests/sofa/test_process_definition_runbook_guard.py ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard (missing 'including 240 seconds for the final answer') and test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (missing '## Use it in Chufu'); tests/sofa/test_readme_visitor_guards.py ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme (a section now leads before the five visitor topics). Supplied diff touches only docs/design/process-definition.md (max_parallel_requests row), tests/sofa/test_concurrency_knob_doc_guard.py (needle swap), new tests/sofa/test_c11_protected_acceptance_needles.py \u2014 no README.md hunk. Verification record: C8 pass at head 842ae978 with 2178/2178; check-build head 7cbfb6f fails the same three cases \u2014 README.md changed between the two heads by another task. C8 (full unfiltered suite green) unreachable here. Fix paths: edit the guard tests = forbidden weakening, and their retirement belongs to the README-cleanup task the guard names ('until the later readme cleanup'); or restore/restructure README.md = another task's landed deliverable, outside this task's criteria. No narrow exception resolves this safely; a retry cannot, since no permission fix changes the external breakage. | Operator: decide the README conflict \u2014 either restore the content pinned by tests/sofa/test_process_definition_runbook_guard.py and tests/sofa/test_readme_visitor_guards.py ('## Use it in Chufu', 'including 240 seconds for the final answer', five visitor topics leading README.md) or retire those guards through the README-cleanup task that owns them, then requeue sofa-917d0301."
+      "remediation": {
+        "actions": [
+          "check-build"
+        ],
+        "last": "check-build"
+      }
     }
   },
   "acceptance_criteria": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> all exit-zero, full unfiltered suite passed, no new ruff/mypy diagnostic on candidate revision; commands not run in this step (baseline unrecorded)\ndiff updates the max_parallel_requests row from 'gateway, not controller' to controller-enforced alias admission and names route_saturated -> table matches realised system, no stub or placeholder wording\ndiff property: acceptance/guard tests added, no existing test in tests/sofa/test_controller_concurrency.py, test_controller_slot.py, test_controller_deferrals.py, test_promote.py modified -> protected acceptance tests untouched; only additions",
