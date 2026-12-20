@@ -1081,6 +1081,8 @@ class StepTests(unittest.TestCase):
         m["impl"] = {"implement_head": "a" * 40, "guard_proofs": [
             {"criterion": "C4", "case": "tests.t.Guard.test_c4", "proof": "pass", "detail": "ok"}]}
         w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "referee")
+        self.assertEqual(m["impl"]["referee_request"]["kind"], "unverifiable_criteria")
         self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "human-gate")
         self.assertNotIn("park_reason", m)
         self.assertEqual(m["decision"]["state"], "waiting")
@@ -1573,12 +1575,14 @@ class VerifyDoneGuardGateTests(unittest.TestCase):
         self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "protect-tests")
         message = m["impl"]["last_correction"] or ""
         self.assertIn("C2", message)                        # the missing criterion is named
-        # A repeated no-progress guard state opens a human gate and preserves work instead of parking
-        # in failed-work or charging the candidate correction budget.
+        # A repeated no-progress guard state goes to the referee first and preserves work instead of
+        # parking in failed-work or charging the candidate correction budget.
         m["impl"]["corrections"] = w.correction_limit(m)
-        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "referee")
         self.assertNotIn("park_reason", m)
         self.assertEqual(m["impl"]["corrections"], w.correction_limit(m))
+        # Repeating the same referee question opens the human gate.
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
         self.assertEqual(m["decision"]["state"], "waiting")
 
 

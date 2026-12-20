@@ -594,10 +594,10 @@ class Promoter(Worker):
                              "as-is._" % reason)
                 question = ("Review needs a human decision for %s: %s; decide whether to keep reworking or merge "
                             "as-is." % (task["id"], reason))
-                return self.open_gate(task, m, question, last_run)
+                return self.escalate_review(task, m, question, last_run, reason, "review_escalation")
             return self.send_to_rework(task, m, self.finding_summary(open_findings))
         question = "Review needs a human decision for " + task["id"] + ": " + json.dumps(in_scope)[:400]
-        return self.open_gate(task, m, question, last_run)
+        return self.escalate_review(task, m, question, last_run, question, "review_decision")
 
     @staticmethod
     def previous_open_set(record):
@@ -1722,12 +1722,20 @@ class Promoter(Worker):
                         f"Resume cursor: implement. Last rejection: {reason[:900]}. "
                         "The branch and pull request are preserved. Approve with operator direction to "
                         "resume implementation, or deny to park the task.")
+            if self.request_referee(task, m, {"kind": "rework_limit",
+                                               "reason": f"Rework correction limit {limit} reached: {reason[:1300]}",
+                                               "resume": "implement"}):
+                return self.project(task, m, "referee")
             self.open_operator_gate(task, m, question, "implement", queue=QUEUE)
-            nxt = self.project_validate(task, m, None, gated=True)
-            task["metadata"]["sofa"] = m
-            self.store.update(task["id"], metadata=self.store_metadata(task, m))
-            return nxt
+            return self.project_validate(task, m, None, gated=True)
         return self.project_validate(task, m, "implement")
+
+    def escalate_review(self, task, m, question, run, reason, kind):
+        """Route a review escalation through the referee before a human gate."""
+        if self.request_referee(task, m, {"kind": kind, "reason": str(reason)[:1500],
+                                           "resume": "implement"}):
+            return self.project(task, m, "referee")
+        return self.open_gate(task, m, question, run)
 
     def open_gate(self, task, m, question, run):
         policy = dict(owner=self.op["owner"], gate_seconds=GATE_SECONDS)

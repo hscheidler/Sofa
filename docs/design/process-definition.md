@@ -159,7 +159,7 @@ factory does not by itself enable a step in M1.
 | `related-tasks` | Tasks the same change could solve | model · work | `related-tasks` | `s` | related task ids and evidence |
 | `protect-tests` | Current tests guard against this change | model · sensor | `protect-tests` | `m` | guards (criterion, path, case, wrong_change, optional mutation), verdict; deterministic differential proofs; assertions are never weakened |
 | `implement` | Implementation | model · work | `implement-sofa` (Sofa); `implement-chufu` (Chufu) | `l` | edits/change, or a cited no-op acknowledgement; optional bounded `drive_by` observation fixes |
-| `referee` | Adjudicate a correction or exception request | model · route | `referee` | `s` | decision `allow_exception`/`retry`/`park`, root_cause, allowed_paths, instruction; capped at `REFEREE_LIMIT` rounds; a `park` decision or exhausted referee rounds opens a human gate with the worktree and branch preserved |
+| `referee` | Adjudicate a correction or exception request | model · route | `referee` | `s` | decision `allow_exception`/`retry`/`park`, root_cause, allowed_paths (files, directories or justified globs), optional amended criteria, instruction; no lifetime round cap — asking the same or nearly the same question twice fails to a human gate with the worktree and branch preserved |
 | `check-build` | Run project checks | compute · sensor | none (`project_checks.sofa` or `project_checks.chufu`) | `none` | check results and criterion records; Sofa runs ruff, mypy and the full unfiltered unit suite; failures feed correction |
 | `verify-done` | Success against each done criterion | model · sensor | `verify-done` | `m` | integrity `sensors-intact`/`sensors-touched`/`out-of-scope` plus one verdict per criterion (`pass`/`fail`/`unverifiable`) with evidence |
 | `verify-quality` | Predict the review verdict | model · sensor | `review-change-coordinator` with checklist `[review-behavior, review-test-evidence, review-readability, review-error-handling]` | `m` | probability (0–1 or null) and checklist evidence; advisory prediction, no threshold configured |
@@ -181,8 +181,8 @@ a configuration error (`profile.validate_profile`).
 |---|---|---|
 | `reproduce` | `reproduced` · `not-reproduced` with kind `missing-information` · `environment-mismatch` · `not-in-current-build` | `not-reproduced -> unreproducible-defects`; the model writes a minimal failing test in the task worktree, the runner executes the project checks and derives the verdict from that executed result (not the model claim); an uncollectable or green test gets one informed retry, then parks |
 | `check-build` | `pass` · `fail` · `inconclusive` | `fail` feeds correction (or `protect-tests` for a guard/test-only failure); a timeout is exit 124, never a pass; an incomplete or inconclusive result re-enters and is never a pass |
-| `protect-tests` | `protected` · `protected-after-additions` · `unprotected-with-reasons` | `unprotected-with-reasons` opens a human guard gate with the worktree and branch preserved (it does not park in `failed-work`); the runner derives the verdict from edits, proves each guard deterministically, and never weakens or deletes an existing assertion |
-| `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one verdict per `done_criteria` id: `pass` · `fail` · `unverifiable` | The runner reconciles integrity from the implement diff; a criterion counts as met only when a check verified it and its executed record agrees. A failed criterion or contradicted pass returns to correction; `unverifiable` with no failed criterion opens a human gate for a person; `sensors-touched` is a hard integrity failure rather than a pass |
+| `protect-tests` | `protected` · `protected-after-additions` · `unprotected-with-reasons` | `unprotected-with-reasons` goes to the referee first; a referee park or a repeated unanswerable question opens a human guard gate with the worktree and branch preserved (it does not park in `failed-work`); the runner derives the verdict from edits, proves each guard deterministically, and never weakens or deletes an existing assertion |
+| `verify-done` | integrity `sensors-intact` · `sensors-touched` · `out-of-scope`, then one verdict per `done_criteria` id: `pass` · `fail` · `unverifiable` | The runner reconciles integrity from the implement diff; a criterion counts as met only when a check verified it and its executed record agrees. A failed criterion or contradicted pass returns to correction; `unverifiable` with no failed criterion goes to the referee first (which may repair a malformed criterion binding); only a referee park or repeated question opens a human gate; `sensors-touched` is a hard integrity failure rather than a pass |
 | `verify-quality` | profile signals `predicted-pass` · `not-predictable`; the delivery answer carries `probability` (0–1 or null) and `checklist` evidence | Advisory prediction only: no threshold is configured; the Coordinator decides whether to open the adversarial review in `review-prepare`, and a declined review is a correction round |
 | `risk-audit` | verified risk level and a policy-valid perspective subset | May not downgrade the classified `change_risk`. A raised actual risk expands the review to the full actual-risk perspective set; a matching/lower risk may narrow the set to the mandatory `review-behavior` + `review-test-evidence` plus selected perspectives within the reviewer cap. The audit is recorded on the task at the reviewed head |
 | `adversarial-review` | profile signals `pass` · `fail` · `blocked`; reviewer verdicts `LGTM` · `reject` · `blocked` | A review always decides: `LGTM` accepts, `reject` sends the task to rework with the findings that cause it, and `blocked` or worsening findings opens the human gate, never a pass. Only open findings matter; `reject` requires at least one open in-scope finding of major/critical/unknown severity. Minor/trivial-only findings take a polish pass (fix, re-check, merge without another review). Rounds converge and a finding that survives the rework limit escalates to the human gate (Tenet 4) |
@@ -370,9 +370,13 @@ solve; `protect-tests` owns the acceptance tests and guards; `implement` changes
 `check-build` runs the configured project checks and then the executable criteria at that head;
 `verify-done` judges each criterion; `verify-quality` predicts the review; `review-prepare`
 assembles the evidence and lets the Coordinator decide whether to open review; the configured
-graph ends at `referee`, which adjudicates a correction/exception request (at most
-`REFEREE_LIMIT = 2` rounds) and returns the task to `implement`/`protect-tests`; a `park` decision
-or exhausted referee rounds opens a human gate with the branch and worktree preserved.
+graph ends at `referee`, which adjudicates a correction/exception request and returns the task to
+`implement`/`protect-tests`/`check-build`. The referee is a no-progression cap, not a lifetime budget:
+a distinct question may be asked again, while asking the same or nearly the same question twice fails
+to a human gate; a `park` decision also opens a human gate with the branch and worktree preserved.
+Every automation escalation path (guard-repair stalls, `unprotected-with-reasons`, unverifiable
+criteria, rework/review escalation, correction-limit exhaustion) goes through the referee first; the
+only direct gates are policy-required approvals (risk/merge) and the referee's own `park`.
 On a clean passage `implement.project` sends the task to `pull-request`, where `validate-and-merge`
 starts at `risk-audit` (or directly at `merge` after a minor polish pass).
 
@@ -403,8 +407,8 @@ evidence, not a route, and no draft/sensor set binding is required in M1.
 workspace and evidence. Each candidate (`work_contract`) correction counts once against the risk
 level's `verify_rounds_max`; the initial implementation is not a correction. Guard/test-only
 failures are owned by `protect-tests` and use its budget-free repair path, not this counter. If
-another candidate correction would exceed the cap, the referee decides; if the referee asks for
-operator input or its rounds are exhausted, the item opens a human gate with the worktree and branch
+another candidate correction would exceed the cap, the referee decides; if the referee parks or the
+same question repeats without progress, the item opens a human gate with the worktree and branch
 preserved for operator direction rather than parking in `failed-work`. Restarts and queue moves do
 not refresh the correction counter. An infrastructure, timeout, output-contract or guard/test-repair
 failure is not a correction to the candidate.
@@ -450,7 +454,8 @@ correction. The deterministic differential proof is authoritative.
 failures — a broken guard definition, a weak/failed/missing guard proof, a stale or unknown guard, an
 added test that breaks checks, or a protected-test edit routed to protection — go to the
 `protect-tests` owner path. No fixed repair count is configured. The runner judges progress by failure
-state: a new state continues repair, while a repeated or oscillating state with no progress opens a
+state: a new state continues repair, while a repeated or oscillating state with no progress goes to the
+referee first; a referee park, an amended criterion binding, or a repeated referee question ends in a
 human gate with the worktree, branch and evidence preserved. Guard/test-only failures never park in
 `failed-work`.
 
@@ -890,7 +895,7 @@ Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`st
 | # | Gap | Where | Status |
 |---|---|---|---|
 | G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; the encoding must stay stable |
-| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap for candidate corrections; guard/test repair has no fixed budget; correction/rework exhaustion and referee operator-input calls open human gates with work preserved |
+| G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap for candidate corrections; guard/test repair has no fixed budget; all automation escalation paths go through the referee first, whose no-progression cap is a repeated question (not a lifetime round limit), and a referee park or repeated question opens a human gate with work preserved |
 | G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Out of scope at this implementation stage; open in the requirements; profiles declare `merge_queue: absent` |
 | G4 | No hosted CI for Chufu | §1g | Settled for M1: local application build and full unit-suite pass on the candidate is merge success; Sofa uses local ruff, mypy and unfiltered unit suite |
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Partly settled: `decisions.tick` owns deadlines, reminders, escalation and expiry; a timeout parks the waiter rather than implementing the external interview's alternate branch (the interview is absent) |
