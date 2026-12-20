@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
-  "rev": 29,
+  "rev": 47,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "dc036945a6e74c6872939dd7",
-    "expires": 1797750534.2359
+    "token": "b42fcb3f30ec2369e9fd28ee",
+    "expires": 1797752337.494092
   },
   "priority": 2,
   "labels": [
@@ -16,7 +16,7 @@
     "sofa:deferred:implement.implement:6",
     "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T06:10:48Z",
+  "updated": "2026-12-20T06:39:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -104,7 +104,7 @@
         "base": "5e48db9dc0cb8dba3159164ebb2cdc191e866212",
         "branch": "sofa/task-sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
-        "head": "458956af0a4953e150c09692ead6b4fc89bf93ce",
+        "head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -200,27 +200,35 @@
             {
               "name": "lint",
               "command": "python -m ruff check .",
-              "exit": 1,
-              "diagnostics": [
-                "F811 Redefinition of unused `FIELDS` from line 31",
-                "--> src/sofa/runner.py:106:1",
-                "|",
-                "106 | FIELDS = {",
-                "| ^^^^^^ `FIELDS` redefined here",
-                "107 |     \"handover\": (\"done\", \"remains\", \"next\", \"decided\", \"invariants\", \"verified\", \"assumed\"),",
-                "108 |     \"retrospective\": (\"fit\", \"missing\", \"wanted\", \"cost\", \"friction\", \"cheaper\", \"notes\"),",
-                "::: src/sofa/runner.py:31:5",
-                "55 |     search_row,",
-                "56 |     tracker_for,",
-                "help: Remove definition: `referenced_branch_text`",
-                "Found 37 errors."
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": null,
               "failures": [],
-              "passed": false
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2450,
+                "passed": 2450
+              },
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -257,7 +265,7 @@
           ],
           "passed": true
         },
-        "protection_head": "a0594c154449fb940adc40f7a5afe741818645a4",
+        "protection_head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2710,14 +2718,14 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "a0594c154449fb940adc40f7a5afe741818645a4",
+        "test_inventory_revision": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_runner_facade_surface.py",
             "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_every_public_runner_name_stays_importable_from_the_facade",
-            "wrong_change": "extraction moves a public runner symbol into a new module and forgets the facade re-export, so from sofa.runner import X (or runner.X) raises ImportError/AttributeError for consumers and the CLI",
-            "evidence": "asserts hasattr(runner, name) for all 30 public names defined in src/sofa/runner.py at base (FIELDS ... dispatch); no existing case pins the full facade name set \u2014 individual tests only import the names they exercise, so untested names (classification_schema above all) could vanish silently",
+            "wrong_change": "extraction drops a public re-export from the sofa.runner facade (forgets a __all__/import entry), so `from sofa.runner import X` raises ImportError/AttributeError for callers and the CLI",
+            "evidence": "asserts hasattr(runner, name) for all 30 public names the base module defined; inventory holds no case pinning the whole facade name set - existing tests import only the names they exercise, so untested names could vanish silently",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "def classification_schema(bundle):  # backwards-compatible name",
@@ -2728,8 +2736,8 @@
             "criterion": "c1",
             "path": "tests/sofa/test_runner_facade_surface.py",
             "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_classification_schema_alias_stays_the_answer_schema",
-            "wrong_change": "the backwards-compatible alias classification_schema is deleted or re-bound to a different schema builder during the split, so legacy callers get a different answer schema",
-            "evidence": "asserts runner.classification_schema({'step': 'design'}) == runner.answer_schema({'step': 'design'}); the alias carries an explicit backwards-compatibility comment and has no case in the inventory",
+            "wrong_change": "the documented backwards-compatible alias classification_schema is deleted or re-bound to a different schema builder during the split, silently changing legacy callers' answer schema",
+            "evidence": "asserts runner.classification_schema({'step': 'design'}) == runner.answer_schema({'step': 'design'}); the alias carries the explicit backwards-compatibility comment at base and the inventory held no case for it",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "def classification_schema(bundle):  # backwards-compatible name",
@@ -2740,10 +2748,10 @@
             "criterion": "c1",
             "path": "tests/sofa/test_runner_facade_surface.py",
             "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_search_row_projection_stays_bounded_and_complete",
-            "wrong_change": "a re-implemented search_row drops or loosens the per-row caps (unbounded description/labels/links inflating one tool result) or omits caller-visible projection fields (type, links, status, closed_at)",
-            "evidence": "asserts description cut at SEARCH_TEXT_CAP == 800, labels/links cut at SEARCH_LIST_CAP == 20, and the nine projection keys survive; no inventory case pins search_row caps (existing truncation cases cover read_issue label fields, not search_row)",
+            "wrong_change": "a re-implemented search_row loosens the per-row bounds (SEARCH_TEXT_CAP 800 or SEARCH_LIST_CAP 20 raised/removed) or drops a caller-visible projection key (type, links, status, closed_at), inflating one tool result",
+            "evidence": "asserts both caps equal 800/20, description/labels/links lengths, and the nine projection keys; inventory held no search_row cap case (existing truncation cases cover read_issue label fields, not search_row). Proof repair: the prior round's mutation named src/sofa/runner.py, where the preimage no longer exists at head (cap now imported from runner_tools), so proof fell back to differential, which cannot fail for a behavior-preserving refactoring - base satisfies the contract by definition. Preimage lives in src/sofa/runner_tools.py; re-declared exactly there, so mutation proof applies: cap 8 makes runner.SEARCH_TEXT_CAP != 800 and fails the first assertion",
             "mutation": {
-              "path": "src/sofa/runner.py",
+              "path": "src/sofa/runner_tools.py",
               "old": "SEARCH_TEXT_CAP = 800",
               "new": "SEARCH_TEXT_CAP = 8"
             }
@@ -2807,9 +2815,94 @@
             "at": "2026-12-20T06:08:54Z"
           }
         ],
-        "implement_head": "458956af0a4953e150c09692ead6b4fc89bf93ce",
-        "corrections": 1,
-        "last_correction": "check-build failed: lint: F811 Redefinition of unused `FIELDS` from line 31 | --> src/sofa/runner.py:106:1 | |"
+        "implement_head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415",
+        "corrections": 4,
+        "criterion_records": {
+          "head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "After extraction, `wc -l src/sofa/runner.py` should drop substantially and `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring` must stay green.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_proof_carry": {
+          "head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415",
+          "digest": "9ab3e2c9946cdf63ba6c4c69d4faddd36be5d35e3c58c6dc509fb70c9c5e059f",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_every_public_runner_name_stays_importable_from_the_facade",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415"
+            },
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_classification_schema_alias_stays_the_answer_schema",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_every_public_runner_name_stays_importable_from_the_facade",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415"
+          },
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_classification_schema_alias_stays_the_answer_schema",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415"
+          },
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_search_row_projection_stays_bounded_and_complete",
+            "path": "src/sofa/runner.py",
+            "head": "1fd4c7870d03ba9ef2951ff7c6059c23858eb415",
+            "proof": "fail",
+            "method": "differential",
+            "detail": "the guard stayed green with the implementation reverted to a0594c154449"
+          }
+        ],
+        "guard_rejections": [],
+        "guard_repair_seen": [
+          "d6b5451909ecde067a31ffc551c2e35522a4b0d7825b6462e273b89428ae8b9c"
+        ],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "src/sofa/runner.py",
+              "excerpt": "from .runner_worktree import worktree as _worktree_body"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "src/sofa/runner.py",
+            "excerpt": "from .runner_worktree import worktree as _worktree_body"
+          }
+        ]
       }
     }
   },
