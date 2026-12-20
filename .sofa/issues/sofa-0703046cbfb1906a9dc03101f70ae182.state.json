@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-0703046cbfb1906a9dc03101f70ae182",
-  "rev": 17,
+  "rev": 20,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "b35e1d214ced9fe0ab72bdbd",
-    "expires": 1797746950.407779
+    "token": "42eb1f4663fa915c177e4e7f",
+    "expires": 1797751227.354989
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-0703046cbfb1906a9dc03101f70ae182",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T05:12:28Z",
+  "updated": "2026-12-20T06:22:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -86,7 +86,7 @@
         "tests/sofa/test_planner.py:9-24",
         "tests/sofa/test_planner.py ClassifierOpTests"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "e8c35c2cd60c4269904b7f6adb6ab10c",
       "approval_required": true,
       "decision": {
@@ -349,7 +349,7 @@
         "pending_guard_cases": [
           "test_a_deployment_slot_routes_at_the_declared_classifier_rates"
         ],
-        "protection_head": "db4a33a1fbbb722c1a5405ac6c4e8e70f44bf327",
+        "protection_head": "a8542e27a592c2c59f26ffbb34fa0da839e2190e",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1965,22 +1965,43 @@
             "criterion": "C3-deployments-free-rates",
             "path": "tests/sofa/test_planner.py",
             "case": "SelectModelDeploymentsTests.test_a_deployment_slot_routes_at_the_declared_classifier_rates",
-            "wrong_change": "select_model deployments branch returns {**op} keeping the planner's metered rates instead of the declared classifier rates (0,0), or drops the deployment 'd1' / base 'http://gw' / slot model binding / gateway_headers from classifier_headers",
-            "evidence": "source project_planner.py:208-214 returns op spread with base/model/deployment/gateway_headers and no rate keys; baseline 1604/1604 green so nothing fails for it today; guard must fail at protection base (rates (1.5e-06, 6e-06)) and pass at head with the fix"
+            "wrong_change": "the deployments branch of select_model keeps the planner's metered rates (1.5e-6/6e-6) instead of the declared classifier rates (0,0), or drops the deployment 'd1', the classifier gateway base 'http://gw', the slot model binding, or the classifier gateway_headers",
+            "evidence": "guard case asserts rates (0,0), deployment 'd1', base 'http://gw', model 'deploy-a' and gateway_headers {'x': '1'} from tests/sofa/test_planner.py SelectModelDeploymentsTests.OP; runner differential proof already recorded pass (case failed with implementation reverted to base, passes at head); C3's own executable check reproduces the same tuple"
           },
           {
             "criterion": "task falsifier: refusal lost (task sofa-0703046cbfb1906a9dc03101f70ae182 invariant)",
             "path": "tests/sofa/test_planner.py",
             "case": "SelectModelDeploymentsTests.test_an_unapproved_slot_still_refuses",
-            "wrong_change": "pool check dropped or refusal message changed for a slot outside classifier_deployments",
-            "evidence": "pin guard: passes at protection base and head; asserts exact documented message 'classifier not in approved pool', so any drop/weakening of the refusal fails the case; not a differential sensor"
+            "wrong_change": "the approved-pool guard in select_model is dropped or its refusal message changed, so an unapproved slot no longer raises Refused('classifier not in approved pool')",
+            "evidence": "case asserts the exact refusal message, so any drop or weakening of the pool check fails it at its own assertion; the case is a pin (passes at base and head), which is why the differential revert alone returned weak; the declared mutation supplies the deterministic fast path: apply refusal-drop at head, the case fails on its own assertion"
           },
           {
             "criterion": "task falsifier: planner route zeroed (over-broad rate zeroing)",
             "path": "tests/sofa/test_planner.py",
             "case": "SelectModelDeploymentsTests.test_slot_none_returns_the_op_unchanged_at_metered_rates",
-            "wrong_change": "rates zeroed globally or op cloned/modified for slot None, corrupting planner metering on the unchanged route",
-            "evidence": "pin guard: passes at protection base and head; pins slot None returning op unchanged at metered rates, so only an over-broad zeroing change fails it; not a differential sensor"
+            "wrong_change": "rates are zeroed globally or the op dict is cloned/modified on the slot-None (or planner-model) route, so the planner keeps metered planner metering on the unchanged route",
+            "evidence": "case pins select_model(Path('/state'), op, None) == op with metered rates 1.5e-6/6e-6 intact; a global zeroing mutation makes the returned dict differ and the assertEqual fails; the case is a pin (passes at base and head), which is why the differential revert alone returned weak; the declared mutation supplies the deterministic fast path"
+          },
+          {
+            "criterion": "C1-lint",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "the edited module or test introduces a new ruff diagnostic (unused import, undefined name, syntax error) so the pinned lint command exits nonzero",
+            "evidence": "registered inventory case executes the same pinned ruff invocation as criterion C1 over the whole tree; mutation fast path inserts an unused import into src/sofa/project_planner.py, the pinned rule set flags F401 (pinned by TestPinnedLintRuleSet.test_pinned_ruff_rule_set_flags_f401_f821_and_syntax_errors), so the case fails under the wrong change and passes without it"
+          },
+          {
+            "criterion": "C2-types",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "the edited module introduces a mypy diagnostic (undefined name, incompatible operand) in the scanned src/sofa tree so the pinned mypy command exits nonzero",
+            "evidence": "registered inventory case executes the same pinned mypy invocation as criterion C2 over src/sofa src/ottoman src/diwan; mutation fast path adds an undefined name after the select_model early-return, mypy reports Name not defined and exits nonzero, so the case fails under the wrong change and passes without it"
+          },
+          {
+            "criterion": "C5-full-suite",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "the configured check commands drop the full unfiltered unit-test suite (or the lint/type legs), so a regression in the deployments route or any other behavior ships ungated",
+            "evidence": "registered inventory case pins the process check-command set to exactly lint, types and the full unfiltered suite, so the C5 command cannot be silently narrowed; C5 itself is proven by the runner executing the suite command at head (1607/1607 green, recorded in checks) and by the C3/C1/C2 guard cases inside that run; no mutation declared because the pinned profile file carrying the commands was not supplied, so no exact preimage exists"
           }
         ],
         "implement_head": "a8542e27a592c2c59f26ffbb34fa0da839e2190e",
@@ -2071,8 +2092,7 @@
         "guard_rejections": [],
         "guard_repair_seen": [
           "321c71cf4d14e8ab78bea829379afc56f1164e253e20a94a8624a95a7ae9e755"
-        ],
-        "last_correction": "guard proof failed: task falsifier: refusal lost (task sofa-0703046cbfb1906a9dc03101f70ae182 invariant) (SelectModelDeploymentsTests.test_an_unapproved_slot_still_refuses, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 1 more line(s) | criterion C1-lint has no executed guard proof | criterion C2-types has no executed guard proof | criterion C5-full-suite has no executed guard proof"
+        ]
       }
     }
   },

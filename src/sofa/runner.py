@@ -280,8 +280,10 @@ def worktree(state, checkout, revision, name, source_file=None):
     if not repo.exists():
         git("init", "--bare", "--quiet", str(repo))
     if not tree.exists():
+        from .git_guard import worktree_admin_lock
         git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
-        git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
+        with worktree_admin_lock(repo):
+            git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
         # Routing needs at most the profile's source document, never executable repo-local OpenCode
         # configuration. A project with no source document gets an empty worktree; the model reads the
         # real revision through the read-only /source snapshot, not this directory.
