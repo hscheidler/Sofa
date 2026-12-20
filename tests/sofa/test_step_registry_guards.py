@@ -1,0 +1,113 @@
+"""Table-driven guards for the one step registry (criterion c1).
+
+The refactor must give every model step one StepSpec in
+``sofa.runner.STEP_REGISTRY`` and make all four surfaces read it:
+``answer_schema`` (schema keys), ``bundle_for_step`` (contract, style,
+delivery mode), ``validate_step`` (edit-surface exemption) and
+``result`` (delivery handling). Every case is red on the base tree,
+where these surfaces are scattered literals, and green once the
+registry exists; the runner proves that differentially.
+"""
+
+import unittest
+
+import sofa.delivery as delivery
+import sofa.planning as planning
+import sofa.runner as runner
+
+CATEGORY_ONLY_STEP = "separate-defects"
+HUMAN_FACING_STEPS = frozenset({"adversarial-review", "review-prepare"})
+EDIT_SURFACE_STEPS = frozenset({"implement", "merge-conflict"})
+ANSWER_EXTRA_KEYS = frozenset({"drive_by"})
+REPORT_BLOCKS = frozenset(runner.FIELDS)
+
+
+def step_universe():
+    """Every model step the surfaces must agree over.
+
+    Read from the contract tables the refactor does not own, so a
+    registry that drops a step cannot agree with a universe that
+    still ships its contract.
+    """
+    return set(planning.CONTRACTS) | set(delivery.DELIVERY_CONTRACTS) | {
+        CATEGORY_ONLY_STEP,
+    }
+
+
+def registry():
+    table = getattr(runner, "STEP_REGISTRY", None)
+    if table is None:
+        raise AssertionError("sofa.runner exposes no STEP_REGISTRY")
+    return table
+
+
+class StepRegistryAgreement(unittest.TestCase):
+    """The step registry is the single source for step taxonomy."""
+
+    def test_registry_covers_every_step_and_schema_keys_agree(self):
+        specs = registry()
+        self.assertEqual(set(specs), step_universe())
+        for step in sorted(specs):
+            schema = runner.answer_schema({"step": step})
+            step_keys = set(schema["properties"]) - REPORT_BLOCKS - ANSWER_EXTRA_KEYS
+            self.assertEqual(set(schema["required"]), step_keys, step)
+            self.assertEqual(set(specs[step].schema_keys), step_keys, step)
+        self.assertIn(
+            "drive_by", runner.answer_schema({"step": "implement"})["properties"])
+        for step in sorted(set(specs) - {"implement"}):
+            self.assertNotIn(
+                "drive_by",
+                runner.answer_schema({"step": step})["properties"],
+                step,
+            )
+
+    def test_registry_contract_and_delivery_mode_agree(self):
+        specs = registry()
+        for step in sorted(specs):
+            spec = specs[step]
+            self.assertTrue(spec.contract.strip(), step)
+            if step == CATEGORY_ONLY_STEP:
+                self.assertFalse(spec.delivery, step)
+            elif step in planning.CONTRACTS:
+                self.assertEqual(spec.contract, planning.CONTRACTS[step], step)
+                self.assertFalse(spec.delivery, step)
+            else:
+                self.assertEqual(
+                    spec.contract, delivery.DELIVERY_CONTRACTS[step], step)
+                self.assertTrue(spec.delivery, step)
+
+    def test_registry_human_facing_flags_agree_with_prompt_style(self):
+        specs = registry()
+        self.assertEqual(
+            frozenset(s for s in specs if specs[s].human_facing),
+            HUMAN_FACING_STEPS,
+        )
+        for step in sorted(specs):
+            spec = specs[step]
+            self.assertEqual(
+                runner.internal_style(step),
+                "" if spec.human_facing else runner.INTERNAL_STYLE,
+                step,
+            )
+
+    def test_registry_edit_surface_agrees_with_the_citation_exemption(self):
+        specs = registry()
+        self.assertEqual(
+            frozenset(s for s in specs if specs[s].edit_surface),
+            EDIT_SURFACE_STEPS,
+        )
+        self.assertTrue(runner._edit_surface(
+            {"edits": [{"path": "src/a.py", "old": "b", "new": "c"}]}))
+        self.assertFalse(runner._edit_surface({"edits": "none"}))
+
+    def test_delivery_criteria_switch_follows_the_registry(self):
+        specs = registry()
+        for step in sorted(s for s in step_universe() if specs[s].delivery):
+            entry = {"criteria": [{"id": "1", "evidence": "e"}]}
+            if step == "implement":
+                kept = runner._delivery_result(dict(entry), step)
+                self.assertEqual(kept["criteria"], entry["criteria"], step)
+            else:
+                with self.assertRaises(ValueError) as raised:
+                    runner._delivery_result(dict(entry), step)
+                self.assertIn("criteria", str(raised.exception), step)
