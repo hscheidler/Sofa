@@ -126,19 +126,22 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
 - **Sidebar agent (shipped in M3 as Assistant):** the sidebar is a browser frontend for an
   OpenCode session managed by the server-side bridge in `src/sofa/dashboard_agent.py`, outside the
   read-only handler. `OpenCodeRunner` tracks the managed OpenCode CLI child, reuses one session
-  id, defaults to `opencode/deepseek-v4.1-flash-free` unless `SOFA_DASHBOARD_AGENT_MODEL` overrides
-  it, and passes the model name to the UI; its header shows that model name (the green status dot
-  alone signals live connection) and bubbles carry only message text without user name or date.
-  OpenCode error events (for example a provider free-usage limit) surface their message instead
-  of a generic exit-status error. The bridge starts/stops with the server lifetime and reports
-  missing-binary state as text. A same-origin panel talks to the bridge: every page load/filter
-  change POSTs an allow-listed context update (`tab`, `path`, `title`, `filters`, `visible`,
-  `selected`, `timezone`, bounded values; secret-like keys are dropped), assistant messages
-  stream over Server-Sent Events at `/api/agent/events`, and the agent may propose a control
-  action only as a pending card. A delegated write runs only through `/api/agent/confirm` after
-  explicit operator confirmation. The bridge keeps model credentials and session state
-  server-side and sends no credentials to the browser. The panel is always present in the layout
-  (no top-bar toggle button).
+  id, and takes its default model route from the registry's `assistant` pool
+  (`openrouter/deepseek/deepseek-v4.1-flash-1214`, declared by `assistant_pool` in
+  `config/models/models.yaml` and resolved through `model_pools.resolve`); the provider is injected
+  into OpenCode from the operator gateway env file or environment key, with tools denied, and
+  `SOFA_DASHBOARD_AGENT_MODEL` overrides the route. It passes the model name to the UI; its header
+  shows that model name (the green status dot alone signals live connection) and bubbles carry
+  only message text without user name or date. OpenCode error events (for example a provider
+  free-usage limit) surface their message instead of a generic exit-status error. The bridge
+  starts/stops with the server lifetime and reports missing-binary state as text. A same-origin
+  panel talks to the bridge: every page load/filter change POSTs an allow-listed context update
+  (`tab`, `path`, `title`, `filters`, `visible`, `selected`, `timezone`, bounded values;
+  secret-like keys are dropped), assistant messages stream over Server-Sent Events at
+  `/api/agent/events`, and the agent may propose a control action only as a pending card. A
+  delegated write runs only through `/api/agent/confirm` after explicit operator confirmation.
+  The bridge keeps model credentials and session state server-side and sends no credentials to
+  the browser. The panel is always present in the layout (no top-bar toggle button).
 - **Data storage:** the existing work-item store and read-only SQLite ledger. No new database,
   queue, search index or schema change is added. The dashboard keeps bounded in-process memoized
   read projections keyed by the ledger main/WAL file stat (and the ledger_dashboard projection
@@ -317,11 +320,15 @@ and redirect `303` to the local previous page on success. A foreign or cross-sit
 | `guidance` | `record_operator_guidance` in `src/sofa/decisions.py` — records steering guidance on the work item for delivery at the next step boundary |
 | `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
 
-The System Status controls expose only the lifecycle choices an operator needs in two cards: the
-Controller controls card shows a vertical Start form when stopped/unreachable or Stop when
-running, and a separate Update card drains, deploys the latest build and starts. Reasons are
+The System Status controls expose only the lifecycle choices an operator needs: the Controller
+controls card shows a vertical Start form when stopped/unreachable or Stop when running, with an
+Update sub-card inside the same card that drains, deploys the latest build and starts. Reasons are
 optional for Start/Stop/Update. Pause/resume and restart remain accepted by `/api/control` for API
-compatibility, while the console UI no longer shows them.
+compatibility, while the console UI no longer shows them. `update` resolves the shipped installer
+through `src/sofa/deploy.py` (the importable top-level module or the checkout's
+`src/install/install.py` fallback) and ships `install.py` beside the installed library. A graceful
+stop reports `state: draining` in `sofa status` while workers drain, then `state: stopped`; the
+console shows `controller draining` in the top bar instead of hiding the shutdown in progress.
 
 The control surface records the console's pause as an `operator pause: <reason>` ledger pause so
 `resume` can distinguish it from a budget or reconciliation pause, and `resume` refuses any pause
@@ -361,34 +368,39 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   reads `Intl.DateTimeFormat().resolvedOptions().timeZone`, stores it in `sofa_timezone`, sends it
   to the Assistant context, and localizes every `<time data-timestamp=...>` element.
 
-- **Current System Status (shipped):** controller running/stopped/unreachable chip in the top bar
-  on every tab, metric cards for work items, in-progress/waiting, done/failed runs, ledger spend,
-  remaining provider budget and runway, open alarms, code-review progress and throughput;
-  Controller controls card (vertical Start when stopped, Stop when running; optional reason) plus
-  a separate Update card (drain, deploy latest build, start; optional reason — no pause/resume);
-  daily spend/outcome chart with burn goal line and ledger event markers; queue/step charts;
-  provider mix chart; Active steps table with title/type/step only (no transcript); recent runs
-  with titles; alarms card; live snapshot tables. The former hero/Live Operations box is removed;
-  navigation is in the tab header.
-- **Inputs (shipped):** dropdown enumeration filters, one-week daily intake line charts for
-  queues and work types, filtered/paged input list sorted by the system's execution order
-  (priority, started issue, age, attempts; sortable headers override), actual next step shown,
-  and a snapshot of input queues. The `waiting` column shows the count of open tasks blocked by
-  that item (tasks waiting for it to finish), not a boolean self-waiting flag. Inline item
-  editing is deferred to its own audited write delegate.
+- **Current System Status (shipped):** controller running/draining/stopped/unreachable chip in
+  the top bar on every tab, metric cards for work items, in-progress/waiting, done/failed runs,
+  ledger spend, remaining provider budget and runway, open alarms, code-review progress and
+  throughput; Controller controls card (vertical Start when stopped, Stop when running; optional
+  reason) containing an Update sub-card (drain, deploy latest build, start; optional reason — no
+  pause/resume); daily spend/outcome chart with burn goal line and ledger event markers;
+  queue/step charts; provider mix chart; Active steps table with title/type/step only (no
+  transcript); recent runs with titles; alarms card; live snapshot tables. The former
+  hero/Live Operations box is removed; navigation is in the tab header.
+- **Inputs (shipped):** dropdown enumeration filters for queue/step/type/priority (no status
+  filter; only open items appear here), one-week daily intake line charts for queues and work
+  types, filtered/paged input list sorted by the system's execution order (priority, started
+  issue, age, attempts; sortable headers override), actual next step shown, and a snapshot of
+  input queues. The `waiting` column shows the count of open tasks blocked by that item (tasks
+  waiting for it to finish), not a boolean self-waiting flag. Inline item editing is deferred to
+  its own audited write delegate.
 - **In Progress (shipped):** step/type/priority/model dropdown filters (no always-single status or
   queue filter), priority/step charts, filtered/paged in-progress list without status or queue
   columns, with model shown instead, guidance and observer-retrospective controls per item
   (renamed clearly, delivered at the next step boundary), and active-step visibility.
 - **Completed Work (shipped):** outcome summary matching `sofa report`'s closing-reason counts
   (`abandoned`, `done`, `duplicate`, `fixed-directly`, `not-a-defect`, `not-reproducible`, `other`,
-  `superseded`), dropdown filters for closing reason/type/priority only (no queue/step/status),
-  and a completed table with title, priority, local closed time, closing-reason category plus raw
-  detail, parent issue and parent task progress (`completed/total done, left`), with sortable
-  headers; daily spend/outcome chart, provider/model spend doughnut, workflow-step cost
-  attribution, throughput, waste/retry counts, spend per closed run, age summary and item-level
-  cost rows; revert/coverage/follow-up series still lack a recorded field and remain deferred
-  below.
+  `superseded`) and recomputed for the selected hierarchy and time window; outcome chips are
+  filter-shortcut links (clicking one toggles the closing-reason filter); a hierarchy toggle
+  switches between issue-level entries (the report's source issues) and tasks/chores, and a time
+  dropdown filters closed work to the last hour, last day or last week; dropdown filters cover
+  closing reason/type/priority only (no queue/step/status), with a completed table showing title,
+  priority, local closed time, closing-reason category plus raw detail, parent issue and parent
+  task progress (`completed/total done, left`) and sortable headers. Spend charts show the last
+  seven days as daily stacked bars segmented by model (per model and per workflow step), plus a
+  daily spend/outcome line chart, throughput, waste/retry counts, spend per closed run, age
+  summary and item-level cost rows; revert/coverage/follow-up series still lack a recorded field
+  and remain deferred below.
 - **Inbox (shipped single decision inbox):** one card per waiting decision ordered by deadline;
   each card summarises Current situation, Problem to solve, Question, keeps a compact relative
   deadline (`7days`), and shows a Recommendation with justification and its source badge
@@ -401,16 +413,20 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   showing measures, accepted merges, spend, unfinished/parked counts, quality cohorts and
   sample-size/run detail, with damaged checkpoints reported as error cards.
 - **Settings (shipped read-only):** paths/project table, provider and ledger-pool budget cards
-  with burn/runway, project configuration inventory, provider spend chart/table. Mutation of
-  providers, budgets, models and workflow graphs still has no write contract.
+  with burn/runway, a Model pools table listing each registry pool with its currently configured
+  route (classification/decision/implementation/verification plus the Assistant pool), project
+  configuration inventory, provider spend chart/table. Mutation of providers, budgets, models and
+  workflow graphs still has no write contract.
 - **Assistant sidebar (shipped M3 bridge + UI):** the always-visible Sofa Assistant browser panel
   for the server-managed OpenCode session in `src/sofa/dashboard_agent.py`. It answers operator
-  questions, receives automatic allow-listed page-context updates on load/filter changes, streams
-  replies over SSE, shows the active model name beside a green connection dot, renders bubbles
-  without user names or dates, and puts proposed control actions in confirmation cards; only an
-  explicit confirmation delegates a write through `ControlSurface`. Proposal actions are
-  allow-listed and rejected proposals make no call. OpenCode error events surface their actual
-  message. It is named Assistant rather than Copilot to avoid trademark confusion.
+  questions using the registry `assistant` pool route
+  (`openrouter/deepseek/deepseek-v4.1-flash-1214`), receives automatic allow-listed page-context
+  updates on load/filter changes, streams replies over SSE, shows the active model name beside a
+  green connection dot, renders bubbles without user names or dates, and puts proposed control
+  actions in confirmation cards; only an explicit confirmation delegates a write through
+  `ControlSurface`. Proposal actions are allow-listed and rejected proposals make no call.
+  OpenCode error events surface their actual message. It is named Assistant rather than Copilot to
+  avoid trademark confusion.
 
 Cross-cutting UI gaps that must be resolved before these screens are designed in detail:
 
@@ -460,15 +476,18 @@ These are open decisions or missing capabilities, not silently assumed behavior:
 6. **OpenCode Assistant sidebar bridge (shipped M3).** `src/sofa/dashboard_agent.py` owns the
    allow-listed context schema (`tab`, `path`, `title`, `filters`, `visible`, `selected`, bounded
    values), SSE event stream, managed OpenCode runner/session tracking, and confirmation-only
-   proposal execution. Still open: OpenCode host/model credential placement beyond the operator's
-   CLI environment, session retention across dashboard restarts, and multi-client session sharing.
+   proposal execution. Its default model is the registry assistant pool route, whose provider key
+   is read server-side from the dashboard environment or the operator gateway env file; still
+   open: session retention across dashboard restarts and multi-client session sharing.
 7. **Screens and read projections (shipped read panels).** System Status, Inputs, In Progress,
    Completed Work, Inbox, Experiments and Settings render M3 projections. Fields still not
    recorded remain deferred: per-agent/model concurrency state, review success-rate series,
    revert/coverage/follow-up history, queue-wait age series, and alarm channel delivery.
-8. **Service packaging.** Decided for the MVP: manual `sofa dashboard` start and Ctrl-C stop.
-   OS service/autostart, single-instance and port persistence, log rotation and launch at boot are
-   deferred unless the requirement changes; packaging across Windows/Linux/macOS is not verified.
+8. **Service packaging.** Decided for the MVP: manual `sofa dashboard` start on the stable project
+   port and Ctrl-C stop, with single-instance enforcement and the dashboard status record under
+   the private project state directory. OS service/autostart, port persistence beyond the stable
+   default, log rotation and launch at boot are deferred unless the requirement changes; packaging
+   across Windows/Linux/macOS is not verified.
 9. **Route error and concurrency semantics.** The handler answers `405` for the wrong method on a
    known route and `404` for an unknown path; the loopback HTTP server handles connections in
    threads with no shared request state, while write-action concurrency against the controller and

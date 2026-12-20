@@ -103,6 +103,9 @@ def install(source, prefix, gateway=False):
 
     for src, destination in package_files(source):
         put(src, lib / destination)
+    # Keep the shipped installer importable from an installed libexec too: deploy.install() resolves
+    # this top-level module at update time, and an old installed prefix may not have it yet.
+    put(Path(__file__).resolve(), lib / "install.py")
     # Static dashboard assets (vendored Chart.js, local CSS and JS) live beside the module so
     # the loopback server serves them without any CDN or release-time network fetch.
     assets = source / "src" / "sofa" / "assets"

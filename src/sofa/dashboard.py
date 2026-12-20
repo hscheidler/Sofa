@@ -33,7 +33,7 @@ import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http import server as http_server
 from pathlib import Path
 from typing import Any, cast
@@ -51,6 +51,7 @@ RETRY_LABEL = "sofa:retry"
 RECENT_LIMIT = 5
 CONTROLLER_STOPPED = "controller stopped"
 CONTROLLER_RUNNING = "controller running"
+CONTROLLER_DRAINING = "controller draining"
 CONTROLLER_UNREACHABLE = "controller unreachable"
 DEFAULT_PAGE_SIZE = 25
 MAX_PAGE_SIZE = 100
@@ -235,6 +236,14 @@ def _execution_ranks(issues: Sequence[Any]) -> dict[str, int]:
     ordered = sorted(enumerate(issues), key=lambda pair: (key(pair[1]), pair[0]))
     return {str(_field(issue, "id", "") or ""): index
             for index, (_original, issue) in enumerate(ordered)}
+
+
+def _completed_hierarchy(issue: Any) -> str:
+    """Issue-level entries are source issues without a parent; generated work is task/chore."""
+    sofa = _metadata(issue).get("sofa")
+    if isinstance(sofa, Mapping) and sofa.get("source") and not sofa.get("parent"):
+        return "issue"
+    return "task"
 
 
 def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None,
@@ -470,6 +479,7 @@ def _completed_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
             "waiting_count": 0,
             "close_reason": str(_field(issue, "close_reason") or ""),
             "closing_reason": str(report.outcome(issue)),
+            "hierarchy": _completed_hierarchy(issue),
             "closed_at": str(_field(issue, "closed_at") or ""),
             "parent_title": titles.get(parent, "") if parent else "",
             "tasks_completed": completed,
@@ -755,6 +765,8 @@ def _controller_status(repo: Path | str | None) -> tuple[str, Any, str]:
         return CONTROLLER_UNREACHABLE, None, str(exc) or type(exc).__name__
     if status is None:
         return CONTROLLER_STOPPED, None, ""
+    if isinstance(status, Mapping) and status.get("state") == "draining":
+        return CONTROLLER_DRAINING, status, ""
     return CONTROLLER_RUNNING, status, ""
 
 
@@ -1184,10 +1196,15 @@ def _filter_options(rows: Sequence[Any], keys: Sequence[str] | None = None) -> d
 
 def _render_filter_form(path: str, filters: Mapping[str, str], page_size: str,
                         options: Mapping[str, Sequence[str]] | None = None,
-                        keys: Sequence[str] | None = None) -> list[str]:
+                        keys: Sequence[str] | None = None, *,
+                        hidden: Mapping[str, Any] | None = None,
+                        extras: Sequence[tuple[str, str, str, Sequence[tuple[str, str]]]] = ()) -> list[str]:
     options = options or {}
     keys = tuple(keys) if keys is not None else FILTER_KEYS
     lines = [f'<form class="filters" method="get" action="{_esc(path)}">']
+    for name, value in (hidden or {}).items():
+        if value not in (None, ""):
+            lines.append(f'<input type="hidden" name="{_esc(str(name))}" value="{_esc(str(value))}">')
     for key in keys:
         values = list(options.get(key) or [])
         current = filters.get(key, "")
@@ -1198,6 +1215,12 @@ def _render_filter_form(path: str, filters: Mapping[str, str], page_size: str,
         for value in values:
             selected = " selected" if value == current else ""
             lines.append(f'<option value="{_esc(value)}"{selected}>{_esc(value)}</option>')
+        lines.append("</select></label>")
+    for name, label, current, choices in extras:
+        lines.append(f'<label>{_esc(label)} <select name="{_esc(name)}">')
+        for value, text in choices:
+            selected = " selected" if value == current else ""
+            lines.append(f'<option value="{_esc(value)}"{selected}>{_esc(text)}</option>')
         lines.append("</select></label>")
     if page_size:
         lines.append(f'<input type="hidden" name="page_size" value="{_esc(page_size)}">')
@@ -1596,6 +1619,133 @@ def _intake_chart(snapshot: Mapping[str, Any], kind: str) -> dict[str, Any] | No
     }
 
 
+CHART_PALETTE = ["#22d3ee", "#818cf8", "#c084fc", "#34d399", "#fbbf24",
+                 "#fb7185", "#60a5fa", "#f472b6", "#2dd4bf", "#a3e635"]
+
+
+def _week_series(snapshot: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    series = [row for row in snapshot.get("series") or [] if isinstance(row, Mapping)]
+    return series[-7:]
+
+
+def _daily_model_spend_chart(snapshot: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Last seven days of settled spend as daily stacked bars, one segment per model."""
+    week = _week_series(snapshot)
+    if not week:
+        return None
+    labels = [str(row.get("day") or "") for row in week]
+
+    def model_map_of(row: Mapping[str, Any]) -> Mapping[str, Any]:
+        mapping = row.get("models")
+        return mapping if isinstance(mapping, Mapping) else {}
+
+    models = sorted({
+        str(model) for row in week
+        for model, cost in model_map_of(row).items()
+        if float(cost or 0) > 0
+    })
+    total_only = not models
+    if total_only:
+        if not any(float(row.get("cost_usd") or 0) > 0 for row in week):
+            return None
+        models = ["all models"]
+
+    def value(row: Mapping[str, Any], model: str) -> float:
+        if total_only:
+            return float(row.get("cost_usd") or 0)
+        return float(model_map_of(row).get(model) or 0)
+
+    datasets = []
+    for index, model in enumerate(models):
+        color = CHART_PALETTE[index % len(CHART_PALETTE)]
+        datasets.append({
+            "label": model, "data": [value(row, model) for row in week],
+            "backgroundColor": color + "cc", "borderColor": color, "borderWidth": 1,
+            "stack": "spend",
+        })
+    return {
+        "id": "provider-spend", "title": "Daily spend by model (last 7 days)", "type": "bar", "wide": True,
+        "sub": "Settled ledger spend per day over the last week, stacked by model.",
+        "data": {"labels": labels, "datasets": datasets},
+        "options": {
+            "plugins": {"legend": {"display": True, "position": "bottom"}},
+            "scales": {
+                "x": {"stacked": True, "grid": {"display": False},
+                      "ticks": {"maxRotation": 0, "maxTicksLimit": 7}},
+                "y": {"stacked": True, "beginAtZero": True,
+                      "title": {"display": True, "text": "USD"},
+                      "grid": {"color": "rgba(148,163,184,.10)"}},
+            },
+        },
+        "overlays": {"goalLines": [], "events": []},
+    }
+
+
+def _daily_step_spend_chart(snapshot: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Last seven days of spend grouped by workflow step, each step stacked by model."""
+    week = _week_series(snapshot)
+    if not week:
+        return None
+    labels = [str(row.get("day") or "") for row in week]
+    steps: set[str] = set()
+    models: set[str] = set()
+
+    def step_map_of(row: Mapping[str, Any]) -> Mapping[str, Any]:
+        step_map = row.get("steps")
+        return step_map if isinstance(step_map, Mapping) else {}
+
+    for row in week:
+        for step, model_costs in step_map_of(row).items():
+            steps.add(str(step))
+            if isinstance(model_costs, Mapping):
+                for model, cost in model_costs.items():
+                    if float(cost or 0) > 0:
+                        models.add(str(model))
+    if not steps or not models:
+        return _step_cost_chart(snapshot)
+    model_order = sorted(models)
+    color_for = {model: CHART_PALETTE[index % len(CHART_PALETTE)]
+                 for index, model in enumerate(model_order)}
+
+    datasets = []
+    for step in sorted(steps):
+        step_models: set[str] = set()
+        for row in week:
+            model_costs = step_map_of(row).get(step)
+            if isinstance(model_costs, Mapping):
+                step_models.update(str(model) for model, cost in model_costs.items()
+                                   if float(cost or 0) > 0)
+        for model in sorted(step_models):
+            color = color_for.get(model, CHART_PALETTE[0])
+            data = []
+            for row in week:
+                model_costs = step_map_of(row).get(step)
+                data.append(float(model_costs.get(model) or 0)
+                            if isinstance(model_costs, Mapping) else 0)
+            datasets.append({
+                "label": f"{step} · {model}", "data": data,
+                "backgroundColor": color + "cc", "borderColor": color, "borderWidth": 1,
+                "stack": str(step),
+            })
+    return {
+        "id": "step-cost", "title": "Spend by workflow step over time (last 7 days)",
+        "type": "bar", "wide": True,
+        "sub": "Daily settled spend over the last week grouped by workflow step, stacked by model.",
+        "data": {"labels": labels, "datasets": datasets},
+        "options": {
+            "plugins": {"legend": {"display": True, "position": "bottom"}},
+            "scales": {
+                "x": {"stacked": True, "grid": {"display": False},
+                      "ticks": {"maxRotation": 0, "maxTicksLimit": 7}},
+                "y": {"stacked": True, "beginAtZero": True,
+                      "title": {"display": True, "text": "USD"},
+                      "grid": {"color": "rgba(148,163,184,.10)"}},
+            },
+        },
+        "overlays": {"goalLines": [], "events": []},
+    }
+
+
 def _charts_for_tab(snapshot: Mapping[str, Any], active: str) -> list[dict[str, Any]]:
     charts: list[dict[str, Any]] = []
     metrics = _mapping_of(snapshot.get("metrics"))
@@ -1623,11 +1773,11 @@ def _charts_for_tab(snapshot: Mapping[str, Any], active: str) -> list[dict[str, 
         if chart := _count_chart("step-chart", "In-progress by step", metrics.get("steps"), horizontal=True):
             charts.append(chart)
     elif active == "completed":
+        if chart := _daily_model_spend_chart(snapshot):
+            charts.append(chart)
+        if chart := _daily_step_spend_chart(snapshot):
+            charts.append(chart)
         if chart := _series_chart(snapshot):
-            charts.append(chart)
-        if chart := _providers_chart(snapshot):
-            charts.append(chart)
-        if chart := _step_cost_chart(snapshot):
             charts.append(chart)
     elif active == "settings":
         if chart := _providers_chart(snapshot):
@@ -1646,6 +1796,13 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
         rows = [dict(row) for row in rows
                 if isinstance(row, Mapping) and str(row.get("status") or "") == "in_progress"]
         filter_keys = ("step", "type", "priority", "model")
+        matched, filters, waiting = _filter_rows(rows, query, None, filter_keys)
+    elif tab == "inputs":
+        # Inputs is the open-intake view: closed and in-progress items belong to other tabs, and
+        # a status filter here would only let an operator ask for rows this view never owns.
+        rows = [dict(row) for row in rows
+                if isinstance(row, Mapping) and str(row.get("status") or "") == "open"]
+        filter_keys = ("queue", "step", "type", "priority")
         matched, filters, waiting = _filter_rows(rows, query, None, filter_keys)
     else:
         matched, filters, waiting = _filter_rows(rows, query, LIST_TABS.get(tab))
@@ -1703,39 +1860,114 @@ def _completed_rows_from_snapshot(snapshot: Mapping[str, Any]) -> list[dict[str,
             continue
         derived.append({**dict(row), "close_reason": row.get("close_reason", ""),
                         "closing_reason": row.get("closing_reason") or row.get("close_reason") or "closed-without-reason",
+                        "hierarchy": row.get("hierarchy") or "issue",
                         "closed_at": row.get("closed_at", ""), "parent_title": "",
                         "tasks_completed": 0, "tasks_total": 0, "tasks_left": 0})
     return derived
 
 
+COMPLETED_LEVELS = (("issues", "Issues"), ("tasks", "Tasks/chores"))
+COMPLETED_TIMES = (("", "All time"), ("hour", "Last hour"), ("day", "Last day"), ("week", "Last week"))
+COMPLETED_WINDOWS = {"hour": timedelta(hours=1), "day": timedelta(days=1), "week": timedelta(days=7)}
+
+
+def _completed_instant(value: Any) -> datetime | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
+
+
+def _in_completed_window(value: Any, window: str, now: datetime | None = None) -> bool:
+    if not window:
+        return True
+    moment = _completed_instant(value)
+    if moment is None:
+        return False
+    delta = COMPLETED_WINDOWS.get(window)
+    if delta is None:
+        return True
+    return moment >= (now or datetime.now(timezone.utc)) - delta
+
+
 def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
                           token: str = "") -> list[str]:
     rows = _completed_rows_from_snapshot(snapshot)
-    matched, filters, _waiting = _filter_rows(rows, query, None, COMPLETED_FILTER_KEYS)
+    path = "/completed"
+    level = _query_value(query, "level") or "issues"
+    if level not in {key for key, _label in COMPLETED_LEVELS}:
+        level = "issues"
+    window = _query_value(query, "time")
+    if window not in COMPLETED_WINDOWS:
+        window = ""
+    hierarchy = "issue" if level == "issues" else "task"
+    rows = [row for row in rows if str(row.get("hierarchy") or "issue") == hierarchy]
+    rows = [row for row in rows if _in_completed_window(row.get("closed_at"), window)]
+    filters = {key: _query_value(query, key) for key in COMPLETED_FILTER_KEYS}
+    facet_rows = [
+        row for row in rows
+        if all(not filters[key] or str(row.get(key, "")) == filters[key]
+               for key in ("type", "priority"))
+    ]
+    summary_counts: dict[str, int] = {}
+    for row in facet_rows:
+        reason = str(row.get("closing_reason") or "closed-without-reason")
+        summary_counts[reason] = summary_counts.get(reason, 0) + 1
+    matched = [
+        row for row in facet_rows
+        if not filters["closing_reason"]
+        or str(row.get("closing_reason") or "") == filters["closing_reason"]
+    ]
     sort, order = _sort_state(query, "closed_at", "desc")
     matched = _sort_rows(matched, sort, order)
     page_rows, page, _page_size, total, pages = _paginate_rows(matched, query)
-    path = "/completed"
     page_size = _query_value(query, "page_size")
     filter_params = {key: filters[key] for key in COMPLETED_FILTER_KEYS if filters.get(key)}
+    filter_params["level"] = level
+    if window:
+        filter_params["time"] = window
     if page_size:
         filter_params["page_size"] = page_size
     lines = _render_charts(_charts_for_tab(snapshot, "completed"))
     lines.append('<section class="card"><div class="card-head"><div><h2>Completed Work</h2>'
                  '<div class="card-sub">Closing reason, outcome totals and parent-task progress.</div>'
                  '</div></div>')
-    summary = snapshot.get("completed_summary")
-    summary_rows = [row for row in summary or [] if isinstance(row, Mapping)] if isinstance(summary, Sequence) else []
-    if summary_rows:
+    toggle_params = {**filter_params, "sort": sort, "order": order}
+    lines.append('<nav class="level-toggle" aria-label="Completed work hierarchy level"><span class="muted">'
+                 'Hierarchy level:</span>')
+    for key, label in COMPLETED_LEVELS:
+        active = key == level
+        href = _url_for(path, {**toggle_params, "level": key})
+        current_attr = ' aria-current="page"' if active else ""
+        lines.append(f'<a class="level-link{" active" if active else ""}" href="{_esc(href)}"'
+                     f'{current_attr}>{_esc(label)}</a>')
+    lines.append("</nav>")
+    if summary_counts:
         lines.append('<div class="outcome-grid">')
-        for row in summary_rows:
-            reason = str(row.get("reason") or "")
-            count = row.get("count") or 0
-            lines.append(f'<div class="outcome-chip"><span class="metric-value">{_esc(_format_count(count))}</span>'
-                         f'<span class="metric-label">{_esc(reason)}</span></div>')
+        for reason in sorted(summary_counts):
+            count = summary_counts[reason]
+            selected = filters["closing_reason"] == reason
+            shortcut = _url_for(path, {
+                **toggle_params,
+                "closing_reason": "" if selected else reason,
+            })
+            lines.append(
+                f'<a class="outcome-chip{" active" if selected else ""}" href="{_esc(shortcut)}"'
+                f' aria-pressed="{"true" if selected else "false"}">'
+                f'<span class="metric-value">{_esc(_format_count(count))}</span>'
+                f'<span class="metric-label">{_esc(reason)}</span></a>'
+            )
         lines.append("</div>")
-    lines.extend(_render_filter_form(path, filters, page_size, _filter_options(rows, COMPLETED_FILTER_KEYS),
-                                     keys=COMPLETED_FILTER_KEYS))
+    lines.extend(_render_filter_form(
+        path, filters, page_size,
+        _filter_options(rows, COMPLETED_FILTER_KEYS), keys=COMPLETED_FILTER_KEYS,
+        hidden={"level": level},
+        extras=[("time", "Time", window, COMPLETED_TIMES)],
+    ))
     lines.append(
         f"<p>Showing {len(page_rows):,} of {total:,} item(s); page {page:,} of {pages:,}.</p>"
     )
@@ -1887,6 +2119,26 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
     for label, value in budget_rows:
         lines.append(f'<div class="kv"><dt>{_esc(label)}</dt><dd>{_esc(value)}</dd></div>')
     lines.append("</dl></section>")
+    pools = [row for row in settings.get("model_pools") or [] if isinstance(row, Mapping)]
+    lines.append('<section class="snapshot-block"><h2>Model pools</h2>')
+    if pools:
+        lines.append('<div class="table-scroll"><table><thead><tr><th>pool</th>'
+                     '<th>configured model</th><th>provider</th><th>members</th></tr></thead><tbody>')
+        for row in pools:
+            raw_members = row.get("members")
+            members = (list(raw_members) if isinstance(raw_members, Sequence)
+                       and not isinstance(raw_members, (str, bytes)) else [])
+            members_text = ", ".join(str(member) for member in members if isinstance(member, str))
+            lines.append(
+                f"<tr><td>{_esc(row.get('pool') or '')}</td>"
+                f"<td class=\"path\">{_esc(row.get('route') or row.get('model') or '')}</td>"
+                f"<td>{_esc(row.get('provider') or '')}</td>"
+                f"<td>{_esc(members_text)}</td></tr>"
+            )
+        lines.append("</tbody></table></div>")
+    else:
+        lines.append('<div class="card-sub">No model-pool registry found.</div>')
+    lines.append("</section>")
     config = _mapping_of(settings.get("project_config"))
     lines.append('<section class="snapshot-block"><h2>Project configuration</h2>')
     if config:
@@ -1916,7 +2168,7 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
 
 def _render_controller_controls(snapshot: Mapping[str, Any], token: str = "") -> list[str]:
     state = str(snapshot.get("controller") or "").lower()
-    running = "running" in state and "stopped" not in state
+    running = ("running" in state or "draining" in state) and "stopped" not in state
     form = [
         '<form class="control controller-form" method="post" action="/api/control">',
         _token_input(token),
@@ -1996,6 +2248,8 @@ def _controller_class(state: str) -> str:
         return "unreachable"
     if "stopped" in lower or "unavailable" in lower:
         return "stopped"
+    if "draining" in lower:
+        return "draining"
     return "running"
 
 
@@ -2088,12 +2342,12 @@ def _render_status_page(snapshot: Mapping[str, Any], token: str,
                  '<div class="card-sub">Start launches a stopped controller; Stop drains it gracefully. '
                  'Reason is optional.</div></div></div><div class="controls">')
     lines.extend(_render_controller_controls(snapshot, token))
-    lines.append("</div></section>")
-    lines.append('<section class="card"><div class="card-head"><div><h2>Update</h2>'
+    lines.append("</div>")
+    lines.append('<div class="sub-card"><div class="card-head"><div><h3>Update</h3>'
                  '<div class="card-sub">Drains the controller, deploys the latest build, then starts it. '
                  'Reason is optional.</div></div></div><div class="controls">')
     lines.extend(_render_update_control(token))
-    lines.append("</div></section>")
+    lines.append("</div></div></section>")
     lines.extend(_render_charts(_charts_for_tab(snapshot, "status")))
     lines.extend(_render_active_steps_card(snapshot, query, sort, order))
     lines.extend(_render_recent_card(snapshot, query, sort, order))

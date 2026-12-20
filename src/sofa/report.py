@@ -418,6 +418,15 @@ def ledger_dashboard(path, *, days=14):
                     rid_s = str(rid)
                     run_cost[rid_s] = int(cost or 0)
                     run_tokens[rid_s] = int(tokens or 0)
+            run_model_cost: dict[str, list[tuple[str, int]]] = {}
+            if {"state", "cost", "route", "run"} <= req_cols:
+                for rid, model, cost in db.execute(
+                        "SELECT run, COALESCE(json_extract(route,'$.model'),'unknown'),"
+                        " COALESCE(SUM(cost),0) FROM requests"
+                        " WHERE state='settled' AND run IS NOT NULL GROUP BY 1,2"):
+                    if rid is None:
+                        continue
+                    run_model_cost.setdefault(str(rid), []).append((str(model), int(cost or 0)))
             for rid, cost in run_cost.items():
                 meta = meta_by_id.get(rid)
                 if meta is None:
@@ -446,7 +455,8 @@ def ledger_dashboard(path, *, days=14):
                     rid_s = str(rid)
                     id_day[rid_s] = day
                     rec = by_day.setdefault(day, {"done": 0, "failed": 0, "runs": 0,
-                                                  "requests": 0, "tokens": 0, "pico_usd": 0})
+                                                  "requests": 0, "tokens": 0, "pico_usd": 0,
+                                                  "models": {}, "steps": {}})
                     rec["runs"] += 1
                     state = state_by_id.get(rid_s, "")
                     if state == "done":
@@ -461,14 +471,33 @@ def ledger_dashboard(path, *, days=14):
                     rec["requests"] += 1
                     rec["pico_usd"] += cost
                     rec["tokens"] += run_tokens.get(rid, 0)
+                for rid, models in run_model_cost.items():
+                    day = id_day.get(rid)
+                    if day is None:
+                        continue
+                    rec = by_day[day]
+                    meta = meta_by_id.get(rid)
+                    step_name = meta[1] if meta else None
+                    for model, model_cost in models:
+                        rec["models"][model] = rec["models"].get(model, 0) + model_cost
+                        if step_name:
+                            step_models = rec["steps"].setdefault(step_name, {})
+                            step_models[model] = step_models.get(model, 0) + model_cost
             days_out = []
             for offset in range(max(1, days)):
                 day = (now - timedelta(days=max(1, days) - 1 - offset)).strftime("%Y-%m-%d")
                 rec = by_day.get(day, {})
-                days_out.append({"day": day, "done": rec.get("done", 0),
-                                 "failed": rec.get("failed", 0), "runs": rec.get("runs", 0),
-                                 "requests": rec.get("requests", 0), "tokens": rec.get("tokens", 0),
-                                 "cost_usd": rec.get("pico_usd", 0) / 1e12})
+                days_out.append({
+                    "day": day, "done": rec.get("done", 0),
+                    "failed": rec.get("failed", 0), "runs": rec.get("runs", 0),
+                    "requests": rec.get("requests", 0), "tokens": rec.get("tokens", 0),
+                    "cost_usd": rec.get("pico_usd", 0) / 1e12,
+                    "models": {str(model): pico / 1e12
+                               for model, pico in (rec.get("models") or {}).items()},
+                    "steps": {str(step): {str(model): pico / 1e12
+                                          for model, pico in (models or {}).items()}
+                              for step, models in (rec.get("steps") or {}).items()},
+                })
             recent_days = [d for d in days_out if d["cost_usd"] or d["runs"]]
             burn = (sum(d["cost_usd"] for d in recent_days[-7:]) / len(recent_days[-7:])
                     if recent_days else 0.0)

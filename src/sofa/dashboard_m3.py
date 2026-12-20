@@ -9,6 +9,7 @@ a page render.
 from __future__ import annotations
 
 import json
+import os
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -171,6 +172,69 @@ def collect_experiments(repo: Path | str | None) -> list[dict[str, Any]]:
     return rows[:20]
 
 
+def _model_pool_rows(repo: Path | str | None,
+                     config: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Registry pools with their configured member, for the read-only Settings page."""
+    from . import model_pools
+    from .project_config import registry_document, state_dir
+    try:
+        doc = registry_document()
+        table = model_pools.pools(doc)
+    except Exception:
+        return []
+    overrides: dict[str, str] = {}
+    models = config.get("models") if isinstance(config, Mapping) else None
+    if isinstance(models, Mapping):
+        declared = models.get("pools")
+        if isinstance(declared, Mapping):
+            for name, members in declared.items():
+                if (isinstance(name, str) and isinstance(members, list) and members
+                        and isinstance(members[0], str)):
+                    overrides[name] = members[0]
+        for role, key in (("implementation", "planner"), ("verification", "verifier")):
+            value = models.get(key)
+            if isinstance(value, str) and value:
+                overrides.setdefault(role, value)
+        for key in ("classifier_model", "classifier"):
+            value = models.get(key)
+            if isinstance(value, str) and value:
+                overrides.setdefault("classification", value)
+                break
+    if repo is not None:
+        try:
+            binding = _read_json(state_dir(Path(repo)) / "operator.json")
+        except Exception:
+            binding = None
+        pools = binding.get("pools") if isinstance(binding, Mapping) else None
+        if isinstance(pools, Mapping):
+            for name, members in pools.items():
+                if (isinstance(name, str) and isinstance(members, list) and members
+                        and isinstance(members[0], str)):
+                    overrides.setdefault(name, members[0])
+    rows: list[dict[str, Any]] = []
+    for name, members in table.items():
+        chosen = overrides.get(name) if overrides.get(name) in members else members[0]
+        try:
+            record = model_pools.resolve(doc, name, chosen)
+        except Exception:
+            continue
+        if record.get("kind") == "hosted":
+            route = f"{record.get('provider')}/{record.get('upstream')}"
+        else:
+            route = str(record.get("upstream") or record.get("model") or chosen)
+        if name == model_pools.ASSISTANT_POOL and os.environ.get("SOFA_DASHBOARD_AGENT_MODEL"):
+            route = os.environ["SOFA_DASHBOARD_AGENT_MODEL"]
+        rows.append({
+            "pool": name,
+            "model": chosen,
+            "route": route,
+            "provider": record.get("provider"),
+            "upstream": record.get("upstream"),
+            "members": list(members),
+        })
+    return rows
+
+
 def _collect_settings(repo: Path | str | None, project: Any, ledger_path: Any,
                       logs: Any) -> dict[str, Any]:
     config: dict[str, Any] = {}
@@ -189,6 +253,7 @@ def _collect_settings(repo: Path | str | None, project: Any, ledger_path: Any,
         "project_config": config,
         "paths": {"ledger": str(ledger_path), "logs": str(logs), "repo": str(repo or "")},
         "provider_budget": budget,
+        "model_pools": _model_pool_rows(repo, config),
     }
 
 

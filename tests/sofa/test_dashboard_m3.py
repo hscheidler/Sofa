@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -62,9 +63,15 @@ def _snapshot(**overrides):
                     "step": "implement", "timestamp": "2026-12-20 01:00:00"}],
         "series": [
             {"day": "2026-12-19", "done": 3, "failed": 1, "runs": 4, "requests": 4,
-             "tokens": 100, "cost_usd": 1.25},
+             "tokens": 100, "cost_usd": 1.25,
+             "models": {"deepseek/deepseek-v4.1-flash-1017": 1.0, "z-ai/glm-5.3-flash": 0.25},
+             "steps": {"implement": {"deepseek/deepseek-v4.1-flash-1017": 1.0},
+                       "review": {"z-ai/glm-5.3-flash": 0.25}}},
             {"day": "2026-12-20", "done": 5, "failed": 0, "runs": 5, "requests": 6,
-             "tokens": 200, "cost_usd": 2.5},
+             "tokens": 200, "cost_usd": 2.5,
+             "models": {"deepseek/deepseek-v4.1-flash-1017": 1.5, "z-ai/glm-5.3-flash": 1.0},
+             "steps": {"implement": {"deepseek/deepseek-v4.1-flash-1017": 1.5},
+                       "review": {"z-ai/glm-5.3-flash": 1.0}}},
         ],
         "events": [{"at": "2026-12-20 01:00:00", "date": "2026-12-20", "kind": "alarm",
                     "detail": "budget low"}],
@@ -182,6 +189,8 @@ class LedgerMetricsTests(unittest.TestCase):
             self.assertEqual(data["events"][0]["kind"], "alarm")
             self.assertAlmostEqual(data["pool"]["hard_usd"], 20.0)
             self.assertGreater(data["burn_per_day"], 0)
+            self.assertAlmostEqual(today["models"]["one"], 1.5)
+            self.assertAlmostEqual(today["steps"]["implement"]["one"], 1.5)
 
     def test_absent_and_corrupt_ledgers_degrade_to_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -533,11 +542,31 @@ class AgentTests(unittest.TestCase):
 class FeedbackUiTests(unittest.TestCase):
     def test_filters_are_enumeration_dropdowns(self):
         html = dashboard._html(_snapshot(), "inputs", csrf_token="tok").decode("utf-8")
-        for name in ("queue", "status", "step", "type", "priority"):
+        for name in ("queue", "step", "type", "priority"):
             self.assertIn(f'<select name="{name}">', html)
             self.assertNotIn(f'<input name="{name}"', html)
+        self.assertNotIn('<select name="status">', html)
         self.assertIn('<option value="ready">ready</option>', html)
-        self.assertIn('<option value="">All</option>', html)
+        self.assertIn('<option value="" selected>All</option>', html)
+
+    def test_inputs_only_show_open_items_without_status_filter(self):
+        items = [
+            {"id": "open-1", "title": "Open input", "status": "open", "type": "defect",
+             "priority": "1", "queue": "ready", "step": "implement", "waiting": False,
+             "waiting_count": 0},
+            {"id": "closed-1", "title": "Closed input", "status": "closed", "type": "defect",
+             "priority": "1", "queue": "ready", "step": "implement", "waiting": False,
+             "waiting_count": 0},
+            {"id": "active-1", "title": "Active item", "status": "in_progress", "type": "task",
+             "priority": "1", "queue": "ready", "step": "implement", "waiting": False,
+             "waiting_count": 0},
+        ]
+        html = dashboard._html(_snapshot(items=items), "inputs",
+                               {"status": ["closed"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn("Open input", html)
+        self.assertNotIn("Closed input", html)
+        self.assertNotIn("Active item", html)
+        self.assertNotIn('name="status"', html)
 
     def test_top_bar_status_is_on_all_tabs_and_assistant_branding(self):
         server, thread = _start_server(_snapshot(controller="controller stopped"))
@@ -596,7 +625,9 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertEqual(row["close_reason"], "Merged pull request #9")
         self.assertEqual(row["parent_title"], "Parent feature")
         self.assertEqual((row["tasks_completed"], row["tasks_total"], row["tasks_left"]), (2, 3, 1))
-        html = dashboard._html(_snapshot(completed_rows=completed), "completed", csrf_token="tok").decode("utf-8")
+        self.assertEqual(row["hierarchy"], "task")
+        html = dashboard._html(_snapshot(completed_rows=completed), "completed",
+                               {"level": ["tasks"]}, csrf_token="tok").decode("utf-8")
         self.assertIn("Merged pull request #9", html)
         self.assertIn("Parent feature", html)
         self.assertIn("2/3 done, 1 left", html)
@@ -663,7 +694,9 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertNotIn('name="action" value="stop"', stopped)
         self.assertIn('name="action" value="update"', stopped)
         self.assertIn("<h2>Controller controls</h2>", stopped)
-        self.assertIn("<h2>Update</h2>", stopped)
+        self.assertIn('<div class="sub-card">', stopped)
+        self.assertIn("<h3>Update</h3>", stopped)
+        self.assertNotIn("<h2>Update</h2>", stopped)
         self.assertNotIn('name="action" value="pause"', stopped)
         self.assertNotIn('name="action" value="resume"', stopped)
         self.assertNotIn("Live operations", stopped)
@@ -672,7 +705,8 @@ class FeedbackUiTests(unittest.TestCase):
                                   csrf_token="tok").decode("utf-8")
         self.assertIn('name="action" value="stop"', running)
         self.assertIn('name="action" value="update"', running)
-        self.assertIn("<h2>Update</h2>", running)
+        self.assertIn("<h3>Update</h3>", running)
+        self.assertIn('<div class="sub-card">', running)
         self.assertNotIn('name="action" value="start"', running)
         self.assertNotIn('name="action" value="pause"', running)
         self.assertNotIn('name="action" value="resume"', running)
@@ -949,6 +983,174 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             self.assertEqual(controls.calls, [("stop", "")])
         finally:
             _stop_server(server, thread)
+
+    def test_completed_levels_time_and_reason_chips(self):
+        now = datetime.now(timezone.utc)
+
+        def stamp(delta):
+            return (now - delta).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        issues = [
+            {"id": "sofa-iss-ab", "title": "Issue abandoned", "status": "closed", "type": "chore",
+             "priority": 2, "close_reason": "Abandoned: no longer needed",
+             "closed_at": stamp(timedelta(days=10)),
+             "metadata": {"sofa": {"source": {"path": "x"}}}},
+            {"id": "sofa-iss-done", "title": "Issue done", "status": "closed", "type": "chore",
+             "priority": 2, "close_reason": "Merged pull request #1",
+             "closed_at": stamp(timedelta(hours=2)),
+             "metadata": {"sofa": {"source": {"path": "x"}}}},
+            {"id": "sofa-task-a", "title": "Task recent", "status": "closed", "type": "task",
+             "priority": 2, "close_reason": "Merged pull request #2",
+             "closed_at": stamp(timedelta(minutes=10)),
+             "metadata": {"sofa": {"parent": "sofa-iss-done"}}},
+            {"id": "sofa-task-b", "title": "Task older", "status": "closed", "type": "task",
+             "priority": 2, "close_reason": "Merged pull request #3",
+             "closed_at": stamp(timedelta(days=3)),
+             "metadata": {"sofa": {"parent": "sofa-iss-done"}}},
+        ]
+        rows = dashboard._completed_rows(issues)
+        snapshot = _snapshot(completed_rows=rows,
+                             completed_summary=dashboard._completed_summary(issues))
+        issues_html = dashboard._html(snapshot, "completed", csrf_token="tok").decode("utf-8")
+        self.assertIn("Issue done", issues_html)
+        self.assertIn("Issue abandoned", issues_html)
+        self.assertNotIn("Task recent", issues_html)
+        self.assertIn('class="outcome-chip', issues_html)
+        self.assertIn("closing_reason=abandoned", issues_html)
+        self.assertIn("level=tasks", issues_html)
+        self.assertIn('<select name="time">', issues_html)
+        self.assertIn('<option value="week">Last week</option>', issues_html)
+
+        tasks_html = dashboard._html(snapshot, "completed", {"level": ["tasks"]},
+                                     csrf_token="tok").decode("utf-8")
+        self.assertIn("Task recent", tasks_html)
+        self.assertIn("Task older", tasks_html)
+        self.assertNotIn("Issue abandoned", tasks_html)
+        self.assertIn('>2</span><span class="metric-label">done</span>', tasks_html)
+
+        filtered = dashboard._html(snapshot, "completed",
+                                   {"level": ["issues"], "closing_reason": ["abandoned"]},
+                                   csrf_token="tok").decode("utf-8")
+        self.assertIn("Issue abandoned", filtered)
+        self.assertNotIn("Issue done", filtered)
+        self.assertIn("outcome-chip active", filtered)
+
+        day_issues = dashboard._html(snapshot, "completed",
+                                     {"level": ["issues"], "time": ["day"]},
+                                     csrf_token="tok").decode("utf-8")
+        self.assertIn("Issue done", day_issues)
+        self.assertNotIn("Issue abandoned", day_issues)
+        hour_issues = dashboard._html(snapshot, "completed",
+                                      {"level": ["issues"], "time": ["hour"]},
+                                      csrf_token="tok").decode("utf-8")
+        self.assertIn("No completed work matches", hour_issues)
+        hour_tasks = dashboard._html(snapshot, "completed",
+                                     {"level": ["tasks"], "time": ["hour"]},
+                                     csrf_token="tok").decode("utf-8")
+        self.assertIn("Task recent", hour_tasks)
+        self.assertNotIn("Task older", hour_tasks)
+        week_tasks = dashboard._html(snapshot, "completed",
+                                     {"level": ["tasks"], "time": ["week"]},
+                                     csrf_token="tok").decode("utf-8")
+        self.assertIn("Task recent", week_tasks)
+        self.assertIn("Task older", week_tasks)
+
+    def test_completed_spend_charts_are_daily_stacked_last_week_by_model(self):
+        days = [f"2026-12-{13 + index:02d}" for index in range(8)]
+        series = []
+        for index, day in enumerate(days):
+            series.append({
+                "day": day, "done": 1, "failed": 0, "runs": 1, "requests": 1, "tokens": 10,
+                "cost_usd": float(index + 3),
+                "models": {"deepseek/deepseek-v4.1-flash-1017": float(index + 1),
+                           "z-ai/glm-5.3-flash": 2.0},
+                "steps": {"implement": {"deepseek/deepseek-v4.1-flash-1017": float(index + 1)},
+                          "review": {"z-ai/glm-5.3-flash": 2.0}},
+            })
+        html = dashboard._html(_snapshot(series=series), "completed",
+                               csrf_token="tok").decode("utf-8")
+        model_chart = self._chart_json(html, "provider-spend")
+        self.assertEqual(model_chart["type"], "bar")
+        self.assertEqual(model_chart["data"]["labels"], days[-7:])
+        self.assertEqual({row["label"] for row in model_chart["data"]["datasets"]},
+                         {"deepseek/deepseek-v4.1-flash-1017", "z-ai/glm-5.3-flash"})
+        self.assertTrue(all(row.get("stack") == "spend"
+                            for row in model_chart["data"]["datasets"]))
+        self.assertTrue(model_chart["options"]["scales"]["y"]["stacked"])
+        self.assertIn("Daily spend by model (last 7 days)", html)
+        step_chart = self._chart_json(html, "step-cost")
+        self.assertEqual(step_chart["type"], "bar")
+        self.assertEqual(step_chart["data"]["labels"], days[-7:])
+        labels = {row["label"] for row in step_chart["data"]["datasets"]}
+        self.assertIn("implement · deepseek/deepseek-v4.1-flash-1017", labels)
+        self.assertIn("review · z-ai/glm-5.3-flash", labels)
+        self.assertTrue(step_chart["options"]["scales"]["y"]["stacked"])
+
+    def test_settings_lists_model_pools_and_assistant_pool(self):
+        from sofa import model_pools
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            settings = dashboard_m3._collect_settings(repo, {}, repo / "ledger.db", repo / "logs")
+        pools = {row["pool"]: row for row in settings["model_pools"]}
+        for name in ("classification", "decision", "implementation", "verification", "assistant"):
+            self.assertIn(name, pools)
+        self.assertEqual(pools["assistant"]["model"], "deepseek/deepseek-v4.1-flash-1214")
+        self.assertEqual(pools["assistant"]["route"], "openrouter/deepseek/deepseek-v4.1-flash-1214")
+        self.assertEqual(pools["assistant"]["provider"], "openrouter")
+        doc = model_pools.load(Path(__file__).resolve().parents[2] / "config" / "models" / "models.yaml")
+        self.assertEqual(model_pools.resolve(doc, "assistant")["upstream"],
+                         "deepseek/deepseek-v4.1-flash-1214")
+        snapshot = _snapshot()
+        snapshot_settings = dict(snapshot["settings"])
+        snapshot_settings["model_pools"] = settings["model_pools"]
+        html = dashboard._html(_snapshot(settings=snapshot_settings), "settings",
+                               csrf_token="tok").decode("utf-8")
+        self.assertIn("Model pools", html)
+        self.assertIn("openrouter/deepseek/deepseek-v4.1-flash-1214", html)
+        self.assertIn("deepseek/deepseek-v4.1-flash-1017", html)
+
+    def test_assistant_runner_uses_assistant_pool_and_openrouter_config(self):
+        from sofa import dashboard_agent
+        route = dashboard_agent._assistant_route()
+        self.assertEqual(dashboard_agent._route_model(route),
+                         "openrouter/deepseek/deepseek-v4.1-flash-1214")
+        with mock.patch.dict(os.environ, {"SOFA_DASHBOARD_AGENT_MODEL": ""}, clear=False):
+            runner = dashboard_agent.OpenCodeRunner("/repo")
+        self.assertEqual(runner.model, "openrouter/deepseek/deepseek-v4.1-flash-1214")
+        with mock.patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}, clear=False):
+            config = dashboard_agent._opencode_config(route, runner.model)
+        provider = config["provider"]["openrouter"]
+        self.assertEqual(provider["options"]["baseURL"], "https://openrouter.ai/api/v1")
+        self.assertEqual(provider["options"]["apiKey"], "test-key")
+        self.assertIn("deepseek/deepseek-v4.1-flash-1214", provider["models"])
+        self.assertEqual(config["model"], "openrouter/deepseek/deepseek-v4.1-flash-1214")
+        self.assertEqual(config["permission"], {"*": "deny"})
+        self.assertNotIn("free", runner.model)
+
+    def test_update_installer_fallback_and_draining_status_report(self):
+        from sofa import controller, deploy
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            install_dir = repo / "src" / "install"
+            install_dir.mkdir(parents=True)
+            (install_dir / "install.py").write_text(
+                "def install(repo, prefix):\n    return (str(repo), str(prefix))\n",
+                encoding="utf-8")
+            with mock.patch("importlib.import_module", side_effect=ImportError("missing")):
+                action = deploy._installer(repo)
+            self.assertEqual(action("REPO", "PREFIX"), ("REPO", "PREFIX"))
+        with mock.patch.object(controller, "request", return_value={"state": "draining"}):
+            self.assertEqual(dashboard._controller_status("/repo")[0], "controller draining")
+        draining = {"state": "draining", "active_steps": [], "pid": 1, "uptime_seconds": 0,
+                    "health": {"controller": {"ok": True, "running": True}}}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(controller, "request", return_value=draining), \
+                mock.patch.object(controller, "diagnostics", return_value=dict(draining)), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            rc = controller.lifecycle("status", Path(tmp), {})
+        data = json.loads(output.getvalue())
+        self.assertEqual(rc, 0)
+        self.assertEqual(data["state"], "draining")
 
 
 if __name__ == "__main__":

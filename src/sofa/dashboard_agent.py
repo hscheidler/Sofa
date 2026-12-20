@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import threading
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -55,6 +56,90 @@ def _clean_context(value: Any, depth: int = 0) -> Any:
     return str(value)[:300]
 
 
+def _route_model(route: Mapping[str, Any]) -> str:
+    """The OpenCode ``provider/model`` string for a resolved registry route."""
+    provider = str(route.get("provider") or "")
+    upstream = str(route.get("upstream") or route.get("model") or "")
+    if route.get("kind") == "hosted" and provider and upstream:
+        return f"{provider}/{upstream}"
+    return upstream or str(route.get("model") or "")
+
+
+def _route_for_openrouter_model(model: str) -> dict[str, Any] | None:
+    """Resolve an explicit ``openrouter/<upstream>`` override through the registry provider table."""
+    provider_name, sep, upstream = model.partition("/")
+    if not sep or not provider_name or not upstream:
+        return None
+    from . import model_pools
+    from .project_config import registry_document
+    provider = model_pools.providers(registry_document()).get(provider_name)
+    if not isinstance(provider, Mapping):
+        return None
+    return {
+        "model": upstream,
+        "provider": provider_name,
+        "kind": provider.get("kind"),
+        "base": provider.get("base_url"),
+        "key_ref": provider.get("key_ref"),
+        "upstream": upstream,
+    }
+
+
+def _assistant_route() -> dict[str, Any]:
+    """The configured default route from the registry's assistant pool."""
+    from . import model_pools
+    from .project_config import registry_document
+    return model_pools.resolve(registry_document(), model_pools.ASSISTANT_POOL)
+
+
+def _route_secret(route: Mapping[str, Any]) -> str:
+    """Read the provider key from the environment or the operator-owned gateway env file."""
+    key_ref = str(route.get("key_ref") or "env:OPENROUTER_API_KEY")
+    env_name = key_ref.split(":", 1)[1] if key_ref.startswith("env:") else ""
+    if not env_name:
+        raise RuntimeError("assistant model route has no supported key reference")
+    value = os.environ.get(env_name)
+    if value:
+        return value
+    try:
+        from . import gateway_admin
+        binding = gateway_admin.load_binding()
+        values = gateway_admin.read_env_file(binding.get("env_file", ""))
+        value = values.get(env_name)
+        if value:
+            return value
+    except Exception:
+        pass
+    raise RuntimeError(f"assistant model needs {env_name} in the dashboard environment or gateway env file")
+
+
+def _opencode_config(route: Mapping[str, Any], model: str) -> dict[str, Any]:
+    """OpenCode configuration for a registry model route, without relying on interactive auth."""
+    provider = str(route.get("provider") or "")
+    upstream = str(route.get("upstream") or route.get("model") or "")
+    base = str(route.get("base") or "")
+    if not provider or not upstream or not base:
+        raise RuntimeError("assistant model route needs a provider endpoint")
+    key = _route_secret(route)
+    display = f"{provider}/{upstream}"
+    return {
+        "enabled_providers": [provider],
+        "provider": {provider: {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": provider,
+            "options": {"baseURL": base.rstrip("/"), "apiKey": key, "includeUsage": True},
+            "models": {upstream: {"name": display}},
+        }},
+        "model": model,
+        "small_model": model,
+        "snapshot": False,
+        "share": "disabled",
+        "permission": {"*": "deny"},
+        "compaction": {"auto": False},
+        "agent": {"title": {"disable": True}, "summary": {"disable": True}},
+    }
+
+
 class OpenCodeRunner:
     """Managed OpenCode CLI session used by the dashboard sidebar.
 
@@ -69,7 +154,20 @@ class OpenCodeRunner:
     def __init__(self, repo: Path | str | None = None, *, model: str | None = None,
                  session: str = "ses_dashboard", timeout: int = 120):
         self.repo = Path(repo) if repo else Path.cwd()
-        self.model = model or os.environ.get("SOFA_DASHBOARD_AGENT_MODEL") or self.DEFAULT_MODEL
+        self._route: dict[str, Any] | None = None
+        chosen = model or os.environ.get("SOFA_DASHBOARD_AGENT_MODEL")
+        if chosen:
+            self.model = chosen
+            if chosen.startswith("openrouter/"):
+                with suppress(Exception):
+                    self._route = _route_for_openrouter_model(chosen)
+        else:
+            try:
+                route = _assistant_route()
+                self._route = route
+                self.model = _route_model(route)
+            except Exception:
+                self.model = self.DEFAULT_MODEL
         self.session = session
         self.timeout = timeout
         self._process: subprocess.Popen[bytes] | None = None
@@ -137,6 +235,13 @@ class OpenCodeRunner:
         env = dict(os.environ)
         env["OPENCODE_DISABLE_AUTOUPDATE"] = "1"
         env["OPENCODE_DISABLE_FILEWATCHER"] = "1"
+        if self._route is not None:
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps(_opencode_config(self._route, self.model))
+            env["OPENCODE_CONFIG_PROJECT_DISABLE"] = "1"
+            env["OPENCODE_DISABLE_MODELS_FETCH"] = "1"
+            env["OPENCODE_DISABLE_FREE_MODELS"] = "1"
+            env["OPENCODE_DISABLE_FFF"] = "1"
+            env["OPENCODE_DISABLE_CLAUDE_CODE"] = "1"
         with self._lock:
             process = subprocess.Popen(command, cwd=str(cwd), env=env,
                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

@@ -2643,8 +2643,6 @@ def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=Non
             current = request(repo, "status")
         except (OSError, ValueError) as exc:
             current = dict(state="unresponsive", error=str(exc), active_steps=None, uptime_seconds=None)
-        if blocked := blocked_state(current):
-            raise ValueError(blocked)
         if current is None and launching(repo):
             raise ValueError("launch in progress")
         try:

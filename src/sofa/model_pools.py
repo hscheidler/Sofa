@@ -20,6 +20,10 @@ import yaml
 
 REGISTRY = "config/models/models.yaml"
 REQUIRED_POOLS = ("classification", "decision", "implementation", "verification")
+# The dashboard Assistant pool is declared separately from the four workflow-role pools: the
+# protected workflow-pool contract pins `doc["pools"]` to REQUIRED_POOLS, while the assistant is an
+# operator-tool route and must not become a workflow step pool by accident.
+ASSISTANT_POOL = "assistant"
 # A hosted provider's key_ref is `env:NAME`; NAME becomes litellm's
 # `os.environ/NAME` api_key, so the catalog carries an environment name and
 # never a secret. A value outside this scheme is refused, not silently unkeyed.
@@ -42,6 +46,7 @@ __all__ = [
     "providers",
     "local_ids",
     "upstream",
+    "pools",
     "resolve",
     "litellm_catalog",
 ]
@@ -129,6 +134,15 @@ def validate(doc: Document) -> None:
                 raise _refused(f"pool {pool} has a non-string member {member!r}")
             if member not in models:
                 raise _refused(f"pool {pool} names undeclared model {member}")
+    assistant = doc.get("assistant_pool")
+    if assistant is not None:
+        if not isinstance(assistant, list) or not assistant:
+            raise _refused("assistant_pool must be a non-empty list of model ids")
+        for member in assistant:
+            if not isinstance(member, str):
+                raise _refused(f"assistant_pool has a non-string member {member!r}")
+            if member not in models:
+                raise _refused(f"assistant_pool names undeclared model {member}")
     for name, settings in providers_table.items():
         _check_provider(name, settings)
     for model_id, settings in models.items():
@@ -175,10 +189,23 @@ def upstream(doc: Document) -> dict[str, str]:
     }
 
 
+def pools(doc: Document) -> dict[str, list[str]]:
+    """All declared pools, including the optional assistant pool, as name to member ids."""
+    validate(doc)
+    table = {name: list(members) for name, members in doc["pools"].items()}
+    assistant = doc.get("assistant_pool")
+    if assistant is not None:
+        table[ASSISTANT_POOL] = list(assistant)
+    return table
+
+
 def resolve(doc: Document, pool: str, member: str | None = None) -> Entry:
     """Route one pool member (default: the first) to its provider and model."""
     validate(doc)
     pools = doc["pools"]
+    assistant = doc.get("assistant_pool")
+    if assistant is not None and pool == ASSISTANT_POOL:
+        pools = {**pools, ASSISTANT_POOL: assistant}
     if pool not in pools:
         raise _refused(f"unknown pool {pool!r}")
     members = pools[pool]

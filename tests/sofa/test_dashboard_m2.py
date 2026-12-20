@@ -388,8 +388,8 @@ class FormattingAndTableTests(unittest.TestCase):
         self.assertNotIn("run-hidden", html)
         self.assertNotIn("sofa-hidden-id", html)
 
-        items_html = dashboard._html(
-            snapshot, "inputs", {"status": ["in_progress"]}, csrf_token="tok").decode("utf-8")
+        open_snapshot = _snapshot(items=[dict(snapshot["items"][0], status="open")])
+        items_html = dashboard._html(open_snapshot, "inputs", {}, csrf_token="tok").decode("utf-8")
         self.assertIn(">title", items_html)
         self.assertIn("sort-link", items_html)
         self.assertNotIn("<th>id</th>", items_html)
