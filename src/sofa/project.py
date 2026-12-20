@@ -518,6 +518,21 @@ def build_parser():
     reconciling = actions.add_parser("reconcile-prs",
                                      description="comment and close parked pull requests")
     _add_project_argument(reconciling, documented=True)
+    quality = actions.add_parser("quality", description="run and read the quality smell scan")
+    quality_actions = quality.add_subparsers(dest="quality_action", required=True)
+    quality_scan = quality_actions.add_parser("scan", description="run a quality smell scan now")
+    _add_project_argument(quality_scan)
+    quality_scan.add_argument("--json", action="store_true", help="print the scan snapshot as JSON")
+    quality_scan.add_argument("--refresh-components", action="store_true",
+                              help="rediscover the component map before scanning")
+    quality_report = quality_actions.add_parser("report", description="print the latest quality report")
+    _add_project_argument(quality_report)
+    quality_report.add_argument("--json", action="store_true", help="print the latest snapshot as JSON")
+    quality_review = quality_actions.add_parser("review", description="run a quality code-review scan now")
+    _add_project_argument(quality_review)
+    quality_review.add_argument("--mode", choices=["project", "daily"], default="project",
+                                help="project-wide perspectives or the next daily component review")
+    quality_review.add_argument("--json", action="store_true", help="print the review summary as JSON")
     return parser
 
 
@@ -590,6 +605,31 @@ def main():
             result = reconcile_prs(repo, env)
             print(json.dumps(result))
             return 1 if result["failed"] else 0
+        if args.action == "quality":
+            from . import quality as quality_module
+            if args.quality_action == "scan":
+                def quality_progress(message):
+                    print(f"quality scan: {message}", file=sys.stderr, flush=True)
+                snapshot = quality_module.scan_project(repo, refresh_components=args.refresh_components,
+                                                       progress=quality_progress)
+                print(json.dumps(snapshot, indent=2, sort_keys=True) if args.json
+                      else quality_module.latest_report(repo))
+                return 0
+            if args.quality_action == "review":
+                if args.mode == "project":
+                    summary = quality_module.run_project_review(repo)
+                else:
+                    summary = quality_module.run_daily_review(repo)
+                print(json.dumps(summary, indent=2, sort_keys=True) if args.json
+                      else f"quality {args.mode} review: {len(summary.get('filed') or [])} filed, "
+                           f"{len(summary.get('reused') or [])} reused, {summary.get('leads', 0)} leads")
+                return 0
+            snapshot = quality_module.latest_snapshot(repo)
+            if snapshot is None:
+                raise ValueError("no quality snapshot yet; run `sofa quality scan` first")
+            print(json.dumps(snapshot, indent=2, sort_keys=True) if args.json
+                  else quality_module.latest_report(repo))
+            return 0
         if args.action not in ("init", "import-chufu-todo"):
             from .controller import lifecycle
             return lifecycle(args.action, repo, env, force=getattr(args, "force", False),

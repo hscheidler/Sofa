@@ -16,7 +16,7 @@ from pathlib import Path
 from diwan import Refused
 from .project_config import commit_settings, local_file, read_json
 
-SCOPE = ('.sofa/issues', '.sofa/memory', '.sofa/history')
+SCOPE = ('.sofa/issues', '.sofa/memory', '.sofa/history', '.sofa/quality')
 SUBJECT = 'Save the live work-item store'
 TIMEOUT_SECONDS = 120
 IDENTITY = ('user.name=Sofa', 'user.email=runner@localhost')
@@ -35,6 +35,9 @@ def settings(repo):
 
 
 def _git(repo, *args, check=True):
+    if args and args[0] == "push":
+        if any(token in ("--force", "-f") or str(token).startswith("--force-with-lease") for token in args[1:]):
+            raise Refused("force push is forbidden: remote history may only advance fast-forward")
     try:
         proc = subprocess.run(
             ['git', '-C', str(repo), *args],

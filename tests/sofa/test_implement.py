@@ -1065,7 +1065,7 @@ class StepTests(unittest.TestCase):
         self.assertIn("add the missing assertion", text)   # the fix is carried, not a fixed string
         self.assertNotIn("C1", text)                       # a passing criterion is not part of the rejection
 
-    def test_only_an_unverifiable_criterion_needs_a_person_not_a_rework(self):
+    def test_only_an_unverifiable_criterion_opens_a_human_gate_not_a_rework(self):
         w = worker()
         only_unverifiable = {"integrity": "sensors-intact",
                              "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "no shell"}]}
@@ -1074,6 +1074,18 @@ class StepTests(unittest.TestCase):
                        "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "x"},
                                     {"id": "C5", "verdict": "fail", "evidence": "y"}]}
         self.assertFalse(w.verification_unverifiable(with_a_fail))   # a real failure reworks
+        t = task("verify-done", ["sofa:q-ready-for-implementation", "sofa:next-verify-done"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "C4", "kind": "executable", "artifact": "tests/t.py",
+                               "check": "c4", "expected": "ok"}]
+        m["impl"] = {"implement_head": "a" * 40, "guard_proofs": [
+            {"criterion": "C4", "case": "tests.t.Guard.test_c4", "proof": "pass", "detail": "ok"}]}
+        w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "human-gate")
+        self.assertNotIn("park_reason", m)
+        self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertEqual(m["decision"]["resume"], "verify-done")
+        self.assertIn("unverifiable", m["decision"]["question"])
 
     def test_correction_limit_comes_from_the_risk_vocabulary(self):
         w = worker()
@@ -1372,6 +1384,66 @@ class ModelTurnTests(unittest.TestCase):
         task = {"id": "sofa-1", "title": "t", "description": "d", "metadata": {"sofa": sofa}}
         ctx = w.context(task, sofa, "verify-done", ".")
         self.assertEqual(ctx["baseline"]["revision"], "b" * 40)
+
+    def test_the_verify_done_context_carries_only_records_bound_to_the_candidate_head(self):
+        # The verifier judges verdicts against executed records, so matching-head records are supplied;
+        # records bound to another revision are masked like absent records instead of misleading the turn.
+        w = worker()
+        w.git = lambda tree, *args: "c" * 40
+        w.sources = lambda tree, m: {}
+        w.test_inventory = lambda tree: []
+        w.test_inventory_revision = lambda tree: "c" * 40
+        records = {"c1": {"id": "c1", "status": "executed", "exit": 0, "command": "x"}}
+        task = {"id": "sofa-1", "title": "t", "description": "d"}
+        for stored_head, expected in (("c" * 40, records), ("d" * 40, None)):
+            with self.subTest(stored_head=stored_head):
+                sofa = {"done_criteria": [], "impl": {
+                    "base": "a" * 40, "head": "c" * 40,
+                    "criterion_records": {"head": stored_head, "records": records}}}
+                task["metadata"] = {"sofa": sofa}
+                ctx = w.context(task, sofa, "verify-done", ".")
+                self.assertEqual(ctx.get("criterion_records"), expected)
+
+
+class VerifyDoneRecordHeadTests(unittest.TestCase):
+    """The stale-record refusal compares against the candidate tree HEAD, not the implement commit."""
+
+    def _run(self, candidate, stored_head, implement_head="a" * 40):
+        from unittest import mock
+
+        import sofa.implement as impl
+        m = {"done_criteria": [dict(id="c9", kind="executable", check="python -m unittest tests.sofa.test_x")],
+             "impl": {"head": candidate, "implement_head": implement_head, "protection_head": candidate,
+                      "criterion_records": {"head": stored_head,
+                                            "records": {"c9": {"id": "c9", "status": "executed",
+                                                               "exit": 0, "command": "x"}}},
+                      "guard_proofs": [{"criterion": "c9", "proof": "pass"}], "guard_rejections": []}}
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c9", verdict="pass", evidence="suite green")]}
+        corrected = []
+        w = object.__new__(Worker)
+        w.log = lambda *a, **k: None
+        w.correct = lambda *a, **k: corrected.append(a) or "implement"
+        w.git = lambda tree, *args: candidate if args[-1] == "HEAD" else ""
+        w.integrity_boundary = lambda *a: candidate
+        w.test_integrity = lambda *a: "sensors-intact"
+        with mock.patch.object(impl, "criteria", lambda rows: {r["id"]: r for r in rows}), \
+                mock.patch.object(impl, "check_verification", lambda *a, **k: True):
+            nxt = w.apply_model_step({"id": "sofa-x"}, m, "verify-done", out, Path(tempfile.mkdtemp()))
+        return nxt, corrected
+
+    def test_records_at_the_current_head_are_accepted_when_protection_committed_after_implement(self):
+        nxt, corrected = self._run("c" * 40, "c" * 40)
+        self.assertEqual(nxt, "verify-quality")
+        self.assertEqual(corrected, [])
+
+    def test_records_bound_to_another_head_still_route_a_correction(self):
+        nxt, corrected = self._run("c" * 40, "b" * 40)
+        self.assertEqual(nxt, "implement")
+        self.assertTrue(corrected)
+        message = corrected[0][2]
+        self.assertIn("b" * 40, message)
+        self.assertIn("c" * 40, message)
 
 
 class UnknownRejectionGuardTests(unittest.TestCase):
@@ -1997,48 +2069,33 @@ class GuardProofCarryGateTests(unittest.TestCase):
 class PushAndOpenArgvTests(unittest.TestCase):
     """C2: push_and_open's git argv is pinned through a recording fake git; no real git, no forge call."""
 
-    def test_push_and_open_argv_binds_the_lease_to_the_remote_head_it_read(self):
+    def test_push_and_open_pushes_the_branch_without_any_force_flag(self):
         branch = "sofa/task-sofa-1"
+        w = worker()
+        calls = []
 
-        def run(remote_answer):
-            w = worker()
-            calls = []
+        def fake_git(tree, *args):
+            calls.append(args)
+            return ""
+        w.git = fake_git
+        w.remote = lambda: None
+        w.forge_token = lambda: None
+        info = w.push_and_open({"id": "sofa-1"},
+                               {"impl": {"branch": branch, "base": "b" * 40}}, "tree", "c" * 40)
+        self.assertFalse(info["opened"])          # falsy remote/token: the forge path exits early
+        self.assertEqual(calls, [("-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
+                                  "-u", "origin", branch)])
+        self.assertFalse(any("--force" in str(arg) for arg in calls[0]))
 
-            def fake_git(tree, *args):
-                calls.append(args)
-                if "ls-remote" in args:      # the read is wrapped: -c core.sshCommand=... comes first
-                    return remote_answer
-                return ""
-            w.git = fake_git
-            w.remote = lambda: None
-            w.forge_token = lambda: None
-            info = w.push_and_open({"id": "sofa-1"},
-                                   {"impl": {"branch": branch, "base": "b" * 40}}, "tree", "c" * 40)
-            self.assertFalse(info["opened"])          # falsy remote/token: the forge path exits early
-            self.assertEqual(len(calls), 2)           # one ls-remote read, one push — nothing else
-            return calls
-
-        # A remote holding the branch: ls-remote asks for refs/heads/<branch>; the push leases exactly the
-        # sha it printed and still ends -u origin <branch>.
-        calls = run("a" * 40)
-        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
-                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
-        self.assertEqual(calls[1], ("-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
-                                    "--force-with-lease=refs/heads/%s:%s" % (branch, "a" * 40),
-                                    "-u", "origin", branch))
-        # A remote without the branch: no --force-with-lease element, `-u origin <branch>` unchanged.
-        calls = run("")
-        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
-                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
-        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
-        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
-        # An answer that is not a resolved object id is branch-absent as well: only a 40- or 64-char lowercase
-        # hex id becomes the lease's expect sha, so a garbage ls-remote line never widens the push.
-        calls = run("not-an-object-id")
-        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
-                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
-        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
-        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
+    def test_force_push_is_refused_by_the_git_wrapper(self):
+        w = worker()
+        with self.assertRaises(Refused):
+            w.git("tree", "push", "--force", "origin", "HEAD:refs/heads/main")
+        with self.assertRaises(Refused):
+            w.git("tree", "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
+                  "--force-with-lease=refs/heads/sofa/task-x:" + "a" * 40, "origin", "HEAD:refs/heads/sofa/task-x")
+        with self.assertRaises(Refused):
+            w.git("tree", "push", "-f", "origin", "HEAD:refs/heads/sofa/task-x")
 
 
 class WorkerConstructionTests(unittest.TestCase):
@@ -2289,6 +2346,7 @@ class NoopValidationTests(unittest.TestCase):
                 with self.assertRaises(ValueError) as caught:
                     validate_model_output("implement", self._out(noop=noop), self._task(), {})
                 self.assertIn("noop block that is not a nonempty array", str(caught.exception))
+                self.assertIn("JSON array of {id, path, excerpt} objects", str(caught.exception))
                 self.assertNotIn("return the edits the criteria require", str(caught.exception))
 
     def test_rejects_a_noop_entry_that_is_not_an_object(self):

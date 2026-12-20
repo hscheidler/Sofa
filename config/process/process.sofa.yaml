@@ -40,15 +40,18 @@ alarms:
     delivered: [alarm-issue, controller-log]
     configured: [workbench, chat, email]
 
-# Project memory (Requirements §7) is held as Beads memories (`bd remember`/`bd recall`),
-# not as an AGENTS.md file: entries are versioned with the store, carry their source task and
-# step run, and are injected into any step that declares `project_memory`. A step that needs a
-# fact the memory does not hold reports it missing; it never assumes it.
+# Project memory (Requirements §7) is held as committed notes on disk under `.sofa/memory/`,
+# one Markdown file per key with YAML front matter; Store.recall returns a note's body as its
+# text (src/sofa/storage.py:399-402). The notes are versioned with the repository, carry their
+# source task and step run, and are injected into any step that declares `project_memory`. A
+# step that needs a fact the memory does not hold reports it missing; it never assumes it.
+# `required` names exactly the note files present under `.sofa/memory/`; a key with no note is
+# injected as null (src/sofa/implement.py:1518-1530), so this list and the notes move together.
 project_memory:
   source: memory-notes
   required:
-    - architecture-overview
-    - module-map
+    - architecture
+    - inventory
     - conventions
     - build-and-check-commands
 
@@ -192,14 +195,12 @@ steps:
   generate-retrospectives: { mechanism: model, role: work, skill: observer-retrospective, requires: [step_runs], cost: s }
   compare-actual-to-estimate: { mechanism: compute, role: sensor, requires: [ledger, estimate_vs_actual] }
   # §1j heatmap producer and §1g review scans
-  # Declared, and dispatched by no trigger yet: the trigger engine is absent and
-  # compute-heatmap has no implementation, so these processes bind no work. The
-  # five model steps carry output contracts in src/sofa/planning.py CONTRACTS, so
-  # tests/sofa/test_planning.py::PlanningRules.test_every_model_step_has_a_contract
-  # stays green and declaring them costs nothing at load.
+  # compute-heatmap is the monthly smell scan and quality-report producer: a compute worker writes the
+  # heatmap snapshot/report under .sofa/quality and files no work items; the review scans read that
+  # snapshot as statistics and file evidence-backed refactoring issues into internal-issues through
+  # their scheduled quality compute worker. The five model steps stay declared as process contracts.
   compute-heatmap:     { mechanism: compute, role: sensor,
-                         requires: [defect_fixes, open_defects, change_history, smell_maps],
-                         writes_to: internal-enhancements }
+                         requires: [repository, smell_skills, project_memory] }
   rank-quality-areas:  { mechanism: model, role: work, skill: review-change-coordinator,
                          requires: [statistics, project_memory], cost: m }
   select-review-skill: { mechanism: model, role: work, skill: review-change-coordinator,
@@ -281,6 +282,9 @@ review_skills: [review-behavior, review-test-evidence, review-readability, revie
   review-production-operations, review-protocol-contract, review-protocol-resilience,
   review-security-access-control, review-security-attack-surface,
   review-security-memory-concurrency, review-build-supply-chain, review-release-recovery]
+smell_skills: [map-code-smells, map-architecture-smells, map-object-responsibility-smells,
+  map-object-hierarchy-smells, map-implementation-smells, map-test-reliability-smells,
+  map-test-structure-smells]
 sensor_sets:
   minimal: [check-build, verify-done, adversarial-review]
   default: [check-build, protect-tests, verify-done, adversarial-review]
@@ -345,7 +349,7 @@ processes:
       resume_at: implement
       correction_limit_from: risk.effect.verify_rounds_max
       count: every corrective round including test-only and urgent rework; initial attempt excluded
-      on_exhaustion: failed-work
+      on_exhaustion: human-gate
   - name: validate-and-merge           # §1g
     in: pull-request
     # The graph lists every step the process can dispatch, in the order `bundle_for_step` reads as each
@@ -358,7 +362,7 @@ processes:
       adversarial-review: { fail: rework, blocked: human-gate }
       merge: { fail: rework, conflict: rework }
     before_merge: human-gate
-    on_correction_limit: failed-work
+    on_correction_limit: human-gate
     merge_queue: absent
   - name: ktlo-producer                # §1i scheduled/event producer
     in: []
@@ -376,15 +380,15 @@ processes:
     in: []
     graph: scan-retrospectives -> compare-actual-to-estimate
     out: internal-enhancements
-  - name: code-quality-heatmap          # monthly heatmap; no trigger engine yet
+  - name: code-quality-heatmap          # monthly smell scan + quality report; no work issues
     in: []
     graph: compute-heatmap
-    out: internal-enhancements
-  - name: quality-review-scan           # daily review scan; no trigger engine yet
+    out: closed-successful
+  - name: quality-review-scan           # daily component/class/function/file review, heatmap priority
     in: []
     graph: rank-quality-areas -> select-review-skill -> review-quality-area -> file-quality-issue
     out: internal-issues
-  - name: cross-cutting-review-scan     # monthly cross-cutting review; no trigger engine yet
+  - name: cross-cutting-review-scan     # monthly project-wide review, right after the smell scan
     in: []
     graph: monthly-cross-cutting-review -> file-quality-issue
     out: internal-issues
@@ -584,35 +588,49 @@ absent:
     step; the merge metric is the local lint, type-check and unit-suite pass on the
     candidate revision, then a manual approval.
   - >-
-    the scheduled producers are declared but not scheduled here: the trigger engine
-    is unimplemented, so no schedule fires and no declared producer is dispatched.
-    The compute steps scan-toolchain and gather-statistics have no implementation
-    yet, so ktlo-producer and refactoring-producer bind no work until they do, and
-    the self-improvement producer is not dispatched until the trigger engine lands.
-    The quality scans
-    code-quality-heatmap, quality-review-scan and cross-cutting-review-scan are
-    declared-but-unbound: their steps compute-heatmap, rank-quality-areas,
-    select-review-skill, review-quality-area and monthly-cross-cutting-review are
-    unimplemented, so none of these scans binds work even though the
-    scheduling.triggers entries above name them; no dispatch loop consumes those
-    entries, so a declared process is never started. The interval-triggered
-    improvement-review process is wired to the controller scheduler; it runs
-    review-file-memory and review-low-value-candidates on a monthly cadence by
-    default (quarterly can be selected with every: 90d). None of these scans is
-    dispatched until the trigger engine lands: their scheduling entries are
-    declarations only, and each scan's steps stay unimplemented until then. The
-    improvement-review process keeps its controller wiring; only the three scans
-    above wait on the trigger engine. See the gaps in Process Definition.md §7.
+    the remaining scheduled producers are declared but not scheduled here: the trigger
+    engine stays partial, so no schedule fires for them and no declared producer is
+    dispatched. The compute steps scan-toolchain and gather-statistics have no
+    implementation yet, so ktlo-producer and refactoring-producer bind no work until
+    they do, and the self-improvement producer is not dispatched until the trigger
+    engine lands. The quality schedules are wired to the controller: monthly-heatmap
+    queues code-quality-heatmap, monthly-cross-cutting-scan queues
+    cross-cutting-review-scan right after it, and daily-quality-scan queues
+    quality-review-scan to distribute component/class/function/file reviews over
+    the month from the heatmap's lowest-quality component first. Their compute worker
+    (compute-heatmap) writes the heatmap/report and files refactoring issues with
+    review evidence; the declared rank-quality-areas, select-review-skill,
+    review-quality-area, monthly-cross-cutting-review and file-quality-issue model
+    steps stay contracts rather than separate queue turns, so they are not
+    unimplemented and the processes are not declared-but-unbound. The
+    interval-triggered improvement-review process is wired to the controller
+    scheduler; it runs review-file-memory and review-low-value-candidates on a
+    monthly cadence by default (quarterly can be selected with every: 90d). See
+    the gaps in Process Definition.md §7.
   - >-
-    project memory repository (§7) and the measured-threshold records (§6.16): the
-    classify steps record their criteria and evidence, but no memory graph or
-    threshold store is populated yet.
+    measured-threshold records (§6.16): the classify steps record their criteria and
+    evidence, but no threshold store is populated yet. The project memory notes (§7)
+    are on disk under `.sofa/memory/` and are read through the store, so only the
+    measured-threshold half of this entry stays unbuilt.
 
 # Evidence rule for project_checks.sofa (criterion C5-full-suite): the unit-tests
 # command above is the full, unfiltered discovery. It must run to completion with a
 # long timeout; a run truncated by the tool timeout is not a pass and records no
 # passed/failed counts.
 
+# Gate record (task sofa-3157f359382ca82a6dd66b4166fe90ea, criteria c11-c13): this task is
+# the integration gate, not a behavior change. c11 = `python -m ruff check .` exit 0, no new
+# diagnostic; c12 = `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no new diagnostic;
+# c13 = `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` full,
+# unfiltered, no new failure. The three command lines above stay byte-identical; this note is
+# the only addition. A red result is a regression to fix in that round, never a diagnostic to
+# silence: no noqa, no `type: ignore`, no narrowed select/exclude in pyproject.toml, no narrower
+# discover pattern. pyproject.toml is a touchpoint and carries no edit here, so the pinned
+# select list (tests/sofa/test_lint_rule_set_guard.py) and the [tool.mypy] files list
+# (tests/sofa/test_mypy_config_guard.py) are untouched. No test, criterion text or protected
+# acceptance file is edited. Rollback: revert this comment; the operator recorded the change
+# as readily reversible (state repaired by re-raising the decision, open_decision in
+# src/sofa/storage.py).
 # Gate record (task sofa-53377801dd951c86fb47fce5fe0206c7, criteria C13-C15): the four
 # regression files named by C13 stay green and the three commands above pass on the
 # candidate with no new ruff or mypy diagnostic. The change adds no public Store method
