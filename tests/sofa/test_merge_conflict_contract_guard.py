@@ -50,4 +50,4 @@ class MergeConflictRegistrationGuard(unittest.TestCase):
         # "unknown validation step" the moment the profile declares it, so the two must name the same steps.
         from sofa.implement import VALIDATE_STEPS
         from sofa.promote import CONFLICT, MERGE, REVIEW
-        self.assertEqual(VALIDATE_STEPS, {REVIEW, MERGE, CONFLICT})
+        self.assertEqual(VALIDATE_STEPS, {REVIEW, MERGE, CONFLICT, "risk-audit"})

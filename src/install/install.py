@@ -1,6 +1,7 @@
 """Install the project CLI (Linux). No project data or services are created."""
 
 import argparse
+import shutil
 import subprocess
 import sys
 import venv
@@ -40,6 +41,38 @@ def package_files(source=SOURCE):
         for path in sorted(package_dir.rglob("*.py")):
             files.append((path, path.relative_to(source / "src")))
     return files
+
+
+def _revision(source):
+    """Return the commit install() is copying, or "unknown" for a plain directory.
+
+    Recording a parent repository's HEAD would name a revision that does not hold
+    the copied code, so the checkout's toplevel must be source itself. A missing
+    git or a non-repository source records "unknown"; neither fails the install.
+    """
+    source = Path(source).resolve()
+    git = shutil.which("git")
+    if git is None:
+        return "unknown"
+
+    def probe(*argv):
+        # text=True decodes strict: an undecodable path raises UnicodeDecodeError,
+        # a ValueError, so it must degrade to "unknown" like any other bad probe
+        # instead of aborting an install that already copied part of the prefix.
+        try:
+            result = subprocess.run([git, "-C", str(source), *argv],
+                                    capture_output=True, text=True, check=False)
+        except (OSError, ValueError):
+            return None
+        if result.returncode != 0:
+            return None
+        return result.stdout.strip() or None
+
+    revision = probe("rev-parse", "HEAD")
+    toplevel = probe("rev-parse", "--show-toplevel")
+    if revision is None or toplevel is None or Path(toplevel).resolve() != source:
+        return "unknown"
+    return revision
 
 
 def install(source, prefix, gateway=False):
@@ -113,10 +146,24 @@ def install(source, prefix, gateway=False):
     put(source / "config" / "models" / "static.json", share / "config" / "models/static.json")
     put(source / "config" / "models" / "planner-timing.json",
         share / "config" / "models/planner-timing.json")
+    registry = source / "config" / "models" / "models.yaml"
+    if registry.is_file():
+        put(registry, share / "config" / "models/models.yaml")
     put(source / "config" / "gateway" / "strata.yaml", share / "config" / "gateway/strata.yaml")
     put(Path(__file__).resolve().parent / "sofa", prefix / "bin/sofa", 0o755, lf=True)
     if gateway:
         install_gateway(prefix)
+    # Written last: a self-deploy compares this marker with the wanted revision
+    # and skips the reinstall on a match, so the marker must not exist until every
+    # artifact above is on disk; an interrupted install then leaves no marker (or
+    # an old one) and the mismatch still forces the repair. write_text also keeps
+    # the marker out of the put() layout contract.
+    marker = lib / ".revision"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    if marker.is_symlink():
+        raise ValueError(f"refusing to overwrite symlink {marker}")
+    marker.write_text(_revision(source) + "\n", encoding="utf-8")
+    marker.chmod(0o644)
 
 
 def _log(message):
@@ -133,6 +180,8 @@ def install_gateway(prefix):
     Every failure path - venv create, the import probe, or the pip install - is logged and
     returns None, so a host without network or with a damaged venv python never aborts the
     otherwise offline install. A probe that cannot even be executed degrades the same way.
+    A failed create also removes the half-built venv, so a later run recreates it instead of
+    the guard skipping creation forever.
     """
     target = prefix / "lib/sofa/venvs/gateway"
     python, binary = target / "bin/python", target / "bin/litellm"
@@ -143,6 +192,8 @@ def install_gateway(prefix):
             venv.EnvBuilder(with_pip=True).create(target)
         except OSError as exc:
             _log(f"gateway venv could not be created ({exc})")
+            # Drop the half-built venv, else the guard above skips creation forever.
+            shutil.rmtree(target, ignore_errors=True)
             return None
     # Bare `litellm` lacks the proxy extras (websockets, prisma, ...) the server needs. Importing
     # the server module is the definitive check, so an existing partial venv is repaired.
