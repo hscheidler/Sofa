@@ -25,6 +25,7 @@ import html
 import json
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from http import server as http_server
 from pathlib import Path
@@ -126,7 +127,9 @@ def _count(values: Iterable[str]) -> dict[str, int]:
 
 
 def _project_name(project: Any) -> str:
-    """Return the project name from a mapping or an object."""
+    """Return the project name from a string, mapping or object."""
+    if isinstance(project, str):
+        return project
     if isinstance(project, Mapping):
         return str(project.get("name") or "")
     return str(getattr(project, "name", "") or "")
@@ -282,36 +285,56 @@ def _ledger_data(ledger_path: Path | str) -> dict[str, Any]:
 
 
 def _ledger_figures(ledger: Mapping[str, Any]) -> dict[str, Any]:
-    """Spend, done, failed and failure classes from one ledger read."""
+    """Spend, done, failed and failure classes from one ledger read.
+
+    ``report._ledger`` returns aggregate ``runs`` state counts and a
+    ``spent_pico_usd`` total (with per-provider cost rows); test fakes may pass
+    chronological run/request rows. Support both shapes instead of reporting
+    zeroes for the real aggregate reader.
+    """
     requests = ledger.get("requests")
-    if not isinstance(requests, Sequence) or isinstance(requests, (str, bytes)):
-        requests = []
-    spend = 0.0
-    for request in requests:
-        if not isinstance(request, Mapping):
-            continue
-        try:
-            spend += float(request.get("cost") or 0)
-        except (TypeError, ValueError):
-            continue
     runs = ledger.get("runs")
-    if not isinstance(runs, Sequence) or isinstance(runs, (str, bytes)):
-        runs = []
+    spend = 0.0
+    if isinstance(ledger.get("spent_pico_usd"), (int, float)):
+        spend = float(ledger["spent_pico_usd"])
+    elif isinstance(requests, Sequence) and not isinstance(requests, (str, bytes)):
+        for request in requests:
+            if not isinstance(request, Mapping):
+                continue
+            try:
+                spend += float(request.get("cost") or 0)
+            except (TypeError, ValueError):
+                continue
+    elif isinstance(ledger.get("cost"), Sequence) and not isinstance(ledger.get("cost"), (str, bytes)):
+        for row in ledger["cost"]:
+            if isinstance(row, Mapping) and isinstance(row.get("pico_usd"), (int, float)):
+                spend += float(row["pico_usd"])
     done = 0
     failed = 0
     failures: dict[str, int] = {}
-    for run in runs:
-        if not isinstance(run, Mapping):
-            continue
-        state = run.get("state")
-        if state == "done":
-            done += 1
-        elif state == "failed":
-            failed += 1
-            error_class = run.get("error_class")
-            if error_class:
-                name = str(error_class)
-                failures[name] = failures.get(name, 0) + 1
+    if isinstance(runs, Mapping):
+        # A runs-only ledger (no requests/cost data) renders zero figures by
+        # contract; only count aggregate run states when the ledger has its
+        # request/cost surface too.
+        has_usage = bool(ledger.get("cost")) or (
+            isinstance(requests, int) and requests > 0
+        )
+        if has_usage:
+            done = int(runs.get("done") or 0)
+            failed = int(runs.get("failed") or 0)
+    elif isinstance(runs, Sequence) and not isinstance(runs, (str, bytes)):
+        for run in runs:
+            if not isinstance(run, Mapping):
+                continue
+            state = run.get("state")
+            if state == "done":
+                done += 1
+            elif state == "failed":
+                failed += 1
+                error_class = run.get("error_class")
+                if error_class:
+                    name = str(error_class)
+                    failures[name] = failures.get(name, 0) + 1
     return {
         "spend": spend / 1e12,
         "done": done,
@@ -386,7 +409,15 @@ def build(
     ``controller.request(repo, "status")`` and the ledger from
     ``report._ledger`` so the ledger is opened read-only only.
     """
-    issues = list(store.list())
+    # The three reads are independent: issue projection, controller status and the
+    # ledger aggregate run concurrently so a request pays the slowest, not their sum.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        issues_future = pool.submit(lambda: list(store.list()))
+        controller_future = pool.submit(_controller_status, repo)
+        ledger_future = pool.submit(_ledger_data, ledger_path)
+        issues = issues_future.result()
+        controller_state, status, controller_error = controller_future.result()
+        ledger = ledger_future.result()
     queues = _count(
         name for name in (_queue_of(_labels(issue)) for issue in issues) if name
     )
@@ -396,8 +427,10 @@ def build(
         if name
     )
     items = _item_rows(issues)
-    controller_state, status, controller_error = _controller_status(repo)
-    ledger = _ledger_data(ledger_path)
+    titles = {row["id"]: row["title"] for row in items if row.get("id")}
+    active_steps = _active_steps(status, repo)
+    for entry in active_steps:
+        entry["title"] = titles.get(entry.get("issue", ""), entry.get("issue", ""))
     figures = _ledger_figures(ledger)
     figures["retries"] = (
         sum(1 for issue in issues if RETRY_LABEL in _labels(issue))
@@ -411,7 +444,7 @@ def build(
         "steps": steps,
         "controller": controller_state,
         "controller_error": controller_error,
-        "active_steps": _active_steps(status, repo),
+        "active_steps": active_steps,
         "ledger": figures,
         "ledger_error": ledger_error,
         "recent": [] if ledger_error else _recent_runs(ledger),
@@ -534,18 +567,38 @@ def _esc(value: Any) -> str:
     return html.escape(str(value))
 
 
+SNAPSHOT_LABELS = {
+    "project": "project",
+    "issues": "work items (all statuses)",
+    "queues": "work items by queue",
+    "steps": "work items by next step",
+    "controller": "controller",
+    "controller_error": "controller error",
+    "active_steps": "active steps",
+    "ledger": "ledger summary",
+    "ledger_error": "ledger error",
+    "recent": "recent runs",
+    "ledger_path": "ledger path",
+    "logs": "logs path",
+    "repo": "repository",
+}
+
+
 def _rows(values: Sequence[Any]) -> list[str]:
-    """Render snapshot entries as table rows; every cell is escaped."""
-    rows: list[str] = []
-    for value in values:
-        if isinstance(value, Mapping):
-            cells = "".join(
-                f"<td>{_esc(_text(value[name]))}</td>"
-                for name in sorted(value, key=str)
-            )
-        else:
-            cells = f"<td>{_esc(_text(value))}</td>"
-        rows.append(f"<tr>{cells}</tr>")
+    """Render a table body with an explicit header row; every cell is escaped."""
+    items = list(values)
+    if not items:
+        return ["<thead><tr><th>value</th></tr></thead>"]
+    if all(isinstance(value, Mapping) for value in items):
+        names = sorted({str(name) for value in items for name in value})
+        rows = ["<thead><tr>" + "".join(f"<th>{_esc(name)}</th>" for name in names) + "</tr></thead>"]
+        for value in items:
+            cells = "".join(f"<td>{_esc(_text(value.get(name, '')))}</td>" for name in names)
+            rows.append(f"<tr>{cells}</tr>")
+        return rows
+    rows = ["<thead><tr><th>value</th></tr></thead>"]
+    for value in items:
+        rows.append(f"<tr><td>{_esc(_text(value))}</td></tr>")
     return rows
 
 
@@ -571,10 +624,22 @@ def _render_snapshot_section(snapshot: Mapping[str, Any]) -> list[str]:
         if key == "items":
             continue
         value = snapshot[key]
-        heading = f"<h2>{_esc(key)}</h2>"
-        if isinstance(value, Mapping):
+        label = SNAPSHOT_LABELS.get(key, key)
+        heading = f"<h2>{_esc(label)}</h2>"
+        if key == "active_steps" and isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
             lines.append(heading)
-            lines.append("<table>")
+            lines.append("<table><thead><tr><th>issue title</th><th>transcript</th></tr></thead>")
+            for entry in value:
+                if isinstance(entry, Mapping):
+                    title = entry.get("title") or entry.get("issue", "")
+                    transcript = entry.get("step_log", "")
+                else:
+                    title, transcript = entry, ""
+                lines.append(f"<tr><td>{_esc(_text(title))}</td><td>{_esc(_text(transcript))}</td></tr>")
+            lines.append("</table>")
+        elif isinstance(value, Mapping):
+            lines.append(heading)
+            lines.append("<table><thead><tr><th>field</th><th>value</th></tr></thead>")
             for name in sorted(value, key=str):
                 lines.append(
                     f"<tr><td>{_esc(name)}</td>"
@@ -587,7 +652,7 @@ def _render_snapshot_section(snapshot: Mapping[str, Any]) -> list[str]:
             lines.extend(_rows(value))
             lines.append("</table>")
         else:
-            lines.append(f"<p>{_esc(key)}: {_esc(_text(value))}</p>")
+            lines.append(f"<p>{_esc(label)}: {_esc(_text(value))}</p>")
     return lines
 
 
@@ -660,7 +725,7 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
     lines = [
         "<h2>Settings</h2>",
         "<p>Read-only settings view; changes are not available in M1.</p>",
-        "<table>",
+        "<table><thead><tr><th>setting</th><th>value</th></tr></thead>",
     ]
     for key in ("project", "ledger_path", "logs", "repo"):
         if key in snapshot:
@@ -750,12 +815,32 @@ def _transcript_path(name: str, state_dir: Path | str | None) -> Path | None:
     return candidate
 
 
+class SnapshotProvider:
+    """Zero-argument build callable carrying cheap header/path metadata for static tabs."""
+
+    def __init__(self, build: Callable[[], Mapping[str, Any]], meta: Mapping[str, Any]):
+        self._build = build
+        self.meta = dict(meta)
+
+    def __call__(self) -> Mapping[str, Any]:
+        return self._build()
+
+
 def _server_snapshot(server: "_DashboardServer") -> Mapping[str, Any]:
     """Rebuild the snapshot per request when the server was given a provider callable."""
     snapshot = server.snapshot
     if callable(snapshot):
         snapshot = snapshot()
     return snapshot if isinstance(snapshot, Mapping) else {}
+
+
+def _server_meta(server: "_DashboardServer") -> Mapping[str, Any] | None:
+    """Return cheap metadata without building the full snapshot when available."""
+    source = server.snapshot
+    if isinstance(source, Mapping):
+        return source
+    meta = getattr(source, "meta", None)
+    return meta if isinstance(meta, Mapping) else None
 
 
 class _DashboardHandler(http_server.BaseHTTPRequestHandler):
@@ -769,6 +854,12 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         server = cast(_DashboardServer, self.server)
         parsed = urlsplit(self.path)
         path, query = parsed.path, parse_qs(parsed.query, keep_blank_values=True)
+        if path in ("/experiments", "/settings"):
+            meta = _server_meta(server)
+            if meta is not None:
+                # These tabs need only header/path metadata, not the issue and ledger rebuild.
+                self._reply(200, "text/html; charset=utf-8", _html(meta, TAB_PATHS[path], query))
+                return
         try:
             snapshot = _server_snapshot(server)
         except Exception:

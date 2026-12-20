@@ -379,14 +379,14 @@ def gateway_command(args):
 
 
 def dashboard_context(repo):
-    """The project mapping, ledger path and state directory the dashboard view reads.
+    """The project name, ledger path and log directory the dashboard view reads.
 
     Deliberately unannotated: these are the same configuration lookups main() already makes, and a
     project the operator has not configured yet still gets a readable view -- the name falls back
-    to the directory name and the state directory to the tracker's own .sofa, so an absent ledger
-    renders as the dashboard's unreadable marker instead of a failed command.
+    to the directory name and the log directory to the tracker's own .sofa/logs, so an absent
+    ledger renders as the dashboard's unreadable marker instead of a failed command.
     """
-    from .project_config import ledger_path, load_workflow, state_dir
+    from .project_config import ledger_path, load_workflow
     try:
         _cfg, template, _shared = load_workflow(repo)
         from .profile import load_profile
@@ -397,11 +397,10 @@ def dashboard_context(repo):
     except Exception:
         project = {"name": repo.name}
     try:
-        ledger, state = ledger_path(repo), state_dir(repo)
+        ledger = ledger_path(repo)
     except Exception:
-        state = repo/".sofa"
-        ledger = state/"ledger.db"
-    return project, ledger, state
+        ledger = repo/".sofa"/"ledger.db"
+    return project, ledger, repo/".sofa"/"logs"
 
 
 def dashboard_command(repo: Path, env: dict[str, str], as_json: bool) -> int:
@@ -636,13 +635,21 @@ def main():
             # Without --json the dashboard is served over loopback. Pass a provider so each
             # page/API request rebuilds the snapshot through the same read-only serving() seam.
             from . import dashboard as dashboard_module
-            project_view, ledger, state = dashboard_context(repo)
+            project_view, ledger, logs = dashboard_context(repo)
 
             def snapshot_provider():
                 with serving(repo, env) as store:
-                    return dashboard_module.build(store, ledger, state, project_view, repo=repo)
+                    return dashboard_module.build(store, ledger, logs, project_view, repo=repo)
 
-            dashboard_module.serve(snapshot_provider, state, port=args.port)
+            dashboard_module.serve(
+                dashboard_module.SnapshotProvider(
+                    snapshot_provider,
+                    {"project": project_view, "ledger_path": str(ledger),
+                     "logs": str(logs), "repo": str(repo)},
+                ),
+                logs,
+                port=args.port,
+            )
             return 0
         if args.action == "list":
             # Read-only listing: initialize=False refuses a missing store instead of creating one,
