@@ -1065,7 +1065,7 @@ class StepTests(unittest.TestCase):
         self.assertIn("add the missing assertion", text)   # the fix is carried, not a fixed string
         self.assertNotIn("C1", text)                       # a passing criterion is not part of the rejection
 
-    def test_only_an_unverifiable_criterion_needs_a_person_not_a_rework(self):
+    def test_only_an_unverifiable_criterion_opens_a_human_gate_not_a_rework(self):
         w = worker()
         only_unverifiable = {"integrity": "sensors-intact",
                              "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "no shell"}]}
@@ -1074,6 +1074,20 @@ class StepTests(unittest.TestCase):
                        "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "x"},
                                     {"id": "C5", "verdict": "fail", "evidence": "y"}]}
         self.assertFalse(w.verification_unverifiable(with_a_fail))   # a real failure reworks
+        t = task("verify-done", ["sofa:q-ready-for-implementation", "sofa:next-verify-done"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "C4", "kind": "executable", "artifact": "tests/t.py",
+                               "check": "c4", "expected": "ok"}]
+        m["impl"] = {"implement_head": "a" * 40, "guard_proofs": [
+            {"criterion": "C4", "case": "tests.t.Guard.test_c4", "proof": "pass", "detail": "ok"}]}
+        w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "referee")
+        self.assertEqual(m["impl"]["referee_request"]["kind"], "unverifiable_criteria")
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "human-gate")
+        self.assertNotIn("park_reason", m)
+        self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertEqual(m["decision"]["resume"], "verify-done")
+        self.assertIn("unverifiable", m["decision"]["question"])
 
     def test_correction_limit_comes_from_the_risk_vocabulary(self):
         w = worker()
@@ -1373,6 +1387,66 @@ class ModelTurnTests(unittest.TestCase):
         ctx = w.context(task, sofa, "verify-done", ".")
         self.assertEqual(ctx["baseline"]["revision"], "b" * 40)
 
+    def test_the_verify_done_context_carries_only_records_bound_to_the_candidate_head(self):
+        # The verifier judges verdicts against executed records, so matching-head records are supplied;
+        # records bound to another revision are masked like absent records instead of misleading the turn.
+        w = worker()
+        w.git = lambda tree, *args: "c" * 40
+        w.sources = lambda tree, m: {}
+        w.test_inventory = lambda tree: []
+        w.test_inventory_revision = lambda tree: "c" * 40
+        records = {"c1": {"id": "c1", "status": "executed", "exit": 0, "command": "x"}}
+        task = {"id": "sofa-1", "title": "t", "description": "d"}
+        for stored_head, expected in (("c" * 40, records), ("d" * 40, None)):
+            with self.subTest(stored_head=stored_head):
+                sofa = {"done_criteria": [], "impl": {
+                    "base": "a" * 40, "head": "c" * 40,
+                    "criterion_records": {"head": stored_head, "records": records}}}
+                task["metadata"] = {"sofa": sofa}
+                ctx = w.context(task, sofa, "verify-done", ".")
+                self.assertEqual(ctx.get("criterion_records"), expected)
+
+
+class VerifyDoneRecordHeadTests(unittest.TestCase):
+    """The stale-record refusal compares against the candidate tree HEAD, not the implement commit."""
+
+    def _run(self, candidate, stored_head, implement_head="a" * 40):
+        from unittest import mock
+
+        import sofa.implement as impl
+        m = {"done_criteria": [dict(id="c9", kind="executable", check="python -m unittest tests.sofa.test_x")],
+             "impl": {"head": candidate, "implement_head": implement_head, "protection_head": candidate,
+                      "criterion_records": {"head": stored_head,
+                                            "records": {"c9": {"id": "c9", "status": "executed",
+                                                               "exit": 0, "command": "x"}}},
+                      "guard_proofs": [{"criterion": "c9", "proof": "pass"}], "guard_rejections": []}}
+        out = {"integrity": "sensors-intact",
+               "criteria": [dict(id="c9", verdict="pass", evidence="suite green")]}
+        corrected = []
+        w = object.__new__(Worker)
+        w.log = lambda *a, **k: None
+        w.correct = lambda *a, **k: corrected.append(a) or "implement"
+        w.git = lambda tree, *args: candidate if args[-1] == "HEAD" else ""
+        w.integrity_boundary = lambda *a: candidate
+        w.test_integrity = lambda *a: "sensors-intact"
+        with mock.patch.object(impl, "criteria", lambda rows: {r["id"]: r for r in rows}), \
+                mock.patch.object(impl, "check_verification", lambda *a, **k: True):
+            nxt = w.apply_model_step({"id": "sofa-x"}, m, "verify-done", out, Path(tempfile.mkdtemp()))
+        return nxt, corrected
+
+    def test_records_at_the_current_head_are_accepted_when_protection_committed_after_implement(self):
+        nxt, corrected = self._run("c" * 40, "c" * 40)
+        self.assertEqual(nxt, "verify-quality")
+        self.assertEqual(corrected, [])
+
+    def test_records_bound_to_another_head_still_route_a_correction(self):
+        nxt, corrected = self._run("c" * 40, "b" * 40)
+        self.assertEqual(nxt, "implement")
+        self.assertTrue(corrected)
+        message = corrected[0][2]
+        self.assertIn("b" * 40, message)
+        self.assertIn("c" * 40, message)
+
 
 class UnknownRejectionGuardTests(unittest.TestCase):
     """C3/C6: the rejections a protection or implement turn reads must name their cause and repeat the
@@ -1501,12 +1575,14 @@ class VerifyDoneGuardGateTests(unittest.TestCase):
         self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "protect-tests")
         message = m["impl"]["last_correction"] or ""
         self.assertIn("C2", message)                        # the missing criterion is named
-        # A repeated no-progress guard state opens a human gate and preserves work instead of parking
-        # in failed-work or charging the candidate correction budget.
+        # A repeated no-progress guard state goes to the referee first and preserves work instead of
+        # parking in failed-work or charging the candidate correction budget.
         m["impl"]["corrections"] = w.correction_limit(m)
-        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "referee")
         self.assertNotIn("park_reason", m)
         self.assertEqual(m["impl"]["corrections"], w.correction_limit(m))
+        # Repeating the same referee question opens the human gate.
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", out, None), "human-gate")
         self.assertEqual(m["decision"]["state"], "waiting")
 
 
@@ -1997,48 +2073,33 @@ class GuardProofCarryGateTests(unittest.TestCase):
 class PushAndOpenArgvTests(unittest.TestCase):
     """C2: push_and_open's git argv is pinned through a recording fake git; no real git, no forge call."""
 
-    def test_push_and_open_argv_binds_the_lease_to_the_remote_head_it_read(self):
+    def test_push_and_open_pushes_the_branch_without_any_force_flag(self):
         branch = "sofa/task-sofa-1"
+        w = worker()
+        calls = []
 
-        def run(remote_answer):
-            w = worker()
-            calls = []
+        def fake_git(tree, *args):
+            calls.append(args)
+            return ""
+        w.git = fake_git
+        w.remote = lambda: None
+        w.forge_token = lambda: None
+        info = w.push_and_open({"id": "sofa-1"},
+                               {"impl": {"branch": branch, "base": "b" * 40}}, "tree", "c" * 40)
+        self.assertFalse(info["opened"])          # falsy remote/token: the forge path exits early
+        self.assertEqual(calls, [("-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
+                                  "-u", "origin", branch)])
+        self.assertFalse(any("--force" in str(arg) for arg in calls[0]))
 
-            def fake_git(tree, *args):
-                calls.append(args)
-                if "ls-remote" in args:      # the read is wrapped: -c core.sshCommand=... comes first
-                    return remote_answer
-                return ""
-            w.git = fake_git
-            w.remote = lambda: None
-            w.forge_token = lambda: None
-            info = w.push_and_open({"id": "sofa-1"},
-                                   {"impl": {"branch": branch, "base": "b" * 40}}, "tree", "c" * 40)
-            self.assertFalse(info["opened"])          # falsy remote/token: the forge path exits early
-            self.assertEqual(len(calls), 2)           # one ls-remote read, one push — nothing else
-            return calls
-
-        # A remote holding the branch: ls-remote asks for refs/heads/<branch>; the push leases exactly the
-        # sha it printed and still ends -u origin <branch>.
-        calls = run("a" * 40)
-        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
-                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
-        self.assertEqual(calls[1], ("-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
-                                    "--force-with-lease=refs/heads/%s:%s" % (branch, "a" * 40),
-                                    "-u", "origin", branch))
-        # A remote without the branch: no --force-with-lease element, `-u origin <branch>` unchanged.
-        calls = run("")
-        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
-                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
-        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
-        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
-        # An answer that is not a resolved object id is branch-absent as well: only a 40- or 64-char lowercase
-        # hex id becomes the lease's expect sha, so a garbage ls-remote line never widens the push.
-        calls = run("not-an-object-id")
-        self.assertEqual(calls[0], ("-c", "core.sshCommand=ssh -F /dev/null",
-                                    "ls-remote", "--heads", "origin", "refs/heads/" + branch))
-        self.assertFalse([a for a in calls[1] if a.startswith("--force-with-lease")])
-        self.assertEqual(calls[1][-3:], ("-u", "origin", branch))
+    def test_force_push_is_refused_by_the_git_wrapper(self):
+        w = worker()
+        with self.assertRaises(Refused):
+            w.git("tree", "push", "--force", "origin", "HEAD:refs/heads/main")
+        with self.assertRaises(Refused):
+            w.git("tree", "-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet",
+                  "--force-with-lease=refs/heads/sofa/task-x:" + "a" * 40, "origin", "HEAD:refs/heads/sofa/task-x")
+        with self.assertRaises(Refused):
+            w.git("tree", "push", "-f", "origin", "HEAD:refs/heads/sofa/task-x")
 
 
 class WorkerConstructionTests(unittest.TestCase):
@@ -2238,7 +2299,7 @@ class NoopValidationTests(unittest.TestCase):
                 {"done_criteria": [{"id": "C1"}]},
                 self._out(noop=[{"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "y = 2"}]),
                 tree)
-        self.assertIn("does not match", problem)
+        self.assertIn("does not match head content", problem)
 
     def test_apply_step_refuses_a_noop_entry_the_head_cannot_confirm(self):
         # The tree-backed check is load-bearing only if the Worker hands the tree in: the other noop cases call
@@ -2248,7 +2309,6 @@ class NoopValidationTests(unittest.TestCase):
         m = t["metadata"]["sofa"]
         for label, entry in (
                 ("missing file", {"id": "C1", "path": "src/missing.py", "line": 1, "excerpt": "x"}),
-                ("no head line", {"id": "C1", "path": "src/x.py", "line": 9, "excerpt": "x = 1"}),
                 ("excerpt not at head", {"id": "C1", "path": "src/x.py", "line": 1, "excerpt": "z = 9"})):
             with self.subTest(label=label):
                 m.pop("impl", None)
@@ -2290,6 +2350,7 @@ class NoopValidationTests(unittest.TestCase):
                 with self.assertRaises(ValueError) as caught:
                     validate_model_output("implement", self._out(noop=noop), self._task(), {})
                 self.assertIn("noop block that is not a nonempty array", str(caught.exception))
+                self.assertIn("JSON array of {id, path, excerpt} objects", str(caught.exception))
                 self.assertNotIn("return the edits the criteria require", str(caught.exception))
 
     def test_rejects_a_noop_entry_that_is_not_an_object(self):
@@ -2300,7 +2361,7 @@ class NoopValidationTests(unittest.TestCase):
     def test_rejects_a_noop_entry_missing_a_required_field(self):
         base = {"id": "C1", "path": "src/sofa/implement.py", "line": 10, "excerpt": "def validate"}
         cases = []
-        for key in ("id", "path", "line", "excerpt"):
+        for key in ("id", "path", "excerpt"):
             entry = dict(base)
             entry.pop(key)
             cases.append((key + " missing", entry))
@@ -2312,6 +2373,19 @@ class NoopValidationTests(unittest.TestCase):
             with self.subTest(label=label):
                 with self.assertRaises(ValueError):
                     validate_model_output("implement", self._out(noop=[entry]), self._task(), {})
+
+    def test_accepts_noop_by_content_when_line_is_missing_or_stale(self):
+        from sofa.implement import implement_acknowledgement_problem
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src").mkdir()
+            (tree / "src" / "x.py").write_text("first\nsecond x = 1\nthird\n", encoding="utf-8")
+            for entry in ({"id": "C1", "path": "src/x.py", "excerpt": "x = 1"},
+                          {"id": "C1", "path": "src/x.py", "line": 99, "excerpt": "x = 1"}):
+                with self.subTest(entry=entry):
+                    problem = implement_acknowledgement_problem(
+                        {"done_criteria": [{"id": "C1"}]}, self._out(noop=[entry]), tree)
+                    self.assertIsNone(problem)
 
     def test_rejects_an_unknown_criterion_id(self):
         out = self._out(noop=[{"id": "C9", "path": "src/sofa/implement.py", "line": 1, "excerpt": "x"}])
@@ -2575,6 +2649,30 @@ class ScopeExpansionGuidelineTests(unittest.TestCase):
                                   capture_output=True, text=True, check=True).stdout
             self.assertIn("Documented scope expansions:", body)
             self.assertIn("old expectation is now wrong", body)
+
+    def test_correction_after_publish_adds_a_commit_instead_of_amending_the_pr_head(self):
+        w, t = worker(), self._task("implement")
+        w.log = lambda *a, **k: None
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            first = {"edits": [{"path": "src/x.py", "old": "x = 1", "new": "x = 2"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", first, tree), "check-build")
+            old_head = m["impl"]["implement_head"]
+            count = subprocess.run(["git", "-C", str(tree), "rev-list", "--count", "HEAD"],
+                                   capture_output=True, text=True, check=True).stdout.strip()
+            # Once that commit is the published PR head, a correction must be a fast-forward child commit.
+            m["impl"]["pull_request"] = {"head": old_head, "opened": True, "number": 9}
+            second = {"edits": [{"path": "src/x.py", "old": "x = 2", "new": "x = 3"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", second, tree), "check-build")
+            new_head = m["impl"]["implement_head"]
+            self.assertNotEqual(new_head, old_head)
+            parent = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD~1"],
+                                    capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(parent, old_head)
+            new_count = subprocess.run(["git", "-C", str(tree), "rev-list", "--count", "HEAD"],
+                                       capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(int(new_count), int(count) + 1)
 
     def test_implement_edit_outside_touchpoints_without_expansion_stays_refused(self):
         w, t = worker(), self._task("implement")

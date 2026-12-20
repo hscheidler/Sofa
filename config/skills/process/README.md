@@ -66,6 +66,24 @@ overlap the same file without a dependency, and criteria no verifier can
 check as defects in the skill. Cost, context size, and wall-clock time belong
 to the same experiment. See [2c. A/B Experiments for Skill Changes](../Requirements.md).
 
+## Clarity of prompts, blurbs and skills
+
+Every step skill, contract and blurb tells the model three things plainly:
+
+1. **What to produce**: the required result, evidence and scope of the step.
+2. **What is allowed**: the actions, files, inputs and tools available, and how
+   to declare an exception such as `scope_expansion`.
+3. **What is forbidden**: only where a safety, integrity or ownership boundary
+   needs stating, or where the model has a demonstrated tendency toward the act;
+   pair each with the positive alternative. Elsewhere state the product instead
+   of its absence.
+
+Treat line numbers and line ranges in metadata, criteria, descriptions and
+prior findings as hints, not durable identifiers: parallel tasks change the
+same files. State that current sources, the supplied diff and runner-executed
+results are authoritative, and tell the model to locate code by path, symbol or
+quoted content instead of re-deriving or rejecting moved lines.
+
 ## Negative direction
 
 A skill should state the behaviour to produce, not the behaviour to avoid. An

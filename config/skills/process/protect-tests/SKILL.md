@@ -16,6 +16,16 @@ criteria and effects, and the project's configured build and test commands.
 Protect against those; if the block is missing, stop and report a
 configuration error.
 
+Inputs: the current workspace sources and the supplied diff are authoritative.
+Line numbers or ranges in task metadata, criteria, descriptions and prior
+findings are hints only because other tasks change the same files; locate code
+by symbol or quoted content and do not re-derive moved lines. You may add test
+files and new cases inside existing test files. Editing an existing test file
+(including adding a new case to it) is an existing-test edit, so if that path
+is not already one of the task's touchpoints declare it in the reply's
+`scope_expansion` array (`[{path, reason}]`) and explain why; new test files
+need no declaration.
+
 1. Read what must hold after the change: the plan's touchpoints by name, the
    design's promised boundaries (behaviour that stays unchanged, API that
    stays compatible), the done criteria and their checks from `define-done`,
@@ -45,10 +55,11 @@ configuration error.
    scratch copy, run the project's test command, and record whether a test
    failed. Revert it and confirm the tree is unchanged. Repeat for each
    touchpoint. This is the only temporary edit you make, and it is evidence,
-   not part of the change. You do not need to copy exact implementation
-   preimages into the result: the runner proves each guard deterministically
-   by running its case against the implementation reverted to base and at
-   head (and may use an optional exact mutation only as a fast path).
+   not part of the change. Declare wrong_change: name the wrong change the
+   guard catches; never transcribe a preimage into the result. The runner
+   proves each guard deterministically by running its case against the
+   implementation reverted to base and at head (an optional exact mutation
+   is only a fast path).
 
 6. Add a guard for every unprotected touchpoint, and for every promised
    boundary the current set does not pin. Each guard must fail for the wrong

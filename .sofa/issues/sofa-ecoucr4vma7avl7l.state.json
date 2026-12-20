@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-ecoucr4vma7avl7l",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T04:25:08Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "8be541b074cea5cda62f6417394e93fbe2a30408a17ce1f37c645fa5c2a93e8b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:bundle_for_step",
+        "finding_key": "bundle-config-errors"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:bundle_for_step",
+        "finding_key": "bundle-config-errors",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "An operator settings file missing strata_model raises KeyError; an unknown step raises ValueError from graph.index; a missing skill or band raises ValueError from unpacking. These are not domain refusals and carry no named field.",
+        "expected": "The public freeze/bundle boundary validates required settings and step lookup and raises Refused with the missing key or step named, or documents the precondition and exposes a validation function callers can run first.",
+        "evidence": "bundle_for_step indexes settings['budget_classes'][band['budget_class']], settings['strata_model'], settings['copilot_variants'], settings['host_limits'], settings['step_timeout'], settings['gate_timeout'], settings['recent_closed_window'] and settings['diagnostic_task_limit']; it does p['steps'][step], graph.index(step), skill, = [path ...], band, = (b ...). Only the unsupported-process path raises Refused.",
+        "sensor": "Add tests: freeze(settings_without_strata_model, ...) raises Refused; freeze(..., step='not-a-step') raises Refused. Run python -m unittest tests.sofa.test_runner.",
+        "suggested_change": "Add a small _require_settings(settings, keys) and step lookup guard at the top of bundle_for_step, converting missing keys, unknown steps, missing skills and missing bands into Refused with a named field.",
+        "affected_paths": [
+          "src/sofa/runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:bundle_for_step",
+        "expected": "The public freeze/bundle boundary validates required settings and step lookup and raises Refused with the missing key or step named, or documents the precondition and exposes a validation function callers can run first.",
+        "observed": "An operator settings file missing strata_model raises KeyError; an unknown step raises ValueError from graph.index; a missing skill or band raises ValueError from unpacking. These are not domain refusals and carry no named field.",
+        "command": "Add tests: freeze(settings_without_strata_model, ...) raises Refused; freeze(..., step='not-a-step') raises Refused. Run python -m unittest tests.sofa.test_runner.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "freeze/bundle_for_step promise Refused for rejected profiles and unsupported processes, but missing operator settings, unknown steps, missing skills and missing estimate bands escape as raw KeyError, ValueError or StopIteration. Callers that catch Refused will crash on a malformed operator profile."
+      }
+    }
+  },
+  "master_sha256": "d1efe061a007bf39a19dc4ba3b534b453b7555328378eadd4413a3ad977b15f3",
+  "notes": "Re-observed by quality daily review (review-api-consumer-fit) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:bundle_for_step/result\nObserved: A bundle obtained from freeze()/bundle_for_step() for an implement or validate-and-merge step does not set the key result() uses to select delivery validation.\nExpected: The bundle producer and result() share an explicit, always-present mode field; delivery steps always run _delivery_result and its nested-shape checks.\nEvidence: bundle_for_step returns step/process keys and conditionally adds perspectives/stall_seconds/recovery_retries/checklist, but never a \"delivery\" key; result does `if bundle.get(\"delivery\"): return _delivery_result(value, step)`, and _delivery_result has no other caller in the supplied file.\nSuggested change: Set `\"delivery\": delivery` in the returned bundle, make result() use it (or derive mode from process/step), and update answer_schema/validate_step to read the same field; add a regression test.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a tests/sofa/test_runner.py case: build a bundle via freeze(..., process=\"implement\", step=\"implement\"), call result(json.dumps({\"edits\":[\"garbage\"]}), bundle), and assert ValueError; current flow returns without delivery validation.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nConsumers run delivery steps by calling freeze(..., process=\"implement\" or \"validate-and-merge\") and then pass the returned bundle to result()/validate_step(). The producer computes a local `delivery` boolean but never exports it, while result() gates the entire _delivery_result path on `bundle.get(\"delivery\")`. Therefore a normal freeze() bundle can skip delivery-specific validation, so malformed edits/drive_by/guards/criteria or an adversarial-review verdict may be accepted and fail later. Expected: one mode field owned by the bundle producer (or result derives it from process/step) and covered by a test.\nFinding key: bundle-delivery-mode"
+}

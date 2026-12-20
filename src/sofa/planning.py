@@ -58,9 +58,10 @@ CONTRACTS = {
     "select-review-skill": "Return skill (one review perspective from review_skills), the area it is chosen for, "
                            "and the evidence that picks it over the other perspectives. A perspective name that "
                            "the profile does not bind is a gap to report.",
-    "review-quality-area": "Return findings: array; each names the issue, its location (file:line), the evidence "
-                           "that shows it, its severity and the check that would decide whether it is real. A "
-                           "finding with no deciding check is not reported.",
+    "review-quality-area": "Return findings: array; each names the issue, its location (path plus symbol or "
+                           "content; file:line is a hint only), the evidence that shows it, its severity and the "
+                           "check that would decide whether it is real. A finding with no deciding check is not "
+                           "reported.",
     "monthly-cross-cutting-review": "Return findings: array; each names one quality issue spanning areas (a "
                                    "duplicated rule, a drifting contract), the areas it touches, the evidence and "
                                    "the check that would decide it. An issue confined to one area belongs to the "
@@ -91,10 +92,12 @@ CONTRACTS = {
                    "that subcommand; a checklist or --help-only criterion does not run it. "
                    "A criterion may carry an optional revision (a 40-hex sha) recording the revision its "
                    "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
-                   "run_criteria, which still runs the check in the candidate tree. An executable criterion's "
-                   "expected states the pass condition - exit 0, the full unfiltered suite, zero failures, no "
-                   "new diagnostic - and never an absolute suite count, which drifts with every added test; quote a "
-                   "count only as a counter-example, never as the expected result. The runner records the counts, so the "
+                   "run_criteria, which still runs the check in the candidate tree. Name each criterion's "
+                   "artifact by path plus symbol, content or section; line numbers are hints only because "
+                   "parallel changes move them. An executable criterion's expected states the pass condition "
+                   "- exit 0, the full unfiltered suite, zero failures, no new diagnostic - and never an "
+                   "absolute suite count, which drifts with every added test; quote a count only as a "
+                   "counter-example, never as the expected result. The runner records the counts, so the "
                    "prose never pins one.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
@@ -103,7 +106,9 @@ CONTRACTS = {
                           "title, description and observations: nonempty list of supplied observation IDs), "
                           "stale (array of observation IDs that are stale, duplicate, already fixed or not worth "
                           "doing), and evidence (nonempty text naming what was checked at this revision). Every "
-                          "supplied observation ID appears at most once across promotions and stale; promotion "
+                          "supplied observation ID appears at most once across promotions and stale; omit "
+                          "observations that are neither promoted nor stale so they remain in memory for a later "
+                          "review, and do not list them merely because they were not selected. Promotion "
                           "description carries the evidence and affected paths. Use runner value_threshold as "
                           "the measured overhead floor; no promotion is a valid answer.",
     "review-low-value-candidates": "Return groups (array, possibly empty, of complete work-order groups: each "
@@ -378,6 +383,14 @@ def step_context(store, item, pin, observation):
             {k: entry.get(k) for k in ("id", "path", "location", "scenario", "expected", "observed",
                                       "evidence", "severity", "source", "revision", "created", "memory_key")}
             for entry in file_observations(store)]
+    if pin["step"] in ("rank-quality-areas", "file-quality-issue"):
+        from .quality import QualityError, statistics_for_review
+        try:
+            repo = getattr(store, "repo", None)
+            ctx["statistics"] = statistics_for_review(repo) if repo is not None else {
+                "source": None, "areas": [], "heatmap": None}
+        except QualityError:
+            ctx["statistics"] = {"source": None, "areas": [], "heatmap": None}
     if pin["step"] == "review-low-value-candidates":
         ctx["low_value_candidates"] = [
             {"id": row["id"], "title": row["title"], "description": (row.get("description") or "")[:2000],
@@ -978,375 +991,434 @@ def park_failed(store, pin, actor, run, reason):
             persist(store, item, actor=actor, remove=cursor_labels(item), add=["sofa:q-failed-work"])
 
 
+def _project_dispatch(store, item, m, run, policy, q, resume, question, reason, park, nxt):
+    """Turn a settled step's outcome into the cursor, gate, park and labels the projection persists.
+
+    A module-level helper, so the C4 guard can pin the gate block's shape and no lexical ``with writer``
+    scope encloses the block. The call still runs under ``project``'s writer flock, exactly as the inline
+    block did: the extraction moved the code lexically, not out of the lock. The lock order is unchanged
+    (writer flock first, then the decision module's own lock, which the gate branch takes while the flock is
+    held); that order is what a reader changing either lock must keep.
+    ``nxt`` is the cursor the step's own route selected; a gate, a terminal close or a park replaces it.
+    It is a parameter, not a local: the route that picked it lives in ``project`` above this branch.
+    ``q`` comes back unchanged so the caller keeps one binding, and ``labels`` replaces the item's cursor labels.
+    """
+    if question:
+        # The gate is raised only for a question the restate check above judged new: a question that
+        # repeats an approved decision parks the item instead, so a person is never asked the same thing twice.
+        # The import stays here so the restate-park path never needs the decision module.
+        from .decisions import open_decision as raise_gate
+        raise_gate(store, item, run, question, policy, q, resume)
+        nxt = "human-gate"
+    if reason:
+        nxt = "closed"
+    if park:
+        m["park_reason"], nxt = park, "parked"
+    if nxt == "parked":
+        labels = ["sofa:q-failed-work"]
+    else:
+        labels = ["sofa:step-pending"]
+        if nxt == "human-gate":
+            labels += ["sofa:waiting"]
+        elif nxt not in ("closed", "planned"):
+            labels += ["sofa:q-" + q, "sofa:next-" + nxt]
+    return nxt, q, labels
+
+
+def _project_finish(store, iid, m, pin, run, reason):
+    """Finish a projection the ledger has not yet acknowledged as published.
+
+    The close reason lives only on the close event (the schema's ``close_reason``); the persisted
+    ``next_step == "closed"`` is the marker, so the reason is never stored twice. A replayed trace reaches this
+    with no reason of its own, which is why ``project`` binds ``reason`` before the replay check.
+    """
+    # Finish interrupted projections before acknowledging the ledger's publishing state.
+    if m.get("next_step") == "closed" and store.issue(iid)["status"] != "closed":
+        store.close(iid, reason or "closed by the planning pipeline")
+    fast_tracked = (pin["step"].startswith("classify")
+                    and (m.get("fast_track") or {}).get("kind") == "evidence"
+                    and m.get("planned_tasks"))
+    if pin["step"] in ("plan-tasks", "diagnostic-coverage") or fast_tracked:
+        from .decisions import release_task
+        diag = pin["step"] == "diagnostic-coverage"
+        tasks = m.get("diagnostics", []) if diag else m.get("planned_tasks", [])
+        for tid in tasks:
+            task = store.issue(tid)
+            if task["metadata"]["sofa"]["origin_run"] == run:
+                release_task(store, task, run, pin["policy"], "operations" if diag
+                             else "ready-for-implementation")
+
+
+def _project_dedupe_close(store, item, original, m, out):
+    """Close this item as a duplicate of ``original``, which is not itself a duplicate of anything.
+
+    The source entries are bookkeeping an earlier projection persisted: every one is validated before the first
+    write, so a stale id surfaces as a named refusal with the item left parked and retryable, not as an unnamed
+    error after part of the chain has moved. The chain is then collapsed, so no item is ever left a duplicate of
+    a duplicate, and the close reason is returned for the caller's reversal check.
+    """
+    iid = item["id"]
+    for dup_id, dup_desc in m.get("duplicate_sources", {}).items():
+        need(isinstance(dup_id, str) and isinstance(dup_desc, str) and resolvable(store, dup_id),
+             "dangling duplicate_sources entry " + str(dup_id))
+    if (original["id"], "duplicates") not in edges(store, iid):
+        store.link(iid, original["id"], "duplicates")
+    sources = original["metadata"]["sofa"].setdefault("duplicate_sources", {})
+    sources[iid] = item["description"]
+    # Collapse the chain: an item that duplicated this one now duplicates the canonical original,
+    # so no item is ever left a duplicate of a duplicate. Its duplicate_sources entry moves to the
+    # original and this item's own copy is dropped, so a replay merges the same keys instead of
+    # growing a second, double-linked source graph.
+    for dup_id, dup_desc in list(m.get("duplicate_sources", {}).items()):
+        sources[dup_id] = dup_desc
+        dupe = store.issue(dup_id)
+        dupe["metadata"]["sofa"]["duplicate_of"] = original["id"]
+        if (iid, "duplicates") in edges(store, dup_id):
+            store.unlink(dup_id, iid, "duplicates")
+        if (original["id"], "duplicates") not in edges(store, dup_id):
+            store.link(dup_id, original["id"], "duplicates")
+        persist(store, dupe)
+    m.pop("duplicate_sources", None)
+    persist(store, original)
+    m["duplicate_of"] = original["id"]
+    return "Duplicate of " + original["id"] + ": " + out["evidence"]
+
+
+def _project_dedupe_keep(store, item, original, m):
+    """Follow the duplicate chain and say whether this item is still a duplicate the projection may close.
+
+    A parallel sibling dedupe can mark the named candidate a duplicate after this step's candidate list was
+    built, so follow the stored chain to the canonical original instead of refusing mid-projection. When the
+    chain ends at this item, this item is the canonical original: route it as unique rather than closing it as
+    its own duplicate. A duplicate of a *closed* issue is not a duplicate to close either - the problem is
+    either still unfixed or it recurred - so keep this item and record what it recurs from, with a link so the
+    closed original's history is reachable. The canonical original comes back with the decision, because the
+    close below must re-point at the end of the chain, not at the candidate the model named.
+    """
+    iid = item["id"]
+    seen = {original["id"]}
+    while original["metadata"]["sofa"].get("duplicate_of"):
+        target = str(original["metadata"]["sofa"]["duplicate_of"])
+        need(resolvable(store, target), "dangling duplicate_of entry " + target)
+        if target == iid:
+            need(not m.get("duplicate_of"), "original itself is a duplicate")
+            m["dedupe"]["kept_for_own_duplicate"] = original["id"]
+            return "unique", original
+        need(target not in seen, "duplicate_of cycle")
+        seen.add(target)
+        original = store.issue(target)
+    if original["status"] == "closed":
+        m["dedupe"]["kept_for_closed_original"] = original["id"]
+        m["recurrence_of"] = original["id"]
+        if (original["id"], "duplicates") not in edges(store, iid):
+            store.link(iid, original["id"], "duplicates")
+        return "unique", original
+    return "duplicate", original
+
+
+def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):
+    """Apply the settled step's own branch of the planning ladder and report what it decided.
+
+    Every branch here is the code that stood inline in ``project`` before the stage extraction: the same writes,
+    the same comments, the same order, so the projection's decisions do not change. The caller keeps the writer
+    lock, the persist and the dispatch; this function only reports the gate ``question``, where an answer
+    ``resume``s, a close ``reason``, a ``park`` reason, and the queue ``q`` and cursor ``nxt`` the route chose.
+    """
+    iid = item["id"]
+    question, resume, reason, park = None, step, None, None
+    if step == "separate-defects":
+        m.update(work_class=out["work_class"], disposition=out["disposition"], evidence=out["evidence"])
+        if out["disposition"] == "clarification-needed":
+            question = out["handover"]["next"]
+    elif step == "dedupe":
+        m["dedupe"] = {k: out[k] for k in ("decision", "evidence", "compared")}
+        decision = out["decision"]
+        if decision == "duplicate":
+            original = store.issue(out["original"])
+            decision, original = _project_dedupe_keep(store, item, original, m)
+        if decision == "duplicate":
+            reason = _project_dedupe_close(store, item, original, m, out)
+            if m.get("reversal_question"):
+                # The close repeats a reversed action; the operator's accepted justification is part of
+                # the action, so it lives in the close reason with the decision.
+                reason += " | Reversal accepted: " + str(m.get("operator_answer") or "no reason recorded")
+        elif decision == "unresolved":
+            question = out["question"]
+        else:
+            q = policy["class_queues"].get(m["work_class"])
+            if q is None:
+                # The classifier returned a class the profile no longer routes (e.g. after an intake
+                # edit): close with the reason instead of crashing the projection and orphaning the item.
+                q, reason = ("closed-with-reason", "Other work class: classifier returned unrouted "
+                             f"work class {m['work_class']!r}")
+            elif q.startswith("closed-"):
+                # `out["evidence"]` explains why the item is not a duplicate. The reason the item left the
+                # backlog is its classification (e.g. work_class=other), not the dedupe search log.
+                reason = "Other work class: " + (m.get("evidence") or out["evidence"])
+            elif q in policy["entry_steps"]:
+                from .improvements import intake_shortcut
+                q, nxt = intake_shortcut(m, q, policy["entry_steps"][q])
+            else:
+                reason = f"no entry step for routed queue {q!r}"
+    elif step == "reproduce":
+        m["reproduction"] = out["reproduction"]
+        if out["status"] != "reproduced":
+            q, nxt = "unreproducible-defects", "diagnostic-coverage"
+    elif step == "bisect-blame":
+        m["blame"] = out
+    elif step == "assess-finding":
+        m["finding"] = out
+    elif step == "diagnostic-coverage":
+        tasks = out.get("tasks") or []
+        # Diagnostic coverage is optional: the model may propose cheap obvious diagnostics; unreproducible
+        # evidence gaps are recorded as file observations rather than forcing an operations task.
+        if pin.get("process") == "unreproducible":
+            from .improvements import record_diagnostic_gaps
+            gaps = list((m.get("reproduction") or {}).get("diagnostic_gaps") or [])
+            if gaps:
+                record_diagnostic_gaps(store, item, gaps,
+                                       revision=m.get("source", {}).get("revision", ""))
+        m["diagnostics"] = [*m.get("diagnostics", []), *(child_task(
+            store, item, run, pin, t, criteria(t["criteria"]), t["assessment"], diagnostic=True)
+            for t in tasks)]
+        if q == "unreproducible-defects":
+            rep = m.get("reproduction") or {}
+            reason = "Not reproduced: " + (rep.get("reason") or "no failing test on the current revision")
+    elif step == "review-file-memory":
+        from .improvements import remove_file_observation_ids
+        consumed = set(out.get("stale") or [])
+        for promotion in out.get("promotions") or []:
+            body = promotion["description"]
+            aid = derived(iid, "memory-promotion",
+                          [promotion["title"], body, promotion.get("observations")])
+            ensure(store, id=aid, title=promotion["title"], description=body, issue_type="chore",
+                   external_ref="sofa:file-memory:" + aid,
+                   labels=["sofa:q-refactoring", "sofa:next-classify-indirect", "sofa:step-pending"],
+                   metadata={"sofa": {
+                       "schema_version": 1,
+                       "source": {"path": m["source"]["path"],
+                                  "revision": m["source"]["revision"],
+                                  "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
+                       "origin_run": run,
+                       "origin": {"kind": "file-memory-review", "run": run,
+                                  "observations": list(promotion.get("observations") or [])},
+                       "work_class": "refactoring", "next_step": "classify-indirect"}})
+            consumed.update(promotion.get("observations") or [])
+        if consumed:
+            remove_file_observation_ids(store, consumed)
+        m["memory_review"] = {"promotions": len(out.get("promotions") or []),
+                              "stale_removed": len(out.get("stale") or []), "run": run}
+    elif step == "review-low-value-candidates":
+        for group in out.get("groups") or []:
+            body = group["description"]
+            aid = derived(iid, "candidate-group",
+                          [group["title"], body, group.get("candidates")])
+            ensure(store, id=aid, title=group["title"], description=body, issue_type="chore",
+                   external_ref="sofa:candidate-group:" + aid,
+                   labels=["sofa:q-refactoring", "sofa:next-classify-indirect", "sofa:step-pending"],
+                   metadata={"sofa": {
+                       "schema_version": 1,
+                       "source": {"path": m["source"]["path"],
+                                  "revision": m["source"]["revision"],
+                                  "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
+                       "origin_run": run,
+                       "origin": {"kind": "low-value-group", "run": run,
+                                  "candidates": list(group.get("candidates") or [])},
+                       "work_class": "refactoring", "next_step": "classify-indirect"}})
+            for candidate in group.get("candidates") or []:
+                store.close(candidate, "grouped into " + aid)
+        m["candidate_review"] = {"groups": len(out.get("groups") or []), "run": run}
+    elif step in ("scan-retrospectives", "compare-actual-to-estimate"):
+        # One item per distinct finding, in internal-enhancements. The id derives from the finding's kind
+        # and key, so a later run over the same finding lands on the same item and only moves the
+        # watermark and bumps seen_count instead of filing a duplicate. A replay never reaches this
+        # branch: the step_runs check above skips it, so replaying a trace files nothing new.
+        filed = set()
+        for f in out.get("findings") or []:
+            fid = derived("sofa-self-improvement", "finding", [f["kind"], f["key"]])
+            if fid in filed:
+                continue
+            filed.add(fid)
+            # The watermark is this run's ordinal: the item records which run last saw the finding
+            # without a timestamp a replay could not reproduce.
+            watermark = len(m.get("step_runs", [])) + 1
+            # Create first, and read the record only on the store's "already exists" answer (the same
+            # contract ensure() reads). Reading first would fold a failed read into the StoreError
+            # channel a missing id answers on, so a finding whose record could not be read would be
+            # bumped as if it were a repeat. Any other create error is a fault: it fails the step
+            # instead of being read as a never-filed finding.
+            try:
+                store.create(id=fid, title=f["title"], description=f["body"], issue_type="chore",
+                             external_ref="sofa:finding:" + fid,
+                             labels=["sofa:q-internal-enhancements"],
+                             metadata={"sofa": {
+                                 "schema_version": 1, "origin_run": run,
+                                 "producer": "sofa-self-improvement",
+                                 "finding_kind": f["kind"], "step": f["step"],
+                                 "finding_key": f["key"],
+                                 # The evidence grounds the finding, so the filed item carries it. Bounded
+                                 # like the body: it is model output that reaches the tracker record. The
+                                 # repeat arm below never rewrites it.
+                                 "finding_evidence": str(f["evidence"])[:1000],
+                                 "first_run": run, "last_run": run, "watermark": watermark,
+                                 "seen_count": 1}})
+            except StoreError as exc:
+                if "already exists" not in str(exc):
+                    raise
+                prior = store.issue(fid)
+                # The body is the item's digested source, so a repeat must not rewrite it; the repeat is
+                # recorded in the metadata the runner owns instead.
+                seen = prior["metadata"]["sofa"]
+                seen.update(last_run=run, watermark=watermark,
+                            seen_count=int(seen.get("seen_count") or 0) + 1)
+                persist(store, prior)
+    elif step.startswith("classify"):
+        a = m["assessment"] = out["assessment"]
+        m["disposition"] = a["disposition"]
+        if "observation" in out:
+            m["classification_observation"] = out["observation"]
+        if a["disposition"] == "not-worth-it":
+            q, nxt = "low-value-candidates", "low-value-candidates"
+        else:
+            fast = m.get("fast_track") or {}
+            if fast.get("kind") == "evidence" and a["disposition"] == "assessed" and plannable(a):
+                from .improvements import fast_track_criteria
+                selected = fast_track_criteria(fast.get("evidence") or {})
+                if selected:
+                    m["design"] = ("Fast-tracked from complete internal evidence: "
+                                   + encode(fast.get("evidence") or {}))
+                    m["done_criteria"] = selected
+                    defined = criteria(selected)
+                    evidence = fast.get("evidence") or {}
+                    location = str(evidence.get("location") or "").split(":", 1)[0].strip()
+                    t = {"key": "fast", "title": item["title"],
+                         "description": item["description"] + "\n\nPinned intake evidence: "
+                                        + encode(evidence),
+                         "criteria": [c["id"] for c in selected],
+                         "touchpoints": [location] if location else [],
+                         "depends_on": []}
+                    m["plan"] = [t]
+                    m["planned_tasks"] = [child_task(store, item, run, pin, t, defined, a,
+                                                     diagnostic=False)]
+                    nxt = "planned"
+        if a["disposition"] != "not-worth-it" and not plannable(a):
+            question = a.get("question") or "Supply the missing classification evidence: " + a["basis"]
+            answered = approved_questions(m)
+            if answered and restates(question, answered):
+                # The operator already answered this; re-asking it means the answer was not applied, not
+                # that a new ambiguity exists. Never repeat a question: fail visibly for the operator.
+                park = "classification repeated an answered question without applying the answer: " + question
+                question = None
+    elif step == "define-done":
+        m.update(design=out["design"], done_criteria=out["criteria"])
+    elif step == "understand-problem":
+        m["problem"] = out["problem"]
+    elif step == "scope-check":
+        m["scope_check"] = {k: out[k] for k in ("in_scope", "reason")}
+        if not out["in_scope"]:
+            question = out["reason"]
+    elif step == "design":
+        m["design"] = out["design"]
+        raw_verdict = out.get("design_verdict")
+        # The model can return a verdict with whitespace; the gate question and the park reason are
+        # one line each, so normalize it like the title before either is built.
+        verdict = " ".join(str(raw_verdict).split()) if raw_verdict else ""
+        # A verdict is model output and the gate question is one line: bound it here so a runaway
+        # answer cannot push the question past what the operator surface renders or a tracker stores.
+        verdict = verdict[:120]
+        if verdict and m.get("work_class") == "enhancement":
+            # A tracker title can carry a newline the reporter typed; the gate question is one
+            # sentence, so collapse its whitespace or the rendered question breaks mid-title. It is
+            # also reporter text of unbounded length, so bound it like the verdict, or a pasted
+            # stack-trace in the title pushes the question past what the operator surface renders.
+            named = " ".join(str(item.get("title") or "").split())[:120]
+            # Parenthesized on purpose: an untitled item contributes no prefix at all, so the
+            # question reads "Design for <id>: ..." and never starts with a stray space.
+            prefix = (" " + named) if named else ""
+            question = (f"Design for {item['id']}{prefix}: the design answer "
+                        f"returned {verdict}. Approve to continue with this design, or deny to have "
+                        f"it revised.")
+            answered = approved_questions(m)
+            if answered and restates(question, answered):
+                # The operator already overruled this verdict; asking again means the answer was not
+                # applied, not that a new decision exists. Fail visibly instead of opening another gate.
+                park = "design repeated an answered question without applying the answer: " + question
+                question = None
+            # The ask below is shared with every step; name the resume target here so the block
+            # states the full gate contract instead of relying on the ambient initial value.
+            resume = "design"
+    elif step == "plan-tasks":
+        m["plan"] = out["tasks"]
+        m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),
+                                         m["assessment"], diagnostic=False) for t in out["tasks"]]
+        nxt = "planned"
+    if (not park and step in ("design", "incremental-design")
+            and step in (policy.get("approval_gates") or [])):
+        records = list(m.get("decisions") or [])
+        if isinstance(m.get("decision"), dict):
+            records.append(m["decision"])
+        if not any(d.get("state") == "approved" and d.get("revisit") == step for d in records):
+            raw = out.get("design") if out.get("design") is not None else m.get("design")
+            try:
+                design = structured_text(raw, "design") if raw is not None else ""
+            except Refused:
+                design = ""
+            if not design:
+                park = "gated design step settled without design text: " + step
+            else:
+                m["design"] = design
+                revisions = m.get("design_revisions")
+                m["design_revisions"] = {**(revisions if isinstance(revisions, dict) else {}),
+                                         step: hashlib.sha256(design.encode()).hexdigest()}
+                m["decision"] = {**(m.get("decision") if isinstance(m.get("decision"), dict) else {}),
+                                 "revisit": step}
+                question, resume = design, nxt
+    # Repeating a reversed action needs its own reason. An item that was closed and then reopened must not
+    # be silently closed the same way again: the model must say why the reopen was wrong and the close
+    # was right, so a person decides. Once that decision is answered (operator_answer set) the close
+    # proceeds and the reason carries the justification - a reopen is never undone without a word.
+    if reason and "reversal_question" not in m:
+        prior = reopened_after_close(store, iid)
+        if prior and close_kind(prior.get("reason")) == close_kind(reason):
+            m["reversal_question"] = question = (
+                "This item was reopened after it was closed as %r. Repeating that close repeats a reversed "
+                "action: state why the reopen was wrong and the close was right, or reject to keep it open."
+                % " ".join(str(prior.get("reason") or "").split())[:160])
+            reason = None
+    return question, resume, reason, park, q, nxt
+
+
 def project(store, iid, run, actor, trace, pin, out):
     with writer(store):
         item = store.issue(iid)
         m = item["metadata"]["sofa"]
         replay = trace in m.get("step_runs", [])
+        # A replayed trace settles nothing new: it only finishes an interrupted projection, so it carries no
+        # close reason of its own. Bind it before the branch, or the finish below reads an unbound name.
+        reason = None
         if not replay:
             need(item["status"] == "in_progress" and item["assignee"] == actor, "lost planning claim")
             need("input_version" not in pin or pin["input_version"] ==
                  hashlib.sha256(encode(planning_input(m)).encode()).hexdigest(),
                  "planning input changed before publishing; reconcile the settled run")
             step, q, nxt, policy = pin["step"], pin["queue"], pin["next"], pin["policy"]
-            question, resume, reason, park = None, step, None, None
-            if step == "separate-defects":
-                m.update(work_class=out["work_class"], disposition=out["disposition"], evidence=out["evidence"])
-                if out["disposition"] == "clarification-needed":
-                    question = out["handover"]["next"]
-            elif step == "dedupe":
-                m["dedupe"] = {k: out[k] for k in ("decision", "evidence", "compared")}
-                decision = out["decision"]
-                if decision == "duplicate":
-                    original = store.issue(out["original"])
-                    if original["metadata"]["sofa"].get("duplicate_of"):
-                        # A parallel sibling dedupe can mark the named candidate a duplicate after this step's
-                        # candidate list was built, so follow the stored chain to the canonical original instead
-                        # of refusing mid-projection. When the chain ends at this item, this item is the
-                        # canonical original: route it as unique rather than closing it as its own duplicate.
-                        seen = {original["id"]}
-                        while original["metadata"]["sofa"].get("duplicate_of"):
-                            target = str(original["metadata"]["sofa"]["duplicate_of"])
-                            need(resolvable(store, target), "dangling duplicate_of entry " + target)
-                            if target == iid:
-                                need(not m.get("duplicate_of"), "original itself is a duplicate")
-                                decision = "unique"
-                                m["dedupe"]["kept_for_own_duplicate"] = original["id"]
-                                break
-                            need(target not in seen, "duplicate_of cycle")
-                            seen.add(target)
-                            original = store.issue(target)
-                    if decision == "duplicate" and original["status"] == "closed":
-                        # A duplicate of a *closed* issue is not a duplicate to close. The problem is either
-                        # still unfixed or it recurred, so exactly one of the two must be processed: closing this
-                        # one too would leave nothing to fix and no regression guard. Keep this item - route it
-                        # as if it were unique - and record what it recurs from, with a link so the closed
-                        # original's history is reachable.
-                        decision = "unique"
-                        m["dedupe"]["kept_for_closed_original"] = original["id"]
-                        m["recurrence_of"] = original["id"]
-                        if (original["id"], "duplicates") not in edges(store, iid):
-                            store.link(iid, original["id"], "duplicates")
-                if decision == "duplicate":
-                    # The source entries are bookkeeping an earlier projection persisted. Validate every one
-                    # before the first write, so a stale id surfaces as a named refusal with the item left
-                    # parked and retryable, not as an unnamed error after part of the chain has moved.
-                    for dup_id, dup_desc in m.get("duplicate_sources", {}).items():
-                        need(isinstance(dup_id, str) and isinstance(dup_desc, str) and resolvable(store, dup_id),
-                             "dangling duplicate_sources entry " + str(dup_id))
-                    if (original["id"], "duplicates") not in edges(store, iid):
-                        store.link(iid, original["id"], "duplicates")
-                    sources = original["metadata"]["sofa"].setdefault("duplicate_sources", {})
-                    sources[iid] = item["description"]
-                    # Collapse the chain: an item that duplicated this one now duplicates the canonical original,
-                    # so no item is ever left a duplicate of a duplicate. Its duplicate_sources entry moves to the
-                    # original and this item's own copy is dropped, so a replay merges the same keys instead of
-                    # growing a second, double-linked source graph.
-                    for dup_id, dup_desc in list(m.get("duplicate_sources", {}).items()):
-                        sources[dup_id] = dup_desc
-                        dupe = store.issue(dup_id)
-                        dupe["metadata"]["sofa"]["duplicate_of"] = original["id"]
-                        if (iid, "duplicates") in edges(store, dup_id):
-                            store.unlink(dup_id, iid, "duplicates")
-                        if (original["id"], "duplicates") not in edges(store, dup_id):
-                            store.link(dup_id, original["id"], "duplicates")
-                        persist(store, dupe)
-                    m.pop("duplicate_sources", None)
-                    persist(store, original)
-                    m["duplicate_of"] = original["id"]
-                    reason = "Duplicate of " + original["id"] + ": " + out["evidence"]
-                    if m.get("reversal_question"):
-                        # The close repeats a reversed action; the operator's accepted justification is part of
-                        # the action, so it lives in the close reason with the decision.
-                        reason += " | Reversal accepted: " + str(m.get("operator_answer") or "no reason recorded")
-                elif decision == "unresolved":
-                    question = out["question"]
-                else:
-                    q = policy["class_queues"].get(m["work_class"])
-                    if q is None:
-                        # The classifier returned a class the profile no longer routes (e.g. after an intake
-                        # edit): close with the reason instead of crashing the projection and orphaning the item.
-                        q, reason = ("closed-with-reason", "Other work class: classifier returned unrouted "
-                                     f"work class {m['work_class']!r}")
-                    elif q.startswith("closed-"):
-                        # `out["evidence"]` explains why the item is not a duplicate. The reason the item left the
-                        # backlog is its classification (e.g. work_class=other), not the dedupe search log.
-                        reason = "Other work class: " + (m.get("evidence") or out["evidence"])
-                    elif q in policy["entry_steps"]:
-                        from .improvements import intake_shortcut
-                        q, nxt = intake_shortcut(m, q, policy["entry_steps"][q])
-                    else:
-                        reason = f"no entry step for routed queue {q!r}"
-            elif step == "reproduce":
-                m["reproduction"] = out["reproduction"]
-                if out["status"] != "reproduced":
-                    q, nxt = "unreproducible-defects", "diagnostic-coverage"
-            elif step == "bisect-blame":
-                m["blame"] = out
-            elif step == "assess-finding":
-                m["finding"] = out
-            elif step == "diagnostic-coverage":
-                tasks = out.get("tasks") or []
-                # Diagnostic coverage is optional: the model may propose cheap obvious diagnostics; unreproducible
-                # evidence gaps are recorded as file observations rather than forcing an operations task.
-                if pin.get("process") == "unreproducible":
-                    from .improvements import record_diagnostic_gaps
-                    gaps = list((m.get("reproduction") or {}).get("diagnostic_gaps") or [])
-                    if gaps:
-                        record_diagnostic_gaps(store, item, gaps,
-                                               revision=m.get("source", {}).get("revision", ""))
-                m["diagnostics"] = [*m.get("diagnostics", []), *(child_task(
-                    store, item, run, pin, t, criteria(t["criteria"]), t["assessment"], diagnostic=True)
-                    for t in tasks)]
-                if q == "unreproducible-defects":
-                    rep = m.get("reproduction") or {}
-                    reason = "Not reproduced: " + (rep.get("reason") or "no failing test on the current revision")
-            elif step == "review-file-memory":
-                from .improvements import remove_file_observation_ids
-                consumed = set(out.get("stale") or [])
-                for promotion in out.get("promotions") or []:
-                    body = promotion["description"]
-                    aid = derived(iid, "memory-promotion",
-                                  [promotion["title"], body, promotion.get("observations")])
-                    ensure(store, id=aid, title=promotion["title"], description=body, issue_type="chore",
-                           external_ref="sofa:file-memory:" + aid,
-                           labels=["sofa:q-refactoring", "sofa:next-classify-indirect", "sofa:step-pending"],
-                           metadata={"sofa": {
-                               "schema_version": 1,
-                               "source": {"path": m["source"]["path"],
-                                          "revision": m["source"]["revision"],
-                                          "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
-                               "origin_run": run,
-                               "origin": {"kind": "file-memory-review", "run": run,
-                                          "observations": list(promotion.get("observations") or [])},
-                               "work_class": "refactoring", "next_step": "classify-indirect"}})
-                    consumed.update(promotion.get("observations") or [])
-                if consumed:
-                    remove_file_observation_ids(store, consumed)
-                m["memory_review"] = {"promotions": len(out.get("promotions") or []),
-                                      "stale_removed": len(out.get("stale") or []), "run": run}
-            elif step == "review-low-value-candidates":
-                for group in out.get("groups") or []:
-                    body = group["description"]
-                    aid = derived(iid, "candidate-group",
-                                  [group["title"], body, group.get("candidates")])
-                    ensure(store, id=aid, title=group["title"], description=body, issue_type="chore",
-                           external_ref="sofa:candidate-group:" + aid,
-                           labels=["sofa:q-refactoring", "sofa:next-classify-indirect", "sofa:step-pending"],
-                           metadata={"sofa": {
-                               "schema_version": 1,
-                               "source": {"path": m["source"]["path"],
-                                          "revision": m["source"]["revision"],
-                                          "entry_sha256": hashlib.sha256(body.encode()).hexdigest()},
-                               "origin_run": run,
-                               "origin": {"kind": "low-value-group", "run": run,
-                                          "candidates": list(group.get("candidates") or [])},
-                               "work_class": "refactoring", "next_step": "classify-indirect"}})
-                    for candidate in group.get("candidates") or []:
-                        store.close(candidate, "grouped into " + aid)
-                m["candidate_review"] = {"groups": len(out.get("groups") or []), "run": run}
-            elif step in ("scan-retrospectives", "compare-actual-to-estimate"):
-                # One item per distinct finding, in internal-enhancements. The id derives from the finding's kind
-                # and key, so a later run over the same finding lands on the same item and only moves the
-                # watermark and bumps seen_count instead of filing a duplicate. A replay never reaches this
-                # branch: the step_runs check above skips it, so replaying a trace files nothing new.
-                filed = set()
-                for f in out.get("findings") or []:
-                    fid = derived("sofa-self-improvement", "finding", [f["kind"], f["key"]])
-                    if fid in filed:
-                        continue
-                    filed.add(fid)
-                    # The watermark is this run's ordinal: the item records which run last saw the finding
-                    # without a timestamp a replay could not reproduce.
-                    watermark = len(m.get("step_runs", [])) + 1
-                    # Create first, and read the record only on the store's "already exists" answer (the same
-                    # contract ensure() reads). Reading first would fold a failed read into the StoreError
-                    # channel a missing id answers on, so a finding whose record could not be read would be
-                    # bumped as if it were a repeat. Any other create error is a fault: it fails the step
-                    # instead of being read as a never-filed finding.
-                    try:
-                        store.create(id=fid, title=f["title"], description=f["body"], issue_type="chore",
-                                     external_ref="sofa:finding:" + fid,
-                                     labels=["sofa:q-internal-enhancements"],
-                                     metadata={"sofa": {
-                                         "schema_version": 1, "origin_run": run,
-                                         "producer": "sofa-self-improvement",
-                                         "finding_kind": f["kind"], "step": f["step"],
-                                         "finding_key": f["key"],
-                                         # The evidence grounds the finding, so the filed item carries it. Bounded
-                                         # like the body: it is model output that reaches the tracker record. The
-                                         # repeat arm below never rewrites it.
-                                         "finding_evidence": str(f["evidence"])[:1000],
-                                         "first_run": run, "last_run": run, "watermark": watermark,
-                                         "seen_count": 1}})
-                    except StoreError as exc:
-                        if "already exists" not in str(exc):
-                            raise
-                        prior = store.issue(fid)
-                        # The body is the item's digested source, so a repeat must not rewrite it; the repeat is
-                        # recorded in the metadata the runner owns instead.
-                        seen = prior["metadata"]["sofa"]
-                        seen.update(last_run=run, watermark=watermark,
-                                    seen_count=int(seen.get("seen_count") or 0) + 1)
-                        persist(store, prior)
-            elif step.startswith("classify"):
-                a = m["assessment"] = out["assessment"]
-                m["disposition"] = a["disposition"]
-                if "observation" in out:
-                    m["classification_observation"] = out["observation"]
-                if a["disposition"] == "not-worth-it":
-                    q, nxt = "low-value-candidates", "low-value-candidates"
-                else:
-                    fast = m.get("fast_track") or {}
-                    if fast.get("kind") == "evidence" and a["disposition"] == "assessed" and plannable(a):
-                        from .improvements import fast_track_criteria
-                        selected = fast_track_criteria(fast.get("evidence") or {})
-                        if selected:
-                            m["design"] = ("Fast-tracked from complete internal evidence: "
-                                           + encode(fast.get("evidence") or {}))
-                            m["done_criteria"] = selected
-                            defined = criteria(selected)
-                            evidence = fast.get("evidence") or {}
-                            location = str(evidence.get("location") or "").split(":", 1)[0].strip()
-                            t = {"key": "fast", "title": item["title"],
-                                 "description": item["description"] + "\n\nPinned intake evidence: "
-                                                + encode(evidence),
-                                 "criteria": [c["id"] for c in selected],
-                                 "touchpoints": [location] if location else [],
-                                 "depends_on": []}
-                            m["plan"] = [t]
-                            m["planned_tasks"] = [child_task(store, item, run, pin, t, defined, a,
-                                                             diagnostic=False)]
-                            nxt = "planned"
-                if a["disposition"] != "not-worth-it" and not plannable(a):
-                    question = a.get("question") or "Supply the missing classification evidence: " + a["basis"]
-                    answered = approved_questions(m)
-                    if answered and restates(question, answered):
-                        # The operator already answered this; re-asking it means the answer was not applied, not
-                        # that a new ambiguity exists. Never repeat a question: fail visibly for the operator.
-                        park = "classification repeated an answered question without applying the answer: " + question
-                        question = None
-            elif step == "define-done":
-                m.update(design=out["design"], done_criteria=out["criteria"])
-            elif step == "understand-problem":
-                m["problem"] = out["problem"]
-            elif step == "scope-check":
-                m["scope_check"] = {k: out[k] for k in ("in_scope", "reason")}
-                if not out["in_scope"]:
-                    question = out["reason"]
-            elif step == "design":
-                m["design"] = out["design"]
-                raw_verdict = out.get("design_verdict")
-                # The model can return a verdict with whitespace; the gate question and the park reason are
-                # one line each, so normalize it like the title before either is built.
-                verdict = " ".join(str(raw_verdict).split()) if raw_verdict else ""
-                # A verdict is model output and the gate question is one line: bound it here so a runaway
-                # answer cannot push the question past what the operator surface renders or a tracker stores.
-                verdict = verdict[:120]
-                if verdict and m.get("work_class") == "enhancement":
-                    # A tracker title can carry a newline the reporter typed; the gate question is one
-                    # sentence, so collapse its whitespace or the rendered question breaks mid-title. It is
-                    # also reporter text of unbounded length, so bound it like the verdict, or a pasted
-                    # stack-trace in the title pushes the question past what the operator surface renders.
-                    named = " ".join(str(item.get("title") or "").split())[:120]
-                    # Parenthesized on purpose: an untitled item contributes no prefix at all, so the
-                    # question reads "Design for <id>: ..." and never starts with a stray space.
-                    prefix = (" " + named) if named else ""
-                    question = (f"Design for {item['id']}{prefix}: the design answer "
-                                f"returned {verdict}. Approve to continue with this design, or deny to have "
-                                f"it revised.")
-                    answered = approved_questions(m)
-                    if answered and restates(question, answered):
-                        # The operator already overruled this verdict; asking again means the answer was not
-                        # applied, not that a new decision exists. Fail visibly instead of opening another gate.
-                        park = "design repeated an answered question without applying the answer: " + question
-                        question = None
-                    # The ask below is shared with every step; name the resume target here so the block
-                    # states the full gate contract instead of relying on the ambient initial value.
-                    resume = "design"
-            elif step == "plan-tasks":
-                m["plan"] = out["tasks"]
-                m["planned_tasks"] = [child_task(store, item, run, pin, t, criteria(m["done_criteria"]),
-                                                 m["assessment"], diagnostic=False) for t in out["tasks"]]
-                nxt = "planned"
-            if (not park and step in ("design", "incremental-design")
-                    and step in (policy.get("approval_gates") or [])):
-                records = list(m.get("decisions") or [])
-                if isinstance(m.get("decision"), dict):
-                    records.append(m["decision"])
-                if not any(d.get("state") == "approved" and d.get("revisit") == step for d in records):
-                    raw = out.get("design") if out.get("design") is not None else m.get("design")
-                    try:
-                        design = structured_text(raw, "design") if raw is not None else ""
-                    except Refused:
-                        design = ""
-                    if not design:
-                        park = "gated design step settled without design text: " + step
-                    else:
-                        m["design"] = design
-                        revisions = m.get("design_revisions")
-                        m["design_revisions"] = {**(revisions if isinstance(revisions, dict) else {}),
-                                                 step: hashlib.sha256(design.encode()).hexdigest()}
-                        m["decision"] = {**(m.get("decision") if isinstance(m.get("decision"), dict) else {}),
-                                         "revisit": step}
-                        question, resume = design, nxt
-            # Repeating a reversed action needs its own reason. An item that was closed and then reopened must not
-            # be silently closed the same way again: the model must say why the reopen was wrong and the close
-            # was right, so a person decides. Once that decision is answered (operator_answer set) the close
-            # proceeds and the reason carries the justification - a reopen is never undone without a word.
-            if reason and "reversal_question" not in m:
-                prior = reopened_after_close(store, iid)
-                if prior and close_kind(prior.get("reason")) == close_kind(reason):
-                    m["reversal_question"] = question = (
-                        "This item was reopened after it was closed as %r. Repeating that close repeats a reversed "
-                        "action: state why the reopen was wrong and the close was right, or reject to keep it open."
-                        % " ".join(str(prior.get("reason") or "").split())[:160])
-                    reason = None
+            question, resume, reason, park, q, nxt = _project_classify(
+                m, out, q, nxt, step, store, item, run, pin, policy)
             m.update(step_runs=[*m.get("step_runs", []), trace], last_step_run=run, process_version=pin["version"])
             # The step settled and answered, so an earlier attempt's carried inspection evidence is spent.
             m.pop("research_carry", None)
-            if question:
-                # The gate is raised only for a question the restate check above judged new: a question that
-                # repeats an approved decision parks the item instead, so a person is never asked the same thing
-                # twice. The import stays here so the restate-park path never needs the decision module.
-                from .decisions import open_decision as raise_gate
-                raise_gate(store, item, run, question, policy, q, resume)
-                nxt = "human-gate"
-            if reason:
-                nxt = "closed"
-            if park:
-                m["park_reason"], nxt = park, "parked"
-            if isinstance(nxt, str) and nxt.startswith("closed") and not reason:
+            # A close-variant cursor from the step's own route carries no reason: spell the close reason out and
+            # normalize the cursor before the labels are chosen. Guarded on question/park/reason so a gate or a
+            # park still wins, exactly as the inline block did before the dispatch extraction.
+            if not question and not park and not reason and isinstance(nxt, str) and nxt.startswith("closed"):
                 reason = "Completed: " + step
                 nxt = "closed"
+            nxt, q, labels = _project_dispatch(store, item, m, run, policy, q, resume, question, reason, park,
+                                               nxt)
             m["next_step"] = nxt
-            if nxt == "parked":
-                labels = ["sofa:q-failed-work"]
-            else:
-                labels = ["sofa:step-pending"]
-                if nxt == "human-gate":
-                    labels += ["sofa:waiting"]
-                elif nxt not in ("closed", "planned"):
-                    labels += ["sofa:q-" + q, "sofa:next-" + nxt]
             flags = {}
             if (a := m.get("assessment")) and a["priority"] != "unknown":
                 flags["priority"] = policy["ranks"]["priority"][a["priority"]]
             retries = {l for l in item.get("labels", []) if l.startswith(f"sofa:retry:{pin['process']}.{step}:")}
             persist(store, item, actor=actor, add=labels, remove=(set(cursor_labels(item)) | retries)-set(labels), **flags)
-        # Finish interrupted projections before acknowledging the ledger's publishing state. The close reason
-        # lives only on the close event (the schema's close_reason); the persisted `next_step == "closed"` is the
-        # marker, so the reason is never stored twice.
-        if m.get("next_step") == "closed" and item["status"] != "closed":
-            store.close(iid, reason or "closed by the planning pipeline")
-        fast_tracked = (pin["step"].startswith("classify")
-                        and (m.get("fast_track") or {}).get("kind") == "evidence"
-                        and m.get("planned_tasks"))
-        if pin["step"] in ("plan-tasks", "diagnostic-coverage") or fast_tracked:
-            from .decisions import release_task
-            diag = pin["step"] == "diagnostic-coverage"
-            tasks = m.get("diagnostics", []) if diag else m.get("planned_tasks", [])
-            for tid in tasks:
-                task = store.issue(tid)
-                if task["metadata"]["sofa"]["origin_run"] == run:
-                    release_task(store, task, run, pin["policy"], "operations" if diag
-                                 else "ready-for-implementation")
+        _project_finish(store, iid, m, pin, run, reason)

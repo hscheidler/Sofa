@@ -42,9 +42,11 @@ class ProtectContractHeadContentGuard(unittest.TestCase):
             DELIVERY_CONTRACTS["implement"],
             "Implement the linked criteria in the permitted files. Return edits when changes are needed. "
             "Edits may be empty or omitted when the reply carries per-criterion acknowledgement with "
-            "file:line evidence that head already satisfies the linked criteria; do not invent edits "
-            "to fill the response. Declare any needed path outside the permitted files in "
-            "scope_expansion: an array of {path, reason} objects. " + EDIT,
+            "head evidence (path plus symbol or content excerpt, or file:line as a hint) that head "
+            "already satisfies the linked criteria; do not invent edits to fill the response. Declare "
+            "any needed path outside the permitted files in scope_expansion: an array of {path, reason} "
+            "objects. Line numbers in inputs are hints only; locate code by path, symbol or content. "
+            + EDIT,
         )
         self.assertIn("scope_expansion", DELIVERY_CONTRACTS["protect-tests"])
         self.assertNotIn("Return nonempty edits", DELIVERY_CONTRACTS["implement"])
@@ -54,9 +56,10 @@ class EmptyEditsAcknowledgementGuard(unittest.TestCase):
     """The no-op allowance is conditional: it needs a citation a reader can resolve in head.
 
     src/sofa/delivery.py accepts an empty implement reply only when the reply acknowledges every
-    linked criterion with file:line evidence. These cases pin both halves: a citable acknowledgement
-    passes, and a missing, incomplete or unresolvable one is refused, so an unverified no-op never
-    reaches the checks as though work had landed.
+    linked criterion with head file evidence. These cases pin both halves: a citable acknowledgement
+    (with or without a line hint, including a stale line) passes, and a missing, incomplete or
+    unresolvable path is refused, so an unverified no-op never reaches the checks as though work had
+    landed.
     """
 
     HEAD = {"src/sofa/delivery.py": 520, "tests/sofa/test_guard_case_pins_head_content.py": 90}
@@ -76,8 +79,15 @@ class EmptyEditsAcknowledgementGuard(unittest.TestCase):
         with self.assertRaises(Refused):
             acknowledgement(reply, {"C5": {}, "C6": {}}, self.HEAD.get)
 
-    def test_acknowledgement_citing_no_head_line_is_refused(self):
-        for where in ("src/sofa/delivery.py", "src/sofa/missing.py:3", "src/sofa/delivery.py:9000"):
+    def test_acknowledgement_accepts_path_without_line_and_stale_line_hint(self):
+        for where in ("src/sofa/delivery.py", "src/sofa/delivery.py:9000"):
+            with self.subTest(evidence=where):
+                reply = {"edits": [], "acknowledgement": [{"id": "C5", "evidence": where}]}
+                self.assertEqual(acknowledgement(reply, self.DEFINED, self.HEAD.get),
+                                 {"C5": where})
+
+    def test_acknowledgement_citing_missing_path_is_refused(self):
+        for where in ("src/sofa/missing.py:3", "src/sofa/missing.py"):
             with self.subTest(evidence=where):
                 reply = {"edits": [], "acknowledgement": [{"id": "C5", "evidence": where}]}
                 with self.assertRaises(Refused):
