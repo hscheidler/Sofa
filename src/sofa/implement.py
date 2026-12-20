@@ -1446,6 +1446,8 @@ class Worker:
         # The force-push guard is a staticmethod and reads no instance state, so it is reached through the
         # class: a call that exercises git's argv/refusal logic without a fully built Worker (self None)
         # then gets the refusal it asked for instead of an AttributeError naming the wrong defect.
+        # Deliberate: the spawn below passes no timeout. A missing git is normalized to Refused by the except
+        # clause, while a hung git blocks here instead of raising TimeoutExpired past the Refused-only callers.
         Worker._forbid_force_push(args)
         try:
             p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
