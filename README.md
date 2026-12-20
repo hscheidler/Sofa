@@ -19,14 +19,14 @@ Note: This project is pre-alpha. It works for me, your mileage will vary.
 
 ## Difference to other software factories
 
-Human review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.
-The system classifies all work items to prioritize for a balance of customer value and code quality.
-Cost and budget awareness picks the most cost-efficient model for each task.
-Self-inspection identifies friction and automatically fixes itself.
+- Human review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.
+- The system classifies all work items to prioritize for a balance of customer value and code quality.
+- Cost and budget awareness picks the most cost-efficient model for each task.
+- Self-inspection identifies friction and automatically fixes itself.
 
 ## What this project does
 
-Sofa is a software factory for agentic programming. It carries a work item from
+-Sofa is a software factory for agentic programming. It carries a work item from
 an issue tracker through classification, deduplication, design, definition of
 done and task planning, then implements and verifies each task and merges the
 result. Models make the inferential decisions; a thin process runner makes the
@@ -61,7 +61,7 @@ committed with the live store. Regenerate it on demand with
   new work item linked to its origin, and every refusal, pause and metered
   request leaves a record.
 - **Self-improving.** The system inspects itself to identify friction and cost
-  and automatically improve itself.
+  and automatically improve itself. Our latest [code quality report](.sofa/quality/report.html).
 
 ## Getting started
 
