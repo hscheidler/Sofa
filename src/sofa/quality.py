@@ -41,6 +41,13 @@ SCAN_STATUS_FILE = "scan-status.json"
 TREND_MIN_POINTS = 3
 MAX_REVIEW_ISSUES = 10
 MAX_REVIEW_CHARS = 60000
+REVIEW_OBSERVATION_LIMIT = 120
+REVIEW_PERSPECTIVE_FAMILIES = {
+    # Test-evidence review must see the low-scoring test smell families first; the generic
+    # first-N observation slice dropped all 17 test-structure and 11 of 12 test-reliability
+    # observations for the runner component.
+    "review-test-evidence": ("test-reliability", "test-structure"),
+}
 
 # Code-review perspectives that examine the project as a whole run right after the heatmap: component
 # dependency/architecture, build system, release path and other cross-component concerns.
@@ -1742,26 +1749,30 @@ def _review_files_bundle(repo, paths, *, priority_paths=(), max_chars=MAX_REVIEW
     included = []
     omitted = []
     total = 0
-    for path in ordered:
+    for index, path in enumerate(ordered):
         text = _read_text(repo, path)
         if text is None:
             omitted.append(path)
             continue
         block = f"--- FILE {path} ---\n{text}"
-        if total + len(block) > max_chars:
-            remaining = max_chars - total
-            if remaining > 240:
-                blocks.append(block[:remaining] + "\n... [truncated]")
-                included.append(path + " (truncated)")
-                total = max_chars
-            else:
-                omitted.append(path)
-            if total >= max_chars:
-                break
+        remaining_budget = max_chars - total
+        if remaining_budget <= 0:
+            omitted.append(path)
             continue
-        blocks.append(block)
-        included.append(path)
-        total += len(block)
+        # Fair-share the remaining budget across the remaining files instead of letting the first
+        # oversized source file consume the whole bundle and hide every test file from the review.
+        remaining_files = max(1, len(ordered) - index)
+        share = max(remaining_budget // remaining_files, min(remaining_budget, 240))
+        if len(block) <= share:
+            blocks.append(block)
+            included.append(path)
+            total += len(block)
+        elif share > 240:
+            blocks.append(block[:share] + "\n... [truncated]")
+            included.append(path + " (truncated)")
+            total += share
+        else:
+            omitted.append(path)
     return "\n\n".join(blocks), included, omitted
 
 
@@ -1797,6 +1808,34 @@ def _project_review_prompt(repo, perspective, skill_text, snapshot, files, bundl
     )
 
 
+def _select_review_observations(observations, perspective=None, limit=REVIEW_OBSERVATION_LIMIT):
+    """Select observations fairly across smell families, prioritising a perspective's families.
+
+    A plain first-N slice is family-order dependent: 59 architecture/implementation/object observations
+    filled the runner prompt and hid test-structure/test-reliability evidence from the test-evidence
+    reviewer. Round-robin selection keeps every family represented within a bounded prompt.
+    """
+    groups = {}
+    for item in observations or []:
+        family = str(item.get("family") or "other")
+        groups.setdefault(family, []).append(item)
+    preferred = [f for f in REVIEW_PERSPECTIVE_FAMILIES.get(perspective, ()) if f in groups]
+    order = preferred + [f for f in sorted(groups) if f not in preferred]
+    selected = []
+    while len(selected) < limit:
+        progressed = False
+        for family in order:
+            bucket = groups[family]
+            if bucket:
+                selected.append(bucket.pop(0))
+                progressed = True
+                if len(selected) >= limit:
+                    break
+        if not progressed:
+            break
+    return selected
+
+
 def _component_review_prompt(repo, component, level, perspective, skill_text, snapshot_comp,
                              observations, files, bundle):
     families = snapshot_comp.get("families") or {}
@@ -1814,7 +1853,7 @@ def _component_review_prompt(repo, component, level, perspective, skill_text, sn
     }
     obs = [{key: item.get(key) for key in
             ("family", "category", "location", "evidence", "confidence", "component_ids")}
-           for item in observations[:60]]
+           for item in _select_review_observations(observations, perspective)]
     return (
         "You are performing one day's component-level code-quality review for the active repository.\n"
         f"Perspective: {perspective}\nReview level: {level}\n"
@@ -1929,18 +1968,20 @@ def _open_review_store(repo, store):
 
 def _find_existing_quality_issue(store, title, description, location):
     from .planning import _similar, already_filed
-    found = already_filed(store, title, description, location=location)
+    found = already_filed(store, title, description)
     if found:
         return found
     try:
-        rows = store.list(status="open")
+        rows = []
+        for status in ("open", "in_progress"):
+            rows.extend(store.list(status=status))
     except Exception:
         try:
             rows = store.list()
         except Exception:
             rows = []
     for row in rows or []:
-        if row.get("status", "open") != "open":
+        if row.get("status", "open") not in ("open", "in_progress"):
             continue
         labels = set(row.get("labels") or [])
         if not ({"sofa:q-internal-issues", "sofa:q-refactoring"} & labels):
@@ -1948,10 +1989,9 @@ def _find_existing_quality_issue(store, title, description, location):
         sofa = (row.get("metadata") or {}).get("sofa") or {}
         if sofa.get("parent"):
             continue
-        origin = sofa.get("origin") or {}
-        origin_location = origin.get("location") or ""
-        if location and origin_location and _similar(location, origin_location) >= 0.9:
-            return row
+        # Same-cited-location alone is not enough for review findings: several distinct findings can
+        # sit in one function (dispatch, result, _remember_research). Reuse only when both wording of
+        # the title and the body agree; intake dedupe handles semantic duplicates later.
         if (_similar(title, row.get("title") or "") >= 0.6
                 and _similar(description, row.get("description") or "") >= 0.6):
             return row

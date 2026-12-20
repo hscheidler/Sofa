@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-5a48dd2f6cc8a5dcb17bb46dd4ddc35f",
-  "rev": 88,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "b42959ef79e006b03899ec84",
-    "expires": 1797747415.6541028
-  },
+  "rev": 90,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-5a48dd2f6cc8a5dcb17bb46dd4ddc35f",
-    "sofa:next-merge",
-    "sofa:q-pull-request",
     "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-20T05:16:55Z",
-  "closed": null,
+  "updated": "2026-12-20T05:18:30Z",
+  "closed": {
+    "at": "2026-12-20T05:18:30Z",
+    "reason": "Merged pull request #408: Force UTF-8 stdin/stdout and NFC before digesting"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -90,14 +87,13 @@
         "tests/sofa/test_unicode_io.py",
         "tests/sofa/test_project_file.py"
       ],
-      "next_step": "merge",
+      "next_step": "closed-successful",
       "released_by": "98f5777df5e04949ad9343f147a99831",
       "approval_required": false,
       "impl": {
         "base": "82074393d25a2c368177f545fa5eaab997317b9c",
         "branch": "sofa/task-sofa-5a48dd2f6cc8a5dcb17bb46dd4ddc35f",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-5a48dd2f6cc8a5dcb17bb46dd4ddc35f",
-        "head": "27015fc077cdce088633290abfacac4f45f314b9",
+        "head": "2677326b3dfcc864a1f3a378c6f004a45f36c321",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -3240,84 +3236,6 @@
         },
         "review_pending_key": "87404e93dc555170739e3724b36bbe019a990a270e018e856cc008d95760e2f0",
         "review_posted_key": "87404e93dc555170739e3724b36bbe019a990a270e018e856cc008d95760e2f0",
-        "polish": {
-          "invalid-stdin-replacement-unpinned": {
-            "attribution": "introduced",
-            "location": "src/sofa/project.py _utf8_streams (errors='replace') and tests/sofa/test_unicode_io.py",
-            "scenario": "A caller pipes a body containing a stray invalid UTF-8 byte (e.g. a Latin-1 0xE9 inside otherwise-UTF-8 text) to `sofa file` in a cp1252 child.",
-            "expected": "The documented errors='replace' choice is pinned: the stored body carries U+FFFD at the invalid position (or the tool refuses invalid input), deterministically, and never crashes.",
-            "observed": "No case feeds invalid bytes. With errors='replace' on the reconfigured stdin the read silently substitutes U+FFFD, so the record stores replacement characters and the change replaces the base UTF-8-locale traceback with silent alteration \u2014 defensible and documented in the docstring, but unpinned, so a later edit flipping errors to 'strict' or dropping the reconfigure would change stored-body fidelity with no failing test.",
-            "evidence": "Diff of src/sofa/project.py _utf8_streams sets errors='replace' on all three streams; tests/sofa/test_unicode_io.py exercises only valid UTF-8 stdin (c5) and --body-file (c8); no criterion covers invalid input.",
-            "impact": "A caller's filed body is silently altered (replacement characters) for corrupt input; the record stays digest-consistent so dispatch accepts it and the corruption is noticed only when reading the issue.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add one subprocess case to tests/sofa/test_unicode_io.py feeding an invalid UTF-8 byte on stdin under PYTHONIOENCODING=cp1252 and asserting the documented outcome (stored body contains U+FFFD, exit 0) so the errors='replace' choice is a pinned guarantee rather than an implementation detail.",
-            "cause": "invalid-stdin-replacement-unpinned",
-            "signature": "f9d4bcf1728855fa98ee243872424c347416e1044a9c8afa1e27f59c58cca96a"
-          },
-          "read-stdin-valueerror-fallback-unpinned": {
-            "attribution": "introduced",
-            "location": "src/sofa/project.py _read_stdin (except UnicodeDecodeError branch)",
-            "scenario": "A stream that refused reconfigure (ValueError/OSError/AttributeError path of _utf8_streams) keeps its legacy encoding, then sys.stdin.read() raises UnicodeDecodeError during `sofa file`.",
-            "expected": "The design promise for _read_stdin holds and is evidenced: the UnicodeDecodeError is converted to the named ValueError ('the issue body on stdin is not valid UTF-8: ...') so the existing handler prints actionable text instead of a bare traceback.",
-            "observed": "The branch is reachable only when reconfigure failed, and no test (subprocess or in-process with a patched sys.stdin whose reconfigure raises) exercises it; the promise rests on static reading of the four-line wrapper.",
-            "evidence": "Diff of src/sofa/project.py _read_stdin; no case in tests/sofa/test_unicode_io.py or elsewhere drives a failed-reconfigure stdin through main(); criteria c5/c6/c8 cover only successfully reconfigured streams.",
-            "impact": "If the wrapper's conversion regresses, the failure mode returns to a bare traceback in exactly the legacy environments this change targets \u2014 low blast radius, but the promised actionable message would have no evidence.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add a small in-process case that patches sys.stdin with an object whose reconfigure raises OSError and whose read raises UnicodeDecodeError, calls _read_stdin(), and asserts the ValueError message \u2014 no subprocess needed.",
-            "cause": "read-stdin-valueerror-fallback-unpinned",
-            "signature": "ed11910c961f6f2352646f26f1f4351f9e0294fa85651eedaba213ee9ece2317"
-          },
-          "utf8-stdin-replace-swallows-decode-failures": {
-            "attribution": "introduced",
-            "location": "src/sofa/project.py _utf8_streams() \u2014 reconfigure(encoding='utf-8', errors='replace') applied to sys.stdin",
-            "scenario": "A caller pipes bytes that are not valid UTF-8 into `sofa file` on stdin (corrupted capture, a multi-byte sequence cut by a failed transfer).",
-            "expected": "The invalid body is refused through the actionable error path the change itself documents \u2014 _read_stdin converts UnicodeDecodeError into a named ValueError for the existing handler to print \u2014 or the failure is otherwise reported to the caller.",
-            "observed": "stdin is reconfigured with errors='replace', so invalid bytes decode to U+FFFD and the mangled text is stored as the issue description with exit 0 and no diagnostic; the _read_stdin UnicodeDecodeError branch becomes near-unreachable on stdin.",
-            "evidence": "Diff of project.py: errors='replace' is set for all three streams including stdin; _read_stdin's docstring promises the ValueError conversion but stdin's decode can no longer raise it. No executed record or guard exercises invalid bytes on stdin (c5 feeds valid UTF-8).",
-            "impact": "The stored issue body no longer matches what the reporter wrote \u2014 replacement characters corrupt the recorded defect text, degrading triage and later reproduction from the tracker record.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Set errors='strict' for the stdin arm (or leave stdin's error mode untouched) so invalid UTF-8 raises UnicodeDecodeError, which _read_stdin converts to the actionable ValueError; keep errors='replace' on stdout/stderr only. Alternatively document replacement as the intended stdin contract with a test pinning it.",
-            "cause": "utf8-stdin-replace-swallows-decode-failures",
-            "signature": "c9baff3e076d2049e6b450472c2079374e6d97497dcc2c7853b701c9567c4675"
-          },
-          "utf8-stdin-decode-error-path-untested": {
-            "attribution": "introduced",
-            "location": "src/sofa/project.py _read_stdin(); tests/sofa/test_unicode_io.py",
-            "scenario": "The named ValueError path for a stdin decode failure \u2014 the branch the change description promises ('UnicodeDecodeError -> ValueError so existing handler prints actionable text') \u2014 is exercised by the suite.",
-            "expected": "A test drives _read_stdin or an invalid-bytes stdin scenario and asserts the error surfaces as the ValueError message 'the issue body on stdin is not valid UTF-8: ...' rather than a bare traceback.",
-            "observed": "No test covers it: test_unicode_io.py's StdinTests/StdoutTests/GuardTests feed valid UTF-8 bytes, assert mojibake prevention and pin the --body-file read, and the head test inventory lists no case for invalid bytes or _read_stdin's exception branch.",
-            "evidence": "tests/sofa/test_unicode_io.py diff (new file) plus the supplied test_inventory at revision 0d17def93bd20e1a: no entry exercises UnicodeDecodeError handling on stdin; criteria c5-c8 all target valid-UTF-8 behavior.",
-            "impact": "If the conversion regresses or is dead code under errors='replace', the customer-visible outcome is an unhandled traceback on the console instead of the promised actionable message, caught only by manual use.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add an in-process unit test calling sofa.project._read_stdin() with a stubbed stdin whose read raises UnicodeDecodeError, asserting the named ValueError message; or, if errors='replace' is the documented stdin contract, delete the branch and pin that contract instead.",
-            "cause": "utf8-stdin-decode-error-path-untested",
-            "signature": "4f2bc05ab6c9cb178db1950946574f2c502bdf6fb398ce6a4a8b13800eab554d"
-          }
-        },
         "review_findings_to_address": {
           "invalid-stdin-replacement-unpinned": {
             "attribution": "introduced",
@@ -3409,6 +3327,41 @@
           "ed11910c961f6f2352646f26f1f4351f9e0294fa85651eedaba213ee9ece2317": "Resolved by ReadStdinTests.test_decode_failure_becomes_a_named_value_error: patched stdin reconfigure raises OSError, read raises UnicodeDecodeError, _read_stdin assertRaisesRegex.",
           "4f2bc05ab6c9cb178db1950946574f2c502bdf6fb398ce6a4a8b13800eab554d": "Resolved by InvalidStdinTests and ReadStdinTests: invalid stdin and failed-reconfigure branch both exercised; error surfaces as named ValueError, no traceback.",
           "c9baff3e076d2049e6b450472c2079374e6d97497dcc2c7853b701c9567c4675": "Resolved by _utf8_streams stdin arm errors='strict'; invalid stdin refused via _read_stdin ValueError; InvalidStdinTests pins no U+FFFD storage."
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2480,
+                "passed": 2480
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       },
       "decision": {

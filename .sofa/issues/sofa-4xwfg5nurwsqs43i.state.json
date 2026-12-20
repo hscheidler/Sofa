@@ -1,0 +1,270 @@
+{
+  "schema": 1,
+  "id": "sofa-4xwfg5nurwsqs43i",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9e946d72a259de1c67ef8e8b",
+    "expires": 1797752710.7424917
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-20T06:47:46Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9c8f7bc7dc827f387781cf880b65e7359efad7997bae3454f6ae4254a63feaff"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "runner",
+        "level": "component",
+        "location": "tests/sofa/test_runner.py:AccountingTests; tests/sofa/test_runner_stall_seconds.py:BundleStallSecondsTest",
+        "finding_key": "runner-test-eager-assertion-roulette"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "tests/sofa/test_runner.py:AccountingTests; tests/sofa/test_runner_stall_seconds.py:BundleStallSecondsTest",
+        "finding_key": "runner-test-eager-assertion-roulette",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "AccountingTests mixes many unrelated behaviors in single methods (shared-pool pause/reset, concurrency/non-pool admission, structured-output normalization); BundleStallSecondsTest checks absent/None/90s timeout cases in one method with bare assertions; magic budget/pacing literals appear inline.",
+        "expected": "One behavior per test or subtests with assertion messages; named constants explain scenario timeouts, budget and pacing values.",
+        "evidence": "test-structure observations: eager test and assertion roulette at AccountingTests.test_shared_pool_selection_warning_pause_and_reset, AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs, AccountingTests.test_structured_output_required, and BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout; magic number test observations in AccountingTests and BundleStallSecondsTest fixture.",
+        "sensor": "python -m unittest tests.sofa.test_runner tests.sofa.test_runner_stall_seconds",
+        "suggested_change": "Split multi-behavior methods into focused tests or subtests with msg= context, and name timeout/budget literals in fixtures.",
+        "affected_paths": [
+          "tests/sofa/test_runner.py",
+          "tests/sofa/test_runner_stall_seconds.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 in /source. tests/sofa/test_runner.py:AccountingTests.test_shared_pool_selection_warning_pause_and_reset mixes admit/soft-limit, cancel/refuse, process-restart persistence, pause+resume-wait, expired-pause resume and final admit in one method with ~12 bare assertions; test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs covers same-item refusal, classifier-slot occupancy, non-pool admission and invalid-slot validation together; test_structured_output_required covers plain/fenced JSON, control-char parsing, refusal text, tool-call and DSML markers, plural evidence normalization and handover defaults in one method. Inline literals confirmed: ceiling=.11/.101/.22/.01 at pin(...) call sites (377 pin defaults ceiling=.2). tests/sofa/test_runner_stall_seconds.py:BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout holds four bare assertions (absent key, None, \"90s\") and the fixture embeds \"1m\" step/gate/recent_closed_window and \"90s\" strings with no named constants. Counter-evidence recorded: test_runner.py already uses subTest/msg= 11 times, so the style exists and is unevenly applied; stall-seconds module has 0. Reporter's framing matches source. Not run: sensor `python -m unittest tests.sofa.test_runner tests.sofa.test_runner_stall_seconds` was not executed, so current pass/fail is unknown; splitting behavior is expected to preserve assertions, not change product code.",
+      "step_runs": [
+        "de00b01913cc43978bdba1040a5740cb",
+        "1d966a8c6f2049e2b86c961b2d2b3989",
+        "0037842dff4344858e2dec54e9e3f62b",
+        "f09c69d8d3ef4c449e9b684936f7e57d",
+        "c54b3f66413d4821ba5198b234e164b5"
+      ],
+      "last_step_run": "640a3608ab954488bfe1e18ac2516126",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool (open plus closures in 2592000s window) with three text queries: 'split multi-behavior assertion roulette runner tests', 'assertion roulette eager test magic numbers test_runner', 'Split test method subtests assertion messages named constants timeout budget literals', plus a path filter for tests/sofa/test_runner_stall_seconds.py (0 hits). Result sets were 8, 8, 8 and 0; union of distinct candidates reviewed was 11. Source confirmed at revision f80fa52: `tests/sofa/test_runner.py` `AccountingTests.test_shared_pool_selection_warning_pause_and_reset` (line 543) chains admit/cancel/restart/expired-pause in one body with about 12 bare asserts and inline `pin(ceiling=...)` literals (lines 546-566); `test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs` (line 595) mixes same-item refusal, slot occupancy, non-pool admission and invalid-slot validation; `test_structured_output_required` (line 677) packs plain/fenced JSON, control chars, refusal texts, tool-call and DSML markers, plural evidence and handover defaults; `tests/sofa/test_runner_stall_seconds.py` `BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout` (line 48) holds 4 bare asserts and the fixture embeds '1m' and '90s' strings; `src/sofa/runner.py` `stall_seconds` (line 97) is the behavior under it. Module already uses subTest/msg 11 times (grep count), so style is uneven, matching the report. Rejected candidates: sofa-d72jcbgfdbwgpjhh targets tests/sofa/test_runner_tree_wiring.py module-level payloads and slow git/sqlite fixtures, different module and different fix (fixture isolation, not splitting these methods); sofa-525i6ktqmsumgq62 targets duplicated git/repo and `_completion` scaffolds in test_runner.py, duplication smell not eager assertion roulette; sofa-yqk67vgpnz34owrc touches `test_strata_contention_and_independent_counters` and the same `test_pool_admission_excludes...` method but its root problem is nondeterministic concurrency and conditional exception assertions, whose fix (barriers, structured assertRaises, targeted equality) does not split the eager methods or name constants; sofa-275j2pgjvoqbnhih (closed 2026-12-16) concerns the stall-alarm consumer of `bundle['stall_seconds']`, not this test structure; remaining hits (sofa-jybknwkzdimz7k6n, sofa-z2srvacy4ffd4lol, sofa-nexezlhdk75wqi7f, sofa-usvkxqkbfj6en7ny, sofa-d4c4ohhb7vsr24ne, sofa-6soail7ayfjkvuuh, sofa-uh6rkjyzgdpjawaa, sofa-ypjzdfnochnuodgm, sofa-2bziu5u3clcajqkx, sofa-rvblvfblqleheoyr, sofa-7yxswncpy6ufu2ft, sofa-hvok4yaplgap6dqy, sofa-ayecarzy3dmf5g2e) are product-code or tooling items. No candidate is the same root problem in the same component with one fix resolving both; closest is sofa-yqk67vgpnz34owrc, propose link type 'related' there. Search unknown: no label or location filter for tests/sofa/test_runner.py (path filter unsupported; that query returned 0), so coverage is query-based, not enumerable.",
+        "compared": [
+          "sofa-275j2pgjvoqbnhih",
+          "sofa-2bziu5u3clcajqkx",
+          "sofa-325q3k45dnc37cr4",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-7yxswncpy6ufu2ft",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-d72jcbgfdbwgpjhh",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-g6jxynblz6inobsk",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-hvok4yaplgap6dqy",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-lel7qrnaryeopmuc",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-p23spagvnjomfbqh",
+          "sofa-r2te5afinngtobey",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-rvblvfblqleheoyr",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-uh6rkjyzgdpjawaa",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-vgozuz7mkjk4lwow",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-ypjzdfnochnuodgm",
+          "sofa-yqk67vgpnz34owrc",
+          "sofa-yvns7sapbpjzy435",
+          "sofa-z2srvacy4ffd4lol"
+        ]
+      },
+      "assessment": {
+        "basis": "- Structure confirmed: tests/sofa/test_runner.py:AccountingTests.test_shared_pool_selection_warning_pause_and_reset chains admit/soft-limit, cancel/refuse, restart persistence, pause+resume-wait, expired resume, final admit in one body, ~12 bare asserts, inline `pin(ceiling=.11/.101/.01/.22)` literals.\n- tests/sofa/test_runner.py:AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs mixes same-item refusal, slot occupancy, non-pool admission, invalid-slot loop.\n- tests/sofa/test_runner.py:AccountingTests.test_structured_output_required packs plain/fenced JSON, control chars, refusals, tool-call/DSML markers, plural evidence, handover default; uses subTest once, rest bare.\n- tests/sofa/test_runner_stall_seconds.py:BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout: 4 bare asserts, fixture literals '1m'/'90s' unnamed.\n- 15 inline `ceiling=` literals in test_runner.py; `subTest|msg=` only 11 hits, style uneven.\n- Development weight: 3 open items name tests/sofa/test_runner.py (sofa-yqk67vgpnz34owrc, sofa-525i6ktqmsumgq62, sofa-yvns7sapbpjzy435); same module also under sofa-jybknwkzdimz7k6n.\n- Ran sensor `python -m unittest tests.sofa.test_runner tests.sofa.test_runner_stall_seconds`: 119 tests, errors=95, all from AccountingTests.setUp `Ledger.create` -> `sqlite3.OperationalError: disk I/O error` plus unclosed-connection ResourceWarnings. Sandbox baseline red, cause environmental (sqlite tmpfs/limits), not asserted as product defect.\n- Factor local reasoning: smaller per-test surface, but value partial; unknown how far readers must trace into src/sofa/runner.py Ledger.\n- Factor later work cheaper: 3 open sibling items edit same methods; msg= context removes re-derivation of scenario on failure. Number of later fixes needing these methods: unknown, no ledger defect-per-change data supplied.\n- Factor development carried: runner tests are the guard for src/sofa/runner.py stall_seconds (src/sofa/runner.py) and Ledger; component score 0.0 provisional, coverage 0.0737 \u2014 weight not independently measurable here.\n- Factor confusion cost: a failing bare assert names no scenario; probability it admits a defect in the area is low-moderate, tests still fail loudly. No measured defect trace.\n- Factor spread: no duplication or cycle statistic fired for these methods; spread probability low, unknown.\n- Factor fix risk: splitting rewrites assertions, so a botched split can silently drop a check; existing assertions are the only guard and the sensor does not run green here.\n- Threshold report: item named by daily component quality-review pass (mode=daily, perspective=review-test-evidence), not by a threshold. No duplication rate, kill-rate or defect-density threshold measured. Unknown: test kill rate, survivor count, defect/change density, period coverage. No ledger measurement available for comparison.\n- Relationships (confirmed): related sofa-yqk67vgpnz34owrc (overlapping test_pool_admission_excludes... method, different fix); candidate blocking sofa-525i6ktqmsumgq62 and sofa-yvns7sapbpjzy435 (same file, edits collide). Candidate resolves: none.\n- Boundary: no public API, file format or caller-visible behavior change; stays on refactoring path.\n- Not worth-it test: expected benefit not below measured runner floor (value_threshold basis ledger-median-completed-item, median_cost_usd 0.056078, 23 requests, 11 runs, 823 items); cost band m exceeds the floor but benefit is localization for 3 open items, above overhead.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "not-applicable",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Baseline unknown: does `python -m unittest tests.sofa.test_runner tests.sofa.test_runner_stall_seconds` pass green outside this sandbox? 95 setUp errors here are sqlite disk I/O in Ledger.create, not a code claim. Splitting needs a green baseline to show behavior preserved.",
+        "reversibility": "readily-reversible",
+        "rollback": "- Action: `git revert` of test-only commit; no data, no consumers, no product code. - Recovery evidence: tests only, no migration or on-disk format touched; git revert restores prior assertions exactly. - Affected consumers: none; sensor `python -m unittest tests.sofa.test_runner tests.sofa.test_runner_stall_seconds` re-runnable. - Residual effect: none; split history stays in git log. - Floor: readily reversible never reduces change_risk; medium kept because assertions are the only behavior guard.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "work_class=refactoring; customer value indirect. No public API, no product code touched."
+      },
+      "design": "Goal: split eager multi-behavior runner tests, keep every assertion.\n\nChosen: rewrite in place.\n- tests/sofa/test_runner.py AccountingTests: one new test method per behavior (table cases via subTest), each assert carries msg= naming scenario.\n- tests/sofa/test_runner_stall_seconds.py BundleStallSecondsTest: 3 cases (absent, null, 90s) as subTests with msg=; _settings literals to module constants.\n- Name ceilings: module constants (e.g. CEILING_11, CEILING_101, CEILING_01, CEILING_22, CEILING_10); pin() default ceiling=.2 untouched.\n- Name durations: STEP_TIMEOUT='1m', GATE_TIMEOUT='1m', RECENT_CLOSED_WINDOW='1m', STALL_TIMEOUT_90S='90s' in stall module.\n- Split test_shared_pool_selection_warning_pause_and_reset into: admission with soft-limit + soft-limit event; cancel/refuse budget-exhausted; restart persistence; pause/short-wait resume refusal; manual resume keeps spend; expired pause resume then admit.\n- Split test_pool_admission_excludes... into: same-item refusal; classifier-slot refusal; non-pool admission; invalid-slot field validation; admitted-after-cancel.\n- Split test_structured_output_required into: plain JSON; fenced JSON; control chars; non-JSON refusals (subTest); tool-call markup; DSML markers; plural evidence; handover default.\n\nRejected alternatives:\n- msg= only, no split: failure still names whole method; drops localization benefit.\n- Delete/loosen assertions to shorten bodies: weakens only guard of diwan.Ledger/runner behavior; forbidden.\n- Merge with duplicate tests/sofa/test_controller_alarm.py TestBundleShipsStallSeconds 'test_bundle_ships_no_stall_window_for_null_or_absent_timeout': separate coverage item; folding duplicates scope (see handover).\n- Touch src/sofa/runner.py stall_seconds: behavior unchanged, out of scope.\n\nBoundaries (must not change):\n- assertRaisesRegex message texts ('budget-exhausted', 'already has an active run', 'classification slot occupied', 'invalid project classification slot', 'waiting', 'tool-call markup as final text', 'separate-defects: .*JSON object');\n- AccountingTests.setUp (Ledger.create(.11,.22)), spend(), pin() signature/defaults, module helpers model/answer/PRIMARY/OTHER/FREE;\n- bundle_for_step/stall_seconds semantics; tests/sofa/test_regression_sweep_guard.py needles stay present.\n\nFiles touched: tests/sofa/test_runner.py, tests/sofa/test_runner_stall_seconds.py only. No product code, no rename of modules.\n\nRisk: medium (test-only, no public API, readily reversible by git revert; assertions are the only guard so a botched split can drop a check \u2192 every criterion checks survival).",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_runner_stall_seconds.py:BundleStallSecondsTest",
+          "check": "python -m unittest tests.sofa.test_runner_stall_seconds",
+          "expected": "exit 0; full module, zero failures/errors",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests; tests/sofa/test_runner_stall_seconds.py:BundleStallSecondsTest",
+          "check": "python -m unittest tests.sofa.test_runner tests.sofa.test_runner_stall_seconds",
+          "expected": "exit 0 in a workspace whose sqlite temp writes work; full unfiltered run of both modules, zero failures/errors, no new unclosed-connection ResourceWarning",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_regression_sweep_guard.py:RegressionSweepGuard.test_the_named_regression_cases_stay_present_and_green; tests/sofa/__init__.py",
+          "check": "python -m unittest tests.sofa.test_regression_sweep_guard tests.sofa.test_gate_scope_guard",
+          "expected": "exit 0; pinned AccountingTests cases present; RUNNER_NEEDLES text present in test_runner.py; module still collects \u22651 case",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py; tests/sofa/test_runner_stall_seconds.py",
+          "check": "RUFF_CACHE_DIR=<writable dir> python -m ruff check tests/sofa/test_runner.py tests/sofa/test_runner_stall_seconds.py",
+          "expected": "exit 0, All checks passed (no new E4/E9/F diagnostic)",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests.*; tests/sofa/test_runner_stall_seconds.py:BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout",
+          "check": "AST scan of the split methods: every test method in the named modules has \u22651 assert, and every new/scenario assert/subTest carries msg=",
+          "expected": "exit 0; no bare assert in split scenario tests; no zero-assert test",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests split bodies; module-level constant block near pin()",
+          "check": "AST scan of the named split test bodies: numeric ceiling= keyword literals (e.g. ceiling=.11/.101/.01/.22/.10) count 0; module constants referenced instead",
+          "expected": "exit 0; zero inline numeric ceilings in split bodies; existing pin() default ceiling=.2 still present",
+          "id": "c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner_stall_seconds.py:_settings, test_bundle_ships_no_stall_window_for_null_or_absent_timeout",
+          "check": "tests/sofa/test_runner_stall_seconds.py _settings hardcoded '1m'/'1m'/'1m' and call-site \"90s\" replaced by named module constants; constants documented with a one-line why",
+          "expected": "named timeout constants, no unexplained literal in fixture",
+          "id": "c7",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests; tests/sofa/test_runner_stall_seconds.py:BundleStallSecondsTest",
+          "check": "assertion inventory: each original assert scenario (soft-limit admit, soft-limit event row, cancel refuse, restart refuse, waiting refuse, resume-keeps-spend, expired-resume admit; same-item, slot-occupied, non-pool admit, 3 invalid-slot fields, admit-after-cancel, state reserved; plain/fenced/control-char/4 refusal texts instead-Of-echo/tool_call/tool_calls/DSML fullwidth/DSML plain/plural evidence/handover default; absent-key, null, 90s) present exactly once in the split tests",
+          "expected": "no scenario dropped or duplicated",
+          "id": "c8",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/runner.py unchanged; src/diwan/__init__.py unchanged",
+          "check": "git diff --name-only -- src/ (and git status) for the implementing change",
+          "expected": "empty src/ diff; only tests/sofa/test_runner.py and tests/sofa/test_runner_stall_seconds.py changed",
+          "id": "c9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff]/[tool.mypy]; README.md 'Run the project's checks'",
+          "check": "RUFF_CACHE_DIR=<writable dir> python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0 each; full unfiltered suite, zero failures; no new compiler, analyzer or sanitizer diagnostic",
+          "id": "c10",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c3"
+          ],
+          "depends_on": [],
+          "description": "In tests/sofa/test_runner.py add module-level ceiling constants near pin() (CEILING_11=.11, CEILING_101=.101, CEILING_01=.01, CEILING_22=.22, CEILING_10=.10; leave pin() default ceiling=.2 unchanged). Replace test_shared_pool_selection_warning_pause_and_reset (AccountingTests) with focused tests, one behavior each: soft-limit admit with soft-limit event, cancel + budget-exhausted refuse, restart persistence, pause + waiting refuse, manual resume keeps spend, expired-pause resume then admit. Table cases via subTest; every assert gets msg= naming scenario. Keep spend(), setUp(Ledger.create(.11,.22)), pin() signature, message texts ('budget-exhausted','waiting'), module helpers model/answer/PRIMARY/OTHER/FREE, and pinned cases the regression guard reads unchanged.",
+          "key": "t1-shared-pool-split",
+          "title": "Add ceiling constants and split shared-pool selection test",
+          "touchpoints": [
+            "tests/sofa/test_runner.py:AccountingTests.test_shared_pool_selection_warning_pause_and_reset",
+            "tests/sofa/test_runner.py:pin",
+            "tests/sofa/test_runner.py:AccountingTests.spend",
+            "tests/sofa/test_runner.py:AccountingTests.setUp",
+            "tests/sofa/test_regression_sweep_guard.py:RUNNER_NEEDLES"
+          ]
+        },
+        {
+          "criteria": [
+            "c6"
+          ],
+          "depends_on": [
+            "t1-shared-pool-split"
+          ],
+          "description": "In tests/sofa/test_runner.py split AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs into: same-item refusal, classifier-slot refusal, non-pool admission, three invalid-slot field cases (step/reserve_usd/claim_actor via subTest), admit-after-cancel with state reserved. Split test_structured_output_required into: plain JSON, fenced JSON, raw control char, non-JSON refusals (subTest), tool-call and tool_calls markup, DSML fullwidth and plain, plural evidence, handover default. Each assert carries msg=; scenario asserts keep assertRaisesRegex message texts ('already has an active run','classification slot occupied','invalid project classification slot','separate-defects: .*JSON object','tool-call markup as final text'). Replace inline ceiling= literals in these bodies with the t1 constants; pin() default ceiling=.2 stays. Keep result(), answer(), FIELDS and FakeStore untouched.",
+          "key": "t2-admission-and-structured-split",
+          "title": "Split pool-admission and structured-output tests",
+          "touchpoints": [
+            "tests/sofa/test_runner.py:AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs",
+            "tests/sofa/test_runner.py:AccountingTests.test_structured_output_required",
+            "tests/sofa/test_runner.py:pin",
+            "tests/sofa/test_runner.py:answer"
+          ]
+        },
+        {
+          "criteria": [
+            "c1",
+            "c7",
+            "c2",
+            "c4",
+            "c5",
+            "c8",
+            "c9",
+            "c10"
+          ],
+          "depends_on": [
+            "t1-shared-pool-split",
+            "t2-admission-and-structured-split"
+          ],
+          "description": "In tests/sofa/test_runner_stall_seconds.py add documented module constants (STEP_TIMEOUT='1m', GATE_TIMEOUT='1m', RECENT_CLOSED_WINDOW='1m', STALL_TIMEOUT_90S='90s', retry delay constant for '1m') with one-line why; use them in _settings and _profile. Replace BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout with three subTests (absent key, None, '90s') each with msg=. Leave MISSING, _bundle and runner.bundle_for_step/stall_seconds semantics unchanged; no src/ edit. Then run both modules together, regression/gate guards, ruff and the full suite; record whether the sqlite baseline is green in the workspace (sandbox disk I/O errors are environmental, not a code claim).",
+          "key": "t3-stall-seconds-and-verification",
+          "title": "Split stall-seconds cases, name fixture timeouts, verify both modules",
+          "touchpoints": [
+            "tests/sofa/test_runner_stall_seconds.py:_settings",
+            "tests/sofa/test_runner_stall_seconds.py:_profile",
+            "tests/sofa/test_runner_stall_seconds.py:BundleStallSecondsTest.test_bundle_ships_no_stall_window_for_null_or_absent_timeout",
+            "tests/sofa/test_runner_stall_seconds.py:MISSING",
+            "tests/sofa/test_runner.py:AccountingTests",
+            "tests/sofa/test_regression_sweep_guard.py:RegressionSweepGuard"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-8deabbb8e3119fd8145f54e77a65662e",
+        "sofa-31bf8634db2b613e4c161ecd0450dd8f",
+        "sofa-8b4b05b31626638364d3f27f08388246"
+      ]
+    }
+  },
+  "master_sha256": "ff4e0dc1eff9df4e662cdb0365239b1794361617dd71f4f2830dd9589caf4d66"
+}

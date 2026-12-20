@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-529067391859c36e8a76c3a824b6a850",
-  "rev": 23,
+  "rev": 27,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "21873f52f4e442acd1da300b",
-    "expires": 1797744388.7907033
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-529067391859c36e8a76c3a824b6a850",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T04:28:30Z",
+  "updated": "2026-12-20T07:10:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -100,7 +96,7 @@
         "src/sofa/decisions.py:232-234 (read-only, mutated then reverted)",
         "src/sofa/decisions.py:117-141 (asserted expired path)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "272803260bff4fb1a0d36cbb8d6f89fb",
       "approval_required": false,
       "impl": {
@@ -344,7 +340,7 @@
           ],
           "passed": true
         },
-        "protection_head": "3f3f59918b75976f10dae7c9c6871038fc7a63ad",
+        "protection_head": "912e137045f58d5931a50b37bcfe4cb24e663cbf",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1770,17 +1766,30 @@
             "criterion": "c1",
             "path": "tests/sofa/test_decisions.py",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter",
-            "wrong_change": "tick drops the overdue-deadline branch (src/sofa/decisions.py:232-234): overdue waiter never decided, never parked, never notified, keeps sofa:waiting, gate stays open, tick returns []",
-            "evidence": "Runner proves differentially: case green at head, red with branch deleted at src/sofa/decisions.py:232-234, green restored after revert. Guard asserts profile contract on_timeout park-and-notify plus expired decision state, not current output wording.",
+            "wrong_change": "tick drops the overdue-deadline branch (src/sofa/decisions.py tick, elif now >= deadline): overdue waiter never decided expired, never parked, no notification record, no sofa:notify label, sofa:waiting kept, native gate stays open, tick returns []",
+            "evidence": "Runner executed the mutation fast path at head 912e1370 (guard_proofs c1 proof=pass, method=mutation): case red with the elif branch deleted (unittest exit 1), green after revert (exit 0). Differential fallback: case absent at base d0db3a8, so running it red. Guard asserts the human_gate on_timeout park-and-notify contract plus expired decision state, never current-output wording.",
             "mutation": {
               "path": "src/sofa/decisions.py",
               "old": "\n        elif now >= datetime.fromisoformat(d[\"deadline\"]):\n            results.append(decide(store, item[\"id\"], d[\"id\"], \"expired\", \"sofa-deadline\",\n                                  \"Decision deadline elapsed\", now=now))",
               "new": ""
             }
+          },
+          {
+            "criterion": "c4",
+            "path": "tests/sofa/test_suite_integrity.py",
+            "case": "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+            "wrong_change": "guard placement escapes the configured discovery (module renamed out of test_*.py, moved below tests/ top level, or parked in a HELPERS sandbox script), so the deadline guard is dead while the suite runs green",
+            "evidence": "Integrity module green at head (recorded checks). New case lives in top-level tests/sofa/test_decisions.py: matches test_*.py, absent from the HELPERS frozenset, so DiscoveryGuardTests pins its collection. Registered inventory case; carries the discovery contract for the module run."
+          },
+          {
+            "criterion": "c5",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "project_checks.sofa stops pinning lint, types and the full unfiltered unit-suite command (or a filtered/truncated suite counts as a pass), so check-build reports pass without the deadline guard running",
+            "evidence": "Recorded baseline at head: lint exit 0, types exit 0, unittest discover 1417/1417 passed; no new ruff/mypy diagnostic. Registered case statically pins the three commands in config/process/process.sofa.yaml."
           }
         ],
         "corrections": 1,
-        "last_correction": "criterion c2 has no executed guard proof | criterion c3 has no executed guard proof | criterion c4 has no executed guard proof | criterion c5 has no executed guard proof | criterion c6 has no executed guard proof",
         "implement_head": "912e137045f58d5931a50b37bcfe4cb24e663cbf",
         "criterion_records": {
           "head": "912e137045f58d5931a50b37bcfe4cb24e663cbf",
