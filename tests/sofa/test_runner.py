@@ -1,4 +1,6 @@
+import ast
 import concurrent.futures
+import inspect
 import json
 import sqlite3
 import subprocess
@@ -305,6 +307,116 @@ class SnapshotBranchTests(unittest.TestCase):
                 self.assertFalse((exposed / ".sofa" / "history").exists())
                 self.assertTrue((exposed / ".sofa" / "sofa-native.json").exists())
                 self.assertTrue((exposed / "README.md").exists())
+
+
+class DispatchCarriedRefGuard(unittest.TestCase):
+    """protect-tests guards for the carried-ref task (c6 + the helper's 'when present' contract).
+
+    test_dispatch_wires_the_carried_helper_into_referenced_branches pins that dispatch builds
+    referenced_branches' second argument with the named runner helper over the item data and computes
+    refs only when research is true. It fails for the named wrong changes: an inline
+    title+description concat at the call site (drops the carried impl.branch, so a reconciliation
+    item's snapshot fetches nothing) and an unconditional refs computation (impl.branch leaks onto
+    non-research dispatch paths). test_referenced_branch_text_without_impl_branch_carries_nothing
+    pins the helper's documented boundary: without an impl.branch the text is title + description
+    only - no crash on a missing or non-dict impl, and no metadata content leaks into the searched
+    text.
+    """
+
+    def test_dispatch_wires_the_carried_helper_into_referenced_branches(self):
+        import inspect
+        from sofa.runner import dispatch
+        source = inspect.getsource(dispatch)
+        wired = ("refs = (referenced_branches(checkout, referenced_branch_text(\n"
+                 "            data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else [])")
+        self.assertIn(wired, source)
+        # The named-helper call is not an inline concat over data; a revert to
+        # referenced_branches(checkout, data["title"] + "\n" + data["description"]) fails here.
+        self.assertNotIn("referenced_branches(checkout, data[\"title\"]", source)
+
+    def test_referenced_branch_text_without_impl_branch_carries_nothing(self):
+        from sofa.runner import referenced_branch_text
+        bare = "Title\nBody.\n"
+        self.assertEqual(referenced_branch_text("Title", "Body.", None), bare)
+        self.assertEqual(referenced_branch_text("Title", "Body.", {}), bare)
+        self.assertEqual(referenced_branch_text("Title", "Body.", {"impl": "not-a-dict"}), bare)
+        self.assertEqual(referenced_branch_text("Title", "Body.", {"impl": {}}), bare)
+        self.assertEqual(referenced_branch_text("Title", "Body.", {"impl": {"branch": ""}}), bare)
+        self.assertEqual(
+            referenced_branch_text("Title", "Body.", {"impl": {"branch": "sofa/task-sofa-" + "a" * 32}}),
+            "Title\nBody.\nsofa/task-sofa-" + "a" * 32)
+
+
+class DispatchRefWiringTests(unittest.TestCase):
+    """Call-site sensor for the carried impl.branch (c1-c3 of the carried-ref task).
+
+    test_dispatch_passes_metadata_branch parses runner.dispatch rather than only the helper:
+    the second argument of its referenced_branches call must be a Call to a runner
+    module-level function, and that function, fed the item shape dispatch hands it, must
+    return text holding the branch beside the title and description. An inline
+    ``data["title"] + "\n" + data["description"]`` at the call site is not a Call, so the
+    case fails naming the dispatch line and no carried branch reaches the snapshot.
+    test_the_carrier_keeps_the_impl_branch pins the carrier body itself: the metadata
+    branch survives into the appended text while title and description stay there.
+    """
+
+    BRANCH = "sofa/task-sofa-" + "a" * 32
+
+    def _item(self):
+        # Item shape dispatch receives: title, description and the tracker metadata. The branch
+        # is carried under metadata.sofa.impl.branch; the flat impl map stays too so a helper
+        # reading either documented location finds the same branch, never whole metadata.
+        return {"id": "sofa-refwiring", "title": "Reconcile the carried task branch",
+                "description": "Diff the branch against the base revision.",
+                "metadata": {"sofa": {"schema_version": 1, "impl": {"branch": self.BRANCH}},
+                             "impl": {"branch": self.BRANCH}}}
+
+    def _carrier(self):
+        from sofa import runner
+
+        source = inspect.getsource(runner.dispatch)
+        lines = source.splitlines()
+        call = second = None
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Call):
+                func = node.func
+                name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+                if name == "referenced_branches" and len(node.args) >= 2:
+                    call, second = node, node.args[1]
+                    break
+        self.assertIsNotNone(call, "runner.dispatch no longer calls referenced_branches with two "
+                                   "arguments: the snapshot fetches no carried branch")
+        index = call.lineno - 1
+        excerpt = lines[index].strip() if 0 <= index < len(lines) else ""
+        where = f"runner.py dispatch line {call.lineno}: {excerpt}"
+        self.assertIsInstance(second, ast.Call,
+                              f"{where} passes {ast.dump(second)} as the ref text: an inline "
+                              "title+description concat drops metadata.sofa.impl.branch")
+        self.assertIsInstance(second.func, ast.Name,
+                              f"{where} passes {ast.dump(second)}: the ref text must come from "
+                              "a named runner helper, not an attribute or a lambda")
+        helper = getattr(runner, second.func.id, None)
+        self.assertTrue(inspect.isfunction(helper) and helper.__module__ == runner.__name__,
+                        f"{where} names sofa.runner.{second.func.id}, which is not a module-level "
+                        "function of sofa.runner")
+        return helper
+
+    def test_dispatch_passes_metadata_branch(self):
+        carrier = self._carrier()
+        item = self._item()
+        text = carrier(item["title"], item["description"], item["metadata"])
+        self.assertIn(self.BRANCH, text)
+        self.assertIn(item["title"], text)
+        self.assertIn(item["description"], text)
+
+    def test_the_carrier_keeps_the_impl_branch(self):
+        carrier = self._carrier()
+        item = self._item()
+        text = carrier(item["title"], item["description"], item["metadata"])
+        self.assertIn(self.BRANCH, text)
+        self.assertGreater(text.index(self.BRANCH), text.index(item["description"]))
+        self.assertIn(item["title"], text)
+        self.assertIn(item["description"], text)
 
 
 class ReadMemoryTests(unittest.TestCase):
@@ -706,8 +818,8 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual(result(json.dumps(listed), bundle)["evidence"],
                          "branch intent landed on main\nnot the same work")
         value["handover"].pop("verified")
-        with self.assertRaisesRegex(ValueError, "incomplete handover"):
-            result(json.dumps(value), bundle)
+        # Non-load-bearing report fields are normalized, never a reason to fail the step.
+        self.assertEqual(result(json.dumps(value), bundle)["handover"]["verified"], "none")
 
     def test_reporting_blocks_accept_extra_fields_and_blank_free_text(self):
         value = answer()
@@ -719,17 +831,20 @@ class AccountingTests(unittest.TestCase):
         nested["handover"]["decided"] = ["chose A", "not B"]
         self.assertEqual(result(json.dumps(nested), bundle)["handover"]["decided"], "chose A\nnot B")
         for block, key, invalid in (("handover", "verified", None), ("retrospective", "notes", 7)):
-            with self.subTest(key=key), patch.dict(value[block], {key: invalid}):
-                with self.assertRaisesRegex(ValueError, rf"{block}\.{key}"):
-                    result(json.dumps(value), bundle)
+            with self.subTest(key=key):
+                malformed = answer()
+                malformed[block][key] = invalid
+                self.assertEqual(result(json.dumps(malformed), bundle)[block][key], "none")
         # An off-contract enum (a rating slip) is coerced to the unknown-safe member, not refused.
         coerced = answer()
         coerced["retrospective"]["cheaper"] = ""
         self.assertEqual(result(json.dumps(coerced), bundle)["retrospective"]["cheaper"], "unsure")
         value.update(disposition="clarification-needed")
         value["handover"]["next"] = ""
-        with self.assertRaisesRegex(ValueError, "handover.next"):
+        # A missing deciding question for clarification-needed is a load-bearing contract failure.
+        with self.assertRaisesRegex(ValueError, "clarification-needed requires"):
             result(json.dumps(value), bundle)
+        value["handover"]["next"] = "choose scope A or B"
         value["evidence"] = " "
         with self.assertRaisesRegex(ValueError, "invalid category"):
             result(json.dumps(value), bundle)
@@ -871,6 +986,328 @@ class AccountingTests(unittest.TestCase):
         self.assertIn("no retry charged", note)
         self.assertNotIn("attempt 1/", note)
 
+    def test_a_near_done_planning_failure_routes_through_the_failure_policy(self):
+        # C9 sensor: a late-stage planning attempt that fails on work evidence is not held
+        # flat. recover_planning_attempt must compute the attempt's progress and hand the
+        # failure reason to the failure policy decide; the policy's near-done decision
+        # releases the item without sofa:needs-inspection and without a sofa:retry label,
+        # so the boosted rerun replaces the MAX_ATTEMPTS hold. The spy delegates to the
+        # real policy, so the case pins both the wiring (the reason reaching decide) and
+        # the not-held-flat outcome; disabling the call or re-failing the near-done
+        # attempt through failed_issue reds this case.
+        from sofa import failure, failure_policy
+        from sofa.controller import MAX_ATTEMPTS, recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "imported-refactoring.plan-tasks"
+        run = ledger.admit([{**pin("plan-tasks", item="near-done", ceiling=0, routes=[FREE]),
+                             "claim_actor": PROJECT_ACTOR,
+                             "process": "imported-refactoring", "version": "test"}])
+        ledger.begin_request(run, FREE, 4, 4)
+        reason = "check-build failed: the merged sensor reported a gap"
+        seen = []
+
+        def spy(*args, **kwargs):
+            seen.append((args, kwargs))
+            return {"action": "rerun", "progress": "near-done"}
+
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR,
+                          "labels": ["sofa:needs-inspection", "sofa:retry:" + name + ":1",
+                                     "sofa:deferred:" + name + ":1"]})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake),
+              patch.object(failure_policy, "decide", spy)):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                     active=("near-done", name), reason=reason)
+        self.assertTrue(seen, "the planning failure reason never reached the failure policy")
+        args, kwargs = seen[0]
+        self.assertEqual(args, ())                     # keyword-only: no positional reason
+        self.assertEqual(kwargs["error_class"], failure.classify(reason))
+        self.assertEqual(kwargs["progress"], 1)        # near done, not a flat retry
+        # The row carries one prior deferral, so the policy sees attempt 2 of MAX_ATTEMPTS rather
+        # than a first attempt forever: a stateless decide() that always saw attempt 1 would answer
+        # the boosted rerun on every cycle and never reach the release bound.
+        self.assertAlmostEqual(kwargs["usage_fraction"], 1 / MAX_ATTEMPTS)
+        self.assertEqual(kwargs["attempt"], 2)
+        self.assertEqual(kwargs["retry"], {"reason": reason})
+        update, = fake.updates
+        self.assertEqual(update["set"]["status"], "open")
+        self.assertIsNone(update["set"]["assignee"])
+        self.assertIn("released for a fresh attempt", update["set"]["notes"])
+        for label in ("sofa:needs-inspection", "sofa:retry:" + name + ":1",
+                      "sofa:deferred:" + name + ":1"):
+            self.assertIn(label, update["remove"])
+        rerun = [label for label in update["add"] if label.startswith("sofa:planning-rerun:" + name + ":")]
+        self.assertEqual(len(rerun), 1)
+        self.assertFalse(any("sofa:needs-inspection" in update["add"] or
+                             any(label.startswith("sofa:retry:") for label in update["add"])
+                             for update in fake.updates),
+                         "a near-done planning attempt was held flat")
+
+    def test_a_not_started_planning_failure_defers_without_a_retry(self):
+        from sofa import failure, failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "imported-refactoring.plan-tasks"
+        run = ledger.admit([{**pin("plan-tasks", item="not-started", ceiling=0, routes=[FREE]),
+                             "claim_actor": PROJECT_ACTOR,
+                             "process": "imported-refactoring", "version": "test"}])
+        ledger.begin_request(run, FREE, 4, 4)
+        reason = "NotDispatched: unreconciled provider request"
+        seen = []
+
+        def spy(*args, **kwargs):
+            seen.append((args, kwargs))
+            return {"action": "retry", "delay": 30}
+
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake),
+              patch.object(failure_policy, "decide", spy)):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                     active=("not-started", name), reason=reason)
+        self.assertTrue(seen, "the planning failure reason never reached the failure policy")
+        args, kwargs = seen[0]
+        self.assertEqual(args, ())
+        self.assertEqual(kwargs["error_class"], failure.classify(reason))
+        self.assertEqual(kwargs["progress"], 0)
+        self.assertIsNone(kwargs["usage_fraction"])
+        self.assertEqual(kwargs["retry"], {"reason": reason})
+        update, = fake.updates
+        self.assertEqual(update["add"], ["sofa:deferred:" + name + ":1"])
+        self.assertFalse(any(label.startswith("sofa:retry:") for label in update["add"]))
+        self.assertIn("no retry charged", update["set"]["notes"])
+        # The policy's retry answer carries a delay; it reaches the row's note, so the pacing the
+        # answer names is not dropped into a decision object the next dispatch never reads.
+        self.assertIn("delay: 30", update["set"]["notes"])
+
+    def test_a_not_started_planning_failure_fails_when_the_policy_holds(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "imported-refactoring.plan-tasks"
+        run = ledger.admit([{**pin("plan-tasks", item="not-started-hold", ceiling=0, routes=[FREE]),
+                             "claim_actor": PROJECT_ACTOR,
+                             "process": "imported-refactoring", "version": "test"}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake),
+              patch.object(failure_policy, "decide", lambda **kwargs: {"action": "hold"})):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                     active=("not-started-hold", name),
+                                     reason="NotDispatched: unreconciled provider request")
+        update, = fake.updates
+        self.assertIn("sofa:retry:" + name + ":1", update["add"])
+        self.assertNotIn("sofa:needs-inspection", update["add"])
+
+    def test_a_near_done_release_parks_at_the_attempt_bound(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo/"ledger.db", 1, 1)
+        name = "imported-refactoring.plan-tasks"
+        run = ledger.admit([{**pin("plan-tasks", item="near-done-bound", ceiling=0, routes=[FREE]),
+                             "claim_actor": PROJECT_ACTOR,
+                             "process": "imported-refactoring", "version": "test"}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR,
+                          "labels": ["sofa:planning-rerun:" + name + ":3"]})
+        with (patch("sofa.controller.state_dir", return_value=repo),
+              patch("sofa.controller.ledger_path", return_value=repo/"ledger.db"),
+              patch("sofa.controller.activity"), patch("sofa.controller._store", lambda r: fake),
+              patch.object(failure_policy, "decide", lambda **kwargs: {"action": "rerun"})):
+            recover_planning_attempt(repo, {}, {name: {"queue": "fixture"}},
+                                     active=("near-done-bound", name),
+                                     reason="check-build failed: the merged sensor reported a gap")
+        update, = fake.updates
+        self.assertIn("sofa:retry:" + name + ":1", update["add"])
+        self.assertFalse(any(label.startswith("sofa:planning-rerun:") for label in update["add"]))
+
+    def test_a_near_done_planning_failure_parks_when_the_policy_holds(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        name = 'imported-refactoring.plan-tasks'
+        run = ledger.admit([{**pin('plan-tasks', item='near-done-hold', ceiling=0, routes=[FREE]),
+                             'claim_actor': PROJECT_ACTOR,
+                             'process': 'imported-refactoring', 'version': 'test'}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR, 'labels': []})
+        with (patch('sofa.controller.state_dir', return_value=repo),
+              patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
+              patch('sofa.controller.activity'), patch('sofa.controller._store', lambda r: fake),
+              patch.object(failure_policy, 'decide', lambda **kwargs: {'action': 'hold'})):
+            recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
+                                     active=('near-done-hold', name),
+                                     reason='check-build failed: the merged sensor reported a gap')
+        update, = fake.updates
+        self.assertIn('sofa:retry:' + name + ':1', update['add'])
+        self.assertNotIn('sofa:needs-inspection', update['add'])
+        note = update['set']['notes']
+        self.assertIn('cause: planning', note)
+        self.assertIn('last progress: near-done', note)
+
+    def test_a_not_started_planning_failure_reroute_carries_the_policy_delay(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        name = 'imported-refactoring.plan-tasks'
+        run = ledger.admit([{**pin('plan-tasks', item='not-started-reroute', ceiling=0, routes=[FREE]),
+                             'claim_actor': PROJECT_ACTOR,
+                             'process': 'imported-refactoring', 'version': 'test'}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR, 'labels': []})
+        with (patch('sofa.controller.state_dir', return_value=repo),
+              patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
+              patch('sofa.controller.activity') as events,
+              patch('sofa.controller._store', lambda r: fake),
+              patch.object(failure_policy, 'decide',
+                           lambda **kwargs: {'action': 'reroute', 'delay': 60})):
+            recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
+                                     active=('not-started-reroute', name),
+                                     reason='NotDispatched: unreconciled provider request')
+        update, = fake.updates
+        self.assertIn('sofa:retry:' + name + ':1', update['add'])
+        note = update['set']['notes']
+        self.assertIn('cause: planning reroute', note)
+        self.assertIn('last progress: not-started', note)
+        # failed_issue carries the pacing delay on the issue.disposition event, not as a note clause.
+        event, = [c for c in events.call_args_list if c.args and c.args[0] == 'issue.disposition']
+        self.assertEqual(event.kwargs['delay'], '60')
+
+    def test_a_sixth_planning_deferral_parks_at_the_deferral_bound(self):
+        from sofa import failure_policy
+        from sofa.controller import MAX_DEFERRALS, recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        name = 'imported-refactoring.plan-tasks'
+        run = ledger.admit([{**pin('plan-tasks', item='deferral-bound', ceiling=0, routes=[FREE]),
+                             'claim_actor': PROJECT_ACTOR,
+                             'process': 'imported-refactoring', 'version': 'test'}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR,
+                          'labels': ['sofa:deferred:' + name + ':5']})
+        with (patch('sofa.controller.state_dir', return_value=repo),
+              patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
+              patch('sofa.controller.activity'), patch('sofa.controller._store', lambda r: fake),
+              patch.object(failure_policy, 'decide',
+                           lambda **kwargs: {'action': 'retry', 'delay': 30})):
+            recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
+                                     active=('deferral-bound', name),
+                                     reason='NotDispatched: unreconciled provider request')
+        update, = fake.updates
+        self.assertIn('sofa:retry:' + name + ':1', update['add'])
+        self.assertFalse(any(label.startswith('sofa:deferred:') for label in update['add']))
+        note = update['set']['notes']
+        self.assertIn('cause: planning deferred', note)
+        self.assertIn(f'limited by: MAX_DEFERRALS={MAX_DEFERRALS}', note)
+        self.assertIn('last progress: not-started', note)
+
+    def test_a_near_done_planning_failure_without_a_rerun_keeps_the_policy_delay(self):
+        from sofa import failure_policy
+        from sofa.controller import recover_planning_attempt
+
+        repo = self.path.parent
+        ledger = Ledger.create(repo / 'ledger.db', 1, 1)
+        name = 'imported-refactoring.plan-tasks'
+        run = ledger.admit([{**pin('plan-tasks', item='near-done-paced', ceiling=0, routes=[FREE]),
+                             'claim_actor': PROJECT_ACTOR,
+                             'process': 'imported-refactoring', 'version': 'test'}])
+        ledger.begin_request(run, FREE, 4, 4)
+        fake = FakeStore({'status': 'in_progress', 'assignee': PROJECT_ACTOR, 'labels': []})
+        with (patch('sofa.controller.state_dir', return_value=repo),
+              patch('sofa.controller.ledger_path', return_value=repo / 'ledger.db'),
+              patch('sofa.controller.activity') as events,
+              patch('sofa.controller._store', lambda r: fake),
+              patch.object(failure_policy, 'decide',
+                           lambda **kwargs: {'action': 'retry', 'delay': 45})):
+            recover_planning_attempt(repo, {}, {name: {'queue': 'fixture'}},
+                                     active=('near-done-paced', name),
+                                     reason='check-build failed: the merged sensor reported a gap')
+        update, = fake.updates
+        self.assertIn('sofa:retry:' + name + ':1', update['add'])
+        self.assertFalse(any(label.startswith('sofa:planning-rerun:') for label in update['add']))
+        note = update['set']['notes']
+        self.assertIn('cause: planning', note)
+        self.assertIn('last progress: near-done', note)
+        # failed_issue carries the pacing delay on the issue.disposition event, not as a note clause.
+        event, = [c for c in events.call_args_list if c.args and c.args[0] == 'issue.disposition']
+        self.assertEqual(event.kwargs['delay'], '45')
+
+    def test_every_planning_dispatch_cell_pins_its_failure_facts(self):
+        # The four cells around the near-done boost: a hold answer at either progress, the
+        # not-started reroute answer, the near-done non-rerun answer, and the deferral bound.
+        # Each cell is driven through recover_planning_attempt and asserts the failed_issue
+        # note facts and the issue.disposition pacing, so a regression in branch order or in
+        # _policy_text token matching reds this case.
+        from sofa import failure_policy
+        from sofa.controller import MAX_DEFERRALS, recover_planning_attempt
+
+        name = "imported-refactoring.plan-tasks"
+        cases = (
+            ("near-done-hold", [], "check-build failed: the merged sensor reported a gap",
+             {"action": "hold"}, {"cause: planning", "last progress: near-done"}, None, None),
+            ("not-started-reroute", [], "NotDispatched: unreconciled provider request",
+             {"action": "reroute", "delay": 60},
+             {"cause: planning reroute", "last progress: not-started"}, "60", "reroute"),
+            ("deferral-bound", ["sofa:deferred:" + name + ":5"],
+             "NotDispatched: unreconciled provider request", {"action": "retry", "delay": 30},
+             {"cause: planning deferred", f"limited by: MAX_DEFERRALS={MAX_DEFERRALS}",
+              "last progress: not-started"}, None, None),
+            ("near-done-paced", [], "check-build failed: the merged sensor reported a gap",
+             {"action": "retry", "delay": 45},
+             {"cause: planning", "last progress: near-done"}, "45", None),
+        )
+        for item, labels, reason, answer, expected, delay, token in cases:
+            with self.subTest(cell=item):
+                folder = self.path.parent / item
+                folder.mkdir()
+                ledger = Ledger.create(folder / "ledger.db", 1, 1)
+                try:
+                    run = ledger.admit([{**pin("plan-tasks", item=item, ceiling=0, routes=[FREE]),
+                                         "claim_actor": PROJECT_ACTOR,
+                                         "process": "imported-refactoring", "version": "test"}])
+                    ledger.begin_request(run, FREE, 4, 4)
+                    fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR,
+                                      "labels": list(labels)})
+                    with (patch("sofa.controller.state_dir", return_value=folder),
+                          patch("sofa.controller.ledger_path", return_value=folder / "ledger.db"),
+                          patch("sofa.controller.activity") as events,
+                          patch("sofa.controller._store", lambda r: fake),
+                          patch.object(failure_policy, "decide", lambda **kwargs: answer)):
+                        recover_planning_attempt(folder, {}, {name: {"queue": "fixture"}},
+                                                 active=(item, name), reason=reason)
+                finally:
+                    ledger.close()
+                update, = fake.updates
+                self.assertIn("sofa:retry:" + name + ":1", update["add"])
+                note = update["set"]["notes"]
+                for fact in expected:
+                    self.assertIn(fact, note)
+                if token:
+                    self.assertIn(token, note)
+                event, = [c for c in events.call_args_list
+                          if c.args and c.args[0] == "issue.disposition"]
+                if delay is None:
+                    self.assertNotIn("delay", event.kwargs)
+                else:
+                    self.assertEqual(event.kwargs["delay"], delay)
+
     def test_a_step_refused_before_it_reserved_defers_on_transient_evidence(self):
         # A delivery step whose `admit` refused a paused pool exits before it reserved, so no run carries the
         # deferral marker and the pause is usually already cleared by recovery time. The controller reads the
@@ -900,7 +1337,7 @@ class AccountingTests(unittest.TestCase):
         self.assertNotIn("sofa:needs-inspection", update["add"])
         self.assertNotIn("attempt 1/", update["set"]["notes"])
 
-    def test_a_step_refused_before_it_reserved_still_fails_on_fatal_evidence(self):
+    def test_a_step_refused_before_it_reserved_still_fails_on_work_contract_evidence(self):
         # Control: the transcript reader must not turn every pre-reserve failure into a deferral.
         from sofa.controller import recover_planning_attempt
 
@@ -909,7 +1346,7 @@ class AccountingTests(unittest.TestCase):
         name = "implement.protect-tests"
         log = repo/"step.jsonl"
         log.write_text(json.dumps({"event": "worker.error",
-                                   "error": "Refused: the proposed edit did not apply"}) + "\n",
+                                   "error": "check-build failed: lint reported an unused import"}) + "\n",
                        encoding="utf-8")
         fake = FakeStore({"status": "in_progress", "assignee": PROJECT_ACTOR, "labels": []})
         with (patch("sofa.controller.state_dir", return_value=repo),
@@ -1018,6 +1455,29 @@ class AccountingTests(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "iteration limit"):
             self.ledger.begin_request(run, PRIMARY, 12, 8)
 
+    def test_dispatch_refuses_a_record_without_metadata_sofa_by_name(self):
+        from unittest.mock import Mock
+
+        from sofa.runner import dispatch
+
+        route = {"model": "fixture:free", "provider": "fixture", "input_usd_per_token": 0,
+                 "output_usd_per_token": 0, "max_input_tokens": 1000, "max_output_tokens": 1000}
+        bundle = {"step": "separate-defects", "process": "internal-intake", "queue": "internal-issues",
+                  "next": None, "version": "fixture", "skill": "fixture", "skill_version": "fixture",
+                  "tokens": 1000, "iterations": 1, "allowance": 1, "source_path": "internal",
+                  "reserve_usd": 0, "routes": [route], "timeout": 60, "policy": {},
+                  "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0,
+                                      workspace_bytes=0, min_free_disk_bytes=0)}
+        row = {"id": "intake-item", "status": "in_progress", "assignee": PROJECT_ACTOR, "priority": 2,
+               "title": "Pull intake", "description": "body", "labels": ["sofa:q-internal-issues"],
+               "metadata": {}}
+        with patch("sofa.runner.subprocess.check_output",
+                   return_value=b'{"cpu": 0, "memory": 0, "disk": 0}'):
+            with self.assertRaisesRegex(Refused, "invalid trusted intake record: intake-item"):
+                dispatch(self.ledger, FakeStore(row), Mock(), Mock(), bundle, routes=[route],
+                         output_cap=1000, checkout=Path(self.path.parent), state=self.path.parent,
+                         transport=lambda **kwargs: "", owned=("intake-item", PROJECT_ACTOR))
+
     def test_the_planning_contract_is_surfaced_for_a_reask(self):
         # A reply with the right JSON shape but a nested slip the step contract rejects (an empty design) must
         # come back as a ValueError so the research loop re-asks it, not as a hard failure of the step.
@@ -1028,6 +1488,168 @@ class AccountingTests(unittest.TestCase):
             validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "  "}))
         out = validate_step(pin_, item, bundle, {}, json.dumps({**answer(), "design": "Define the trigger graph"}))
         self.assertEqual(out["design"], "Define the trigger graph")
+
+    def test_separate_defects_answers_still_skip_the_planning_contract(self):
+        # Task invariant "separate-defects still unchecked": the delegated final block routes
+        # every step through validate_step, whose gate keeps category-only answers out of
+        # checked_output. Wrong change guarded: dropping or flipping the gate sends a
+        # classification answer through the planning contract, which refuses it and would
+        # fail every intake classification step.
+        pin_ = {"step": "separate-defects", "policy": {}}
+        item = {"metadata": {"sofa": {}}}
+        bundle = {"step": "separate-defects", "classes": ["enhancement"], "dispositions": ["assessed"]}
+        with patch("sofa.planning.checked_output",
+                   side_effect=AssertionError("planning contract applied to a separate-defects answer")):
+            out = validate_step(pin_, item, bundle, {}, json.dumps(answer()))
+        self.assertEqual(out["work_class"], "enhancement")
+
+    def test_dispatch_completes_a_separate_defects_answer_but_still_checks_a_planning_answer(self):
+        # protect-tests guard for the collapsed final block (runner.py:376 gate, runner.py:574 final
+        # validate_step call inside dispatch). The delegation routes dispatch's final answer through
+        # validate_step, whose `bundle["step"] != "separate-defects"` gate must keep category-only
+        # answers out of checked_output on this path too. Wrong changes caught: dropping or flipping
+        # the gate runs the classification answer through the planning contract, which refuses the
+        # blank design with "missing text: design" and fails the intake step instead of completing
+        # it; and a final block that stops checking planning answers lets the same reply on step
+        # "design" complete instead of raising.
+        import hashlib
+
+        from unittest.mock import Mock
+
+        from sofa.gateway import local_json
+        from sofa.runner import dispatch
+
+        route = {**FREE, "max_output_tokens": 10000}
+        reply = json.dumps({**answer(), "design": ""})
+
+        def infer(request, route_, messages, cap, **kwargs):
+            return request, route_, 5, 5, [dict(finish_reason="stop",
+                                                message=dict(role="assistant", content=reply))]
+
+        def transport(**kwargs):
+            body, _ = local_json(kwargs["base_url"] + "/chat/completions", {},
+                                 {"model": kwargs["model"], "max_tokens": 64,
+                                  "messages": [{"role": "user", "content": "Go."}]}, 5)
+            return body["choices"][0]["message"]["content"]
+
+        gateway = Mock(infer=infer)
+        row = {"status": "in_progress", "assignee": PROJECT_ACTOR, "priority": 2,
+               "title": "Pin the collapsed final block", "description": "fixture description",
+               "labels": ["sofa:q-fixture"],
+               "metadata": {"sofa": {"schema_version": 1, "next_step": "separate-defects",
+                                     "source": {"path": "fixture", "revision": "0" * 40,
+                                                "entry_sha256": hashlib.sha256(
+                                                    b"fixture description").hexdigest()}}}}
+        bundle = {"step": "separate-defects", "process": "internal-intake", "queue": "fixture",
+                  "next": None, "version": "fixture", "skill": "fixture", "skill_version": "fixture",
+                  "tokens": 100000, "iterations": 8, "allowance": 2, "source_path": "fixture",
+                  "source_file": None, "reserve_usd": 0, "prompt": "Classify the fixture.",
+                  "routes": [route], "classes": ["enhancement"], "dispositions": ["assessed"],
+                  "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0, workspace_bytes=0,
+                                      min_free_disk_bytes=0), "timeout": 60, "policy": {"owner": "owner"}}
+        store = FakeStore(row)
+        store.project_step = Mock()
+        with (patch("sofa.runner.worktree", return_value=Path(self.path.parent) / "tree"),
+              patch("sofa.runner.subprocess.check_output", return_value=b'{"cpu": 0, "memory": 0, "disk": 0}')):
+            run = dispatch(self.ledger, store, Mock(), gateway, bundle, routes=[route],
+                           output_cap=None, checkout=Path(self.path.parent), state=self.path.parent,
+                           transport=transport, owned=("task", PROJECT_ACTOR))
+        self.assertEqual(self.ledger.get(run)["state"], "done")
+        output = json.loads(self.ledger.get(run)["output"])
+        self.assertEqual(output["design"], "")   # blank design untouched: checked_output never ran
+        self.assertEqual(output["work_class"], "enhancement")
+
+        store = FakeStore({**row, "metadata": {"sofa": {**row["metadata"]["sofa"],
+                                                       "next_step": "design"}}})
+        store.project_step = Mock()
+        with (patch("sofa.runner.worktree", return_value=Path(self.path.parent) / "tree"),
+              patch("sofa.runner.subprocess.check_output", return_value=b'{"cpu": 0, "memory": 0, "disk": 0}'),
+              patch("sofa.runner.planning_input", return_value=""),
+              patch("sofa.planning.step_context", lambda *args, **kwargs: {})):
+            with self.assertRaisesRegex(ValueError, "missing text: design"):
+                dispatch(self.ledger, store, Mock(), gateway, {**bundle, "step": "design"}, routes=[route],
+                         output_cap=None, checkout=Path(self.path.parent), state=self.path.parent,
+                         transport=transport, owned=("task", PROJECT_ACTOR))
+        with self.ledger.transaction() as db:
+            state = db.execute("SELECT state FROM runs ORDER BY rowid DESC LIMIT 1").fetchone()[0]
+        self.assertNotEqual(state, "done")
+
+    def test_the_final_block_fails_after_the_corrective_budget_is_spent(self):
+        # C1/C4 sensor for the delegated final block. Dispatch's closing planning check must surface the
+        # checked_output refusal as ValueError (validate_step's conversion), the corrective loop must
+        # re-ask the slip while budget lasts (gateway.py catches ValueError only), and the spent-budget
+        # final answer must fail the step without another re-ask. Red at base: the inline final block
+        # raises bare diwan.Refused for the same text.
+        from unittest.mock import Mock
+
+        import hashlib
+
+        from sofa.gateway import local_json
+        from sofa.runner import dispatch
+
+        route = {**FREE, "max_output_tokens": 10000}
+        bad = json.dumps({**answer(), "design": "  "})
+        rounds, asks = [], []
+
+        def infer(request, route_, messages, cap, **kwargs):
+            rounds.append(len(messages))
+            asks.append(" ".join(m.get("content") or "" for m in messages if m.get("role") == "user"))
+            # A non-research step runs with source=None, so every round must finish "stop": a tool_calls
+            # reply raises Refused in _completion before the corrective loop is ever reached.
+            return request, route_, 5, 5, [dict(finish_reason="stop",
+                                                message=dict(role="assistant", content=bad))]
+
+        def transport(**kwargs):
+            body, _ = local_json(kwargs["base_url"] + "/chat/completions", {},
+                                 {"model": kwargs["model"], "max_tokens": 64,
+                                  "messages": [{"role": "user", "content": "Go."}]}, 5)
+            return body["choices"][0]["message"]["content"]
+
+        gateway = Mock(infer=infer)
+        bundle = {"step": "design", "process": "internal-intake", "queue": "fixture", "next": None,
+                  "version": "fixture", "skill": "fixture", "skill_version": "fixture", "tokens": 100000,
+                  "iterations": 8, "allowance": 2, "source_path": "fixture", "source_file": None,
+                  "reserve_usd": 0,
+                  "prompt": "Define done.", "routes": [route],
+                  "host_limits": dict(cpu=0, memory_bytes=0, min_free_memory_bytes=0, workspace_bytes=0,
+                                      min_free_disk_bytes=0), "timeout": 60, "policy": {"owner": "owner"}}
+        row = {"status": "in_progress", "assignee": PROJECT_ACTOR, "priority": 2,
+               "title": "Delegate the final block", "description": "fixture description",
+               "labels": ["sofa:q-fixture"],
+               "metadata": {"sofa": {"schema_version": 1, "next_step": "design",
+                                     "source": {"path": "fixture", "revision": "0" * 40,
+                                                "entry_sha256": hashlib.sha256(
+                                                    b"fixture description").hexdigest()}}}}
+        with (patch("sofa.runner.worktree", return_value=Path(self.path.parent) / "tree"),
+              patch("sofa.runner.subprocess.check_output", return_value=b'{"cpu": 0, "memory": 0, "disk": 0}'),
+              patch("sofa.runner.planning_input", return_value=""),
+              patch("sofa.planning.step_context", lambda *args, **kwargs: {}),
+              patch("sofa.research.inspect", return_value=({"exit_code": 0, "output": ""}, True))):
+            with self.assertRaisesRegex(ValueError, "missing text: design"):
+                dispatch(self.ledger, FakeStore(row), Mock(), gateway, bundle, routes=[route],
+                         output_cap=None, checkout=Path(self.path.parent), state=self.path.parent,
+                         transport=transport, owned=("task", PROJECT_ACTOR))
+        self.assertEqual(len(rounds), 2)   # initial slip + one corrective re-ask; the failure is not re-asked
+        self.assertTrue(any("was rejected" in text and "missing text: design" in text for text in asks[1:]))
+        with self.ledger.transaction() as db:
+            run_id, state = db.execute("SELECT id, state FROM runs").fetchone()
+        self.assertNotEqual(state, "done")
+        usage = self.ledger.usage(run_id)
+        self.assertEqual(len(usage), 2)
+        self.assertTrue(all(row["state"] == "settled" for row in usage))
+
+    def test_checked_output_keeps_one_call_site_inside_validate_step(self):
+        # C3 sensor: the delegation leaves exactly one checked_output import in runner.py, inside
+        # validate_step, so the corrective loop and the final answer share one policy copy; the
+        # mount-and-forward helper is the single place that contract is applied. Red at base: dispatch
+        # carried its own inline import and call, so the same policy was applied twice.
+        text = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "runner.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("from .planning import checked_output"), 1)
+        self.assertGreater(text.index("from .planning import checked_output"), text.index("def validate_step"))
+        # The helper name itself contains the callee name, so an unanchored count reads it as a second
+        # site; pin the one forwarded application and the absence of any direct use in dispatch.
+        self.assertEqual(text.count("_tree_checked_output(checked_output"), 1)
+        self.assertNotIn("checked_output", text[text.index("def dispatch("):])
 
     def test_project_models_validates_daily_requests(self):
         from sofa.project_config import project_models
@@ -1041,7 +1663,7 @@ class AccountingTests(unittest.TestCase):
 
     def test_controller_keeps_spent_models_out_of_rotation(self):
         from sofa.controller import Controller
-        from sofa.gateway import daily_budget_reason
+        from sofa.gateway import daily_budget_reason, reset_in_reason
         folder = self.path.parent
         ledger = Ledger.create(folder/"ledger.db", .11, .22)
         extra = dict(FREE, provider="openrouter", model="fixture:free", options={"deployment": "test"})
@@ -1057,7 +1679,10 @@ class AccountingTests(unittest.TestCase):
             controller = Controller(Path("/project"), {}, steps)
             controller.enforce_daily_budgets()
             self.assertEqual(set(controller.unavailable), {"fixture:free"})
-            self.assertIn("2 of 2 requests today", controller.unavailable["fixture:free"][1])
+            reason = controller.unavailable["fixture:free"][1]
+            self.assertIn("2 of 2 requests today", reason)  # C7: substring survives the model prefix
+            self.assertTrue(reason.startswith("fixture:free: "))   # C3: labelled once, with this model
+            self.assertEqual(reason.count("fixture:free: "), 1)
             self.assertEqual(log.call_args.args[0], "model.budget_exhausted")
             # A provider 429 outranks the local count and survives a controller restart.
             controller = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
@@ -1066,6 +1691,10 @@ class AccountingTests(unittest.TestCase):
             restarted = Controller(Path("/project"), {}, {"s": dict(slots=["local", "other:free"])})
             restarted.enforce_daily_budgets()
             self.assertEqual(set(restarted.unavailable), {"other:free"})
+            stored = restarted.unavailable["other:free"][1]
+            self.assertTrue(stored.startswith("other:free: "))    # C3: ledger record is labelled
+            self.assertEqual(stored.count("other:free: "), 1)     # C3: restart re-read not double-prefixed
+            self.assertEqual(reset_in_reason(stored), reset)      # C4: prefixed text still parses
             self.assertGreater(restarted.unavailable["other:free"][0] - time.monotonic(), 7000)
 
     def test_planning_steps_that_write_code_facing_output_can_read_the_source(self):
@@ -1117,6 +1746,47 @@ class AccountingTests(unittest.TestCase):
             controller.decisions_at = controller.cursor_at = float("inf")
             controller.advance()
             self.assertEqual(set(controller.workers), {"item-3"})
+
+    def test_planning_selector_accepts_any_issue_type_while_delivery_keeps_its_filter(self):
+        from sofa.controller import step_selector
+
+        planning = {"internal-intake.separate-defects": dict(
+            type="chore", queue="internal-issues", cursor="separate-defects", first=True,
+            process="internal-intake", timeout_seconds=60)}
+        labels, excluded, type_ = step_selector(planning, "internal-intake.separate-defects")
+        self.assertEqual(labels, ["sofa:q-internal-issues"])
+        self.assertIsNone(type_)
+        delivery = {"implement.implement": dict(
+            type="task", queue="ready-for-implementation", cursor="implement", delivery=True,
+            process="implement", timeout_seconds=60)}
+        self.assertEqual(step_selector(delivery, "implement.implement")[2], "task")
+
+    def test_a_busy_delivery_model_does_not_starve_the_classifier_slot(self):
+        from sofa.controller import Controller
+        from sofa.controller import Worker
+        from sofa.storage import Store
+
+        folder = self.path.parent
+        store = Store(folder)
+        store.create(id="intake-1", title="unclassified", issue_type="task",
+                     labels=["sofa:q-intake"])
+        steps = {"internal-intake.separate-defects": dict(
+            type="task", queue="intake", cursor="separate-defects", first=True,
+            timeout_seconds=60, model="pool-model", slots=["pool-model"])}
+        with (patch("sofa.controller.new_step_log", return_value=folder/"classifier.jsonl"),
+              patch("sofa.controller.activity"),
+              patch("sofa.controller.concurrency_limits", return_value=(12, 4)),
+              patch("sofa.project_planner.health", return_value=("pool-model", None, [], None)),
+              patch("sofa.controller.subprocess.Popen")):
+            controller = Controller(folder, {"SOFA_MAX_WORKERS": "3",
+                                             "SOFA_STEP_LOG_DIR": str(folder)}, steps)
+            controller.workers["busy"] = Worker(
+                dict(step="implement.implement", issue="busy", started_at=time.time(),
+                     step_log=str(folder/"busy.jsonl"), model="pool-model"),
+                time.monotonic() + 60, [])
+            controller.decisions_at = controller.cursor_at = float("inf")
+            controller.advance()
+            self.assertIn("intake-1", controller.workers)
 
     def test_worker_count_comes_from_the_profile_per_project_limit(self):
         from sofa.controller import Controller, concurrency
@@ -1726,28 +2396,20 @@ class ScopeCheckBundleGuard(unittest.TestCase):
     out-of-scope gate route and the scope-check contract wording stay byte-identical."""
 
     def test_scope_check_step_bundles_the_scope_check_skill(self):
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
+        from sofa.profile import load_profile
 
         p, versions = load_profile(name="sofa")
         self.assertEqual(p["steps"]["scope-check"]["skill"], "scope-check")
         # The rebind keeps the step's inputs and cost band: config/process/process.sofa.yaml:140-141.
         self.assertEqual(p["steps"]["scope-check"]["requires"], ["item", "item.problem"])
         self.assertEqual(p["steps"]["scope-check"]["cost"], "s")
-        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="enhancement", step="scope-check", gate_owner="owner")
+        bundle = _bundle(_planning_settings(131072), "enhancement", "scope-check", profile="sofa")
         self.assertEqual(bundle["skill"], "scope-check")
         self.assertTrue(any("/scope-check/SKILL.md" in key for key in versions))
 
     def test_classify_step_keeps_the_classify_work_items_skill(self):
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
-
-        p, versions = load_profile(name="sofa")
-        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="internal-defect", step="classify", gate_owner="owner")
+        bundle = _bundle(_planning_settings(131072), profile="sofa",
+                         process="internal-defect", step="classify")
         self.assertEqual(bundle["skill"], "classify-work-items")
 
     def test_the_sofa_profile_binds_the_scope_check_skill(self):
@@ -1781,13 +2443,19 @@ class ScopeCheckBundleGuard(unittest.TestCase):
 
 class ScopeCheckVocabularyGuard(unittest.TestCase):
     """protect-tests guards for the scope-check vocabulary narrowing (sofa-477f8de0d1ecf89b0882dc858a56b24e).
-    test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary guards C1:
-    the scope-check prompt carries the scope-check skill text and no classification
-    vocabulary. test_dedupe_and_classify_keep_their_vocabulary pins the promise that dedupe
-    keeps its empty vocabulary and classify keeps the full one. Both cases fail while
-    src/sofa/runner.py:156 still treats scope-check like the classify steps.
-    test_scope_check_answer_schema_requires_only_in_scope_and_reason guards C4: the
-    scope-check output schema keeps exactly in_scope (boolean) and reason (string)."""
+    Every failure condition claimed here names the assertion that catches it:
+    test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary guards C1: the
+    scope-check prompt carries the scope-check skill text and none of the classification
+    vocabulary headings. test_dedupe_and_classify_keep_their_vocabulary guards C2 and C6: its
+    dedupe assertion requires no Project vocabulary block, its classify assertion requires the
+    full one, and its classify-indirect assertions require that same full vocabulary, so a
+    sweep adding only classify-indirect to the empty branch fails it (src/sofa/runner.py:163-168).
+    test_classify_indirect_keeps_the_full_project_vocabulary guards C1/C2/C6 with the
+    reproduction's own process and step pair. test_the_guard_docstring_claims_stay_backed_by_an_assertion
+    guards C3: this docstring names classify-indirect only while the cases above bundle that
+    step and assert its vocabulary. test_scope_check_answer_schema_requires_only_in_scope_and_reason
+    guards C4: the scope-check output schema keeps exactly in_scope (boolean) and reason
+    (string)."""
 
     def test_scope_check_prompt_carries_the_skill_and_no_classification_vocabulary(self):
         # C1 sensor: bundle_for_step(process="enhancement", step="scope-check") must carry
@@ -1795,13 +2463,7 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
         # any classify/severity/risk/cost/priority rating block. Fails while the dedupe-only
         # empty branch at src/sofa/runner.py:156 has not been extended to scope-check,
         # because the classification vocabulary is then appended after that heading.
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
-
-        p, versions = load_profile(name="sofa")
-        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="enhancement", step="scope-check", gate_owner="owner")
+        bundle = _bundle(_planning_settings(131072), "enhancement", "scope-check", profile="sofa")
         self.assertIn("Scope-check", bundle["prompt"])
         for heading in ("Project vocabulary:", "Classify severity", "Classify risk",
                         "Estimate implementation cost", "Derive priority"):
@@ -1812,35 +2474,77 @@ class ScopeCheckVocabularyGuard(unittest.TestCase):
         # still gets no Project vocabulary block) and classify keeps the full classification
         # vocabulary. Fails if the branch is rewritten instead of extended (dedupe loses the
         # exemption) or if classify/classify-indirect are swept into the exemption.
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
-
-        p, versions = load_profile(name="sofa")
-        dedupe = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="internal-intake", step="dedupe", gate_owner="owner")
+        dedupe = _bundle(_planning_settings(131072), "internal-intake", "dedupe", profile="sofa")
         self.assertNotIn("Project vocabulary:", dedupe["prompt"])
-        classify = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                   lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                   process="internal-defect", step="classify", gate_owner="owner")
+        classify = _bundle(_planning_settings(131072), "internal-defect", "classify", profile="sofa")
         self.assertIn("Project vocabulary:", classify["prompt"])
+        # C2/C6 sensor: classify-indirect keeps classify's full vocabulary. A sweep that adds
+        # only classify-indirect to the empty-vocabulary branch of src/sofa/runner.py drops
+        # this heading while the dedupe and classify assertions above stay green.
+        indirect = _bundle(_planning_settings(131072), profile="sofa",
+                           process="imported-refactoring", step="classify-indirect")
+        self.assertIn("Project vocabulary:", indirect["prompt"])
+        self.assertIn("dispositions", indirect["prompt"])
+        self.assertIn("report_ranks", indirect["prompt"])
 
     def test_scope_check_answer_schema_requires_only_in_scope_and_reason(self):
         # C4 sensor: answer_schema(bundle) for scope-check requires exactly in_scope
         # (boolean) and reason (string) beside the common retrospective and hand-over
         # blocks. Fails if the schema gains a key (e.g. evidence) or a field type changes.
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import answer_schema, bundle_for_step
+        from sofa.runner import answer_schema
 
-        p, versions = load_profile(name="sofa")
-        bundle = bundle_for_step(_planning_settings(131072), p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="enhancement", step="scope-check", gate_owner="owner")
+        bundle = _bundle(_planning_settings(131072), "enhancement", "scope-check", profile="sofa")
         schema = answer_schema(bundle)
         self.assertEqual(set(schema["properties"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
         self.assertEqual(set(schema["required"]) - {"handover", "retrospective"}, {"in_scope", "reason"})
         self.assertEqual(schema["properties"]["in_scope"], {"type": "boolean"})
         self.assertEqual(schema["properties"]["reason"], {"type": "string"})
+
+    def test_classify_indirect_keeps_the_full_project_vocabulary(self):
+        # C1/C2/C6 guard: classify-indirect must keep the full classification
+        # vocabulary exactly like classify, so sweeping it into the empty-vocabulary
+        # branch shared by dedupe and scope-check fails loudly. The dedupe and
+        # classify assertions re-pin the unrated routing boundary in
+        # src/sofa/runner.py that this change promises to leave unchanged; the
+        # classify-indirect assertions are the sensor the reproduction asked for
+        # (tests/sofa/test_classify_indirect_vocabulary_repro.py) and no registered
+        # case provided.
+        from sofa.profile import ROOT, load_profile, resource
+        from sofa.runner import bundle_for_step
+
+        p, versions = load_profile()
+
+        def pinned(name):
+            return resource(ROOT, name).read_bytes().decode("utf-8-sig")
+
+        def bundle(step, process):
+            return bundle_for_step(_planning_settings(131072), p, versions, "fixture", pinned,
+                                   process=process, step=step, gate_owner="owner")
+
+        indirect = bundle("classify-indirect", "imported-refactoring")
+        self.assertIn("Project vocabulary:", indirect["prompt"])
+        self.assertIn("dispositions", indirect["prompt"])
+        self.assertIn("report_ranks", indirect["prompt"])
+        dedupe = bundle("dedupe", "internal-intake")
+        self.assertNotIn("Project vocabulary:", dedupe["prompt"])
+        classify = bundle("classify", "internal-defect")
+        self.assertIn("Project vocabulary:", classify["prompt"])
+        self.assertIn("report_ranks", classify["prompt"])
+
+    def test_the_guard_docstring_claims_stay_backed_by_an_assertion(self):
+        # C3 guard, ScopeCheckBundleGuard docstring pattern: the class docstring may name the
+        # classify-indirect vocabulary condition only while a case in this class bundles that
+        # step and asserts the Project vocabulary heading. Both directions are asserted so a
+        # docstring claim and its sensor cannot drift apart: a docstring naming the condition
+        # with no backing assertion fails, and an assertion the docstring stopped naming fails.
+        import inspect
+
+        doc = inspect.getdoc(type(self)) or ""
+        case = inspect.getsource(ScopeCheckVocabularyGuard.test_dedupe_and_classify_keep_their_vocabulary)
+        self.assertIn("classify-indirect", doc)
+        self.assertIn('step="classify-indirect"', case)
+        self.assertIn('"Project vocabulary:"', case)
+        self.assertTrue(doc.strip(), "the class docstring states why each guard case exists")
 
 
 class LedgerRemainingTests(unittest.TestCase):
@@ -1869,8 +2573,6 @@ class PlannerContextTokenTests(unittest.TestCase):
     def test_context_tokens_land_on_the_strata_route_and_a_missing_alias_is_refused(self):
         from diwan import identity
         from sofa import project_config
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()
@@ -1888,7 +2590,6 @@ class PlannerContextTokenTests(unittest.TestCase):
                 with self.assertRaisesRegex(Refused, "alias-no-window"):
                     project_config.context_tokens("alias-no-window")
 
-        p, versions = load_profile()
         settings = dict(strata_model="alias-a", context_tokens=131072, planner_rates={"input": 0, "output": 0},
                         copilot_variants={},
                         budget_classes={name: dict(tokens=1024, usd=0)
@@ -1896,9 +2597,7 @@ class PlannerContextTokenTests(unittest.TestCase):
                         host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
                                          min_free_disk_bytes=0),
                         step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
-        bundle = bundle_for_step(settings, p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+        bundle = _bundle(settings, "imported-refactoring", "plan-tasks")
         route, = bundle["routes"]
         self.assertEqual(route["context_tokens"], 131072)
         self.assertEqual(identity({**route, "context_tokens": 1}), identity({**route, "context_tokens": 2}))
@@ -1911,8 +2610,6 @@ class ContextTokensGuard(unittest.TestCase):
         # settings, never from the step token budget; the value stays outside the route identity; an alias
         # without a positive integer entry is refused by name before the ledger admits a run.
         from sofa import project_config
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()
@@ -1930,7 +2627,6 @@ class ContextTokensGuard(unittest.TestCase):
                     with self.assertRaisesRegex(Refused, alias):
                         project_config.context_tokens(alias)
 
-        p, versions = load_profile()
         settings = dict(strata_model="alias-a", context_tokens=131072, planner_rates={"input": 0, "output": 0},
                         copilot_variants={},
                         budget_classes={name: dict(tokens=1024, usd=0)
@@ -1938,9 +2634,7 @@ class ContextTokensGuard(unittest.TestCase):
                         host_limits=dict(cpu=1, memory_bytes=1, min_free_memory_bytes=0, workspace_bytes=1,
                                          min_free_disk_bytes=0),
                         step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
-        bundle = bundle_for_step(settings, p, versions, "fixture",
-                                 lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                 process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+        bundle = _bundle(settings, "imported-refactoring", "plan-tasks")
         route, = bundle["routes"]
         self.assertEqual(route["context_tokens"], 131072)
         self.assertNotEqual(route["context_tokens"], 1024)  # 1024 is this test's budget['tokens']
@@ -1991,15 +2685,9 @@ class PlannerContextTokenRefusalTests(unittest.TestCase):
     def test_a_non_positive_settings_window_is_refused_by_the_route_builder(self):
         # Guard for the runner branch: settings carrying a bad context_tokens are a Refused naming the value,
         # so a caller outside plan() cannot put a bogus window on the strata route.
-        from sofa.profile import ROOT, load_profile, resource
-        from sofa.runner import bundle_for_step
-
-        p, versions = load_profile()
         for bad in (0, -5, True, "131072", 1.5):
             with self.subTest(context_tokens=bad), self.assertRaisesRegex(Refused, "positive integer"):
-                bundle_for_step(_planning_settings(bad), p, versions, "fixture",
-                                lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+                _bundle(_planning_settings(bad), "imported-refactoring", "plan-tasks")
 
 
 class PlannerSettingsContextTokensTests(unittest.TestCase):
@@ -2007,9 +2695,7 @@ class PlannerSettingsContextTokensTests(unittest.TestCase):
     # planner-timing.json's entry for op["model"], so dropping that hop leaves the route without one.
     def test_planner_settings_carry_the_alias_window_onto_the_strata_route(self):
         from sofa import project_config
-        from sofa.profile import ROOT, load_profile, resource
         from sofa.project_planner import planner_settings
-        from sofa.runner import bundle_for_step
 
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()
@@ -2022,10 +2708,7 @@ class PlannerSettingsContextTokensTests(unittest.TestCase):
                 with self.assertRaisesRegex(Refused, "alias-missing"):
                     planner_settings({"model": "alias-missing", "timeout": 600})
                 settings = planner_settings({"model": "alias-a", "timeout": 600})
-                p, versions = load_profile()
-                bundle = bundle_for_step(settings, p, versions, "fixture",
-                                         lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
-                                         process="imported-refactoring", step="plan-tasks", gate_owner="owner")
+                bundle = _bundle(settings, "imported-refactoring", "plan-tasks")
         route, = bundle["routes"]
         self.assertEqual(route["context_tokens"], 131072)
 
@@ -2192,6 +2875,72 @@ def _planning_settings(context_tokens):
                 step_timeout=60, gate_timeout=60, recent_closed_window=60, diagnostic_task_limit=1)
 
 
+def _bundle(settings, process, step, gate_owner="owner", profile=None):
+    """One step bundle for a guard case, built from a profile this call reloads.
+
+    Every call re-reads the profile and returns a fresh bundle: no cache and no module-level state, so a
+    later case cannot inherit a bundle an earlier case mutated. ``profile=None`` keeps the loader's own
+    default, which is the profile each converted site asked for before this helper existed.
+    """
+    from sofa.profile import ROOT, load_profile, resource
+    from sofa.runner import bundle_for_step
+    p, versions = load_profile() if profile is None else load_profile(name=profile)
+    return bundle_for_step(settings, p, versions, "fixture",
+                           lambda name: resource(ROOT, name).read_bytes().decode("utf-8-sig"),
+                           process=process, step=step, gate_owner=gate_owner)
+
+
+class BundleSiteGuard(unittest.TestCase):
+    """protect-tests guard for C1: the converted sites keep one shared pinned-loader lambda.
+
+    Wrong change caught: a site reverts to an inline bundle_for_step(...) carrying its own
+    pinned-loader lambda, or the helper disappears, so the lambda count rises above 1 and the
+    six sites no longer share the one pinned loader.
+    """
+
+    def test_the_pinned_loader_lambda_survives_only_in_the_bundle_helper(self):
+        text = Path(__file__).read_text(encoding="utf-8")
+        # Needles are concatenated so this guard's own source never matches them.
+        needle_lambda = ("lambda name: resource(ROOT, name)" + ".read_bytes()"
+                         + ".decode(\"utf-8-sig\")")
+        self.assertEqual(text.count(needle_lambda), 1)
+        self.assertEqual(text.count("def _bundle" + "("), 1)
+        self.assertGreaterEqual(text.count("_bundle" + "("), 12)
+
+
+class BundleFreshnessGuard(unittest.TestCase):
+    """protect-tests guard for C7: the helper reloads the profile and returns a fresh bundle per
+    call, with no module-level cache or shared mutable state.
+
+    Wrong change caught: a cache in _bundle, so every caller receives the same dict and one
+    case's mutation leaks into every later case.
+    """
+
+    def test_the_bundle_helper_returns_a_fresh_bundle_on_every_call(self):
+        first = _bundle(_planning_settings(131072), "imported-refactoring", "plan-tasks")
+        first["skill"] = "mutated-marker"
+        second = _bundle(_planning_settings(131072), "imported-refactoring", "plan-tasks")
+        self.assertIsNot(second, first)
+        self.assertEqual(second["skill"], "plan-and-tasks")
+        self.assertIsNot(second["routes"][0], first["routes"][0])
+
+
+class BundleSignatureGuard(unittest.TestCase):
+    """protect-tests guard for C8: the change touches tests/sofa/test_runner.py only, so the
+    runner helper keeps its exact signature.
+
+    Wrong change caught: bundle_for_step's parameter list is edited, breaking the helper's
+    positional call contract and the promised unchanged runner boundary.
+    """
+
+    def test_bundle_for_step_keeps_its_runner_signature(self):
+        source = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "runner.py").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            "def bundle_for_step(settings, p, versions, version, pinned, process, step, "
+            "gate_owner):", source)
+
+
 class TestPlanning(unittest.TestCase):
     """protect-tests guards for planning_order-driven served order
     (sofa-109855f97936e074ecc0e1e80b10e0e6). test_planning_steps_follow_the_declared_order
@@ -2270,5 +3019,366 @@ class TestPlanning(unittest.TestCase):
         commands = {"first": dict(command=["x"]), "second": dict(command=["y"])}
         self.assertEqual([n for n, _ in Controller(Path("/p"), {}, commands).ordered_steps()],
                          ["first", "second"])
+
+
+class ProjectBriefInResearchPrompt(unittest.TestCase):
+    """protect-tests guard for C7: the rewritten inspect_source description must state
+    that the command runs as /bin/sh -c, that multiline and heredoc strings are valid
+    shell input, and that tool-call markup is refused before execution. Red at base
+    by design: the sentences describe the description the implement step must write,
+    never today's output. The kept-token boundary stays with the existing
+    InspectDescriptionContractGuard in tests/sofa/test_research.py."""
+
+    def test_inspect_documents_shell_form(self):
+        from sofa.research import INSPECT
+        description = INSPECT["function"]["description"]
+        self.assertIn("/bin/sh -c", description)
+        self.assertIn("multiline", description)
+        self.assertIn("heredoc", description)
+        self.assertIn("tool-call markup is refused before execution", description)
+
+    def test_inspect_hands_a_multiline_command_to_sh_unsplit(self):
+        # C8 sensor: a multiline heredoc command reaches /bin/sh -c as one argv element, unsplit and accepted.
+        # Fails if inspect_source starts tokenizing the command, refuses a newline, or stops selecting -c.
+        from unittest.mock import Mock
+        from sofa.research import inspect
+        command = "cat <<'EOF'\nhello\nEOF\nprintf '%s\\n' 'a=1'\n"
+        seen = []
+
+        def run(argv, stdout, **kwargs):
+            seen.append(list(argv))
+            return Mock(returncode=0)
+
+        function = {"name": "inspect_source",
+                    "arguments": json.dumps(dict(command=command, then_answer=False))}
+        with patch("sofa.research.sandbox_command", return_value=[]), \
+                patch("sofa.research.subprocess.run", run):
+            value, _ = inspect(Path("fixture"), function, time.monotonic() + 10)
+        self.assertEqual(seen[0][-3:], ["/bin/sh", "-c", command])
+        self.assertEqual(value, {"exit_code": 0, "output": "", "lines": 0, "truncated": False})
+
+
+class ProjectBriefTests(unittest.TestCase):
+    """Executing guard for project_brief (src/sofa/research.py): the helper's promises must
+    be run by a check, not merely imported. project_brief is absent at base, so no
+    pre-existing case can call it; these fixture trees are its only executing evidence.
+    Covered: sorted package roots first then the three fixed skill directories, a git
+    failure returning '' without raising, an empty listing returning '', and a small cap
+    keeping lines within cap bytes with the '... (truncated)' marker."""
+
+    def _repo(self, root, files, allow_empty=False):
+        repo = root / "repo"
+        repo.mkdir()
+
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=repo, check=True,
+                                  capture_output=True, text=True).stdout.strip()
+
+        git("init")
+        git("config", "user.email", "fixture@example.invalid")
+        git("config", "user.name", "Fixture")
+        git("config", "commit.gpgsign", "false")
+        for name, body in files.items():
+            path = repo / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(body)
+        if allow_empty:
+            git("commit", "--allow-empty", "-m", "fixture")
+        else:
+            git("add", "-A")
+            git("commit", "-m", "fixture")
+        return repo, git("rev-parse", "HEAD")
+
+    def test_brief_lists_sorted_package_roots_before_the_skill_directories(self):
+        # A src/<name> without __init__.py is not a package root: it must not appear, or the
+        # brief would name directories the research prompt cannot treat as packages.
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, revision = self._repo(Path(tmp).resolve(), {
+                "src/sofa/__init__.py": "",
+                "src/diwan/__init__.py": "",
+                "src/ottoman/__init__.py": "",
+                "src/no-package/module.py": "",
+                "README.md": "fixture\n",
+            })
+            brief = project_brief(repo, revision)
+        self.assertEqual(brief, "src/diwan\nsrc/ottoman\nsrc/sofa\n"
+                                "config/skills/process\nconfig/skills/review\nconfig/skills/smell\n")
+        self.assertNotIn("src/no-package", brief)
+        self.assertLessEqual(len(brief.encode("utf-8")), 4096)
+
+    def test_a_failing_git_call_returns_empty_text_without_raising(self):
+        # Covers both branches of the refusal: ls-tree on an unknown revision, and a tree where
+        # git itself fails. A raise here would crash the research prompt instead of omitting it.
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo, _revision = self._repo(root, {"README.md": "fixture\n"})
+            self.assertEqual(project_brief(repo, "0123456789abcdef0123456789abcdef01234567"), "")
+            self.assertEqual(project_brief(root / "absent", "HEAD"), "")
+
+    def test_an_empty_listing_returns_empty_text(self):
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, revision = self._repo(Path(tmp).resolve(), {}, allow_empty=True)
+            self.assertEqual(project_brief(repo, revision), "")
+
+    def test_a_small_cap_keeps_lines_within_cap_bytes_and_marks_the_cut(self):
+        # cap=40 fits the marker (15 bytes) and two roots; roots stay first, the later skill
+        # directories are dropped rather than the package map, and the marker is the last line.
+        from sofa.research import project_brief
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, revision = self._repo(Path(tmp).resolve(), {
+                "src/diwan/__init__.py": "",
+                "src/ottoman/__init__.py": "",
+                "src/sofa/__init__.py": "",
+            })
+            brief = project_brief(repo, revision, cap=40)
+        self.assertLessEqual(len(brief.encode("utf-8")), 40)
+        self.assertTrue(brief.endswith("... (truncated)\n"))
+        self.assertTrue(brief.startswith("src/diwan\n"))
+        self.assertIn("src/ottoman\n", brief)
+        self.assertNotIn("config/skills/smell\n", brief)
+
+
+
+class CitationRefusalReaskGuard(unittest.TestCase):
+    """protect-tests guard for C5 (sofa-f44b89ce2598384625e339e0b6c3669d): the runner step binds
+    the research snapshot as tree exactly the way dispatch does -- a holder read at call time,
+    set after entering the with snapshot block -- and validate_step forwards it to
+    checked_output, so a citing answer is re-asked with the citation refusal and the citing
+    reply never becomes the settled output. Wrong changes caught: the binding is dropped
+    (validate_step resolves without the tree, or dispatch passes None), so this case sees one
+    round instead of two; or the sparse worktree is bound instead of the snapshot root, so the
+    README.md:1 citation that resolves at the snapshot root is wrongly refused and the step
+    never settles.
+    """
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "ledger.sqlite"
+        self.ledger = Ledger.create(self.path, .11, .22)
+        self.addCleanup(self.ledger.close)  # the reused connection holds the file until it is closed
+
+    def test_a_citing_answer_is_reasked_with_the_citation_refusal(self):
+        from contextlib import nullcontext
+        import hashlib
+        from unittest.mock import Mock
+
+        from sofa.runner import dispatch
+
+        # Drives the production call site, runner.dispatch, with the research snapshot mocked to a
+        # fixture tree and the step contract (planning.checked_output) made permissive: the only
+        # thing that can refuse the citing reply is the runner's own gate, bound to that snapshot.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp).resolve()
+            work, source, state = root / "work", root / "source", root / "state"
+            for folder in (work, source, state):
+                folder.mkdir()
+            (source / "README.md").write_text("main\n", encoding="utf-8")
+            revision = "a" * 40
+            description = "Bind the base-revision snapshot as the tree."
+            item = {"id": "sofa-tree", "title": "Pass the tree", "description": description,
+                    "priority": 2, "status": "in_progress", "assignee": "fixture-actor",
+                    "labels": ["sofa:q-internal-defects"],
+                    "metadata": {"sofa": {
+                        "schema_version": 1, "next_step": "design",
+                        "source": {"path": "internal", "revision": revision,
+                                   "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}}}}
+            store = Mock()
+            store.issue.side_effect = lambda iid: {**item, "id": iid}
+            store.memory_keys.return_value = []
+            route = {"provider": "strata", "model": "local", "version": "fixture", "options": {},
+                     "input_usd_per_token": 0, "output_usd_per_token": 0, "max_output_tokens": 100}
+            bundle = {"queue": "internal-defects", "step": "design", "process": "enhancement",
+                      "next": "plan-tasks", "version": "fixture", "skill": "design",
+                      "skill_version": "v1", "tokens": 100000, "iterations": 3, "allowance": 2,
+                      "source_path": "internal", "source_file": None, "timeout": 60,
+                      "prompt": "fixture prompt",
+                      "policy": {"ranks": {}, "severity": {}, "owner": "fixture-owner"},
+                      "host_limits": {"cpu": 1, "memory_bytes": 1, "min_free_memory_bytes": 0,
+                                      "workspace_bytes": 1, "min_free_disk_bytes": 0},
+                      "routes": [route]}
+            unverified = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout"})
+            verified = json.dumps({**answer(), "design": "cite README.md:1 for the layout"})
+            refusals = []
+
+            class StubBridge:
+                """Stands in for the gateway bridge's corrective loop: the runner's validate closure is
+                called from inside the mounted snapshot -- refusal first, then the re-ask."""
+
+                def __init__(self, validate):
+                    self.validate = validate
+
+                def __enter__(self):
+                    try:
+                        self.validate(unverified)
+                    except ValueError as exc:
+                        refusals.append(str(exc))
+                        self.validate(verified)   # the re-ask settles; the citing reply never does
+                        raise
+                    raise AssertionError("runner accepted a citation the base revision refutes")
+
+                def __exit__(self, *exc):
+                    return False
+
+            def permissive(pin, item_arg, value, context, **kwargs):
+                # A step contract that does not scan citations: only the runner's own gate refuses.
+                return value
+
+            ledger = Ledger.create(root / "ledger.sqlite", 1, 1)
+            self.addCleanup(ledger.close)
+            with patch("sofa.runner.worktree", return_value=work), \
+                    patch("sofa.research.referenced_branches", return_value=[]), \
+                    patch("sofa.research.snapshot", return_value=nullcontext(str(source))), \
+                    patch("sofa.planning.checked_output", permissive), \
+                    patch("sofa.planning.step_context", return_value={}), \
+                    patch("sofa.runner.planning_input", return_value="fixture planning input"), \
+                    patch("sofa.runner.bridge", lambda *args, **kwargs: StubBridge(kwargs["validate"])):
+                with self.assertRaises(ValueError) as caught:
+                    dispatch(ledger, store, Mock(), Mock(), bundle, routes=[route], output_cap=None,
+                             checkout=root, state=state, transport=lambda **kwargs: verified,
+                             owned=("sofa-tree", "fixture-actor"), research=True)
+        self.assertEqual(str(caught.exception), "cited path absent at base revision: src/absent.py:1")
+        self.assertEqual(refusals, ["cited path absent at base revision: src/absent.py:1"])
+        self.assertFalse(store.project_step.called)   # the citing answer never advanced the item
+
+
+class ValidateStepCitationGate(unittest.TestCase):
+    """C5 sensor at the validate_step call site: the runner hands the base-revision snapshot to the
+    gate, so a design citing a path the snapshot refutes is refused with resolve()'s own message --
+    the text the corrective loop re-asks -- while the same output with no tree bound stays unchanged
+    for a caller that has no snapshot. Wrong changes caught: the gate resolving without the tree, so
+    the citing answer settles; or resolving against the sparse worktree instead of the snapshot root,
+    so the f.py:1 citation that the snapshot root holds is wrongly refused.
+    """
+
+    def test_a_citation_absent_at_base_is_refused_and_a_present_one_accepted(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "f.py").write_text("a\nb\nc\n", encoding="utf-8")
+        pin_ = {"step": "design", "policy": {}}
+        item = {"metadata": {"sofa": {}}}
+        bundle = {"step": "design"}
+        absent = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout"})
+        present = json.dumps({**answer(), "design": "see f.py:1 for the layout"})
+
+        def permissive(pin, item_arg, value, context, **kwargs):
+            # A step contract that does not scan citations: only the runner's own gate can refuse.
+            return value
+
+        with patch("sofa.planning.checked_output", permissive):
+            with self.assertRaises(ValueError) as caught:
+                validate_step(pin_, item, bundle, {}, absent, tree=str(tree))
+            self.assertEqual(str(caught.exception), "cited path absent at base revision: src/absent.py:1")
+            self.assertEqual(validate_step(pin_, item, bundle, {}, present, tree=str(tree))["design"],
+                             "see f.py:1 for the layout")
+            # No snapshot bound: the gate cannot check, so a caller without one sees its output unchanged.
+            self.assertEqual(validate_step(pin_, item, bundle, {}, absent)["design"],
+                             "see src/absent.py:1 for the layout")
+            # The retrospective and hand-over blocks are bookkeeping and are not scanned: they may cite
+            # lines this very change adds, so a refusal there would refuse every later step's output.
+            report_only = json.dumps({**answer(), "design": "keep the layout",
+                                      "handover": {**answer()["handover"],
+                                                   "verified": "see src/absent.py:1"}})
+            self.assertEqual(validate_step(pin_, item, bundle, {}, report_only, tree=str(tree))["design"],
+                             "keep the layout")
+
+
+class DeliveryAnswerCitationScope(unittest.TestCase):
+    """The runner's citation gate is aimed at answers that claim base-revision facts, not at an
+    implementation answer carrying edits: an edit that creates a file absent at base would otherwise be
+    refused as a false citation and re-asked until the step burnt its iterations. Wrong changes caught: the
+    gate scanning every step key, so an implement answer naming its own new file never settles; the gate
+    dropped for a planning answer, so C5's design refusal below stops happening; and the exemption keyed on
+    the bare `edits` key rather than on the step, so a design reply carrying a stray `edits` field skips the
+    gate.
+    """
+
+    def test_an_implement_answer_that_creates_a_file_is_not_refused(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "f.py").write_text("a\nb\nc\n", encoding="utf-8")
+        item = {"metadata": {"sofa": {}}}
+
+        def permissive(pin, item_arg, value, context, **kwargs):
+            # The step contract does not scan citations here: only the runner's own gate can refuse.
+            return value
+
+        creating = json.dumps({**answer(), "edits": [
+            {"path": "src/newmodule.py", "old": "", "new": "def f():\n    return 1\n"}]})
+        with patch("sofa.planning.checked_output", permissive):
+            out = validate_step({"step": "implement", "policy": {}}, item, {"step": "implement"}, {},
+                                creating, tree=str(tree))
+            self.assertEqual(out["edits"][0]["path"], "src/newmodule.py")
+            # Boundary kept: a planning answer carries no edits, so the gate still refuses a citation the
+            # snapshot refutes.
+            with self.assertRaises(ValueError) as caught:
+                validate_step({"step": "design", "policy": {}}, item, {"step": "design"}, {},
+                              json.dumps({**answer(), "design": "see src/absent.py:1 for the layout"}),
+                              tree=str(tree))
+        self.assertEqual(str(caught.exception), "cited path absent at base revision: src/absent.py:1")
+
+    def test_a_planning_answer_with_a_stray_edits_field_is_still_scanned(self):
+        # Finding dc0509942b77: an `edits` key on a planning reply must not buy the exemption. The design
+        # step's declared surface is not edits, so the refuted citation is refused whether a well-formed or a
+        # malformed edits value rides along; only the step's own edits surface is exempt.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "f.py").write_text("a\n", encoding="utf-8")
+        item = {"metadata": {"sofa": {}}}
+        stray = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout",
+                            "edits": [{"path": "src/new.py", "old": "", "new": "x\n"}]})
+        malformed = json.dumps({**answer(), "design": "see src/absent.py:1 for the layout",
+                                "edits": ["garbage"]})
+
+        def permissive(pin, item_arg, value, context, **kwargs):
+            # The step contract does not scan citations here: only the runner's own gate can refuse.
+            return value
+
+        with patch("sofa.planning.checked_output", permissive):
+            for text in (stray, malformed):
+                with self.assertRaises(ValueError) as caught:
+                    validate_step({"step": "design", "policy": {}}, item, {"step": "design"}, {},
+                                  text, tree=str(tree))
+                self.assertEqual(str(caught.exception),
+                                 "cited path absent at base revision: src/absent.py:1")
+            # The implement step keeps the exemption: there the edits surface is what the answer declares.
+            out = validate_step({"step": "implement", "policy": {}}, item, {"step": "implement"}, {},
+                                json.dumps({**answer(), "edits": [
+                                    {"path": "src/newmodule.py", "old": "", "new": "def f():\n    return 1\n"}]}),
+                                tree=str(tree))
+            self.assertEqual(out["edits"][0]["path"], "src/newmodule.py")
+
+    def test_a_merge_conflict_answer_that_creates_a_file_is_not_refused(self):
+        # Finding dc0509942b77 boundary, second declared edits surface: the merge-conflict resolver's answer
+        # names the files the merge creates, so it is exempt for the same reason an implement answer is.
+        # Wrong change caught: EDIT_SURFACE left at {"implement"}, so a resolution naming src/newmodule.py is
+        # refused as a false citation and re-asked until the step burnt its iterations.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        tree = Path(tmp.name)
+        (tree / "f.py").write_text("a\n", encoding="utf-8")
+        item = {"metadata": {"sofa": {}}}
+        resolving = json.dumps({**answer(), "edits": [
+            {"path": "src/newmodule.py", "old": "", "new": "def f():\n    return 1\n"}]})
+
+        def permissive(pin, item_arg, value, context, **kwargs):
+            # The step contract does not scan citations here: only the runner's own gate can refuse.
+            return value
+
+        with patch("sofa.planning.checked_output", permissive):
+            out = validate_step({"step": "merge-conflict", "policy": {}}, item,
+                                {"step": "merge-conflict"}, {}, resolving, tree=str(tree))
+        self.assertEqual(out["edits"][0]["path"], "src/newmodule.py")
+
 
 

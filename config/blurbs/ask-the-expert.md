@@ -15,6 +15,8 @@ expert-request:
 
 Rules:
 
+- Emit the block only for a real decision; omit it when the project
+  configuration, source, tests or history already settle the choice.
 - Ask only when three things hold: two or more defensible options,
   consequences that differ between them, and no rule in the project
   configuration that settles the choice. Check configuration and project

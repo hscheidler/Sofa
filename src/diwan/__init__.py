@@ -79,6 +79,43 @@ CONCURRENCY_INDEXES = (
 )
 
 
+# The one query that names the runs table, its failed/cancelled state vocabulary and the pin's storage.
+# It lives here because a schema or state rename must break a ledger test, never a session resume silently.
+PRIOR_RUNS_QUERY = ("SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? "
+                    "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8")
+
+
+def decode_prior_runs(rows):
+    """Decoded prior-attempt records from runs rows, newest first.
+
+    A row whose pin does not decode keeps `pin=None`: an undecodable pin names no session, and a resume
+    that trusted a half-parsed pin would hand the transport a session id nobody issued.
+    """
+    records = []
+    for row in rows:
+        try:
+            pin = json.loads(row["pin"])
+        except (TypeError, ValueError):
+            pin = None
+        records.append({"id": row["id"], "error_class": row["error_class"], "pin": pin})
+    return records
+
+
+def prior_runs_of(ledger, item, step, run):
+    """Prior attempts of one item/step for a coordinator that knows no table, column, state or pin format.
+
+    The narrow `ledger.prior_runs` method is asked first: that is the seam, so a rename inside this module
+    breaks a test instead of stopping a resume without notice. A ledger handed in through its public
+    ``transaction`` contract alone still answers through it, keeping the multi-row lookup's one definition
+    here rather than at the call site when the caller's ledger predates the narrow method.
+    """
+    narrow = getattr(ledger, "prior_runs", None)
+    if callable(narrow):
+        return narrow(item, step, run)
+    with ledger.transaction() as db:
+        return decode_prior_runs(db.execute(PRIOR_RUNS_QUERY, (item, step, run)).fetchall())
+
+
 class Ledger:
     @classmethod
     def create(cls, path, soft, hard):
@@ -610,17 +647,40 @@ class Ledger:
         with self.transaction() as db:
             return [dict(row) for row in db.execute("SELECT * FROM requests WHERE run=? ORDER BY rowid", (run,))]
 
+    def reserved_with_pending(self):
+        """Reserved runs holding at least one pending request, with the pin a liveness check reads.
+
+        A pending request is spend the provider may have charged but Sofa has not settled. The caller decides
+        whether the run's worker is still alive; the pin carries the item and family that worker map may key.
+        """
+        with self.transaction() as db:
+            return [dict(row) for row in db.execute(
+                "SELECT DISTINCT runs.id, runs.pin, runs.item FROM runs JOIN requests ON requests.run = runs.id "
+                "WHERE runs.state='reserved' AND requests.state='pending'")]
+
     def unsettled_reservations(self):
         """Reserved runs with a pending request: a request was sent but never settled.
 
         The controller retires these when their worker is gone, so the ledger's unreconciled-request pause
         clears instead of wedging the factory: a delivery step that dies between begin_request and settle
         otherwise leaves its run reserved forever, and ``clear_reconciled_pause`` refuses while it is pending.
+        One reader under the older name: ``reserved_with_pending`` is the same read-only query, and the pin it
+        returns is what lets the controller tell a live worker from a dead one.
+        """
+        return self.reserved_with_pending()
+
+    def prior_runs(self, item, step, run):
+        """Prior attempts of one item/step that ended in a model or provider failure, newest first.
+
+        This is the coordinator's session-resume lookup, and the only place that knows the `runs` table,
+        its `failed`/`cancelled` state vocabulary and the pin's serialization. Records come back already
+        decoded (`id`, `error_class`, `pin`) so the runner names no table or column: a schema or state
+        rename here cannot silently stop a resume without a test noticing. A row whose pin does not decode
+        carries `pin=None`, because an undecodable pin names no session.
         """
         with self.transaction() as db:
-            return [dict(row) for row in db.execute(
-                "SELECT DISTINCT runs.id, runs.item FROM runs JOIN requests ON requests.run = runs.id "
-                "WHERE runs.state='reserved' AND requests.state='pending'")]
+            rows = db.execute(PRIOR_RUNS_QUERY, (item, step, run)).fetchall()
+        return decode_prior_runs(rows)
 
     def remaining(self):
         """(soft_usd, hard_usd) left in the period after settled spend."""
