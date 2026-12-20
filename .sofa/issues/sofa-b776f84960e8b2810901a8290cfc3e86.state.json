@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "sofa-b776f84960e8b2810901a8290cfc3e86",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-b776f84960e8b2810901a8290cfc3e86",
+    "sofa:q-operations"
+  ],
+  "updated": "2026-12-17T02:21:26Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "4898868456114f15b668b6005ea4fe47",
+      "parent": "sofa-pjlrml4lp6qtngvc",
+      "base": "2663395b5317b76a91c3c12429be1312af9d9c62",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Verified: ottoman/store.py:241-250 `_terminal` sets status/assignee/lease/closed only and `_write` is called with `{event: status, actor, reason}` \u2014 the event carries none of the pre-close cursor state, so stderr or the history line can't show a stale next_step. tests/ottoman/test_store.py:155-178 already demonstrates that `_write` events are inspected; extending that pattern shows exactly what was lost.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "a unit test asserting the close event's `next_step` field equals the pre-close value",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "One-file patch; revert restores prior close events. Existing history lines keep valid format because the extra field is additive.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Operator can see from the history which frozen cursor survived a close, with no schema change."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Create an issue, update metadata to `{sofa: {next_step: reproduce}}`, then call `tracker.close(issue)`; read `tracker.history(issue[\"id\"])[-1]`.",
+          "expected": "The last event is `closed` and carries `next_step: \"reproduce\"` (the value the item held at close)",
+          "id": "c1-close-record",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Close an issue that has no next_step metadata.",
+          "expected": "The close event has `next_step: null` and the close itself still succeeds",
+          "id": "c2-no-cursor",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-pjlrml4lp6qtngvc",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "worktree",
+      "released_by": "4898868456114f15b668b6005ea4fe47",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Create an issue, update metadata to `{sofa: {next_step: reproduce}}`, then call `tracker.close(issue)`; read `tracker.history(issue[\"id\"])[-1]`. -> The last event is `closed` and carries `next_step: \"reproduce\"` (the value the item held at close)\nClose an issue that has no next_step metadata. -> The close event has `next_step: null` and the close itself still succeeds",
+  "master_sha256": "c9cf061ee57a55ac614e0b04be7f2f285572d4cfff10cab458594e91e1e4e547"
+}

@@ -7,8 +7,9 @@ model_list:
     litellm_params:
       model: openrouter/qwen/qwen4-35b-a3b
       api_key: os.environ/OPENROUTER_API_KEY
-      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Equal to the routing cap
-      # below (0.03 / 0.18 per million tokens), so a reservation never under-covers the settled cost.
+      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention): 2.4e-8 -> 0.024 and
+      # 1.44e-7 -> 0.144 per million tokens, so a reservation covers the declared rate. The routing cap below
+      # (0.03 / 0.18) sits above that rate as configured headroom; cap above rate does not widen the coverage.
       input_cost_per_token: 2.4e-8
       output_cost_per_token: 1.44e-7
       # A hosted route: the provider's own parallel limit is the real ceiling, so the single-slot cap is gone.
@@ -26,18 +27,24 @@ model_list:
     litellm_params:
       model: openrouter/deepseek/deepseek-v4.1-flash-1017
       api_key: os.environ/OPENROUTER_API_KEY
-      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Equal to the routing
-      # cap below (0.05 / 0.30 per million tokens), so a reservation never under-covers the settled cost.
-      input_cost_per_token: 5.0e-8
-      output_cost_per_token: 3.0e-7
+      # USD per token, declared for Sofa's ledger reserve/settle (LiteLLM's convention). Rule applied here:
+      # the declared rate x1e6 equals the routing cap below on both sides (4.0e-8 -> 0.04; 5.1e-7 -> 0.51),
+      # so reserve and cap stay in step. Rate and cap are re-derived together from the operator-confirmed
+      # list price ($0.036/$0.50 per million tokens, decision sofa-ylcpqdhbe7q5nfr2).
+      # The earlier unsourced figure is not re-derived here: a cap justified by an unverified price
+      # under-covers silently.
+      input_cost_per_token: 4.0e-8
+      output_cost_per_token: 5.1e-7
       # The planner may hold several steps in flight; the provider's own limit is the real ceiling.
       max_parallel_requests: 8
       extra_body:
         provider:
           allow_fallbacks: false
-          # USD per million tokens; keep just above the model's list price ($0.045/$0.25) so routing is capped
-          # but not blocked when the provider's price rises.
-          max_price: {prompt: 0.05, completion: 0.30}
+          # USD per million tokens. The cap equals the declared rate x1e6 (0.04 / 0.51) per the rule above
+          # and sits strictly above the operator-confirmed list price (0.036 / 0.50), so a request priced
+          # above the cap is refused rather than settled at a rate the ledger did not reserve. A provider
+          # price rise past the cap needs the operator to re-derive rate and cap together.
+          max_price: {prompt: 0.04, completion: 0.51}
     model_info:
       id: openrouter-deepseek-v4.1-flash-1017
 
@@ -60,6 +67,15 @@ model_list:
           max_price: {prompt: 0.09, completion: 0.28}  # USD per million tokens
     model_info:
       id: openrouter-z-ai-glm-5.3-flash
+
+# Pins each model's external list price (USD per million tokens), same scale as max_price. The ledger
+# reserves against the route's declared rate, so a floor at or below that rate keeps the reservation
+# >= the real price; build_config ignores this map (it reads model_list only, gateway_admin.py:52-67).
+# The deepseek entry is dropped: the confirmed $0.036/$0.50 list now lives in that route's own block
+# comment above. The earlier unsourced floor was wrong on its completion half alone: that half sat
+# below the confirmed 0.50 and under-covered silently, while its prompt half sat above 0.036.
+price_floors:
+  z-ai/glm-5.3-flash: {prompt: 0.074, completion: 0.24}
 
 router_settings:
   num_retries: 0

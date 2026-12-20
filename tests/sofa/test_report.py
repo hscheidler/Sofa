@@ -1,5 +1,6 @@
 """The read-only status report: output classification, failure class and queue-structured rendering."""
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,6 +33,15 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(outcome({"close_reason": "some other note"}), "some other note")
         self.assertEqual(outcome({}), "closed-without-reason")
 
+    def test_other_work_class_and_legacy_dedupe_reason_stay_a_clean_category(self):
+        self.assertEqual(outcome({"close_reason": "Other work class: metadata edit, not code"}), "other")
+        legacy = {"close_reason": "Candidates checked: sofa-a. no duplicate remained.",
+                  "metadata": {"sofa": {"work_class": "other", "dedupe": {"decision": "unique"}}}}
+        self.assertEqual(outcome(legacy), "other")
+        denied = {"close_reason": "Abandoned: denied by operator",
+                  "metadata": {"sofa": {"work_class": "other", "dedupe": {"decision": "unique"}}}}
+        self.assertEqual(outcome(denied), "abandoned")
+
     def test_failure_class_separates_transient_from_fatal(self):
         self.assertEqual(failure_class("HTTPError: HTTP Error 429: Too Many Requests"), "transient")
         self.assertEqual(failure_class(
@@ -50,10 +60,52 @@ class ReportTests(unittest.TestCase):
                       "Refused: edit would overwrite an existing file: tests/test_runner.py",
                       "HTTPError: HTTP Error 502: Bad Gateway",
                       "Refused: empty response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 200)",
+                      "Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?.",
                       "ValueError: adversarial-review: assistant reply is not a single JSON object (Expecting value, line 1, column 1)",
                       'Refused: non-JSON response from https://codeberg.org/api/v1/repos/x/pulls/9 (HTTP 502): "<html>"'):
             with self.subTest(error=error):
                 self.assertEqual(failure_class(error), "transient")
+
+    def test_failed_run_with_progress_is_not_waste(self):
+        # A failed run that already made progress was resumed and failed later; it is not waste.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE runs (state TEXT, progress INTEGER)")
+                db.executemany("INSERT INTO runs (state, progress) VALUES (?, ?)",
+                               [("failed", 1), ("failed", 0), ("done", 1)])
+                db.execute("CREATE TABLE requests (route TEXT, input INTEGER, output INTEGER, cost INTEGER)")
+            ledger = report._ledger(path)
+        self.assertEqual(ledger["runs"]["failed"], 1)
+        self.assertEqual(ledger["runs"]["done"], 1)
+
+    def test_a_failed_run_stopped_at_progress_zero_is_counted_as_waste(self):
+        # Inverted-filter guard: a failed run with progress 0 must still be counted.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE runs (state TEXT, progress INTEGER)")
+                db.executemany("INSERT INTO runs (state, progress) VALUES (?, ?)",
+                               [("failed", 0), ("done", 1)])
+                db.execute("CREATE TABLE requests (route TEXT, input INTEGER, output INTEGER, cost INTEGER)")
+            ledger = report._ledger(path)
+        self.assertEqual(ledger["runs"]["failed"], 1)
+        self.assertEqual(ledger["runs"]["done"], 1)
+
+    def test_a_failed_run_with_null_progress_counts_as_waste(self):
+        # A failed run that booked no progress mark (NULL) stopped before any step advanced, so it is
+        # waste: the COALESCE NULL arm must stay, or a bare `progress = 0` silently drops it and no
+        # other case goes red.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE runs (state TEXT, progress INTEGER)")
+                db.executemany("INSERT INTO runs (state, progress) VALUES (?, ?)",
+                               [("failed", None), ("done", 1)])
+                db.execute("CREATE TABLE requests (route TEXT, input INTEGER, output INTEGER, cost INTEGER)")
+            ledger = report._ledger(path)
+        self.assertEqual(ledger["runs"]["failed"], 1)
+        self.assertEqual(ledger["runs"]["done"], 1)
 
     def test_a_parked_item_without_the_label_is_still_counted(self):
         issues = [{"id": "sofa-x", "status": "open", "labels": [], "metadata": {"sofa": {
@@ -94,6 +146,34 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(data["internal"]["ready_for_implementation"], 1)
         self.assertEqual(data["internal"]["human_gate"], 0)
 
+    def test_human_gate_counts_only_live_questions(self):
+        # The human-gate figure counts live questions, not sofa:waiting labels: a closed waiter whose
+        # decision still reads "waiting" carries a stale label, an open waiter is the live question.
+        def build_over(issues):
+            class Store:
+                def list(self, **kw):
+                    return issues
+
+                def ready(self, **kw):
+                    return []
+
+            with tempfile.TemporaryDirectory() as tmp:
+                return report.build(Store(), Path(tmp) / "ledger.db", tmp, "sofa")
+
+        stale = {"id": "sofa-stale", "status": "closed", "labels": ["sofa:waiting"],
+                 "metadata": {"sofa": {"decision": {"state": "waiting"}}}}
+        live = {"id": "sofa-live", "status": "open", "labels": ["sofa:waiting"],
+                "metadata": {"sofa": {"decision": {"state": "waiting"}}}}
+        # A label left behind after the decision stopped waiting is not counted either: counting labels alone
+        # would report a question nobody can answer, so the decision state decides on an open item too. This is
+        # the case that separates the fix from the label-only count (open + sofa:waiting + decision approved).
+        answered = {"id": "sofa-answered", "status": "open", "labels": ["sofa:waiting"],
+                    "metadata": {"sofa": {"decision": {"state": "approved"}}}}
+        self.assertEqual(build_over([stale, live])["internal"]["human_gate"], 1)
+        self.assertEqual(build_over([stale])["internal"]["human_gate"], 0)
+        self.assertEqual(build_over([answered])["internal"]["human_gate"], 0)
+        self.assertEqual(build_over([stale, live, answered])["internal"]["human_gate"], 1)
+
     def test_abandoned_is_a_clean_outcome_category(self):
         self.assertEqual(outcome({"close_reason": "Abandoned: stale failed-work (parked: correction limit)"}),
                          "abandoned")
@@ -116,6 +196,8 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Correction limit 2 reached", text)
 
     def test_render_structures_queues_and_cost(self):
+        # Gate run sofa-1c9342d: this cost-table sensor stays as written; the
+        # foreign-ledger fix reads cost behind report.build, not here.
         data = dict(
             project="sofa", date="12/7/2026",
             issues=9, incoming=5, backlog=4, completed=1, tasks=4, input_queues={"enhancement": 3},
@@ -136,6 +218,29 @@ class ReportTests(unittest.TestCase):
         self.assertIn("Total", text)          # the total is a row in the table, not a separate line
         self.assertIn("$2.0000", text)
 
+
+class WasteAccountingTests(unittest.TestCase):
+    def test_a_ledger_without_a_progress_column_still_reads(self):
+        # Older ledgers have no progress column; the unfiltered count must still read.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE runs (state TEXT)")
+                db.executemany("INSERT INTO runs (state) VALUES (?)", [("failed",), ("done",)])
+                db.execute("CREATE TABLE requests (route TEXT, input INTEGER, output INTEGER, cost INTEGER)")
+            ledger = report._ledger(path)
+        self.assertEqual(ledger["runs"]["failed"], 1)
+        self.assertEqual(ledger["runs"]["done"], 1)
+
+    def test_a_ledger_without_a_runs_table_returns_no_figures(self):
+        # A foreign or table-less ledger keeps build()'s empty answer instead of raising
+        # `no such table: runs`. The connection is mode=ro, so a slipped CREATE or INSERT inside the
+        # reader raises OperationalError here rather than quietly writing to the ledger.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE unrelated (x TEXT)")
+            self.assertEqual(report._ledger(path), {})
 
 def step_error(error):
     return json.dumps({"time": "2026-12-09T00:00:00+00:00", "event": "step.error", "error": error},

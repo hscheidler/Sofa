@@ -127,6 +127,13 @@ imports across the codebase.
 Done is checkable: `python -m unittest discover -s tests`, the ruff and mypy guards, and
 `python src/install/install.py --prefix …` (or its new entry point) all pass.
 
+Run the checks from the repository root with the source tree on the path and the default
+discovery settings, so a partial run cannot be mistaken for the full suite:
+`PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`,
+`python -m ruff check .`, and `python -m mypy src/sofa src/ottoman src/diwan`. The
+`-t .` and `-p 'test_*.py'` arguments are the discovery defaults the full-suite check
+relies on; narrowing either one runs a partial suite under the same name.
+
 ## 6. Notes
 
 - `tests/` (plural) is kept over `test/` to avoid shadowing Python's stdlib `test` package.
