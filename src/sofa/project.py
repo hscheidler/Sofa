@@ -635,7 +635,9 @@ def main():
             # Without --json the dashboard is served over loopback. Pass a provider so each
             # page/API request rebuilds the snapshot through the same read-only serving() seam.
             from . import dashboard as dashboard_module
+            from . import dashboard_control as control_module
             project_view, ledger, logs = dashboard_context(repo)
+            project_name = dashboard_module._project_name(project_view)
 
             def snapshot_provider():
                 with serving(repo, env) as store:
@@ -644,11 +646,12 @@ def main():
             dashboard_module.serve(
                 dashboard_module.SnapshotProvider(
                     snapshot_provider,
-                    {"project": project_view, "ledger_path": str(ledger),
+                    {"project": project_name, "ledger_path": str(ledger),
                      "logs": str(logs), "repo": str(repo)},
                 ),
                 logs,
                 port=args.port,
+                control=control_module.ControlSurface(repo, env, ledger),
             )
             return 0
         if args.action == "list":

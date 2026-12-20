@@ -132,7 +132,7 @@ class DashboardM1RouteTests(unittest.TestCase):
             self.assertIn("Sofa dashboard: sofa", text)
             self.assertNotIn("unknown", text.lower())
             self.assertIn("<th>field</th>", text)
-            self.assertIn("work items (all statuses): 1480", text)
+            self.assertIn("work items (all statuses): 1,480", text)
         finally:
             _stop_server(server, thread)
 

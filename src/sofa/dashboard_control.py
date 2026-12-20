@@ -1,0 +1,162 @@
+"""Runtime delegates behind the dashboard's ``/api/control`` route.
+
+The HTTP handler validates the request and calls one method here. Each method delegates to the
+project's existing entry point: the ledger owns pause/resume, the controller owns stop/launch,
+the decision module owns gate decisions and operator notes, and the store owns their durable
+records. Keeping the state changes outside ``src/sofa/dashboard.py`` preserves the handler's
+stateless, no-writes boundary.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any, Mapping
+
+from diwan import Ledger, Refused
+
+
+class ControlSurface:
+    """One project's delegates for pause, resume, stop, restart, decide and operator notes."""
+
+    def __init__(
+        self,
+        repo: Path | str,
+        env: Mapping[str, str] | None = None,
+        ledger_path: Path | str | None = None,
+        *,
+        ledger_factory: Any = None,
+        request: Any = None,
+        stop_controller: Any = None,
+        launch: Any = None,
+        serving: Any = None,
+        decide: Any = None,
+        record_guidance: Any = None,
+        request_retrospective: Any = None,
+    ) -> None:
+        self.repo = Path(repo)
+        self.env = dict(env or {})
+        self._ledger_path = Path(ledger_path) if ledger_path is not None else None
+        self._ledger_factory = ledger_factory
+        self._request = request
+        self._stop_controller = stop_controller
+        self._launch = launch
+        self._serving = serving
+        self._decide = decide
+        self._record_guidance = record_guidance
+        self._request_retrospective = request_retrospective
+
+    def _ledger(self) -> Any:
+        if self._ledger_factory is not None:
+            return self._ledger_factory()
+        path = self._ledger_path
+        if path is None:
+            from .project_config import ledger_path
+            try:
+                path = ledger_path(self.repo)
+            except Exception:
+                path = self.repo / ".sofa" / "ledger.db"
+        return Ledger(path)
+
+    def _request_status(self) -> Any:
+        if self._request is not None:
+            return self._request(self.repo, "status")
+        from . import controller as controller_module
+        return controller_module.request(self.repo, "status")
+
+    def _stop(self, current: Any) -> Any:
+        if self._stop_controller is not None:
+            return self._stop_controller(self.repo, current, force=False)
+        from . import controller as controller_module
+        return controller_module.stop_controller(self.repo, current, force=False)
+
+    def _launch_controller(self) -> Any:
+        profile = self.repo / ".sofa" / "project.json"
+        if self._launch is not None:
+            return self._launch(self.repo, self.env, profile, None, None, lambda _message: None)
+        from . import controller as controller_module
+        return controller_module.launch(self.repo, self.env, profile, None, None, lambda _message: None)
+
+    @contextmanager
+    def _store(self):
+        if self._serving is not None:
+            with self._serving(self.repo, self.env) as store:
+                yield store
+            return
+        from .project import serving
+        with serving(self.repo, self.env) as store:
+            yield store
+
+    @staticmethod
+    def _operator_text(value: Any, field: str) -> str:
+        from .planning import text
+        return text(value, field).strip()
+
+    def pause(self, reason: str) -> dict[str, Any]:
+        message = self._operator_text(reason, "reason")
+        ledger = self._ledger()
+        ledger.pause("operator pause: " + message)
+        return {"paused": ledger.paused_reason()}
+
+    def resume(self, reason: str, actor: str = "operator") -> dict[str, Any]:
+        message = self._operator_text(reason, "reason")
+        ledger = self._ledger()
+        paused = ledger.paused_reason()
+        if not (isinstance(paused, str) and paused.startswith("operator pause")):
+            raise Refused("ledger is not paused by the operator console")
+        operator = (actor.strip() if isinstance(actor, str) and actor.strip() else "operator")
+        ledger.resume(operator=operator + ": " + message)
+        return {"paused": ledger.paused_reason()}
+
+    def stop(self, reason: str) -> dict[str, Any]:
+        self._operator_text(reason, "reason")
+        current = self._request_status()
+        result = self._stop(current)
+        return result if isinstance(result, dict) else {"state": str(result)}
+
+    def restart(self, reason: str) -> dict[str, Any]:
+        self._operator_text(reason, "reason")
+        from . import controller as controller_module
+        current = self._request_status()
+        if current and not controller_module.blocked_state(current):
+            result = self._stop(current)
+            blocked = controller_module.blocked_state(result)
+            if blocked:
+                raise Refused(blocked)
+        result = self._launch_controller()
+        return result if isinstance(result, dict) else {"state": str(result)}
+
+    def decide(self, gate: str, decision: str, actor: str, answer: str) -> dict[str, Any]:
+        from . import decisions as decisions_module
+        with self._store() as store:
+            item = store.issue(gate)
+            metadata = item.get("metadata")
+            sofa = metadata.get("sofa") if isinstance(metadata, dict) else None
+            sofa = sofa if isinstance(sofa, dict) else {}
+            if item.get("type") == "gate":
+                gate_id, waiter = gate, sofa.get("waiter")
+                if not waiter:
+                    raise Refused("gate has no waiting item")
+            else:
+                waiter = gate
+                record = sofa.get("decision")
+                record_id = record.get("id") if isinstance(record, dict) else None
+                if not isinstance(record_id, str) or not record_id:
+                    raise Refused("item has no waiting decision")
+                gate_id = record_id
+            writer = self._decide or decisions_module.decide
+            result = writer(store, waiter, gate_id, decision, actor, answer)
+        return result if isinstance(result, dict) else {"decision": result}
+
+    def guidance(self, item: str, guidance: str, actor: str = "operator") -> dict[str, Any]:
+        from . import decisions as decisions_module
+        writer = self._record_guidance or decisions_module.record_operator_guidance
+        with self._store() as store:
+            return writer(store, item, guidance, actor)
+
+    def retrospective(self, item: str, reason: str, human: str = "",
+                      actor: str = "operator") -> dict[str, Any]:
+        from . import decisions as decisions_module
+        writer = self._request_retrospective or decisions_module.request_operator_retrospective
+        with self._store() as store:
+            return writer(store, item, reason, human, actor)

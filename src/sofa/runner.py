@@ -56,6 +56,33 @@ FIELDS = {
 }
 
 
+def operator_boundary_note(meta):
+    """Step-boundary operator notes: recorded steering guidance and retrospective requests.
+
+    Both are delivered only when a new step prompt is built, never injected into an already
+    running turn. The context is plain item metadata, so a prompt builder can call this without
+    touching the store.
+    """
+    if not isinstance(meta, dict):
+        return ""
+    parts = []
+    guidance = meta.get("operator_guidance")
+    if isinstance(guidance, list):
+        texts = [str(entry.get("text")).strip() for entry in guidance
+                 if isinstance(entry, dict) and entry.get("text")]
+        texts = [value for value in texts if value][-5:]
+        if texts:
+            parts.append("Operator steering guidance recorded for this step boundary: " +
+                         " | ".join(texts))
+    retro = meta.get("operator_retrospective")
+    if isinstance(retro, dict) and (retro.get("reason") or retro.get("human")):
+        note = "Operator requested an observer retrospective for this step: " + str(retro.get("reason") or "")
+        if retro.get("human"):
+            note += " Human retrospective: " + str(retro["human"])
+        parts.append(note)
+    return ("\n\n" + "\n".join(parts)) if parts else ""
+
+
 def operator_answer_note(step, answer):
     """Guidance appended to a classification prompt once the operator has answered the deciding question. The
     answer is a binding premise: apply it, changing work_class or any rating it changes, instead of re-deriving
@@ -1138,6 +1165,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                        "nonempty evidence, and the complete retrospective and handover objects. "
                        "Do not answer the work item directly or use Markdown.")
         prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
+        prompt += operator_boundary_note(item["metadata"].get("sofa") or {})
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)
 

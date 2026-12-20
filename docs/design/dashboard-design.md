@@ -1,14 +1,17 @@
 # Dashboard design
 
-Status: NOT accepted and partly shipped. `build`, `render`, `make_server` and `serve` ship in
-`src/sofa/dashboard.py`. The M1 read-only slice now ships the server-rendered common header with
-URL-addressable tab pages (`/`, `/status`, `/inputs`, `/in-progress`, `/completed`, `/inbox`,
+Status: partly shipped (M1 read slice and M2 control slice). `build`, `render`, `make_server` and
+`serve` ship in `src/sofa/dashboard.py`. The M1 read slice ships the server-rendered common header
+with URL-addressable tab pages (`/`, `/status`, `/inputs`, `/in-progress`, `/completed`, `/inbox`,
 `/experiments`, `/settings`), per-request snapshot rebuild through a provider callable, the
 paged/filterable `/api/items` read API, `/api/snapshot`, `/transcript/<basename>`, and read panels
-derived from the current store/controller/ledger projections. The `/api/control` route, the action
-delegation contract, Chart.js configurable graphs, alarms, experiment/settings projections and the
-OpenCode sidebar are design targets, not shipped code. No line number is cited below, for a code
-pointer or for a document pointer: each pointer names a file and a symbol or a section heading.
+derived from the current store/controller/ledger projections. The M2 control slice ships the
+`/api/control` route, its delegated pause/resume/stop/restart/decide/guidance/retrospective
+actions, per-process origin/CSRF token binding, the Inbox decision and In Progress item-control
+forms, and the formatting rules (thousands separators, decimal/currency formatting, titles instead
+of ids in tables). Chart.js configurable graphs, alarms, experiment/settings projections and the
+OpenCode sidebar remain design targets, not shipped code. No line number is cited below, for a
+code pointer or for a document pointer: each pointer names a file and a symbol or a section heading.
 `tests/sofa/test_dashboard_control_contract_guard.py` pins the delegation targets under "Control
 semantics" and the shipped `build` and `serve` symbols in `src/sofa/dashboard.py` as a `def` in
 the module this document names — the exact set the Contract tests checklist enumerates below. A
@@ -42,17 +45,21 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
 ## Assumptions and constraints
 
 - **Local trusted operator, no authentication.** The first implementation binds loopback only and
-  assumes one trusted operator at the machine. There is no login, session, token, CSRF/origin
-  defence or role model. Remote access, shared installations and hostile local processes are out
-  of scope; adding them changes the threat model and is a design change, not a flag.
+  assumes one trusted operator at the machine. There is no login, session, role model or remote
+  identity. Read routes keep the no-login local model; the M2 control surface adds a per-process
+  random control token embedded in served pages and verified on every control call together with
+  same-origin `Origin`/`Sec-Fetch-Site` checks, JSON/form content-type restrictions and no CORS
+  headers. Remote access, shared installations and hostile local processes are out of scope;
+  adding them changes the threat model and is a design change, not a flag.
 - **Single operator and single client expectation.** The console is designed for one browser
   viewing one project. The shipped server uses a threading HTTP server so an idle or slow
   connection cannot block another viewer, and handlers hold no shared mutable request state, but
   there is no multi-user editing, presence, conflict resolution or lock between two operators.
 - **No state on the server.** The handler keeps no session, no cookie state and no writable
-  application database. The shipped server holds one read-only snapshot mapping in memory; GET
-  routes only read it. Durable writes belong to delegated entry points when the M2 control route
-  lands, never to handler-owned state.
+  application database. The shipped server holds one read-only snapshot mapping in memory and one
+  per-process CSRF token; read routes only read it. Durable writes belong to delegated entry
+  points on the control slice (`src/sofa/dashboard_control.py` and the stores/ledger/controller
+  they call), never to handler-owned state.
 - **Independent of the Sofa controller.** The console is its own process and can show work-item
   counts, ledger figures and recent runs when the controller is stopped. It distinguishes
   `controller stopped` (`status` returns no controller) from `controller unreachable` (an
@@ -148,8 +155,8 @@ name its shared read projection first.
 
 ## Routes
 
-M1 read routes and APIs use `GET`; `/api/control` is the M2 `POST` target and is not implemented
-by the read-only slice.
+M1 read routes and APIs use `GET`; `/api/control` is the shipped M2 `POST` target. The read
+routes remain read-only; control actions delegate to existing entry points.
 
 | Route | Returns | Source | Status |
 | --- | --- | --- | --- |
@@ -158,7 +165,7 @@ by the read-only slice.
 | `/api/snapshot` | `GET` JSON: the snapshot summary from `dashboard.build` (project, issue count, queue counts, step counts, controller state/error, active steps, ledger figures, recent runs) without the full item list | `store.list`, `controller.request`, `report._ledger`, `src/sofa/dashboard.py` | shipped read-only; rebuilt per request when the CLI passes its provider |
 | `/api/items` | `GET` JSON: paged/filtered safe item rows; query parameters `page`, `page_size`, `status`, `queue`, `step`, `type`, `priority` | projected item rows from `store.list()` | shipped read-only |
 | `/transcript/<basename>` | `GET` plain-text bytes of one step transcript named by a plain basename | `<state_dir>/steps/<basename>` via confined lookup in `src/sofa/dashboard.py` | shipped read-only |
-| `/api/control` | `POST` JSON: the accepted action and the state it produced | controller, ledger and decision entry points under "Control semantics" | planned M2, no control code shipped |
+| `/api/control` | `POST` JSON (or the served form encoding, redirecting `303` to the previous local page): the accepted action and the state it produced | controller, ledger and decision entry points under "Control semantics" via `ControlSurface` in `src/sofa/dashboard_control.py` | shipped M2 |
 
 **Freshness rule (implemented for M1):** each page and API request rebuilds the snapshot from the
 store, controller and ledger instead of serving one captured launch-time mapping. `serve` and
@@ -169,10 +176,12 @@ state. `/transcript/<basename>` is the transcript read: it resolves one plain fi
 under `<state_dir>/steps`, not a caller path and not a ledger id. A ledger-id-addressed transcript
 lookup, if needed for Inspector navigation, belongs to a later read projection and is a gap below.
 
-Target method and error contract: an unknown path answers `404`; a non-`GET` request to a read
-route or a non-`POST` request to `/api/control` answers `405`; there is no catch-all. The shipped
-read handler defines `GET` only, so `BaseHTTPRequestHandler` currently answers an unsupported method
-with `501`; aligning it to the target `405` is an M1 gap, not a shipped claim.
+Method and error contract: an unknown path answers `404`; a non-`GET` request to a read route or
+a non-`POST` request to `/api/control` answers `405` with an `Allow` header (`GET` for read routes,
+`POST` for control), and there is no catch-all. A control request with a bad/missing token or a
+foreign `Origin` answers `403`; malformed JSON, missing `action`/`reason` and delegate refusals
+answer `400` with `{"ok": false, "error": ...}`. Every validation rejection happens before any
+delegate is called.
 
 ## Serving
 
@@ -216,9 +225,10 @@ reading is stated here rather than left to inference.
 
 The handler mutates no store, no ledger and no file. It opens the store, the ledger and the
 transcript root for reading only, and a read failure is rendered as an error, never repaired.
-`/api/control` writes nothing itself: it calls the entry point named under "Control semantics",
-and that entry point performs the only durable write, under its own guards. A handler that wrote
-on its own would be a second write path, and this design refuses one.
+`/api/control` writes nothing itself: it calls the entry point named under "Control semantics"
+through `ControlSurface` in `src/sofa/dashboard_control.py`, and that entry point performs the
+only durable write, under its own guards. A handler that wrote on its own would be a second write
+path, and this design refuses one.
 
 ### no secrets
 
@@ -246,9 +256,13 @@ resume reach the controller and the ledger directly, and a relaunch they trigger
 
 ## Control semantics
 
-`/api/control` is the M2 target, not shipped code. It carries one action name in the body. An
-unknown action name, a missing action or a missing reason is rejected before any delegate is
-called. Every action delegates, and the delegate is the only code that changes state.
+`/api/control` is shipped in M2. It carries one action name in the body (JSON, or the same fields
+from the rendered HTML forms with a form-encoded body). An unknown action name, a missing action
+or a missing reason is rejected before any delegate is called. Every action delegates, and the
+delegate is the only code that changes state. JSON callers authenticate with the
+`X-Sofa-Control-Token` header; rendered forms carry the same per-process token in a hidden field
+and redirect `303` to the local previous page on success. A foreign or cross-site `Origin`/
+`Sec-Fetch-Site` is refused; no CORS headers are sent.
 
 | Action | Delegates to |
 | --- | --- |
@@ -257,10 +271,17 @@ called. Every action delegates, and the delegate is the only code that changes s
 | `stop` | `stop_controller` in `src/sofa/controller.py` — a graceful drain |
 | `restart` | `stop_controller`, then `launch`, both in `src/sofa/controller.py` — drain, then relaunch |
 | `decide` | `decide` in `src/sofa/decisions.py` — the operator `decide` entry point; the answer is the operator's own text |
+| `guidance` | `record_operator_guidance` in `src/sofa/decisions.py` — records steering guidance on the work item for delivery at the next step boundary |
+| `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
 
-Steering guidance and observer-retrospective requests are delivered at a step boundary, not
-mid-turn: the console records them for the resumed step, and the step prompt carries them. A
-running turn is never injected with new text.
+The control surface records the console's pause as an `operator pause: <reason>` ledger pause so
+`resume` can distinguish it from a budget or reconciliation pause, and `resume` refuses any pause
+the console did not set. Steering guidance and observer-retrospective requests are delivered at a
+step boundary, not mid-turn: the console records them on the work item
+(`metadata.sofa.operator_guidance` / `metadata.sofa.operator_retrospective`, excluded from the
+planning-input digest), and `operator_boundary_note` in `src/sofa/runner.py` carries them in the
+next step prompt in both the planning and delivery paths. A running turn is never injected with new
+text.
 
 A resume the ledger refuses (`unreconciled request`, an active reservation, a pause another actor
 set) is returned to the caller as a refusal. The console reports it; it never retries into a guard
@@ -271,10 +292,17 @@ Restart is a launch, and a launch is a gated action: the console returns what `l
 
 ## User interface and screens
 
-The shipped `/` page is one flat snapshot with tables and no tabs, sidebar, graph or editing
-control. The target console has a common server-rendered header with a horizontal tab list; every
-tab is a URL-addressable Python page, and configurable graph panels use local Chart.js. All
-screens below are proposals for M1–M3 unless marked shipped.
+The shipped console has a common server-rendered header with a horizontal tab list; every tab is
+a URL-addressable Python page, and configurable graph panels use local Chart.js. M2 ships
+controller controls on System Status, waiting-decision forms on Inbox, guidance and retrospective
+forms on In Progress, and no JavaScript control bridge (forms POST directly to `/api/control`).
+All screens below are proposals for M1–M3 unless marked shipped.
+
+- **Formatting and identity (shipped):** numeric table cells are right-aligned with tabular
+  figures and thousands separators; decimal values are aligned by right-aligned tabular digits;
+  currency uses a `$` prefix with two fractional digits normally and up to four when token-cost
+  precision requires; tables show the title and never task or issue ids as visible content
+  (ids carry only hidden form fields or API keys).
 
 - **Current System Status** — controller running/stopped/unreachable, launch/shutdown controls
   (M2), alarms, input queue size, in-progress work, done count, current agent count, budget status
@@ -320,10 +348,10 @@ Cross-cutting UI gaps that must be resolved before these screens are designed in
 - **Pagination and selection (decided).** List screens use server-side page/filter query
   parameters from the start, with page and filter state in the URL even for the current
   hundred-item scale.
-- **Security of future controls.** A local control route with no authentication must not be
-  reachable cross-origin from another web page; the M2 design must explicitly address origin/
-  CSRF binding around the loopback listener, not assume loopback alone is sufficient once writes
-  exist.
+- **Control security (shipped in M2).** The loopback listener has no remote authentication and
+  assumes one trusted local operator; the control route requires a per-process token plus
+  same-origin `Origin`/`Sec-Fetch-Site` checks and sends no CORS headers, so another web page
+  cannot drive writes cross-origin. Remote/multi-user authentication remains out of scope.
 
 ## Design gaps
 
@@ -361,10 +389,10 @@ These are open decisions or missing capabilities, not silently assumed behavior:
 8. **Service packaging.** Decided for the MVP: manual `sofa dashboard` start and Ctrl-C stop.
    OS service/autostart, single-instance and port persistence, log rotation and launch at boot are
    deferred unless the requirement changes; packaging across Windows/Linux/macOS is not verified.
-9. **Route error and concurrency semantics.** The shipped handler implements `GET` only (default
-   `501` for other methods) while the target contract asks for `405`; the loopback HTTP server
-   handles connections in threads with no shared request state, but write-action concurrency
-   against the controller is delegated and untested until M2.
+9. **Route error and concurrency semantics.** The handler answers `405` for the wrong method on a
+   known route and `404` for an unknown path; the loopback HTTP server handles connections in
+   threads with no shared request state, while write-action concurrency against the controller and
+   ledger is delegated and relies on the delegates' own guards.
 10. **Alarms, graphs, event annotations and experiment read path.** They require an event/metric
     series and a read route that do not exist; `src/sofa/experiment_report.py` has a computation
     but no HTTP path. They stay in M3 until the series design is written.
@@ -410,13 +438,14 @@ behind.
 
 ## Rollback
 
-The shipped read slice and the planned action slice are independent, so rollback is per slice.
+The read slice and the action slice are independent, so rollback is per slice.
 Removing the read routes and `serve` restores the prior CLI-only dashboard (`build`/`render` and
-`sofa dashboard --json`), with no persisted format or ledger schema change. Removing the planned
-`/api/control` route and its delegation is a separate rollback: it removes the action surface and
-leaves the read pages untouched, because every action already exists as an entry point with its
-own callers. Removing the module and its assets restores the prior state for the read pages the
-same way. Nothing in this design adds a migration or rewrites store/ledger records.
+`sofa dashboard --json`), with no persisted format or ledger schema change. Removing the
+`/api/control` route, `src/sofa/dashboard_control.py` and its delegation is a separate rollback:
+it removes the action surface and leaves the read pages untouched, because every action already
+exists as an entry point with its own callers. Removing the module and its assets restores the
+prior state for the read pages the same way. Nothing in this design adds a migration or rewrites
+store/ledger records.
 
 ## Contract tests
 
@@ -477,10 +506,10 @@ named scope replaces it. No bullet is silently dropped.
 | §3b running agents per project, queue and model, with concurrency limits, retries and rate-limit status | deferred | shipped snapshot lists active-step issue/log paths and controller state only; per-queue/model cuts, limits, retry-in-progress and rate-limit status need a controller-status projection owned by M1/M2 |
 | §3b budget forecast: spend rate against budget remaining | deferred | needs a spend-rate series over a period; no recorded rate field is verified; owner: M3 metrics work item |
 | §3b bottleneck (Theory of Constraints) | deferred | a bottleneck verdict needs queue wait time measured over a period; the ledger records no such series, so the read panels show single-point age only; owner: M3 metrics work item |
-| §3c look at a running agent and enter steering guidance | corrected | inspection is met by active-step descriptors and `/transcript/<basename>`; mid-turn steering is a real steering gap — guidance is delivered only at a step boundary, so M2 records it for the resumed step and ships no mid-turn injection button |
+| §3c look at a running agent and enter steering guidance | corrected | inspection is met by active-step descriptors and `/transcript/<basename>`; M2 records guidance on the item through `record_operator_guidance` and carries it at the next step boundary; mid-turn injection remains the steering gap |
 | §3c inspect past steps | met | shipped `/transcript/<basename>` serves one confined plain-text step transcript from `<state_dir>/steps`; active-step descriptors name the log path |
-| §3c trigger observer retrospectives, leave a human retrospective | deferred | `decide` in `src/sofa/decisions.py` is the planned M2 delegate, but no control route ships yet and the console has no retrospective trigger today; owner: M2 |
-| §3c pause, stop or restart a running agent | deferred | delegation table under "Control semantics" defines the M2 target; the shipped slice has no control code yet |
+| §3c trigger observer retrospectives, leave a human retrospective | met | M2 ships the `retrospective` control action (`request_operator_retrospective`) and carries the request plus optional human retrospective in the next step prompt; a separately scheduled observer step remains M3 |
+| §3c pause, stop or restart a running agent | met | M2 ships `/api/control` with delegated `pause`, `resume`, `stop` and `restart` actions and controller controls on the System Status tab |
 | §3d tasks and issues per priority per hour, day, week, month | deferred | no historical rollup exists in the shipped read paths; owner: M3 metrics work item |
 | §3d waste reporting at issue level | deferred | report has failed/transient counts but no issue-level rework/waste cost projection; owner: M3 metrics work item |
 | §3d dollars per issue, workflow and task | deferred | ledger cost is read only by provider/model; per-issue/workflow/task attribution needs an M3 projection |
@@ -489,7 +518,7 @@ named scope replaces it. No bullet is silently dropped.
 | §3d unit test coverage | deferred | no recorded coverage field is verified; owner: M3 metrics work item |
 | §3d time from intake to merge, and the share of merged changes that later needed a fix | deferred | no verified field pair for intake time and later fix; owner: M3 metrics work item |
 | §3e running and completed experiments with measures, sample size and result | deferred | `src/sofa/experiment_report.py` computes the summary from a frozen checkpoint, but no HTTP read path serves it yet; owner: M3 metrics work item |
-| §4a Inbox for operator input: ordered questions/approvals, consequences, owners, deadlines, reminders, channels, recorded answers | deferred | no inbox projection or channel adapter is designed in this slice; M2 adds `decide` behind `/api/control`, M3 owns reminders/escalation/multi-channel and richer inbox lists |
+| §4a Inbox for operator input: ordered questions/approvals, consequences, owners, deadlines, reminders, channels, recorded answers | corrected | M2 ships waiting-decision rows and one-action `decide` through `/api/control`; consequences/blocked-work ordering, reminders/escalation, multi-channel adapters and richer inbox projections remain M3 |
 | §4b Explore the system in a model conversation; sidebar agent | deferred | decided as a browser frontend for one dashboard-managed OpenCode child process, POST page-context updates with SSE replies, and operator-confirmed delegated writes; context schema and bridge threat model remain open; owner: M3 |
 
 A met row names the read path or delegate that carries it; a deferred row names its owner; a
@@ -510,36 +539,39 @@ working:
   dashboard-managed OpenCode bridge on tab/page changes while replies stream over SSE.
 - **Stage 2 — Inbox read-only:** render open questions and approvals from existing decision/store
   projections with links and consequences, no mutation controls yet.
-- **Stage 3 — Inbox interactions:** add delegate-backed answers, refreshes and recorded audit
-  trail through `/api/control`.
+- **Stage 3 — Inbox interactions (shipped in M2):** delegate-backed waiting-decision answers through
+  `/api/control`, with the recorded decision audit trail owned by `decisions.decide`.
 - **Stage 4 — Remaining screens:** System Status, Inputs, In Progress, Completed Work, Experiments
   and Settings in priority order, each after its read projection and pagination/latency check;
-  graphs and event series stay in M3.
+  graphs and event series stay in M3. System Status and In Progress now carry the M2 control
+  forms; the remaining screens' read projections are still M3 work.
 
 ## Delivery phases
 
-Three phases, each its own work item with its own risk assessment. The read-only slice
+Three phases, each its own work item with its own risk assessment. The M1 read-only slice
 (`build`, `render`, `make_server`, `serve`, the tab pages, per-request rebuild, `/api/snapshot`,
-`/api/items`, `/transcript/<basename>` in `src/sofa/dashboard.py`) is the part that already ships;
-remaining M1 work is the missing store/controller/ledger projections and richer panel content,
-route method semantics and latency measurements. This design change adds no control code, no HTTP
-control handler and no `/api/control` route.
+`/api/items`, `/transcript/<basename>` in `src/sofa/dashboard.py`) and the M2 control slice
+(`/api/control`, delegation, origin/CSRF binding, Inbox/In Progress controls and operator notes)
+ship. The M1 slice shipped no control code; M2 now adds the control route while leaving the
+read-only handler boundary intact.
 
 - **M1 — read-only panels.** The URL-addressable tab pages and their error semantics, per-request
   snapshot rebuild, paginated/filterable `/api/items` and tab lists with URL state, the loopback
   listener, and the read panels for system status, inputs, in-progress work, completed work, inbox
   and step transcripts. Risk: medium — several files in one component, no public API and no
   persisted format change.
-- **M2 — control routes.** `/api/control` with the delegation table above, the gate decision,
-  explicit origin/CSRF protection for the local control surface, and the step-boundary delivery of
-  guidance and observer-retrospective requests. Risk: high — caller-visible behaviour and a
-  coordinated rollback with the controller; the human gate applies.
+- **M2 — control routes (shipped).** `/api/control` with the delegation table above, the gate
+  decision, explicit origin/CSRF protection for the local control surface, and the step-boundary
+  delivery of guidance and observer-retrospective requests. Risk: high — caller-visible behaviour
+  and a coordinated rollback with the controller; the human gate applies. The handler delegates
+  through `ControlSurface` in `src/sofa/dashboard_control.py`; rendered forms use plain POSTs and
+  `303` redirects, so no client JavaScript bridge is needed for controls.
 - **M3 — metrics, experiments and assistant.** Configurable Chart.js graphs with goal lines and
   event annotations, alarms with their own worker, budget attribution/forecast series, the
   experiment read path over `src/sofa/experiment_report.py`, the browser sidebar frontend to the
   dashboard-managed OpenCode child (POST context updates, SSE replies, confirmed delegated
   writes), and the deferred §3d series. Risk: high — new components and a new event series.
 
-M2 and M3 are named so a reader sees the intended order; neither is promised as done here. The
-per-agent steering gap named in the matrix stays a gap until one of those phases states how
-guidance reaches a running turn.
+M2 is shipped as described above; M3 remains planned so a reader sees the intended order. The
+per-agent steering gap named in the matrix stays a gap until a later phase states how guidance
+reaches a running turn.

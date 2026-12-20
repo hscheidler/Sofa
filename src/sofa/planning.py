@@ -141,6 +141,7 @@ RUNNER_OWNED = frozenset({
     "decision", "decisions", "park_reason", "failed_run", "plan", "planned_tasks", "diagnostics",
     "done_criteria", "design", "design_revisions", "assessment", "classification_observation",
     "reproduction", "work_class", "disposition", "evidence", "scope_check", "problem", "research_carry",
+    "operator_guidance", "operator_retrospective",
 })
 
 

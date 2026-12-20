@@ -484,6 +484,63 @@ def answer(store, gate_id, action, actor, reply):
     return decide(store, waiter, gate_id, action, actor, reply, now=now)
 
 
+MAX_OPERATOR_NOTES = 20
+MAX_OPERATOR_NOTE_CHARS = 4000
+
+
+def _operator_actor(actor):
+    """The operator name recorded on a console note; a trusted local operator has no session."""
+    return text(actor, "actor") if isinstance(actor, str) and actor.strip() else "operator"
+
+
+def _sofa_metadata(item):
+    metadata = item.get("metadata")
+    need(isinstance(metadata, dict), "item metadata is not a mapping")
+    sofa = metadata.setdefault("sofa", {})
+    need(isinstance(sofa, dict), "item metadata.sofa is not a mapping")
+    return metadata, sofa
+
+
+def record_operator_guidance(store, item_id, guidance, actor="operator"):
+    """Record step-boundary steering guidance on one work item.
+
+    Guidance is never injected into a running turn: it lives on the item and is carried by the
+    next step prompt built at a step boundary. The list is bounded so a console cannot grow an
+    item without limit.
+    """
+    message = text(guidance, "guidance").strip()[:MAX_OPERATOR_NOTE_CHARS]
+    entry = {"text": message, "actor": _operator_actor(actor), "at": utcnow().isoformat()}
+    with writer(store):
+        item = store.issue(item_id)
+        need(item.get("status") != "closed", "item is closed")
+        metadata, sofa = _sofa_metadata(item)
+        existing = sofa.get("operator_guidance")
+        entries = list(existing) if isinstance(existing, list) else []
+        entries.append(entry)
+        sofa["operator_guidance"] = entries[-MAX_OPERATOR_NOTES:]
+        store.update(item_id, metadata=metadata)
+    return entry
+
+
+def request_operator_retrospective(store, item_id, reason, human="", actor="operator"):
+    """Record an operator retrospective request for delivery at the next step boundary.
+
+    The request stays on the item until an operator replaces or clears it; the next prompt asks
+    the step to include an observer perspective and carries any human retrospective verbatim.
+    """
+    message = text(reason, "reason").strip()[:MAX_OPERATOR_NOTE_CHARS]
+    human_text = human.strip()[:MAX_OPERATOR_NOTE_CHARS] if isinstance(human, str) else ""
+    entry = {"reason": message, "human": human_text, "actor": _operator_actor(actor),
+             "at": utcnow().isoformat()}
+    with writer(store):
+        item = store.issue(item_id)
+        need(item.get("status") != "closed", "item is closed")
+        metadata, sofa = _sofa_metadata(item)
+        sofa["operator_retrospective"] = entry
+        store.update(item_id, metadata=metadata)
+    return entry
+
+
 def _stamp(value):
     """Read one ISO stamp, refusing a value the decision clock cannot be compared with.
 
