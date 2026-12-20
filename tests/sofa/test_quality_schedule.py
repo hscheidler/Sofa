@@ -13,7 +13,7 @@ QUALITY_STEPS = (
 )
 
 QUALITY_PROCESSES = {
-    "code-quality-heatmap": ("compute-heatmap", "internal-enhancements"),
+    "code-quality-heatmap": ("compute-heatmap", "closed-successful"),
     "quality-review-scan": (
         "rank-quality-areas -> select-review-skill -> review-quality-area -> file-quality-issue",
         "internal-issues",
@@ -45,7 +45,7 @@ class QualityScheduleTests(unittest.TestCase):
 
         self.assertEqual(steps["compute-heatmap"]["mechanism"], "compute")
         self.assertEqual(steps["compute-heatmap"]["role"], "sensor")
-        self.assertEqual(steps["compute-heatmap"]["writes_to"], "internal-enhancements")
+        self.assertNotIn("writes_to", steps["compute-heatmap"])
         self.assertEqual(steps["file-quality-issue"]["mechanism"], "model")
         self.assertEqual(steps["file-quality-issue"]["skill"], "generate-refactoring")
         for step in QUALITY_STEPS[1:]:
@@ -79,7 +79,7 @@ class QualityScheduleTests(unittest.TestCase):
         steps = profile["steps"]
         self.assertEqual(
             steps["compute-heatmap"]["requires"],
-            ["defect_fixes", "open_defects", "change_history", "smell_maps"])
+            ["repository", "smell_skills", "project_memory"])
         for step, cost, requires in (
                 ("rank-quality-areas", "m", ["statistics", "project_memory"]),
                 ("select-review-skill", "s", ["project_memory"]),
