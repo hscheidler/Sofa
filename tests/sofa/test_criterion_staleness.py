@@ -316,8 +316,56 @@ class ContextCase(unittest.TestCase):
             self.assertIn(key, block)
 
 
+class VerificationPersistenceCase(unittest.TestCase):
+    """Review finding verification-persistence-unpinned: a verify-done turn stores the staleness block
+    in impl['verification'] beside the verdicts it already persists.
+
+    Red if the `verification.setdefault("criterion_staleness", ...)` line at the verify-done accept site
+    is dropped or renamed: the stored record then carries no block and the lookup raises, so the
+    persisted verification keeps this sensor.
+    """
+
+    def _worker(self):
+        import sofa.implement as implement_module
+
+        worker = implement_module.Worker.__new__(implement_module.Worker)
+        worker.git = lambda *a, **k: "head"
+        worker.integrity_boundary = lambda *a, **k: "head^"
+        worker.test_integrity = lambda *a, **k: "sensors-intact"
+        return worker
+
+    def test_verify_done_turn_persists_the_staleness_block(self):
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c6p", "mod.py:1 keeps FLOOR = 2 per token")]
+        m = {
+            "done_criteria": criteria,
+            "touchpoints": ["mod.py"],
+            "impl": {
+                "base": "head",
+                "head": "head",
+                "implement_head": "head",
+                "guards": [{"criterion": "c6p", "path": "mod.py", "case": "GuardCase.test_floor"}],
+                "guard_proofs": [{"criterion": "c6p", "case": "GuardCase.test_floor", "proof": "pass"}],
+            },
+        }
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        out = {
+            "integrity": "sensors-intact",
+            "criteria": [{"id": "c6p", "verdict": "pass", "evidence": "mod.py:1 keeps FLOOR = 2"}],
+        }
+        with mock.patch("sofa.implement.check_verification", return_value=True):
+            nxt = self._worker().apply_model_step(task, m, "verify-done", out, tree)
+        self.assertEqual(nxt, "verify-quality")
+        block = m["impl"]["verification"]["criterion_staleness"]
+        for key in ("head", "notes", "checked", "skipped"):
+            self.assertIn(key, block)
+        self.assertEqual(block["notes"], [])
+
+
 class CapCase(unittest.TestCase):
     """Design boundary: cited paths cap at CITATION_MAX and 200KB per file."""
+
 
     def test_paths_past_the_cap_and_oversized_files_skip_not_checked(self):
         tree = _make_tree({"mod.py": "value = 1\n"})
