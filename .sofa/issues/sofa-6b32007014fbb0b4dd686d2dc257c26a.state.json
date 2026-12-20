@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6b32007014fbb0b4dd686d2dc257c26a",
-  "rev": 61,
+  "rev": 79,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7450bc33c8559a18df7a82ae",
-    "expires": 1797751997.4308736
+    "token": "1c72dddd9ad6f5a12c34847d",
+    "expires": 1797754232.156125
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-6b32007014fbb0b4dd686d2dc257c26a",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-verify-done",
+    "sofa:retry:implement.verify-done:1"
   ],
-  "updated": "2026-12-20T06:41:29Z",
+  "updated": "2026-12-20T07:10:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -49,9 +50,16 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "! grep -n 'FROM runs' src/sofa/runner.py",
-          "expected": "Grep half: exit 0, no matches \u2014 runner.py names no runs-table SQL. Unit-test half unchanged: PriorSessionSeamTests guards in tests/sofa/test_runner_prior_session_seam.py prove `_prior_model_session` calls the new Ledger method `prior_runs(item, step, run)` and resumes a session for a prior failed run, so the runner never names tables, columns, state literals or rowid ordering.",
-          "artifact": "src/sofa/runner.py"
+          "artifact": "src/sofa/runner.py",
+          "check": "grep -n 'FROM runs' src/sofa/runner.py",
+          "expected": "exit 1, no matches \u2014 runner.py names no runs-table SQL (grep exits 1 when nothing matches; no `!` prefix in the command, negation carried by expected)"
+        },
+        {
+          "id": "c1-unit",
+          "kind": "executable",
+          "artifact": "tests/sofa/test_runner_prior_session_seam.py",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, all cases pass \u2014 PriorSessionSeamTests proves `_prior_model_session` calls the new Ledger method `prior_runs(item, step, run)` and resumes a session for a prior failed run, so the runner never names tables, columns, state literals or rowid ordering; PriorRunsQueryTests pins the ledger's runs-table vocabulary"
         }
       ],
       "required_links": [
@@ -2713,57 +2721,48 @@
         "guards": [
           {
             "criterion": "c1",
-            "path": "tests.sofa.test_runner_prior_session_seam",
+            "path": "tests/sofa/test_runner_prior_session_seam.py",
             "case": "tests.sofa.test_runner_prior_session_seam.PriorSessionSeamTests.test_prior_model_session_queries_the_ledger_method_and_resumes_the_prior_failed_session",
-            "wrong_change": "The coordinator bypasses the narrow ledger lookup and hand-writes SQL against the ledger's private runs table (table name, item/step columns, failed/cancelled state literals, rowid ordering, pin decoding) instead of calling prior_runs(item, step, run): against the reverted implementation the supplied ledger double has no transaction surface, the lookup raises and is swallowed, resumed comes back None, and the resumed-session/prior-run assertions fail.",
-            "evidence": "Registered case in the supplied inventory at head b6da395e. Runner-executed differential proof recorded pass: red at reverted base 5e48db9 (lookup swallowed, no resume), green at head. Carries c1's unit half; the grep half (! grep -n 'FROM runs' src/sofa/runner.py) is the executable half of the same criterion."
+            "wrong_change": "`_prior_model_session` regresses to opening `ledger.transaction()` and hand-writing SQL against the ledger's `runs` table (table name, columns, state literals, rowid ordering) instead of asking `ledger.prior_runs(item, step, run)` for already-decoded records; a ledger schema/state rename then silently stops session resume.",
+            "evidence": "Differential: at base 5e48db9 the double `LedgerQueryDouble` has no transaction surface, the lookup raises and the `except Exception` swallows it, so `resumed` is None and `ledger.calls` is empty \u2014 case red; at head b6da395 the double's `prior_runs` is called and `('ses_prev123', home-run-prev-0, 'run-prev')` is returned \u2014 case green. The base implementation is exactly the named wrong change, so the differential proof is the mutation proof here."
           },
           {
-            "criterion": "c1-unit-half",
-            "path": "tests.sofa.test_runner_prior_session_seam",
+            "criterion": "c1",
+            "path": "tests/sofa/test_runner_prior_session_seam.py",
             "case": "tests.sofa.test_runner_prior_session_seam.PriorSessionSeamTests.test_resume_skips_non_resumable_rows_and_uses_the_decoded_pin",
-            "wrong_change": "Dropping or weakening the resumable error-class filter so a session from a work-contract failure is reused: the non-resumable row now owns its own home-run-blocked-0 directory, so with the filter removed ses_blocked would be returned first and the ses_good/run-prev assertions fail. Also pins the decoded-record contract: the ledger record carries an already decoded pin mapping, so a mutant that re-decodes it fails.",
-            "evidence": "Registered case at head. Review finding seam-guard-error-class-filter-masked is fixed at head (supplied test file creates state/home-run-blocked-0 beside home-run-prev-0, so the home.is_dir() check no longer masks the filter); assertion strength kept, coverage widened. Runner-executed differential proof recorded pass: red at reverted base, green at head."
-          },
-          {
-            "criterion": "c1-unit-half",
-            "path": "tests.sofa.test_runner_prior_session_seam",
-            "case": "tests.sofa.test_runner_prior_session_seam.PriorSessionSeamTests.test_lookup_fault_still_returns_none",
-            "wrong_change": "A ledger lookup fault propagates out of _prior_model_session (an optimisation resume aborts dispatch) instead of degrading to None.",
-            "evidence": "Registered case at head, green at head. A plain base-versus-head differential cannot prove this guard and was the recorded weak proof of the failed previous attempt: the reverted base honours the same None-on-fault promise through its transaction path, so the case is green at base too and the prior run saw the suite fail only on the sibling cases. The exact mutation below is the deterministic proof (fast path): with the swallow turned into a re-raise, the exploding double's RuntimeError escapes _prior_model_session and assertIsNone fails. Kept declared so verify-done sees the fault-tolerance pin, not dropped as unprovable.",
+            "wrong_change": "The resumable error-class filter is dropped or widened, so a session recorded on a work-contract failure (`run-blocked`, class `work-contract`) is reused for the next attempt instead of only model/provider-class failures.",
+            "evidence": "Finding seam-guard-error-class-filter-masked fix is present at head: the case now creates `state/home-run-blocked-0` beside `home-run-prev-0`, so `home.is_dir()` no longer masks the filter; only the `error_class in resumable` filter keeps `ses_blocked` out. Dropping the filter makes the case return `ses_blocked` and `assertEqual(resumed[0], 'ses_good')` fails. Also red at base (lookup swallowed, no resume).",
             "mutation": {
               "path": "src/sofa/runner.py",
-              "old": "    except Exception:  # noqa: BLE001 - a resumed-session lookup is an optimisation, never a dispatch failure\n        return None",
-              "new": "    except Exception:  # noqa: BLE001 - a resumed-session lookup is an optimisation, never a dispatch failure\n        raise"
+              "old": "if not isinstance(row, dict) or row.get(\"error_class\") not in resumable:",
+              "new": "if not isinstance(row, dict):"
             }
           },
           {
-            "criterion": "c1",
-            "path": "tests.diwan.test_ledger_prior_runs",
+            "criterion": "c1-unit",
+            "path": "tests/diwan/test_ledger_prior_runs.py",
             "case": "tests.diwan.test_ledger_prior_runs.PriorRunsQueryTests.test_prior_runs_returns_only_this_item_and_step_failed_or_cancelled_records_excluding_the_current_run_newest_first",
-            "wrong_change": "A wrong change in the ledger's query vocabulary or keying: renaming the runs table or its item/step columns, dropping the item or step match, widening the state filter beyond failed and cancelled (returning done or reserved rows), or losing the exclusion of the current run. The guard seeds rows differing in exactly one axis and asserts the returned run-id order, so any of these fails.",
-            "evidence": "Registered case at head. Runner-executed differential proof recorded pass: red at reverted base (no Ledger.prior_runs method exists there), green at head. Pins the promise in PRIOR_RUNS_QUERY's comment that a schema or state rename breaks a ledger test, which no pre-existing case did."
+            "wrong_change": "The ledger's narrow query drops the `cancelled` state literal, the current-run exclusion, the item/step match or the newest-first ordering, so the coordinator misses resumable records or resumes the wrong attempt.",
+            "evidence": "Differential: at base `Ledger.prior_runs` does not exist, so the case errors; at head it passes against a real SQLite ledger (`run-c`/`run-a`, newest first, `run-current` excluded, `done`/`reserved` and other item/step rows excluded).",
+            "mutation": {
+              "path": "src/diwan/__init__.py",
+              "old": "AND state IN ('failed','cancelled')",
+              "new": "AND state IN ('failed')"
+            }
           },
           {
-            "criterion": "c1",
-            "path": "tests.diwan.test_ledger_prior_runs",
+            "criterion": "c1-unit",
+            "path": "tests/diwan/test_ledger_prior_runs.py",
             "case": "tests.diwan.test_ledger_prior_runs.PriorRunsQueryTests.test_prior_runs_decodes_the_pin_and_carries_pin_none_for_an_undecodable_pin",
-            "wrong_change": "Returning the raw stored pin text instead of the already decoded mapping, or dropping the tolerance that an undecodable pin becomes pin=None: a resume that trusted a half-parsed pin would hand the transport a session id nobody issued. The guard asserts the decoded mapping for a valid pin and None for an undecodable one, so both wrong changes fail.",
-            "evidence": "Registered case at head. Runner-executed differential proof recorded pass: red at reverted base, green at head. Pins the decode contract decode_prior_runs owes the coordinator's resume."
-          },
-          {
-            "criterion": "c1",
-            "path": "tests.diwan.test_ledger_prior_runs",
-            "case": "tests.diwan.test_ledger_prior_runs.PriorRunsQueryTests.test_prior_runs_returns_at_most_the_newest_eight_records",
-            "wrong_change": "Dropping the newest-first ordering or the limit of eight retained attempts: older attempts resurface ahead of the newest or the lookup grows unbounded. The guard seeds nine failed records and asserts exactly the newest eight in reverse insertion order, so any ordering or cap wrong change fails.",
-            "evidence": "Registered case at head. Runner-executed differential proof recorded pass: red at reverted base, green at head. Pins the lookup bound the coordinator relies on when several prior attempts exist."
+            "wrong_change": "The ledger returns raw JSON pin strings (or raises / drops the row) instead of already-decoded pins with `pin=None` for an undecodable pin, pushing the serialization back into the runner or handing it a session nobody issued.",
+            "evidence": "Differential: red at base (no `prior_runs` method), green at head; pins the decoded-record shape (`pin` is the decoded dict, undecodable pin is `None`) that the seam contract promises."
           }
         ],
         "implement_head": "7cda4013423fea695e6204a29b51468c49d2c83f",
         "corrections": 2,
         "guard_proof_carry": {
           "head": "b6da395e6e52659e986cc12b31aac020098037cf",
-          "digest": "37869f15b14c406e1a2a4b0b89dd349521171e5d24d5c4dcb010e2b01cedf569",
+          "digest": "8ed2c2e1fe880fe3f69893e134c435cad96eb91bbcb53a4a5e3051ba8eb7c513",
           "proofs": [
             {
               "criterion": "c1",
@@ -2775,17 +2774,8 @@
               "detail": "the guard case failed with the implementation reverted to 5e48db9dc0cb"
             },
             {
-              "criterion": "c1-unit-half",
+              "criterion": "c1",
               "case": "tests.sofa.test_runner_prior_session_seam.PriorSessionSeamTests.test_resume_skips_non_resumable_rows_and_uses_the_decoded_pin",
-              "path": null,
-              "head": "b6da395e6e52659e986cc12b31aac020098037cf",
-              "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 5e48db9dc0cb"
-            },
-            {
-              "criterion": "c1-unit-half",
-              "case": "tests.sofa.test_runner_prior_session_seam.PriorSessionSeamTests.test_lookup_fault_still_returns_none",
               "path": "src/sofa/runner.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -2793,26 +2783,17 @@
               "head": "b6da395e6e52659e986cc12b31aac020098037cf"
             },
             {
-              "criterion": "c1",
+              "criterion": "c1-unit",
               "case": "tests.diwan.test_ledger_prior_runs.PriorRunsQueryTests.test_prior_runs_returns_only_this_item_and_step_failed_or_cancelled_records_excluding_the_current_run_newest_first",
-              "path": null,
-              "head": "b6da395e6e52659e986cc12b31aac020098037cf",
+              "path": "src/diwan/__init__.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 5e48db9dc0cb"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "b6da395e6e52659e986cc12b31aac020098037cf"
             },
             {
-              "criterion": "c1",
+              "criterion": "c1-unit",
               "case": "tests.diwan.test_ledger_prior_runs.PriorRunsQueryTests.test_prior_runs_decodes_the_pin_and_carries_pin_none_for_an_undecodable_pin",
-              "path": null,
-              "head": "b6da395e6e52659e986cc12b31aac020098037cf",
-              "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 5e48db9dc0cb"
-            },
-            {
-              "criterion": "c1",
-              "case": "tests.diwan.test_ledger_prior_runs.PriorRunsQueryTests.test_prior_runs_returns_at_most_the_newest_eight_records",
               "path": null,
               "head": "b6da395e6e52659e986cc12b31aac020098037cf",
               "proof": "pass",
@@ -2832,17 +2813,8 @@
             "detail": "the guard case failed with the implementation reverted to 5e48db9dc0cb"
           },
           {
-            "criterion": "c1-unit-half",
+            "criterion": "c1",
             "case": "tests.sofa.test_runner_prior_session_seam.PriorSessionSeamTests.test_resume_skips_non_resumable_rows_and_uses_the_decoded_pin",
-            "path": null,
-            "head": "b6da395e6e52659e986cc12b31aac020098037cf",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 5e48db9dc0cb"
-          },
-          {
-            "criterion": "c1-unit-half",
-            "case": "tests.sofa.test_runner_prior_session_seam.PriorSessionSeamTests.test_lookup_fault_still_returns_none",
             "path": "src/sofa/runner.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
@@ -2850,26 +2822,17 @@
             "head": "b6da395e6e52659e986cc12b31aac020098037cf"
           },
           {
-            "criterion": "c1",
+            "criterion": "c1-unit",
             "case": "tests.diwan.test_ledger_prior_runs.PriorRunsQueryTests.test_prior_runs_returns_only_this_item_and_step_failed_or_cancelled_records_excluding_the_current_run_newest_first",
-            "path": null,
-            "head": "b6da395e6e52659e986cc12b31aac020098037cf",
+            "path": "src/diwan/__init__.py",
             "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 5e48db9dc0cb"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "b6da395e6e52659e986cc12b31aac020098037cf"
           },
           {
-            "criterion": "c1",
+            "criterion": "c1-unit",
             "case": "tests.diwan.test_ledger_prior_runs.PriorRunsQueryTests.test_prior_runs_decodes_the_pin_and_carries_pin_none_for_an_undecodable_pin",
-            "path": null,
-            "head": "b6da395e6e52659e986cc12b31aac020098037cf",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 5e48db9dc0cb"
-          },
-          {
-            "criterion": "c1",
-            "case": "tests.diwan.test_ledger_prior_runs.PriorRunsQueryTests.test_prior_runs_returns_at_most_the_newest_eight_records",
             "path": null,
             "head": "b6da395e6e52659e986cc12b31aac020098037cf",
             "proof": "pass",
@@ -2884,26 +2847,26 @@
             {
               "id": "c1",
               "verdict": "unverifiable",
-              "evidence": "Two halves. Grep half unexecuted: runner record c1 status not-run, output empty, reason 'no shell command to run: check is empty or prose, a human must confirm it'. Bound check the runner did not execute -> unverifiable per verify rules; a pass would stand against that not-run record. Executed grep needs a shell; no step in this pipeline has one for a prose-wrapped check. Missing evidence: exit status and output of grep -n 'FROM runs' src/sofa/runner.py at head 7cda4013. Unit-test half verified by executed evidence: PriorSessionSeamTests cases present in collected inventory at head revision; full unfiltered suite green 2450/2450; both differential guard proofs failed with implementation reverted to 441bad5a548d (method differential, proof pass). Static head-source read, not a check: src/sofa/runner.py `_prior_model_session` imports diwan.prior_runs_of and names no table, column, state literal or rowid ordering; no 'FROM runs' string anywhere in supplied runner.py source. Exact change that would make it pass: rewrite c1.check as one runnable command the executor accepts (e.g. `! grep -n 'FROM runs' src/sofa/runner.py`), rerun at head, score on exit 0."
+              "evidence": "Bound check not executed: criterion record c1 status=not-run, reason 'no shell command to run: check is empty or prose' \u2014 runner executor did not recognize `! grep -n 'FROM runs' src/sofa/runner.py` as a runnable command, so grep half carries no executed exit at head b6da395. Unit half verified by executed evidence: PriorSessionSeamTests all three cases in collected inventory at head; full suite 2453/2453 green (exit 0); guard proofs pass \u2014 differential proofs red at reverted base 5e48db9 for test_prior_model_session_queries_the_ledger_method_and_resumes_the_prior_failed_session, test_resume_skips_non_resumable_rows_and_uses_the_decoded_pin, and all three PriorRunsQueryTests cases; mutation proof pass for test_lookup_fault_still_returns_none on src/sofa/runner.py. Static note only, not the check: head diff replaces the hand-written SQL in _prior_model_session (src/sofa/runner.py) with diwan.prior_runs_of -> Ledger.prior_runs, and supplied head source of src/sofa/runner.py contains no 'FROM runs' literal; a static read cannot serve as the check. Exact change that makes it pass: rewrite the criterion check in a runner-executable form (e.g. `grep -n 'FROM runs' src/sofa/runner.py` with expected 'exit 1, no matches', or `grep -c 'FROM runs' src/sofa/runner.py` expecting 0) so the runner executes it and the record carries command+exit; unit half is already green, so the criterion then passes."
             }
           ],
           "handover": {
-            "done": "Implementation head 7cda4013 verified where executable. Runner checks: lint exit 0, mypy exit 0, suite 2450/2450 green. Guards tests/sofa/test_runner_prior_session_seam.py PriorSessionSeamTests proven red at base by differential proof. Head sources read: diwan owns runs query via Ledger.prior_runs; runner.py `_prior_model_session` names no persistence details. Integrity sensors-intact: only new test file added.",
-            "remains": "c1 unverifiable: bound grep not executed, prose check not-runnable. Round fails per verify rules. Next round rewrites c1.check as runnable command, then reruns.",
-            "next": "Rewrite c1.check as a runnable command (e.g. `! grep -n 'FROM runs' src/sofa/runner.py`), rerun the criterion check at the new head.",
-            "decided": "c1 verdict unverifiable, not pass: runner record not-run, prose check, human confirmation required. Rejected pass on source reading: reading is not an executed check. Rejected fail: unit half verified by guards, inventory and green suite.",
-            "invariants": "Suite command stays unfiltered: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Guard file tests/sofa/test_runner_prior_session_seam.py protected. Touchpoints: src/sofa/runner.py, src/diwan/__init__.py, guard file.",
-            "verified": "Executed records: lint 0, mypy 0, suite 2450/2450, both differential guard proofs failed at revert 441bad5a548d. Read supplied head sources: runner.py has no 'FROM runs'; diwan `Ledger.prior_runs` + `prior_runs_of` hold the query.",
-            "assumed": "Inventory complete at head 7cda4013. Supplied diff is the whole implement diff. No other files changed."
+            "done": "Change verified as far as executed evidence reaches. src/sofa/runner.py _prior_model_session now calls diwan.prior_runs_of; Ledger.prior_runs added in src/diwan/__init__.py with PRIOR_RUNS_QUERY + decode_prior_runs. Guards green: tests/sofa/test_runner_prior_session_seam.py, tests/diwan/test_ledger_prior_runs.py, all in inventory at head b6da395, proofs pass.",
+            "remains": "c1 grep half has no executed record: `! grep -n 'FROM runs' src/sofa/runner.py` was recorded not-run ('check is empty or prose'). Criterion must be rewritten with a runner-executable check and re-run before the task can pass verification.",
+            "next": "Rewrite criterion c1 check to an executable form the runner accepts (e.g. `grep -n 'FROM runs' src/sofa/runner.py` expected exit 1 / no matches) and re-run criterion checks at head b6da395; expect exit 0 overall with zero matches.",
+            "decided": "c1 verdict=unverifiable, not pass: skill requires scoring from executed evidence only; grep half not executed, so pass would be refused on a not-run record. Not fail: no executed evidence contradicts the criterion; source read supports it. Chose unverifiable per skill rule 'whose bound check the runner did not execute'. Integrity=sensors-intact: base->head diff shows both test files as new files; seam-guard edit at 566364 is a declared scope_expansions path, judged for preserved coverage \u2014 assertions kept, coverage widened (added home-run-blocked-0 unpins the filter half).",
+            "invariants": "No edits by this step. Protected tests untouched by this step. Full-suite command unchanged: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Ledger owns runs-table SQL; runner names no tables, columns, state literals or rowid ordering. _prior_model_session keeps None-on-lookup-fault contract.",
+            "verified": "Read supplied head diff (base 5e48db9 -> head b6da395) and full head sources of src/sofa/runner.py and src/diwan/__init__.py. Runner-executed: lint ruff exit 0, mypy exit 0, full unfiltered suite 2453/2453 exit 0 at head; baseline 2447/2447 exit 0 at base \u2014 +6 cases = the six new guard cases, no new diagnostics, same commands. Guard proofs: 5 differential (red at reverted base) + 1 mutation (except-swallow -> raise, src/sofa/runner.py) all pass. Inventory at b6da395 lists all six guard cases.",
+            "assumed": "Static reading that src/sofa/runner.py at head holds no 'FROM runs' literal \u2014 grep half would pass if executed; unproven by any executed check. Behavior equivalence of decode path vs base JSON-on-the-fly decode inferred from diff reading, not executed beyond the suite. Scope and quality left to review steps; not judged here."
           },
           "retrospective": {
-            "fit": "Right-sized. One criterion, three files. Records decided the verdict.",
-            "missing": "No shell for c1 grep half. Runner not-ran the prose check.",
-            "wanted": "c1.check authored runnable at define-done. Executor-refusable string wasted the round.",
-            "cost": "Most effort reading head runner.py and diwan. Some rule re-derivation on not-run vs pass.",
-            "friction": "Prose-wrapped command in criterion check. Runner executor refused it; verifier left with the deciding burden.",
-            "cheaper": "unsure",
-            "notes": "Guards genuine sensors: differential proofs failed at revert 441bad5a548d. Suite grew 2447 to 2450, +3 guard cases, unfiltered green. Both scope expansions match the declared touchpoints; no silent widening. Diagnostics unchanged baseline to head."
+            "fit": "Right-sized. One criterion, one record, one decision. Reading diff and sources bounded.",
+            "missing": "No executed grep record for the grep half of c1; executor rejected `!`-prefixed negated command shape as prose, leaving no exit to score.",
+            "wanted": "Runner criterion executor supporting negated shell forms (`! cmd` or grep -c expecting 0), so text-absence sensors get executed records instead of not-run.",
+            "cost": "Effort went to reconciling the not-run record against rich green guard proofs and suite, and re-deriving the executed-evidence rule. No re-runs possible: no shell.",
+            "friction": "Criterion bundles two halves in one id (grep + unit tests); record covers the bundle but only unit half is executed, forcing unverifiable despite green proofs.",
+            "cheaper": "no",
+            "notes": "Change itself looks correct: seam moved behind Ledger.prior_runs, guards differential-proven red at base. Only the unexecutable check shape blocks the round."
           }
         },
         "prediction": {
@@ -3344,11 +3307,13 @@
           }
         },
         "review_responses": {
-          "adb0aab57dd82e2de0b58788bd2b9ce8ced7764e230396750c4e8d6d0c000320": "Head guard case now creates state/home-run-blocked-0; with that home present only the resumable error-class filter keeps ses_blocked out, so deleting the filter fails resumed[0] == \"ses_good\"."
+          "adb0aab57dd82e2de0b58788bd2b9ce8ced7764e230396750c4e8d6d0c000320": "Head guard creates state/home-run-blocked-0 inside test_resume_skips_non_resumable_rows_and_uses_the_decoded_pin, so home.is_dir() can no longer mask the resumable error-class filter; assertions unchanged, coverage widened. Evidence: head line `(state / (\"home-run-blocked\" + \"-\" + str(0))).mkdir()` in tests/sofa/test_runner_prior_session_seam.py."
         },
-        "referee_rounds": 1,
+        "referee_rounds": 3,
         "referee_questions": [
-          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: two halves. grep half unexecuted: runner record c1 status not-run, output empty, reason 'no shell command to run: check is empty or prose, a human must confirm it'. bound check the runner did not execute -> unverifiable per verify rules; a pass would stand against that not-run record. executed grep needs a shell; no step in this pipeline has one for a prose-wrapped check. missing evidence: exit status and output of grep -n 'from runs' src/sofa/runner.py at head 7cda4013. unit-test half verified"
+          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: two halves. grep half unexecuted: runner record c1 status not-run, output empty, reason 'no shell command to run: check is empty or prose, a human must confirm it'. bound check the runner did not execute -> unverifiable per verify rules; a pass would stand against that not-run record. executed grep needs a shell; no step in this pipeline has one for a prose-wrapped check. missing evidence: exit status and output of grep -n 'from runs' src/sofa/runner.py at head 7cda4013. unit-test half verified",
+          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: - grep half not scored. runner record c1: status not-run, reason 'no shell command to run: check is empty or prose'. no executed exit exists for `! grep -n 'from runs' src/sofa/runner.py`; static reading cannot substitute for the executed check. - missing evidence: executed grep at head b6da395 with no matches (negated check exits 0). runner must treat the `!`-prefixed command as executable and record it. - unit half verified from executed records. inventory at b6da395 lists all three priorsessi",
+          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: bound check not executed: criterion record c1 status=not-run, reason 'no shell command to run: check is empty or prose' \u2014 runner executor did not recognize `! grep -n 'from runs' src/sofa/runner.py` as a runnable command, so grep half carries no executed exit at head b6da395. unit half verified by executed evidence: priorsessionseamtests all three cases in collected inventory at head; full suite 2453/2453 green (exit 0); guard proofs pass \u2014 differential proofs red at reverted base 5e48db9 for te"
         ],
         "criteria_amendments": [
           {
@@ -3356,6 +3321,12 @@
             "root_cause": "c1.check is prose, not a command. Binding says '`grep -n ...` returns nothing, plus a unit test...' \u2014 runner executor needs a runnable string, recorded c1 not-run, reason 'no shell command to run'. Verify rules mark executed-check as unverifiable; pass would contradict not-run record. Evidence: verification.criteria c1 verdict unverifiable at head 7cda4013; grep half missing exit status and output. Unit-test half verified: suite 2450/2450 green, both guard differential proofs pass at revert 441bad5a548d. Implementation itself sound: supplied diff shows runner.py `_prior_model_session` calls `diwan.prior_runs_of`, no 'FROM runs' in runner source; guard file also fixes open finding seam-guard-error-class-filter-masked (mkdir home-run-blocked-0, scope expansion 5663640571). No exception needed; touchpoints already cover all changed paths.",
             "instruction": "Rewrite criterion c1.check as the runnable command `! grep -n 'FROM runs' src/sofa/runner.py` and rerun verify-done at head 7cda4013, keeping the unit-test half unchanged.",
             "at": "2026-12-20T06:04:51Z"
+          },
+          {
+            "round": 3,
+            "root_cause": "Same executor refusal, third round. c1.check = `! grep -n 'FROM runs' src/sofa/runner.py`. Runner record: status not-run, reason 'check is empty or prose'. Identical failure round 2 and round 3: `!` prefix not in executor grammar. Re-running same shape exhausted. Implementation sound: supplied diff shows _prior_model_session calls diwan.prior_runs_of; 'FROM runs' survives only in src/diwan/__init__.py PRIOR_RUNS_QUERY. Suite 2453/2453 exit 0; six guard proofs pass. Repairable by rebinding, not rerunning: negation belongs in expected, not in the command \u2014 plain grep exits 1 on zero matches.",
+            "instruction": "Rebind criterion c1 to the plain executable command `grep -n 'FROM runs' src/sofa/runner.py` with expected 'exit 1, no matches' (no `!` prefix \u2014 grep exits 1 on zero matches), add executable criterion c1-unit running `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` so the unit half keeps its own executed binding, and re-run verify-done at head b6da395.",
+            "at": "2026-12-20T06:52:33Z"
           }
         ],
         "referee_history": [
@@ -3369,27 +3340,41 @@
             "criteria_changed": true,
             "request": "verify-done failed: c1 unverifiable: Two halves. Grep half unexecuted: runner record c1 status not-run, output empty, reason 'no shell command to run: check is empty or prose, a human must confirm it'. Bound check the runner did not execute -> unverifiable per verify rules; a pass would stand against that not-run record. Executed grep needs a shell; no step in this pipeline has one for a prose-wrapped check. Missing evidence: exit status and output of grep -n 'FROM runs' src/sofa/runner.py at head 7cda4013. Unit-test half verified ",
             "at": "2026-12-20T06:04:51Z"
+          },
+          {
+            "round": 2,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "Runner criterion executor refused to run the executable check. c1.check is the runnable shell command `! grep -n 'FROM runs' src/sofa/runner.py` with expected 'exit 0, no matches'. Verify record marks c1 not-run with reason 'check is empty or prose, a human must confirm it', so no executed exit exists and the verdict must be unverifiable: a static pass would contradict the not-run record. The implementation itself is sound: supplied diff shows src/sofa/runner.py `_prior_model_session` calls diwan.prior_runs_of, no 'FROM runs' text remains in runner.py (it survives only in src/diwan/__init__.py PRIOR_RUNS_QUERY); suite 2453/2453 exit 0 and all six guard proofs pass. This is a mechanical executor misclassification, not a missing touchpoint or a malformed binding: the check string is executable and carries negation semantics. One focused rerun of verify-done with the same command is repairable without any scope change.",
+            "instruction": "Re-run verify-done at head b6da395 and record the executed result of the c1 check `! grep -n 'FROM runs' src/sofa/runner.py` \u2014 runner treats the `!`-prefixed command as executable (exit 0 when grep prints nothing), unit half already verified.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "verify-done failed: c1 unverifiable: - Grep half not scored. Runner record c1: status not-run, reason 'no shell command to run: check is empty or prose'. No executed exit exists for `! grep -n 'FROM runs' src/sofa/runner.py`; static reading cannot substitute for the executed check. - Missing evidence: executed grep at head b6da395 with no matches (negated check exits 0). Runner must treat the `!`-prefixed command as executable and record it. - Unit half verified from executed records. Inventory at b6da395 lists all three PriorSessi",
+            "at": "2026-12-20T06:48:53Z"
+          },
+          {
+            "round": 3,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "Same executor refusal, third round. c1.check = `! grep -n 'FROM runs' src/sofa/runner.py`. Runner record: status not-run, reason 'check is empty or prose'. Identical failure round 2 and round 3: `!` prefix not in executor grammar. Re-running same shape exhausted. Implementation sound: supplied diff shows _prior_model_session calls diwan.prior_runs_of; 'FROM runs' survives only in src/diwan/__init__.py PRIOR_RUNS_QUERY. Suite 2453/2453 exit 0; six guard proofs pass. Repairable by rebinding, not rerunning: negation belongs in expected, not in the command \u2014 plain grep exits 1 on zero matches.",
+            "instruction": "Rebind criterion c1 to the plain executable command `grep -n 'FROM runs' src/sofa/runner.py` with expected 'exit 1, no matches' (no `!` prefix \u2014 grep exits 1 on zero matches), add executable criterion c1-unit running `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` so the unit half keeps its own executed binding, and re-run verify-done at head b6da395.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "verify-done failed: c1 unverifiable: Bound check not executed: criterion record c1 status=not-run, reason 'no shell command to run: check is empty or prose' \u2014 runner executor did not recognize `! grep -n 'FROM runs' src/sofa/runner.py` as a runnable command, so grep half carries no executed exit at head b6da395. Unit half verified by executed evidence: PriorSessionSeamTests all three cases in collected inventory at head; full suite 2453/2453 green (exit 0); guard proofs pass \u2014 differential proofs red at reverted base 5e48db9 for te",
+            "at": "2026-12-20T06:52:33Z"
           }
         ],
-        "criterion_records": {
-          "head": "b6da395e6e52659e986cc12b31aac020098037cf",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "! grep -n 'FROM runs' src/sofa/runner.py",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "acknowledgement": {
           "noop": [
             {
               "id": "c1",
               "path": "src/sofa/runner.py",
               "excerpt": "rows = prior_runs_of(ledger, pin.get(\"item\"), pin.get(\"step\"), run)"
+            },
+            {
+              "id": "c1-unit",
+              "path": "tests/sofa/test_runner_prior_session_seam.py",
+              "excerpt": "def test_prior_model_session_queries_the_ledger_method_and_resumes_the_prior_failed_session(self):"
             }
           ]
         },
@@ -3398,8 +3383,35 @@
             "id": "c1",
             "path": "src/sofa/runner.py",
             "excerpt": "rows = prior_runs_of(ledger, pin.get(\"item\"), pin.get(\"step\"), run)"
+          },
+          {
+            "id": "c1-unit",
+            "path": "tests/sofa/test_runner_prior_session_seam.py",
+            "excerpt": "def test_prior_model_session_queries_the_ledger_method_and_resumes_the_prior_failed_session(self):"
           }
-        ]
+        ],
+        "criterion_records": {
+          "head": "b6da395e6e52659e986cc12b31aac020098037cf",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "grep -n 'FROM runs' src/sofa/runner.py",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c1-unit": {
+              "id": "c1-unit",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmpmlufa2u7/out/heatmap.html\n........install: gateway present: /fast/tmpn9nrr3of/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpab60bvwg/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpab60bvwg/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmpti_8fibz/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpti_8fibz/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.............................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-20T07:04:12.477087+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T07:04:12.477431+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T07:04:12.477825+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe55a85e40>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe551322f0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.......................................................................................................................................................................{\"time\":\"2026-12-20T07:04:19.193947+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-20T07:04:19.195667+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpn1m_uijr/.sofa/project.json\"}\n...............................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n........................................................................................................................................................................{\"time\":\"2026-12-20T07:04:26.982503+00:00\",\"event\":\"controller.started\",\"pid\":2913,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T07:04:26.982963+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-dy15wslp/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T07:04:26.983662+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-dy15wslp/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T07:04:26.984023+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-dy15wslp/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T07:04:26.984400+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-hj6xfwv8/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T07:04:26.984530+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T07:04:27.134431+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-dy15wslp/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T07:04:27.134670+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T07:04:27.335797+00:00\",\"event\":\"controller.stopped\",\"pid\":2913,\"error\":null}\n....................................................................................................................................{\"time\":\"2026-12-20T07:04:30.240749+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmppscmlkd7/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T07:04:30.241215+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp92u02r8n/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T07:04:30.241506+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp92u02r8n/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n.....................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n.......................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n............................................................................quality html: no quality heatmap snapshot found under /fast/tmpxg5ctzks; run `sofa quality scan` first\n.........................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:264: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe4ec84040>\n  def next_possible_simple_key(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:264: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe4ec847c0>\n  def next_possible_simple_key(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:264: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe4ec84b80>\n  def next_possible_simple_key(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:264: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe4ec84c70>\n  def next_possible_simple_key(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:264: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe5541d6c0>\n  def next_possible_simple_key(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:264: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe5541ea70>\n  def next_possible_simple_key(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe4ec862f0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe4ec86200>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe4ec849a0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fbe4ec86890>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n",
+              "truncated": true,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        }
       },
       "step_carry": {
         "adversarial-review": {
@@ -3415,5 +3427,6 @@
     }
   },
   "acceptance_criteria": "`grep -n 'FROM runs' src/sofa/runner.py` returns nothing, plus a unit test that `_prior_model_session` calls the new Ledger method and resumes a session for a prior failed run. -> The ledger exposes one narrow query (e.g. `ledger.prior_runs(item, step, run)`) returning already-decoded records; runner never names tables or columns. (observed: Runner owns knowledge of the `runs` table, its columns, its `failed`/`cancelled` state literals, its `rowid` ordering, and its pin serialization format; a lookup fault `return None` makes the defect invisible.)",
-  "master_sha256": "0a94fb1e4a9dc53481e164719e295dd448616155bfc2d5f42fa24bfdf42d587c"
+  "master_sha256": "0a94fb1e4a9dc53481e164719e295dd448616155bfc2d5f42fa24bfdf42d587c",
+  "notes": "Sofa step implement.verify-done exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }
