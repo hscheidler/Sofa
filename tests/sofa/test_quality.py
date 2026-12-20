@@ -336,6 +336,25 @@ class ReviewHookupTests(unittest.TestCase):
             self.assertIn("Re-observed by quality project review", store.items[0]["notes"])
             self.assertIn("src/alpha/a.py:dispatch", store.items[0]["notes"])
 
+    def test_quality_issue_dedupe_does_not_match_another_symbol_in_the_same_file(self):
+        store = ReviewStore()
+        store.create(title="Module docstring is stale", description="stale prose",
+                     labels=["sofa:q-internal-issues"],
+                     metadata={"sofa": {"origin": {"location": "src/sofa/runner.py:1"}}})
+        self.assertIsNone(quality._find_existing_quality_issue(
+            store, "Delivery result is untested", "independent evidence about missing test coverage",
+            "src/sofa/runner.py:result / src/sofa/runner.py:bundle_for_step"))
+
+    def test_quality_issue_dedupe_does_not_collapse_distinct_findings_at_one_location(self):
+        store = ReviewStore()
+        store.create(title="Decompose dispatch orchestration", description="dispatch mixes phases",
+                     labels=["sofa:q-internal-issues"],
+                     metadata={"sofa": {"origin": {"location": "src/sofa/runner.py:dispatch"}}})
+        self.assertIsNone(quality._find_existing_quality_issue(
+            store, "Dispatch crashes on a malformed created_at record",
+            "independent evidence about the sort key crash",
+            "src/sofa/runner.py:dispatch"))
+
     def test_quality_issue_dedupe_includes_in_progress_intake_issues(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)
@@ -346,9 +365,10 @@ class ReviewHookupTests(unittest.TestCase):
                 model_call=review_model(issue=sample_review_issue(location="src/alpha/a.py:dispatch")),
                 store=store)
             self.assertEqual(len(store.items), 1)
-            store.items[0]["status"] = "in_progress"
+            row = store.items[0]
+            row["status"] = "in_progress"
             self.assertEqual(quality._find_existing_quality_issue(
-                store, "same", "same", "src/alpha/a.py:dispatch")["id"], store.items[0]["id"])
+                store, row["title"], row["description"], "src/alpha/a.py:dispatch")["id"], row["id"])
 
     def test_daily_review_runs_all_perspectives_for_one_component_per_day(self):
         with tempfile.TemporaryDirectory() as tmp:

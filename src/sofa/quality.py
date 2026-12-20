@@ -1929,7 +1929,7 @@ def _open_review_store(repo, store):
 
 def _find_existing_quality_issue(store, title, description, location):
     from .planning import _similar, already_filed
-    found = already_filed(store, title, description, location=location)
+    found = already_filed(store, title, description)
     if found:
         return found
     try:
@@ -1950,10 +1950,9 @@ def _find_existing_quality_issue(store, title, description, location):
         sofa = (row.get("metadata") or {}).get("sofa") or {}
         if sofa.get("parent"):
             continue
-        origin = sofa.get("origin") or {}
-        origin_location = origin.get("location") or ""
-        if location and origin_location and _similar(location, origin_location) >= 0.9:
-            return row
+        # Same-cited-location alone is not enough for review findings: several distinct findings can
+        # sit in one function (dispatch, result, _remember_research). Reuse only when both wording of
+        # the title and the body agree; intake dedupe handles semantic duplicates later.
         if (_similar(title, row.get("title") or "") >= 0.6
                 and _similar(description, row.get("description") or "") >= 0.6):
             return row
