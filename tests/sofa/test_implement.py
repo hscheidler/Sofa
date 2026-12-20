@@ -151,6 +151,14 @@ class TestInventoryTests(unittest.TestCase):
             self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
             self.assertFalse([i for i in inventory if "FailedTest" in i])
 
+    def test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root(self):
+        # The C3 artifact replays the collector snippet with only cwd and PYTHONPATH set, so the snippet
+        # must fall back to its own cwd for the tree root instead of dying on a KeyError and reporting
+        # an empty inventory as if it were parity (the change's own design note documents this contract).
+        source = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "implement.py").read_text(
+            encoding="utf-8")
+        self.assertIn("os.environ.get('SOFA_TREE_ROOT') or os.getcwd()", source)
+
 
 class CancelTests(unittest.TestCase):
     def test_cancel_swallows_the_ledger_pause_and_keeps_the_original_failure(self):
