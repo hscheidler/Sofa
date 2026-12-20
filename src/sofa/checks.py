@@ -143,7 +143,10 @@ def _drain(p, grace):
     guards pin.
     """
     if not _streams(p):
-        return p.communicate()
+        # A double answers communicate() with (out, err) or with the text alone. Taking the text half either
+        # way keeps the join in _subprocess a str + str; the raw tuple raised TypeError inside the
+        # TimeoutExpired handler and replaced the timeout run() maps to exit 124.
+        return _first_out(p.communicate())
     return _read_bounded(p.stdout, grace)
 
 
@@ -181,6 +184,26 @@ def _read_bounded(stream, grace):
         chunks.append(chunk)
     text = b"".join(chunks).decode("utf-8", "replace")
     return text if complete else text + DRAIN_ABANDONED
+
+
+def _buffered(p):
+    """What communicate() already read from the captured pipes before it raised TimeoutExpired.
+
+    On POSIX communicate() raises TimeoutExpired without the output it buffered for itself (only
+    subprocess.run reattaches that buffer, and only on Windows), so a check that wrote before the timeout
+    would otherwise be reported as a silent one. The buffer lives on a private attribute; it is read through
+    getattr and any non-dict shape - a test double models none of it - means nothing was buffered.
+    """
+    if not getattr(p, "_communication_started", False):
+        return ""
+    buffered = getattr(p, "_fileobj2output", None)
+    if not isinstance(buffered, dict):
+        return ""
+    parts = []
+    for stream in _streams(p):
+        for chunk in buffered.get(stream, ()):
+            parts.append(_first_out(chunk))
+    return "".join(parts)
 
 
 def _absorb(exc, result):
@@ -222,7 +245,9 @@ def _subprocess(tree, command, timeout):
             drained = _partial(drain)   # a double that re-raises still contributes what it captured
         except Exception:
             drained = ""
-        _absorb(exc, drained)
+        # Keep both halves: what communicate() buffered before the timeout and what the drain read after the
+        # kill. Losing the first half reports a silent check that did write before it was killed.
+        _absorb(exc, _buffered(p) + drained)
         _reap(p)
         _close_streams(p)
         raise

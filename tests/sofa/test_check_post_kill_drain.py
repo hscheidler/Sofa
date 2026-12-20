@@ -2,7 +2,7 @@
 
 Before the bound, a check that survived the group kill - a forked child that called setsid and kept the
 inherited stdout pipe open - made the second communicate() wait for that pipe to close, so run() outlived its
-timeout by the escapee's whole lifetime. The sensor below forks such an escapee. The assertions
+timeout by the escapee's whole lifetime. The sensor below spawns such an escapee. The assertions
 (elapsed >= 1.0, elapsed < 5.0, exit 124) are the protected acceptance criterion and may not be weakened.
 """
 
@@ -15,17 +15,20 @@ from pathlib import Path
 
 from sofa import checks
 
-# The escapee: the direct child sleeps far past the check timeout, its forked child leaves the session
-# (setsid) and keeps the inherited stdout/stderr pipe open for 12s, well past DRAIN_GRACE.
+# The escapee: the probe sleeps far past the check timeout; a child it spawns leaves the check's session
+# (start_new_session) and keeps the inherited stdout pipe open for 12s, well past DRAIN_GRACE. Spawning the
+# child through subprocess keeps the probe alive whatever the child does, so a broken escapee cannot turn the
+# timeout into a quick exit and pass itself off as a drain bug.
 SENSOR = textwrap.dedent(
     """
-    import os
+    import subprocess
+    import sys
     import time
 
-    if os.fork() == 0:
-        os.setsid()
-        time.sleep(12)
-        os._exit(0)
+    # Evidence the drain must keep after the kill: written before the escapee sleeps past DRAIN_GRACE.
+    subprocess.Popen([sys.executable, "-c",
+                      "import os, time; os.write(1, b'escapee-alive'); time.sleep(12)"],
+                     start_new_session=True)
     time.sleep(60)
     """
 )
@@ -37,14 +40,23 @@ class PostKillDrainTests(unittest.TestCase):
             tree = Path(tmp)
             (tree / "escapee.py").write_text(SENSOR)
             started = time.monotonic()
+            # `exec` hands the shell's process over to the probe, so the group `checks` kills is the probe's
+            # own session: a probe that faults still ends by timing out, never by exiting early.
             report = checks.run(tree, [{"name": "escapee",
-                                        "cmd": "%s %s" % (sys.executable, "escapee.py"),
-                                        "expect": "exit-zero"}], commands=None, timeout=1.0)
+                                        "cmd": "exec %s escapee.py" % sys.executable,
+                                        "expect": "exit-zero"}], timeout=1.0)
             elapsed = time.monotonic() - started
-        self.assertEqual(report["checks"][0]["exit"], 124)
-        self.assertFalse(report["passed"])
-        self.assertGreaterEqual(elapsed, 1.0)
-        self.assertLess(elapsed, 5.0)
+        record = report["checks"][0]
+        # The failure messages carry the record: a mismatch then shows what the check observed (a pre-timeout
+        # exit reads as `exit: 1` with the probe's text, not as an unexplained drain bug).
+        shown = "record: %r" % (record,)
+        self.assertEqual(record["exit"], 124, shown)
+        self.assertFalse(report["passed"], shown)
+        self.assertGreaterEqual(elapsed, 1.0, shown)
+        self.assertLess(elapsed, 5.0, shown)
+        # c8: the timed-out record keeps what the killed group wrote, so the bound came from the drain
+        # deadline, not from losing the output.
+        self.assertIn("escapee-alive", record["output"], shown)
 
 
 class PostKillDrainDocstringGuard(unittest.TestCase):
