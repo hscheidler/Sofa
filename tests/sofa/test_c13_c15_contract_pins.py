@@ -28,7 +28,8 @@ PUBLIC_METHODS = (
     "append_notes", "claim_next", "claim_ready", "claim_ready_from", "close",
     "create", "forget_memory", "gates_for", "history", "issue", "link", "links", "list",
     "manual_gate", "memory", "memory_keys", "memory_linked", "memory_put", "project_step",
-    "ready", "ready_from", "recall", "records", "release", "remember",
+    "ready", "ready_from",
+            "ready_ordered", "recall", "records", "release", "remember",
     "removal_available", "resolve_gate", "step_ready", "unlink", "update",
 )
 
