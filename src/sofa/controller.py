@@ -1065,6 +1065,14 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         # Every unhealthy entry names what is wrong, so a reader never sees ok:false without a reason.
         if isinstance(block, dict) and block.get("ok") is False and not block.get("error"):
             block["error"] = "unhealthy: " + name
+    if "quality_scan" not in result:
+        try:
+            from .quality import active_scan_status
+            quality_scan = active_scan_status(repo)
+            if quality_scan:
+                result["quality_scan"] = quality_scan
+        except Exception:  # noqa: BLE001 - optional scan state must not break diagnostics
+            pass
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
                 ready=count, health=health, self_deploy=_self_deploy_status(repo))
 
@@ -1188,6 +1196,11 @@ class Controller:
                        for model, (until, reason) in deferred if until > now}
         triggers = self.trigger_status()
         self_deploy = _self_deploy_status(self.repo)
+        try:
+            from .quality import active_scan_status
+            quality_scan = active_scan_status(self.repo)
+        except Exception:  # noqa: BLE001 - status is printed even when optional scan state is unreadable
+            quality_scan = None
         # `.get`, not `[]`: status is the report a caller reads on a controller built outside launch (a guard
         # or a probe hands it only the step-log dir), and a missing log key raised KeyError before the report
         # reached stdout. Both keys stay present in the documented shape; only an unset value reads None.
@@ -1197,6 +1210,7 @@ class Controller:
                     active_steps=[w.info for w in workers],
                     **({"unavailable_models": unavailable} if unavailable else {}),
                     **({"route_saturated": route_saturated} if route_saturated else {}),
+                    **({"quality_scan": quality_scan} if quality_scan else {}),
                     **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy)
 
     def trigger_status(self):
