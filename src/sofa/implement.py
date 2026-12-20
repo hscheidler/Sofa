@@ -1275,8 +1275,10 @@ class Worker:
                                  "concrete changed instruction for a mechanical/repairable failure, or park only "
                                  "for a genuine product/scope preference or unavailable permission. When the "
                                  "failure is a malformed or unexecutable criterion binding you may include a "
-                                 "replacement `criteria` array preserving the original intent and assertion "
-                                 "strength. Never weaken or delete a guard test merely to make verification pass.")
+                                 "replacement `criteria` array of full criterion objects "
+                                 "{id, kind, check, expected, artifact} preserving the original intent and "
+                                 "assertion strength. Never weaken or delete a guard test merely to make "
+                                 "verification pass.")
         if step == "adversarial-review":
             bundle["prompt"] += ("\nBe adversarial: check the diff against each done criterion and the "
                                  "promised behavior and look for a defect the implementer missed. Verdict: "
@@ -2903,7 +2905,12 @@ class Worker:
                 self.log("implement.scope_expanded", issue=task["id"], step="implement", paths=added)
             # A corrective round changes the work, not the history: amend this task's implement commit (the
             # tip, since check-build commits nothing) instead of piling up identical commits on the branch.
-            amend = impl.get("implement_head") is not None and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
+            # Amend only an unpublished implement commit. Once the branch/PR head has been published, amending
+            # it would rewrite remote history and the plain fast-forward push would rightly reject it.
+            published_head = (impl.get("pull_request") or {}).get("head")
+            amend = (impl.get("implement_head") is not None
+                     and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
+                     and published_head != impl["implement_head"])
             impl["implement_head"] = impl["head"] = self.commit(
                 tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend,
                 paths=[e.get("path") for e in edits])
