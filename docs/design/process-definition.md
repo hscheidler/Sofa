@@ -683,7 +683,9 @@ The snapshot is exposed as the `statistics` input of `rank-quality-areas`. On-de
 `sofa quality scan`, `sofa quality report` and `sofa quality review --mode project|daily`. Each scan
 also writes a self-contained presentation, `.sofa/quality/report.html`, with the current heatmap, score
 and family-density changes since the previous snapshot, growth/decline summaries, trends and component
-drill-downs. The same presentation can be printed with `sofa quality report --format=html` or regenerated
+drill-downs. The report is committed with the live store and rendered through Codeberg Pages at
+`https://hscheidler.codeberg.page/Sofa/.sofa/quality/report.html`. The same presentation can be printed
+with `sofa quality report --format=html` or regenerated
 from the saved JSON with `PYTHONPATH=src python -m sofa.quality_html .sofa/quality/latest.json -o
 heatmap.html`; the script can also take a project root or quality directory and selects the previous
 snapshot automatically. The three

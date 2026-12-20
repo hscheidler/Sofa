@@ -40,10 +40,11 @@ concrete form: the queues, the step registry, the graphs, the gates and the
 budgets.
 
 Sofa also measures its own code quality. The scheduled quality scan writes the
-[current quality heatmap report](.sofa/quality/report.html), showing per-component
-scores, smell families and changes since the previous scan; the report is
-committed with the live store. Regenerate it on demand with
-`sofa quality report --format=html`. 
+[current quality heatmap report](https://hscheidler.codeberg.page/Sofa/.sofa/quality/report.html)
+([source](.sofa/quality/report.html)), showing per-component scores, smell
+families and changes since the previous scan; the report is committed with the
+live store and served as rendered HTML through Codeberg Pages. Regenerate it on
+demand with `sofa quality report --format=html`. 
 
 ## Why it is useful
 
