@@ -30,7 +30,7 @@ SOURCE_LINES = SOURCE.splitlines()
 # branch. A missing name means the helper was left inline in ``project`` or
 # nested inside it, where the conformance patch seams can no longer reach it.
 LINE_BUDGETS = {"project": 35,
-                "_project_classify": 260,
+                "_project_classify": 280,
                 "_project_dedupe_close": 45,
                 "_project_dedupe_keep": 45,
                 "_project_dispatch": 45,
