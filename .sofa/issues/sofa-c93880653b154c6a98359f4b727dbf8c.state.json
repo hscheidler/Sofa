@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-c93880653b154c6a98359f4b727dbf8c",
-  "rev": 50,
-  "status": "open",
-  "assignee": null,
+  "rev": 57,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "8742642cde8ceb90fa0804da",
-    "expires": 1797742951.64039
+    "token": "67ac41f25ebba29c0bdafdba",
+    "expires": 1797744185.4263823
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-c93880653b154c6a98359f4b727dbf8c",
-    "sofa:next-risk-audit",
     "sofa:q-pull-request",
-    "sofa:deferred:validate-and-merge.risk-audit:1"
+    "sofa:deferred:validate-and-merge.risk-audit:1",
+    "sofa:next-merge"
   ],
-  "updated": "2026-12-20T04:02:48Z",
+  "updated": "2026-12-20T04:23:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +69,7 @@
         "config/gateway/strata.yaml:10-11 stale equality claim",
         "config/gateway/strata.yaml:19 cited list price 0.024/0.144"
       ],
-      "next_step": "risk-audit",
+      "next_step": "merge",
       "released_by": "3d668cb757b14ff79ce5f515d119911f",
       "approval_required": false,
       "impl": {
@@ -1739,13 +1739,56 @@
           "opened": true,
           "number": 416,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/416"
-        }
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Actual risk equals classified low.\nconfig/gateway/strata.yaml hunk: comment-only; keys input_cost_per_token 2.4e-8, output_cost_per_token 1.44e-7, max_price untouched.\nNo public API change. No caller-visible behavior change.\nNew guard test pins corrected comment; fills missing rate/cap pin.\nRollback: revert commit; local, no migration, no data, no consumers.\nTwo files, one component; within cost s scope.\nLow perspective set is [review-behavior, review-test-evidence]; both mandatory; full set kept.\nLow reviewers_max 1; reviewers 1.",
+          "evidence": "Read diff head 74d3859 vs base 44fbe61; two hunks only.\nconfig/gateway/strata.yaml: old claim 'Equal to the routing cap' deleted; replacement names 0.024/0.144 rate, 0.03/0.18 cap, strict headroom.\ntests/sofa/test_strata_headroom_comment_guard.py: StrataHeadroomCommentGuard; assertNotIn('Equal to the routing cap'); Decimal(str(rate))*10**6 equals 0.024 and 0.144; cap asserted strictly greater.\nAssessment basis checked: config/gateway/strata.yaml:12-13 rates, :21 cap; tests/sofa/test_gateway_price_headroom.py:98-100 lacks rate/cap assert; guard fills that gap.\nCriterion c7: grep condition met by diff content.\nNo undeclared files, no behavior change in diff.",
+          "head": "74d3859095065aa08deb2b10eb4c21ebce736c13"
+        },
+        "adversarial_review": {
+          "head": "74d3859095065aa08deb2b10eb4c21ebce736c13",
+          "base": "44fbe612ea8b79aa3aac50797241b0555fc545ef",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "d5b43e8251c8368a36dcede3b530903090ba8e95ce45fa26e7c9a95cd809134f",
+        "review_posted_key": "d5b43e8251c8368a36dcede3b530903090ba8e95ce45fa26e7c9a95cd809134f"
       },
       "remediation": {
         "actions": [
           "referee"
         ],
         "last": "referee"
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "d5b43e8251c8368a36dcede3b530903090ba8e95ce45fa26e7c9a95cd809134f",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round 1 (previous_findings empty), first review, converged: no open findings and none carried from a prior round. Perspective reviewed: review-behavior (only this assignment). Base 44fbe612 vs head 74d38590: the config/gateway/strata.yaml hunk replaces 3 comment lines with 6 comment lines under litellm_params; the value lines input_cost_per_token: 2.4e-8 and output_cost_per_token: 1.44e-7 and the max_price block are untouched context, so parsed YAML and loader behavior are identical; the second file adds guard tests.sofa.test_strata_headroom_comment_guard.StrataHeadroomCommentGuard.test_strata_comment_keeps_rate_below_cap_with_no_equality_claim, collected in the inventory at head and executed. Checks run (runner-executed, authoritative): ruff check . exit 0; mypy src/sofa src/ottoman src/diwan exit 0; unit-tests 1135/1135 (baseline 1134/1134, delta is exactly the new guard case); guard mutation proof for c7 pass at head (the mutation reintroduced 'Equal to the routing cap below' into strata.yaml and the guard case failed under it, so the sensor is live). Criterion c7 pass: the rg-exits-1 condition is the guard's assertNotIn('Equal to the routing cap'), executed green in the unfiltered suite; the corrected comment names rates 0.024/0.144 USD-per-M and cap 0.03/0.18 sitting strictly above as headroom, and the guard pins Decimal(str('2.4e-8'))*10**6 == 0.024 and Decimal(str('1.44e-7'))*10**6 == 0.144 exactly, with the cap strictly greater on both sides. Arithmetic recomputed independently: 2.4e-8*1e6 = 0.024, 1.44e-7*1e6 = 0.144, 0.03 > 0.024, 0.18 > 0.144. Scenarios checked: stale claim reintroduced (mutation proof), rate/figure drift (equality assertions fail), cap at or below rate (assertGreater fails), regex miss or missing max_price (assertIsNotNone/AttributeError - fail-closed). The unexecuted-new-path reject trigger does not apply: the surface this change adds (the guard case) is executed by the green suite at head and mutation-proved. Existing overlapping pins remain green in the inventory (StrataRatePinGuardTest, StrataCommentRuleTest, LedgerRateSourceTest); the deepseek block's own rate-equals-cap rule is a separate, test-pinned rule outside c7 and untouched. Missing evidence: openrouter_rates() body was not supplied, so the comment's mechanism clause ('reads these rates as Decimal(str(rate)) * 1e6') rests on the stated task requirement plus the green rates-seam tests rather than a directly read helper; no standalone per-criterion rg record exists for c7 (criterion_records empty), the guard's assertNotIn is the executed equivalent. Unreviewed areas: none within the changed files; review-test-evidence is another reviewer's assignment.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one comment hunk and one guard case, judged in a single pass with no moved-line re-derivation.\", \"missing\": \"openrouter_rates() source was not supplied, so the comment's Decimal(str(rate))*1e6 mechanism clause could only be corroborated indirectly via the green seam tests and the task requirement text; no standalone per-criterion rg record for c7 exists in criterion_records.\", \"wanted\": \"The helper's conversion line (or a recorded rg run for c7) attached to the review packet, so the mechanism clause is directly checkable instead of corroborated.\", \"cost\": \"Reading dominated: cross-checking the guard assertions against c7's three expected conditions and the mutation record, and re-deriving the unit conversion arithmetic by hand; no retries, no failed commands.\", \"friction\": \"The criterion names an rg check while the executed evidence arrives as a guard case plus suite counts; the equivalence (rg exit 1 == assertNotIn) had to be established by inspection rather than read off a record.\", \"cheaper\": \"unsure\", \"notes\": \"The new guard partially overlaps existing pins (StrataRatePinGuardTest, StrataCommentRuleTest); harmless redundancy, both green at head. Suite delta 1134 -> 1135 is exactly the new case. The guard's first-match regex depends on the strata entry being the first model block; it currently is, and any prepend would fail the guard loudly rather than silently.\"}, \"handover\": {\"done\": \"Review round 1 of task sofa-c93880653b154c6a98359f4b727dbf8c 'Correct stale strata headroom/equality comment' from the review-behavior perspective: diff base 44fbe612 vs head 74d38590 compared; criterion c7 verified pass on the executed guard case plus mutation proof; verdict LGTM with zero findings; change_risk low.\", \"remains\": \"Nothing for this perspective. The runner still owns the second assigned perspective (review-test-evidence), verdict aggregation, and merge routing.\", \"next\": \"Runner: aggregate the perspectives; if review-test-evidence also returns LGTM, merge head 74d38590 - this report demands no rework round.\", \"decided\": \"Verdict LGTM over reject: the only candidate concern (the comment's openrouter_rates() mechanism clause whose helper body was not supplied) is consistent with the stated task requirement and the green rates-seam tests, so it is recorded as a corroboration caveat in evidence and assumed, not manufactured into a finding; the rejected alternative was an unknown-severity blocking note, which the step rules forbid as deciding-by-avoidance.\", \"invariants\": \"config/gateway/strata.yaml value lines input_cost_per_token: 2.4e-8, output_cost_per_token: 1.44e-7 and the 0.03/0.18 max_price figures must stay unchanged; the guard file tests/sofa/test_strata_headroom_comment_guard.py is protected and referenced, not edited; the suite command stays unfiltered: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.\", \"verified\": \"From the supplied executed records: head lint exit 0, mypy exit 0, unit-tests 1135/1135 including the new guard case at revision 74d38590; guard mutation proof pass at head (the guard fails under the reintroduced stale claim). Read the supplied head sources: stale 'Equal to the routing cap' text absent, only comment lines changed in the hunk, and the conversions 2.4e-8*10**6 == 0.024 and 1.44e-7*10**6 == 0.144 recomputed by hand and by the guard's Decimal assertions.\", \"assumed\": \"That the strata model entry is the first model_list block in strata.yaml so the guard's first-match regex targets it (the green run and the mutation proof support this); that openrouter_rates() converts with Decimal(str(rate))*1e6 as the task requirement states - its body was not supplied, so this rests on the requirement text plus the green LedgerRateSourceTest and StrataRatePinGuardTest entries in the inventory.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Read the supplied diff (config/gateway/strata.yaml comment-only hunk; new tests/sofa/test_strata_headroom_comment_guard.py), the guard's 38-line source, the c7 criterion, the guard definition and mutation record, and the runner-executed checks (lint exit 0, mypy exit 0, full unfiltered suite 1135/1135 at head 74d38590). Scenarios checked: (1) c7 grep-exits-1 condition - the guard's assertNotIn('Equal to the routing cap') is its exact equivalent, and the runner's mutation proof reintroduced 'Equal to the routing cap below' into strata.yaml at head and the case failed under it (proof pass), so the sensor is live, not decorative. (2) Conversion identity - the guard computes Decimal(str('2.4e-8'))*10**6 == Decimal('0.024') and Decimal(str('1.44e-7'))*10**6 == Decimal('0.144'); I re-derived both products by exponent arithmetic and they hold, which is precisely the Decimal-not-float claim the corrected comment makes (float 2.4e-8*1e6 is not exactly 0.024). (3) Strict headroom - the guard parses max_price and asserts Decimal cap > rate on both sides (0.03 > 0.024, 0.18 > 0.144); the green suite run proves the cap regex matched at head, so the flow-style format is confirmed and the inequality is pinned numerically. (4) Comment content - the diff's added lines name 0.024/0.144 USD per million tokens and the cap 0.03/0.18 as strict headroom, satisfying c7's second half verbatim. (5) No removed or weakened coverage - the diff touches no existing test; pre-existing price guards (StrataRatePinGuardTest, StrataCommentRuleTest, LedgerRateSourceTest) remain in the head inventory and green. (6) New path executed - the guard case is in the head test inventory and ran in the 1135/1135 suite; the recorded suite delta 1134->1135 is exactly this case, so the unexecuted-new-path rule does not apply. (7) Loader-seam claim - the openrouter_rates() Decimal(str(rate))*1e6 sentence is mandated by the task contract and corroborated by the pre-existing LedgerRateSourceTest seam coverage; the seam itself is unchanged by this diff (no src edit), so no behavioral guarantee of the change is unbacked. Determinism: the guard is a pure file read plus regex plus Decimal, no network, time or randomness; a regex miss fails loudly (assertIsNotNone/AttributeError), never silently passes. Guard sensitivity beyond the proven mutation is by construction: any edit to the YAML rate values trips the Decimal assertEqual, any cap-at-or-below-rate edit trips assertGreater, any reintroduced equality claim trips assertNotIn. Scope: changed files are the declared touchpoint config/gateway/strata.yaml (comment-only) plus the new guard file; scope_expansions empty. Unreviewed/unavailable: openrouter_rates() source body and the interior assertions of the pre-existing price tests were not supplied and no shell ran in review; no standalone rg record exists - the guard's assertNotIn is the executed equivalent.\", \"findings\": [], \"handover\": {\"done\": \"Review round 1 (review-test-evidence) for task sofa-c93880653b154c6a98359f4b727dbf8c 'Correct stale strata headroom/equality comment', base 44fbe612 vs head 74d38590: guard source, c7 criterion, mutation proof and all three runner checks (ruff 0, mypy 0, suite 1135/1135) verified; zero findings; verdict LGTM, change_risk low.\", \"remains\": \"The other assigned perspectives' reports and the coordinator's merge and round verdict; then runner promotion to merge.\", \"next\": \"Runner: merge this LGTM with the remaining perspective reports for task sofa-c93880653b154c6a98359f4b727dbf8c; the deciding evidence is the c7 guard proof plus the green 1135/1135 suite at head 74d38590.\", \"decided\": \"Zero findings filed. Rejected filing a trivial guard-sensitivity finding (the comment's cap numerals 0.03/0.18 are not asserted in the comment text, only via the YAML max_price regex): the numeric cap-greater-than-rate pin plus StrataRatePinGuardTest already cover the relationship and any reformat fails loudly, so it is fail-safe rather than fail-silent. Rejected demanding a new openrouter_rates() Decimal pin in this change: the sentence is mandated verbatim by the task contract and the seam is unchanged and covered by green pre-existing tests; a demanded seam test here would be speculative friction.\", \"invariants\": \"Guard file tests/sofa/test_strata_headroom_comment_guard.py and its c7 binding stay intact and unweakened; strata.yaml values 2.4e-8, 1.44e-7 and max_price 0.03/0.18 unchanged; the loader seam stays untouched (no src edits); suite command stays unfiltered: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.\", \"verified\": \"From supplied executed records at head 74d38590: lint exit 0, mypy exit 0, suite 1135/1135 including the new guard case, and the guard mutation proof pass (the case failed under the reintroduced 'Equal to the routing cap below' claim). By static reading of the diff and guard source: the added comment text satisfies c7 verbatim; Decimal products 0.024/0.144 and inequalities 0.03>0.024, 0.18>0.144 re-derived and hold; the diff edits only comment lines plus adds the guard file.\", \"assumed\": \"openrouter_rates() actually reads rates as Decimal(str(rate))*1e6 as the corrected comment states - taken from the task contract and the green pre-existing LedgerRateSourceTest coverage, not from reading the src body, which was not supplied. That the suite delta 1134->1135 corresponds exactly to the new guard case is taken from the recorded verification note.\"}, \"retrospective\": {\"fit\": \"Right-sized: one comment hunk and one 38-line guard; judged entirely from supplied records and static reading in a single pass.\", \"missing\": \"No openrouter_rates() source body and no interior assertions of LedgerRateSourceTest were supplied, so the comment's loader-behavior sentence rests on the task contract plus green seam tests rather than my own reading of src.\", \"wanted\": \"The seam-side evidence (openrouter_rates body or LedgerRateSourceTest assertion bodies) attached to the review packet, so the Decimal(str())*1e6 sentence could be confirmed first-hand instead of by contract corroboration.\", \"cost\": \"Effort went to re-deriving the Decimal exponent arithmetic and checking the guard's regexes against the YAML flow-style formatting; no line-move re-derivation was needed and no check had to be re-run.\", \"friction\": \"none\", \"cheaper\": \"yes\", \"notes\": \"The mutation proof covers only the equality-claim reintroduction; the Decimal-equality and cap-inequality sensitivities are by construction (any value edit trips assertEqual/assertGreater), which I verified by reading, not by proof. The pre-existing deepseek block states rate-equals-cap by its own declared rule and is pinned by DeepseekPriceRuleTest; it is outside this change and outside c7.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },

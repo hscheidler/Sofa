@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-303dd9d9cd9ca350de38a1d39dfbd545",
-  "rev": 21,
+  "rev": 25,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1308b4220f8e45579a9e10a5",
-    "expires": 1797742628.0301232
+    "token": "53751029a8a6dbcdf512c605",
+    "expires": 1797744356.8495667
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-303dd9d9cd9ca350de38a1d39dfbd545",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests",
-    "sofa:deferred:implement.protect-tests:1"
+    "sofa:deferred:implement.protect-tests:1",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T04:07:38Z",
+  "updated": "2026-12-20T04:26:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -91,14 +91,14 @@
         "src/sofa/research.py:43-49",
         "src/sofa/gateway.py:538"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "f37853d2c4bf494f8ee7d08c0b4f8bdc",
       "approval_required": false,
       "impl": {
         "base": "5b7ff5357d49ed5e39f2da285b0d5b9a7e16d29f",
         "branch": "sofa/task-sofa-303dd9d9cd9ca350de38a1d39dfbd545",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-303dd9d9cd9ca350de38a1d39dfbd545",
-        "head": "25ae991595784d22b51641e6002b87c9c2ac646e",
+        "head": "cf935ab06fd5a41efc4908b094e925037be1520f",
         "candidate_ids": [
           "sofa-0703046cbfb1906a9dc03101f70ae182",
           "sofa-0a36c3daf3a6b7fe6c97e8679f471c9d",
@@ -215,8 +215,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 2432,
-                "passed": 2432
+                "total": 2434,
+                "passed": 2434
               },
               "failures": [],
               "passed": true
@@ -259,7 +259,7 @@
           ],
           "passed": true
         },
-        "protection_head": "5b7ff5357d49ed5e39f2da285b0d5b9a7e16d29f",
+        "protection_head": "cf935ab06fd5a41efc4908b094e925037be1520f",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1520,6 +1520,8 @@
           "tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_none_closed_at_row_is_kept_out_of_the_pool",
           "tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_the_window_keeps_fresh_and_open_rows_and_drops_the_stale",
           "tests.sofa.test_planning_pool.PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed",
+          "tests.sofa.test_pool_never_open_only_guard.SearchPoolNeverOpenOnlyGuard.test_the_search_description_states_the_pool_is_never_open_only",
+          "tests.sofa.test_pool_never_open_only_guard.SearchPoolNeverOpenOnlyGuard.test_the_tracker_prompt_states_the_pool_is_never_open_only",
           "tests.sofa.test_pool_row.PoolRowContract.test_a_row_without_labels_or_metadata_still_carries_the_seven_keys",
           "tests.sofa.test_pool_row.PoolRowContract.test_pool_row_copies_labels",
           "tests.sofa.test_pool_row.PoolRowContract.test_pool_row_reads_path_from_metadata_source_and_labels_from_the_record",
@@ -2694,46 +2696,70 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "25ae991595784d22b51641e6002b87c9c2ac646e",
+        "test_inventory_revision": "cf935ab06fd5a41efc4908b094e925037be1520f",
         "guards": [
           {
             "criterion": "c3",
             "path": "tests/sofa/test_shortlist_guards.py",
             "case": "tests.sofa.test_shortlist_guards.TrackerSearchGuards.test_tracker_search_applies_the_pinned_limit_and_cap",
-            "wrong_change": "tracker search drops or loosens the shortlist limit=8 / cap=800 binding at src/sofa/runner.py tracker_for (e.g. limit=12), or a ranked row loses one of its projected keys",
-            "evidence": "case asserts len(found)==8 from a 12-row pool, every description <=800 chars, and the full row key set; any limit/cap/key drift fails it before and after the change. Companion boundary case test_tracker_search_never_exceeds_the_pinned_limit carries the same wrong change from the other side. Criterion text's key set {id,title,description} is the stale hint; the head case pins the richer 9-key row shape, which is the stronger pin"
+            "wrong_change": "tracker search drops or loosens the shortlist limit=8 / cap=800 binding at src/sofa/runner.py tracker_for (e.g. limit=12), so a ranked search hands back more than the pinned 8-row shortlist",
+            "evidence": "case builds a 12-row pool, runs tracker_for(context)(\"durable\") and asserts exactly ids row-00..row-07, descriptions cut at 800 and the 9-key row shape; under the declared mutation all 12 rows return and the id assertion fails. Boundary companion test_tracker_search_never_exceeds_the_pinned_limit fails from the other side. Differential revert cannot discriminate: the case is green at base 5b7ff535 and head 25ae9915, which is why the previous run's revert proof failed; the declared exact mutation is the fast-path proof",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "found = shortlist({\"title\": query, \"description\": \"\"}, context[\"_pool\"], limit=8, cap=800)",
+              "new": "found = shortlist({\"title\": query, \"description\": \"\"}, context[\"_pool\"], limit=12, cap=800)"
+            }
           },
           {
             "criterion": "c4",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.AccountingTests.test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown",
-            "wrong_change": "dedupe lets the model name an original it was never shown (the checked_output `_shown` gate dropped) or search match rows lose their identity/shape so _shown no longer records what was shown",
-            "evidence": "case pins search result shape, context['_shown'] == {'twin'}, checked_output returning compared ['twin'] for a shown original, and Refused 'compared original' for an unshown one; both halves run green at base 5b7ff35 per the recorded checks"
+            "wrong_change": "dedupe lets the model name an original it was never shown: checked_output computes `compared` from the whole pool instead of ctx['_shown'], so the _shown gate is dropped",
+            "evidence": "case first pins the search showing only 'twin' (context['_shown'] == {'twin'}), then asserts checked_output returns compared ['twin'] for a shown original and Refused 'compared original' for an unshown one; under the declared mutation compared is drawn from the whole pool, so both checked_output assertions fail. Green at head and at base without the mutation, so the mutation fast path carries the proof",
+            "mutation": {
+              "path": "src/sofa/planning.py",
+              "old": "output[\"compared\"] = sorted(ctx.get(\"_shown\") or {c[\"id\"] for c in ctx[\"candidates\"]})",
+              "new": "output[\"compared\"] = sorted({r[\"id\"] for r in ctx.get(\"_pool\", [])})"
+            }
           },
           {
             "criterion": "c5",
-            "path": "src/sofa/planning.py, src/sofa/runner.py",
+            "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.AccountingTests.test_dedupe_shows_the_model_only_the_closest_candidates",
-            "wrong_change": "shortlist output gains a `status` key, or the pool closed-window predicate (planning step_context) or the match projection (runner search_row) is altered while touching the description text",
-            "evidence": "case asserts set(short[0])=={'id','title','description'}, so an added `status` key fails it; pool predicate is pinned by tests.sofa.test_planning_pool.PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed plus tests.sofa.test_planning_malformed_closed_at (stale rows kept out of the pool); match projection is pinned by tests.sofa.test_research_search_filters.SearchRowsProjectTheFullPoolMetadata.test_search_rows_project_the_full_pool_metadata and PoolRowContract.test_pool_row_returns_exactly_the_pool_keys; byte-identical aspect is c5's own git-diff checklist, verified on the candidate diff, not unit-testable"
+            "wrong_change": "the shortlist projection gains a `status` key (or otherwise drifts from the pinned {id,title,description} row shape) while the description text is touched",
+            "evidence": "case asserts set(short[0]) == {'id','title','description'}; under the declared mutation the shortlist return adds 'status', the fixture pool rows carry no such key, and the case errors out, so any shape drift while touching the prose fails it. The pool closed-window predicate and the match projection are separately pinned by the registered planning-pool and pool-row cases; the byte-identical aspect of c5 is c5's own git-diff checklist and is not unit-testable",
+            "mutation": {
+              "path": "src/sofa/planning.py",
+              "old": "return [{\"id\": r[\"id\"], \"title\": r[\"title\"], \"description\": r[\"description\"][:cap]} for r in best]",
+              "new": "return [{\"id\": r[\"id\"], \"title\": r[\"title\"], \"description\": r[\"description\"][:cap], \"status\": r[\"status\"]} for r in best]"
+            }
           },
           {
             "criterion": "c7",
-            "path": "config/process/process.sofa.yaml",
-            "case": "tests.ottoman.test_full_suite_command_guard.FullSuiteCommandGuard.test_the_unit_test_command_stays_green_over_the_guarded_store",
-            "wrong_change": "the full unfiltered suite command is narrowed/filtered, or the (near no-op) change adds any new failure anywhere in the suite",
-            "evidence": "runner-executed baseline at 5b7ff35: lint exit 0, types exit 0, PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' = 2432/2432 passed, so the baseline is green and any later red is attributable to the change; the registered case keeps the configured discovery command itself pinned"
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "the configured unit-tests command is narrowed or filtered so unittest discovery no longer runs the full unfiltered suite",
+            "evidence": "runner-executed baseline at 5b7ff535: lint exit 0, types exit 0, full discovery 2432/2432, so the baseline is green and any later red is attributable to the change; the registered pin case compares the configured sofa checks against the exact full-discovery command, so under the declared mutation the narrowed pattern fails it. Green at head and base without the mutation",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "-p 'test_*.py'",
+              "new": "-p 'test_runner*.py'"
+            }
           },
           {
             "criterion": "promise: no tool prose or step prompt claims an open-only pool",
-            "path": "src/sofa/research.py SEARCH description, src/sofa/gateway.py tracker sentence",
-            "case": "tests.sofa.test_research_search_description_guard.SearchDescriptionContractGuard.test_the_search_description_carries_no_open_only_claim",
-            "wrong_change": "the search_issues tool description (src/sofa/research.py ~43-49) or the gateway research-prompt tracker sentence (src/sofa/gateway.py:538) reverts to claiming an open-only pool or drops the closed-within-window clause",
-            "evidence": "the no-open-only claim case is registered in the inventory, and tests.sofa.test_search_description_pool_claim_guard.SearchPoolClaimGuard.test_the_search_description_names_the_pool_open_plus_recently_closed pins the research.py wording while tests.sofa.test_tracker_prompt_pool_window_guard.TrackerPromptPoolWindowGuard.test_tracker_sentence_names_open_issues_and_closed_within_the_pool_window pins gateway.py:538; audit grep confirms these are the only two 'open issues' hits in src/sofa and both already state open-plus-recently-closed, so the audit holds at base with no edit"
+            "path": "tests/sofa/test_pool_never_open_only_guard.py",
+            "case": "tests.sofa.test_pool_never_open_only_guard.SearchPoolNeverOpenOnlyGuard.test_the_search_description_states_the_pool_is_never_open_only",
+            "wrong_change": "the tool prose loses the explicit never-open-only statement (the strengthened search_issues description sentence and the gateway tracker sentence), leaving the pool composition implicit again",
+            "evidence": "both strengthened sentences exist only at head 25ae9915 (added by this diff); the registered prose cases (no-open-only claim, open-plus-recently-closed naming, tracker-sentence window) are green at base too \u2014 the audit grep holds at 5b7ff535 with no edit \u2014 so none of them discriminates a prose revert; the added case asserts the explicit statements in src/sofa/research.py SEARCH and the src/sofa/gateway.py tracker sentence, is green at head and red on the implementation reverted to 5b7ff535. Companion case test_the_tracker_prompt_states_the_pool_is_never_open_only pins the gateway half in the same file",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "The pool is open issues plus issues closed within the pool window; a search never sees open issues alone, because a closed issue inside the pool window is searchable too. ",
+              "new": "Only open issues are searchable."
+            }
           }
         ],
         "corrections": 1,
-        "last_correction": "guard proof failed: c3 (tests.sofa.test_shortlist_guards.TrackerSearchGuards.test_tracker_search_applies_the_pinned_limit_and_cap, None): the guard stayed green with the implementation reverted to 5b7ff5357d49 | and 4 more line(s)",
         "implement_head": "25ae991595784d22b51641e6002b87c9c2ac646e",
         "criterion_records": {
           "head": "25ae991595784d22b51641e6002b87c9c2ac646e",
@@ -2817,6 +2843,52 @@
         "guard_rejections": [],
         "guard_repair_seen": [
           "827b1a399c81f427c8aa2b0e8ad721762b924e03a9f8e08bd4238c9ac4bc98e0"
+        ],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c3",
+              "path": "src/sofa/runner.py",
+              "excerpt": "found = shortlist({\"title\": query, \"description\": \"\"}, context[\"_pool\"], limit=8, cap=800)"
+            },
+            {
+              "id": "c4",
+              "path": "tests/sofa/test_runner.py",
+              "excerpt": "def test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown(self):"
+            },
+            {
+              "id": "c5",
+              "path": "src/sofa/planning.py",
+              "excerpt": "return [{\"id\": r[\"id\"], \"title\": r[\"title\"], \"description\": r[\"description\"][:cap]} for r in best]"
+            },
+            {
+              "id": "c7",
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c3",
+            "path": "src/sofa/runner.py",
+            "excerpt": "found = shortlist({\"title\": query, \"description\": \"\"}, context[\"_pool\"], limit=8, cap=800)"
+          },
+          {
+            "id": "c4",
+            "path": "tests/sofa/test_runner.py",
+            "excerpt": "def test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown(self):"
+          },
+          {
+            "id": "c5",
+            "path": "src/sofa/planning.py",
+            "excerpt": "return [{\"id\": r[\"id\"], \"title\": r[\"title\"], \"description\": r[\"description\"][:cap]} for r in best]"
+          },
+          {
+            "id": "c7",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+          }
         ]
       }
     }

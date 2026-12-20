@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-f23a225254f7f9a16f798efcf096a1e8",
-  "rev": 23,
+  "rev": 25,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ec37be5065fdd71969bf72d5",
-    "expires": 1797742852.8147843
+    "token": "bb25052c151c6889e458efc4",
+    "expires": 1797743738.9060192
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-f23a225254f7f9a16f798efcf096a1e8",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-verify-quality"
   ],
-  "updated": "2026-12-20T04:05:07Z",
+  "updated": "2026-12-20T04:22:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -90,7 +90,7 @@
         "src/sofa/implement.py:660-668",
         "pyproject.toml"
       ],
-      "next_step": "verify-done",
+      "next_step": "verify-quality",
       "released_by": "8a588d8b7fd64562a44c6e7f290e622a",
       "approval_required": false,
       "impl": {
@@ -2032,7 +2032,56 @@
             "head": "cf5e439f381846c851193ab2ee8f20c7b4576574"
           }
         ],
-        "guard_rejections": []
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C4",
+              "verdict": "pass",
+              "evidence": "Bound check per unittest-case rule: case tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format is in the collected inventory at head cf5e439f; runner-executed module run (PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v) exit 0, 'Ran 3 tests ... OK' including this case; full suite 1537/1537 OK (record C7). Mutation proof pass at head cf5e439f: mutating the pinned '-c core.hooksPath/commit.gpgSign=false' argv fails the guard case \u2014 real sensor. Worker.git (src/sofa/implement.py) keeps the argv list, capture_output/text kwargs, 'git <sub> exited <rc>' message and stdout.strip() return. Own criterion record not-run (prose-shaped check string); the unittest-case rule plus executed records refute unverifiable. Verdict pass."
+            },
+            {
+              "id": "C5",
+              "verdict": "pass",
+              "evidence": "Bound check executed: PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v, exit 0, 'Ran 3 tests ... OK'. Before state recorded at ab8c54b: green, 'Ran 2 tests OK'. After: 3 cases ok \u2014 the task added test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape; the diff to the module is a pure addition, the two existing guards carry no hunk and no weakened assertion. No defect reproduction owed (guard task); wrong-change coverage from the two passing mutation proofs on this module's cases. Verdict pass."
+            },
+            {
+              "id": "C7",
+              "verdict": "pass",
+              "evidence": "Bound check executed: 'python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py', exit 0. ruff 'All checks passed!'; mypy 'Success: no issues found in 57 source files' \u2014 annotation-unchecked notes are the untyped-code defaults pinned by the unchanged [tool.mypy] table; pyproject.toml is a declared touchpoint with no hunk, so build configuration is identical to baseline. Full unfiltered suite 'Ran 1537 tests ... OK' vs baseline 1536/1536 \u2014 delta is exactly the added C8 case. Suite warnings (ResourceWarning sqlite mocks, SyntaxWarning tests/sofa/test_dashboard_sensor_retarget_guard.py) all come from files the diff does not touch. No new diagnostic. Gate pin proven: narrowing ruff select to [E4,E9] fails the test_gate_scope_guard literal-swap case (proof pass). Verdict pass."
+            },
+            {
+              "id": "C8",
+              "verdict": "pass",
+              "evidence": "Checklist judged by reading authoritative sources plus the criterion's guard proof. Worker.git body (src/sofa/implement.py): the subprocess.run call passes no timeout kwarg, so a hung git blocks and TimeoutExpired cannot escape; guard case test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape is in the inventory, ok in the executed module run and full suite, and its mutation proof passes at head cf5e439f (adding timeout=60 fails the case). Staleness note: the criterion's 'Refused only for empty argv and rc!=0', 'no try/except' and 'missing git (OSError) escapes today' clauses describe the pre-normalization helper; the body now catches (OSError, subprocess.SubprocessError) and raises Refused \u2014 the shared-helper fix, itself pinned green by tests/sofa/test_worker_git_spawn_failure.py (test_file_not_found_error_becomes_refused, test_subprocess_error_becomes_refused, both in inventory and green). The added body comment records the corrected fact; meeting the stale clause would revert the pinned fix. Staleness reported; live no-timeout fact holds. Verdict pass."
+            }
+          ],
+          "scope": "Diff touches exactly the declared touchpoints: src/sofa/implement.py (two comment lines), tests/sofa/test_worker_git_guard.py (one added test method). pyproject.toml declared, untouched. No file outside touchpoints; final scope call belongs to review.",
+          "reproduction": "Before: tests/sofa/test_worker_git_guard.py green with 2 cases (recorded at ab8c54b, 'Ran 2 tests OK'). After: executed exit 0, 'Ran 3 tests ... OK' \u2014 added C8 case grew the module. No pre-existing red test to flip, so red-before/green-after does not apply; wrong-change coverage from the four passing mutation proofs.",
+          "diagnostics": "Before (baseline full run at base revision): lint exit 0, types exit 0, unit-tests 1536/1536 passed. After: lint exit 0, types exit 0, unit-tests 1537/1537 OK. Configuration compared: unchanged \u2014 ruff select [E4,E9,F], mypy files [src/sofa, src/ottoman, src/diwan], pyproject carries no hunk. Mypy notes pre-existing from pinned untyped-code defaults; no diagnostic originates in the touched files.",
+          "design_promises": "Caller-visible Worker.git behavior kept: pinned argv list, capture_output/text kwargs, 'git <sub> exited <rc>' refusal, zero-arg refusal before spawn, stdout.strip() return \u2014 each held by a green collected case plus a passing mutation proof. No new public surface: diff adds comments and one test method only. Serialized format, dependency and layer boundaries untouched; pyproject pins intact (literal-swap guard proof pass).",
+          "unverifiable": "None. All four criteria scored on executed records, collected inventory or read sources; C4's own record is not-run only because its check string is prose, and the unittest-case rule plus its mutation proof supply the executed evidence.",
+          "coverage": "Read: supplied diff; pyproject.toml; src/sofa/implement.py Worker.git body; tests/sofa/test_worker_git_guard.py; tests/sofa/test_gate_scope_guard.py. Runner executed: lint, types, full unfiltered suite (exit 0 each); test_worker_git_guard module run (exit 0, 3 tests); four mutation proofs at head cf5e439f, all pass. Not reached: baseline raw output (counts only supplied), mypy body detail beyond emitted notes, the other ~1530 suite cases beyond their green result. Citation note: bare token 'test_worker_git_guard.py' in C4's check resolves absent at base \u2014 path-resolution artifact; real module present and supplied. Single task: all criteria belong to sofa-f23a225254f7f9a16f798efcf096a1e8.",
+          "retrospective": {
+            "fit": "Right-sized. Four criteria, complete evidence.",
+            "missing": "Baseline raw output; only counts supplied.",
+            "wanted": "Full baseline output for exact diagnostic diff.",
+            "cost": "Effort went to history re-derivation: Worker.git normalization predates base; confirmed via suite delta 1536 to 1537.",
+            "friction": "C4 check string prose-shaped, stored not-run despite runnable case; C8 text stale against base, guard scoping resolved it.",
+            "cheaper": "unsure",
+            "notes": "C8 scored on live no-timeout fact plus guard proof; stale 'OSError escapes' clause superseded by normalization pinned in tests/sofa/test_worker_git_spawn_failure.py \u2014 reported, not failed."
+          },
+          "handover": {
+            "done": "verify-done complete for sofa-f23a225254f7f9a16f798efcf096a1e8: C4, C5, C7, C8 all pass; integrity sensors-intact; four mutation proofs pass at head cf5e439f.",
+            "remains": "verify-quality next per ORDER, then review-prepare; no criterion action owed to any corrective round.",
+            "next": "Runner advances cursor to verify-quality; no correction to serve and the implementer owes nothing.",
+            "decided": "C8 scored pass despite its stale 'OSError escapes today' clause; rejected failing it \u2014 that would demand reverting the spawn-fault normalization pinned green by tests/sofa/test_worker_git_spawn_failure.py.",
+            "invariants": "pyproject ruff select [E4,E9,F] and mypy files list stay pinned; Worker.git argv, rc-refusal format, zero-arg no-spawn and no-timeout pins hold; tests/sofa/test_worker_git_guard.py accepts additions only.",
+            "verified": "lint, types and unfiltered suite exited 0 (1537/1537); test_worker_git_guard module run exited 0 with 3 tests; all four guard proofs passed at head cf5e439f.",
+            "assumed": "Mypy annotation-unchecked notes pre-exist at baseline; baseline raw output not supplied for line-level confirmation."
+          }
+        }
       }
     }
   },

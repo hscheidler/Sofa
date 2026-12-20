@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-987e184d6033f33a29d651687553fde4",
-  "rev": 56,
+  "rev": 64,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6e96b9858086faf8f5d8137e",
-    "expires": 1797742614.092303
+    "token": "2b6cbf63d72054e6c2c99fce",
+    "expires": 1797744063.0660963
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-987e184d6033f33a29d651687553fde4",
     "sofa:deferred:implement.worktree:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:next-review-prepare",
+    "sofa:needs-inspection"
   ],
-  "updated": "2026-12-20T04:02:26Z",
+  "updated": "2026-12-20T04:21:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,7 +74,7 @@
         "src/sofa/tasklist.py",
         "tests/sofa/test_c13_c15_contract_pins.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "review-prepare",
       "released_by": "caf8265cd252462cbc3053b90cd73bfd",
       "approval_required": true,
       "decision": {
@@ -2844,30 +2845,30 @@
           }
         },
         "prediction": {
-          "probability": 0.85,
+          "probability": 0.8,
           "checklist": {
-            "review-behavior": "storage.py ready_ordered: ready_from then _order, same call shape as claim_ready_from context lines; claim key preserved. tasklist.py build_queue: step-major loop, per-step _order rows appended, no global re-sort; step-first order holds by construction. tests/sofa/test_list_order.py pins both C3 cases: same-step prio 0 before 2; alpha prio-2 before beta prio-0.",
-            "review-test-evidence": "test_list_order.py implements C3: SameStepPriorityOrder, StepFirstOrder, StoreReadyOrderedMatchesClaimOrder claims low id via claim_ready_from. New symbols resolved inside test bodies; module import clean at protection base. Pin hunk adds ready_ordered only; scope_expansions records exact surface equality kept, no case skipped. No runner test results supplied this step; evidence static only.",
-            "review-readability": "Docstrings state ordering contract and no-re-sort rationale. Nit: test_c13_c15_contract_pins.py PUBLIC_METHODS continuation line 12-space over-indent after 'ready_from'; valid Python, possible E127/formatter diagnostic if lint gate active. build_queue function-local import of controller.step_selector lacks stated reason, likely circular-import workaround. Test patch of sofa.tasklist.step_selector inert; local import shadows it.",
-            "review-error-handling": "ready_ordered delegates to ready_from and _order; non-int priority _priority fallback preserved inside _order per description. _selector_labels tolerates None, flat strings, nested list/tuple groups; excluded passed through unflattened \u2014 real controller.step_selector exclusion and labels shape unverified, fake isolates it. count<=0 uncapped mirrors build."
+            "review-behavior": "src/sofa/storage.py ready_ordered reuses claim_ready_from key verbatim: _order(self.ready_from(...), step, records), placed after claim_ready_from. src/sofa/tasklist.py build_queue appends per step in steps order, no global re-sort, count cap applied after ordering \u2014 matches criterion C3 expected 'step order first, then _order key'. Pinned by StepFirstOrder (first-step prio 2 precedes second-step prio 0) and SameStepPriorityOrder (prio-0 first). Gap: controller.step_selector mocked in both namespaces, so _selector_labels flattening vs the real controller label shape is unpinned.",
+            "review-test-evidence": "tests/sofa/test_list_order.py new with three cases; new symbols resolved inside test bodies so module import stays clean at protection base; StoreReadyOrderedMatchesClaimOrder cross-checks ready_ordered order, ready_from row-set equality, and claim_ready_from first-claim parity. tests/sofa/test_c13_c15_contract_pins.py PUBLIC_METHODS gains ready_ordered with exact surface equality kept, no name removed, no case skipped. Missing: no case exercises real controller.step_selector labels end-to-end.",
+            "review-readability": "Docstrings state why, not what: claim key must not be copied into the caller; step-first queue rationale for list/scheduler agreement. ready_ordered inserted at alphabetically correct slot in pin tuple. One wart: reflowed PUBLIC_METHODS continuation line ('ready_ordered') over-indented \u2014 trivial, valid syntax.",
+            "review-error-handling": "_selector_labels tolerates None, flat and single-nested label shapes; count<=0 and negative count return all rows, matching build; step keyword defaults to None; absent-symbol case fails explicitly ('Store.ready_ordered is absent') rather than AttributeError. No new exception paths. Unverified: behavior if the real selector ever yields multiple label groups with OR semantics \u2014 flattening would change the filter."
           },
           "retrospective": {
-            "fit": "Right-sized. One small diff, static review, four assigned perspectives.",
-            "missing": "Runner test-run results absent. Bodies of tasklist.py _row, _dependents, _dependent_index, started_issues absent. controller.step_selector source absent.",
-            "wanted": "Same missing sources plus one suite run at head 69da9687 to convert hypotheses to confirmed-by-check.",
-            "cost": "Effort went to re-deriving _row signature: description 4-arg sketch vs diff 5-arg call. Also validating pin hunk without formatter config.",
-            "friction": "Criterion and description paraphrases conflict with diff call shape; step rules say stale descriptions allowed but no ground truth supplied.",
-            "cheaper": "yes",
-            "notes": "Probability reads as chance change passes review without rework. Residual risk: unverified _row 5-arg call and real step_selector label shape."
+            "fit": "Single-criterion diff. Right-sized for one sitting.",
+            "missing": "No runner check results in input. No base src/sofa/tasklist.py text \u2014 _row, _dependent_index, started_issues signatures unverified.",
+            "wanted": "Runner test output for head d7523f9b. Full base text of src/sofa/tasklist.py.",
+            "cost": "Effort went to diff-context reading and re-deriving mock.patch import-time semantics for the double namespace patch.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "build_queue not wired to CLI in this diff \u2014 wiring presumably a later criterion. Largest unpinned point: real controller.step_selector label shape vs _selector_labels flatten. Operator answer references a 'new table' not present in supplied diff \u2014 likely earlier-round scope."
           },
           "handover": {
-            "done": "Reviewed diff head 69da9687 vs base 9997142a across src/sofa/storage.py, src/sofa/tasklist.py, tests/sofa/test_list_order.py, tests/sofa/test_c13_c15_contract_pins.py. Criterion C3 mapped to test_list_order.py cases. Four review perspectives mapped to evidence in checklist.",
-            "remains": "Confirm _row, _dependents, _dependent_index, started_issues signatures in src/sofa/tasklist.py. Confirm real controller.step_selector labels and excluded shapes. Run full suite; check lint/formatter gate on pin hunk indentation.",
-            "next": "Run pytest tests/sofa/test_list_order.py tests/sofa/test_c13_c15_contract_pins.py at head 69da9687.",
-            "decided": "Treated description _row 4-arg sketch as stale paraphrase; supplied diff authoritative per step rules. Rejected raising open finding on _row mismatch: no evidence either way. _selector_labels flattening read as deliberate shape tolerance per its docstring.",
-            "invariants": "PUBLIC_METHODS pin stays exact equality. build_queue order: steps order first, then Store._order key within step; no global re-sort. count>0 caps after ordering. ready_ordered keeps claim_ready_from key.",
-            "verified": "Nothing executed. Static read of supplied diff, context lines, scope_expansions, operator_answer only.",
-            "assumed": "tasklist.py helpers match existing build() calls. controller.step_selector returns (group-labels, flat-excluded, type_) and flattening is safe. No formatter or lint gate on the pin hunk. Suite green at head."
+            "done": "Reviewed diff d7523f9b vs base 9997142 for criterion C3, task sofa-987e184d6033f33a29d651687553fde4. All four review perspectives mapped to evidence in checklist.",
+            "remains": "Run tests/sofa/test_list_order.py, tests/sofa/test_c13_c15_contract_pins.py and full suite at head. Confirm real controller.step_selector label shape against _selector_labels.",
+            "next": "Run pytest tests/sofa/test_list_order.py tests/sofa/test_c13_c15_contract_pins.py at head d7523f9b5358ead5b5113e6123e729d4ab92d412.",
+            "decided": "Mocked step_selector accepted for C3 \u2014 criterion pins claim order, not label plumbing; rejected blocking on missing integration case. ready_ordered without priority param accepted \u2014 parity with claim_ready_from first claim is pinned by test.",
+            "invariants": "PUBLIC_METHODS exact surface equality must hold. ready_ordered must not drift from claim_ready_from _order key. build_queue keeps step-first append order, no global re-sort.",
+            "verified": "Read supplied diff, criteria, scope expansions, operator answer. No commands run \u2014 none supplied or authorized in input.",
+            "assumed": "Store._order tolerates step=None; _row signature is (store, task, name, dependents, started) per diff, overriding stale description; Store.create accepts priority kwarg; real selector returns flat or single-group labels."
           }
         },
         "review": {
@@ -3239,5 +3240,5 @@
   },
   "acceptance_criteria": "New test: create two tasks of same step, one priority 0, one priority 2; build_queue returns priority-0 first; two tasks across steps where second step has priority 0 and first step priority 2 -> first-step task precedes second-step task (controller step-first order), matching storage.claim_ready_from order. -> row order equals controller claim order: step order first, then _order key (priority, started-issue, age, attempts, id) within step",
   "master_sha256": "23ffc6fe5c4373889bc1ca8abfb75263ee54c219a6b4e9183645780cb8ca75a4",
-  "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nSofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 2/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 3/3, held for inspection"
 }

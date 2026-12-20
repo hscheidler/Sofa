@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-9740a6e6bf218ac53b95be58e601960f",
-  "rev": 96,
-  "status": "open",
-  "assignee": null,
+  "rev": 101,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ae7d957f725a97f028030896",
-    "expires": 1797742775.983521
+    "token": "76b8faac6f2e99900ff08cd7",
+    "expires": 1797744036.1243618
   },
   "priority": 0,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:deferred:implement.implement:3",
     "sofa:retry:implement.protect-tests:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T04:03:54Z",
+  "updated": "2026-12-20T04:20:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -133,7 +133,7 @@
         "tests/sofa/test_planning_closed_original.py:90",
         "tests/sofa/test_planning_stage_helpers.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "7b02f29cc5ec47989579e61ea9b8926f",
       "approval_required": false,
       "impl": {
@@ -327,7 +327,7 @@
           "test_the_classify_ladder_keeps_every_step_branch",
           "test_the_dedupe_branch_is_split_without_a_second_inline_copy"
         ],
-        "protection_head": "52b8cd69f781ba67ea042cb3b7df06ea1ca64c78",
+        "protection_head": "8de50947ac1ebf3711a69aafce4a2d30554a1056",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2689,83 +2689,78 @@
             "criterion": "C1",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "ExtractionContractGuards.test_the_conformance_seams_are_called_from_inside_the_extracted_ladder",
-            "wrong_change": "the extraction rebinds child_task or reopened_after_close to a local import or nested closure, so patch.object(planning, \"child_task\") stops intercepting task creation and the C1 suites pass on reduced interception",
-            "evidence": "differential arm asserts module-level _project_classify first (absent at base 85d162e, where the ladder is inline), then pins child_task( and reopened_after_close( inside the helper segment; the four behavioral modules (test_planning, test_duplicate_chain, test_planning_closed_original, test_reopened_reversal, 37 cases) drive the same seams end-to-end"
+            "wrong_change": "the extraction rebinds child_task or reopened_after_close to a local import or a nested closure inside the helper, so patch.object(planning, \"child_task\") stops intercepting task creation and the C1 conformance suites pass on reduced interception",
+            "evidence": "case fails at base 85d162e (no module-level _project_classify; the ladder is inline in project()) and passes at head 8de50947: differential only, no mutation declared"
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "StageHelperExtractionGuards.test_the_classify_ladder_keeps_every_step_branch",
-            "wrong_change": "a step branch's persisted write (separate-defects, dedupe, reproduce route, blame, finding, diagnostic gaps, classify fast-track, define-done, scope_check, design verdict/park, plan, approval gate, design_revisions, reversal question and accepted note) is dropped or reworded during the verbatim move",
-            "evidence": "22 LADDER_FRAGMENTS literals must sit inside the _project_classify segment; at base the helper does not exist, so the case fails before any branch can be lost silently",
-            "mutation": {
-              "path": "src/sofa/planning.py",
-              "old": "        verdict = verdict[:120]",
-              "new": "        verdict = verdict[:121]"
-            }
+            "wrong_change": "a step branch's persisted write (separate-defects, dedupe, reproduce route, blame, finding, diagnostic gaps, classify fast-track, define-done, understand-problem, scope_check, design verdict/park, plan, approval gate, design_revisions, reversal question or accepted note) is dropped or reworded during the move",
+            "evidence": "22 LADDER_FRAGMENTS must sit inside the _project_classify segment; helper absent at base fails assertIsNotNone; 22/22 fragments found in head segment; differential only"
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "StageHelperExtractionGuards.test_the_dedupe_branch_is_split_without_a_second_inline_copy",
-            "wrong_change": "the dedupe branch is delegated while an inline copy stays behind in project() (double close and persist per step), or the closed-original / own-duplicate keep markers are lost",
-            "evidence": "close/keep helpers missing at base fail the case; collapse-loop and kept_for_* literals are counted exactly once module-wide at head"
+            "wrong_change": "the dedupe branch is delegated while an inline copy stays behind in project() (double close and persist per step), or the kept_for_closed_original / kept_for_own_duplicate keep markers are lost",
+            "evidence": "close/keep helpers absent at base fail the case; head counts collapse-loop and keep-marker literals exactly once module-wide; differential only"
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_planning.py",
             "case": "PlanningRules.test_the_design_verdict_block_and_sandbox_case_stay_pinned",
-            "wrong_change": "the design branch's repeated-question guard is disabled after the move (park string left as dead code, restates check dropped, verdict bound removed) so a re-asked verdict opens a second human gate",
-            "evidence": "contiguous needle runs from the rendered question through the restates condition at head's 12-space indent; base's inline 20-space ladder fails the needle, so the case discriminates the move differentially"
+            "wrong_change": "the design branch's repeated-question guard is disabled after the move (restates check dropped, park string left as dead code, verdict bound removed), so a re-asked verdict opens a second human gate",
+            "evidence": "contiguous needle runs from the rendered question through the restates condition at head's 12-space indent; base's inline 20-space ladder fails the needle, so the case discriminates the move; scope_expansion recorded 2026-12-20T01:52:09Z"
           },
           {
             "criterion": "C3",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "StageHelperExtractionGuards.test_project_stays_orchestration_only_and_helpers_fit_the_line_budget",
-            "wrong_change": "the step-branch ladder stays inline in project() (over 35 non-blank lines) or a stage helper is missing, nested or oversized so the conformance patch seams cannot reach it",
-            "evidence": "AST line budgets {project 35, _project_classify 280, dedupe close/keep 45, dispatch 45, finish 45}; helpers absent at base 85d162e fail assertIsNotNone; head measures project 31 and _project_classify 269"
+            "wrong_change": "the step-branch ladder stays inline in project() (over 35 non-blank lines) or a stage helper is missing, nested or oversized, so the conformance patch seams cannot reach it",
+            "evidence": "AST line budgets {project 35, _project_classify 280, dedupe close/keep 45, dispatch 45, finish 45}; helpers absent at base fail assertIsNotNone; head measures within budgets (project 32 incl. restored research_carry comment, _project_classify 269); differential only"
           },
           {
             "criterion": "C5",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "ExtractionContractGuards.test_the_park_gate_comment_stays_adjacent_to_the_cursor_branch",
-            "wrong_change": "a rewrite of project() drops, rewords or strands the close-variant-cursor park/gate explanation away from the cursor normalization and _project_dispatch call it justifies",
-            "evidence": "differential arm fails at base (no module-level _project_classify), then the two verbatim comment needles plus nxt.startswith(\"closed\") and _project_dispatch( are pinned inside the project segment"
+            "wrong_change": "a rewrite of project() drops, rewords or strands the close-variant-cursor park/gate explanation away from the cursor normalization and the _project_dispatch call it justifies",
+            "evidence": "differential arm fails at base (no module-level _project_classify); head pins both verbatim comment needles plus nxt.startswith(\"closed\") and _project_dispatch( inside the project segment; differential only"
           },
           {
             "criterion": "C6",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "ExtractionContractGuards.test_the_seven_argument_signature_and_storage_caller_survive_the_extraction",
             "wrong_change": "the extraction renames or reorders a project() argument, or src/sofa/storage.py project_step drifts off the seven-argument positional call",
-            "evidence": "AST pin of [store, iid, run, actor, trace, pin, out] plus the storage needle 'return project(self, item, run, actor, trace, pin, output)'; the _project_classify( call inside project is the differential arm that fails at base"
+            "evidence": "AST pin of [store, iid, run, actor, trace, pin, out] plus the storage needle 'return project(self, item, run, actor, trace, pin, output)'; the _project_classify( call inside project is the differential arm that fails at base; differential only"
           },
           {
             "criterion": "C7",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "ExtractionContractGuards.test_the_classify_helper_return_arity_matches_the_caller_unpack",
-            "wrong_change": "the helper returns a different arity than project() unpacks - the signature drift the pinned mypy command would reject",
-            "evidence": "AST pin: exactly one 6-tuple return in _project_classify and one 6-name unpack; helper existence fails the case at base, avoiding a second mypy pass inside the suite"
+            "wrong_change": "the helper returns a different arity than project() unpacks - the signature drift the pinned mypy command rejects",
+            "evidence": "AST pin: exactly one 6-tuple return in _project_classify and one 6-name unpack in project; helper existence fails the case at base; mypy itself stays with the runner's types command; differential only"
           },
           {
             "criterion": "C8",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "ExtractionContractGuards.test_the_pinned_ruff_check_is_clean_on_the_extracted_module",
-            "wrong_change": "the move leaves an unused import or another lint diagnostic in sofa/planning.py so python -m ruff check . stops being exit-zero",
-            "evidence": "differential arm fails at base; the case then runs the pinned ruff command (same command test_lint_rule_set_guard already runs in-suite) and requires returncode 0"
+            "wrong_change": "the move leaves an unused import or another lint diagnostic in sofa/planning.py, so python -m ruff check . stops being exit-zero",
+            "evidence": "differential arm fails at base; at head the case runs the same ruff command test_lint_rule_set_guard runs in-suite and requires returncode 0; differential only"
           },
           {
             "criterion": "C9",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "ExtractionContractGuards.test_the_new_guard_module_is_collected_by_the_configured_discovery",
             "wrong_change": "a guard module is renamed outside the configured test_*.py pattern after declaration, so the full-suite criterion passes silently on reduced coverage",
-            "evidence": "differential arm fails at base; pins the filename pattern, a TestCase class, and no stray module-level test_ holder; the full-run facet stays with the runner's check-build unfiltered discover"
+            "evidence": "differential arm fails at base; pins the filename pattern, a TestCase class and no stray module-level def test_; the full-run facet stays with the runner's unfiltered discover; differential only"
           },
           {
             "criterion": "C10",
             "path": "tests/sofa/test_planning_stage_helpers.py",
             "case": "ExtractionContractGuards.test_the_conformance_patch_targets_resolve_after_the_extraction",
             "wrong_change": "the ladder extraction relocates park_failed, child_task or project out of sofa.planning or release_task out of sofa.decisions, breaking the sandbox patch targets",
-            "evidence": "differential arm (_project_classify among module functions) fails at base; patch.object then resolves all four promised targets at head"
+            "evidence": "differential arm (_project_classify among module functions) fails at base; patch.object then resolves all four promised targets at head; differential only"
           }
         ],
         "scope_expansions": [
@@ -2809,12 +2804,12 @@
             {
               "id": "C2",
               "path": "tests/sofa/test_reopened_reversal.py",
-              "excerpt": "self.assertIn(\"Reversal accepted: the reopen cited a stale draft\","
+              "excerpt": "self.assertIn(\"reopen was wrong\", sofa(d)[\"reversal_question\"])"
             },
             {
               "id": "C3",
               "path": "src/sofa/planning.py",
-              "excerpt": "def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):"
+              "excerpt": "question, resume, reason, park, q, nxt = _project_classify("
             },
             {
               "id": "C5",
@@ -2828,18 +2823,18 @@
             },
             {
               "id": "C7",
-              "path": "src/sofa/planning.py",
-              "excerpt": "return question, resume, reason, park, q, nxt"
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
             },
             {
               "id": "C8",
-              "path": "tests/sofa/test_planning_stage_helpers.py",
-              "excerpt": "self.assertIn(\"_project_classify\", _module_functions())"
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
             },
             {
               "id": "C9",
-              "path": "tests/sofa/test_planning_stage_helpers.py",
-              "excerpt": "self.assertTrue(path.name.startswith(\"test_\") and path.name.endswith(\".py\"),"
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
             },
             {
               "id": "C10",
@@ -2857,12 +2852,12 @@
           {
             "id": "C2",
             "path": "tests/sofa/test_reopened_reversal.py",
-            "excerpt": "self.assertIn(\"Reversal accepted: the reopen cited a stale draft\","
+            "excerpt": "self.assertIn(\"reopen was wrong\", sofa(d)[\"reversal_question\"])"
           },
           {
             "id": "C3",
             "path": "src/sofa/planning.py",
-            "excerpt": "def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):"
+            "excerpt": "question, resume, reason, park, q, nxt = _project_classify("
           },
           {
             "id": "C5",
@@ -2876,18 +2871,18 @@
           },
           {
             "id": "C7",
-            "path": "src/sofa/planning.py",
-            "excerpt": "return question, resume, reason, park, q, nxt"
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
           },
           {
             "id": "C8",
-            "path": "tests/sofa/test_planning_stage_helpers.py",
-            "excerpt": "self.assertIn(\"_project_classify\", _module_functions())"
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
           },
           {
             "id": "C9",
-            "path": "tests/sofa/test_planning_stage_helpers.py",
-            "excerpt": "self.assertTrue(path.name.startswith(\"test_\") and path.name.endswith(\".py\"),"
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
           },
           {
             "id": "C10",
@@ -3709,13 +3704,12 @@
           }
         },
         "review_responses": {
-          "b616ad398785eb1337859e22e400ba2322680be4c30cd56d0f3872ff1e7398f8": "Fixed at head: src/sofa/planning.py project() carries \"# The step settled and answered, so an earlier attempt's carried inspection evidence is spent.\" directly above m.pop(\"research_carry\", None); this round adds a guard pinning that comment adjacent to the pop so the loss cannot recur silently. project() stays at 31 non-blank lines (budget 35)."
+          "b616ad398785eb1337859e22e400ba2322680be4c30cd56d0f3872ff1e7398f8": "Head already carries comment above m.pop research_carry; test_planning_stage_helpers guards it. No edit needed."
         },
         "guard_repair_seen": [
           "95f0dca97f65eebb9aebeb8ce46950fce278740ed38fd96fa53a87b98c86ec12",
           "ed61c39aa1657627523f1e4ab1a1bf85a94cc86fe2818a3da965c733aeb79a44"
-        ],
-        "last_correction": "guard proof failed: C1 (ExtractionContractGuards.test_the_conformance_seams_are_called_from_inside_the_extracted_ladder, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 10 more line(s)"
+        ]
       },
       "step_carry": {
         "adversarial-review": {
