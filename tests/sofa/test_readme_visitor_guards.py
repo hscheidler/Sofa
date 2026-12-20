@@ -25,6 +25,7 @@ README = REPO / 'README.md'
 VISITOR = re.compile(
     r'^#{1,3} (What this project does|Why|Getting started|Contributing|Support)'
 )
+INTRO = re.compile(r'^#{1,3} Difference to other software factories$')
 ROOT_DESIGN_DOC = re.compile(
     r'\]\((?:\./)?(?:Requirements|Process%20Definition|Appendix%20B|appendix-b-runbook)[^)]*\.md'
 )
@@ -53,7 +54,9 @@ class ReadmeVisitorGuards(unittest.TestCase):
         if headings and headings[0].startswith('# ') and not VISITOR.match(headings[0]):
             headings = headings[1:]
         visitor = [i for i, h in enumerate(headings) if VISITOR.match(h)]
-        other = [i for i, h in enumerate(headings) if not VISITOR.match(h)]
+        # The current README opens with one short "Difference" section before the five visitor topics;
+        # operator/runbook sections still may not lead ahead of them.
+        other = [i for i, h in enumerate(headings) if not VISITOR.match(h) and not INTRO.match(h)]
         topics = {VISITOR.match(h).group(1) for h in headings if VISITOR.match(h)}
         self.assertEqual(
             topics,
