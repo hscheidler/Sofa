@@ -1,4 +1,35 @@
-"""M1.2 one-step coordinator. No live provider, store or credential defaults."""
+"""The one-step coordinator: freeze a step's bundle, dispatch it, publish its result.
+
+Public seams, in call order:
+
+- `freeze` / `bundle_for_step`: pin the reviewed skill, policy and budget for one graph step; the
+  bundle key set is the contract shared by the caller and the step prompt.
+- `dispatch`: reserve on the ledger, claim the item, cut the worktree, run the pinned routes, and
+  complete or cancel the run.
+- `publish`: project a settled (`publishing`) ledger run into the store.
+- `result` / `validate_step`: parse the model answer and re-check the step's own contract inside the
+  corrective loop.
+- `worktree`: create and verify the bare repo and the detached sparse worktree under `state`.
+- `issue_detail_suppliers` / `tracker_for`: read-only tools handed to the model; they copy plain data
+  out of the store, the ledger and this attempt's step log.
+
+Side effects and row ownership:
+
+- ledger rows belong to `diwan`: `dispatch` admits, cancels, pauses and defers local attempts, and
+  `publish` records the published run; this module never writes a ledger row itself.
+- store rows belong to `ottoman`: `publish` is the single `store.project_step` call that teaches the
+  store a step's output; `dispatch` claims and releases items.
+- git: `worktree` writes `source.git` and per-item worktrees under the private runner state.
+
+Raised errors callers must handle: `ValueError` for a malformed answer, route or worktree argument,
+`diwan.Refused` for a refusal a caller can act on, and `diwan.HardLimit`, `gateway.BudgetExceeded`,
+`gateway.NotDispatched` propagated from admission and inference.
+
+Settings keys this module reads or requires: `budget_classes`, `strata_model`, `copilot_variants`,
+`gate_timeout`, `step_timeout`, `host_limits`, `stall_timeout`, `recent_closed_window`, plus the
+optional `planner_rates`, `context_tokens` and `diagnostic_task_limit`. Credentials are never
+defaulted here: every metered route comes from the pinned operator settings and the provider catalog.
+"""
 
 import hashlib
 import inspect
@@ -74,6 +105,7 @@ def _report_note():
 
 
 def report_prompt():
+    """The shared instruction that asks for the retrospective and hand-over JSON blocks."""
     return ("Return one raw JSON object including " + " and ".join(reversed(tuple(FIELDS))) +
             "; their fields must be nonempty strings. Required keys: " + encode(FIELDS) + _report_note())
 
@@ -106,7 +138,11 @@ def stall_seconds(settings):
 
 
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
-    """Return the reviewed skill, policy and budget for one graph step."""
+    """Return the reviewed skill, policy and budget for one graph step.
+
+    Raises Refused when the operator file is inconsistent with host capacity, or when a pinned
+    resource changed between the digest pass and the freeze itself.
+    """
     from .operator import blockers, resolve
     from .profile import ROOT, digest, load_profile, resource
     p, versions = load_profile()
@@ -143,10 +179,15 @@ INPUT_GUIDANCE = (
 
 
 def internal_style(step):
+    """The terse internal-communication paragraph for a step, or "" for a human-facing one."""
     return INTERNAL_STYLE if step not in HUMAN_FACING else ""
 
 
 def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):
+    """The pinned bundle one step runs from: prompt, routes, budget, policy and timeout.
+
+    Raises Refused for an unknown process or a `context_tokens` that is not a positive integer.
+    """
     from .operator import duration
     from .profile import load_yaml
     from .planning import CONTRACTS, PLANNING_PROCESSES
@@ -218,6 +259,11 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
 
 
 def worktree(state, checkout, revision, name, source_file=None):
+    """Create and verify this item's bare repo and detached sparse worktree under `state`.
+
+    Raises ValueError for a malformed revision or name, or for a state directory that overlaps the
+    checkout, and Refused when the existing worktree is unsafe or differs from the pinned revision.
+    """
     if not re.fullmatch(r"[a-f0-9]{40}", revision) or not re.fullmatch(r"[a-f0-9]{32}", name):
         raise ValueError("invalid worktree revision or name")
     state, checkout = Path(state).resolve(strict=True), Path(checkout).resolve(strict=True)
@@ -356,6 +402,7 @@ def answer_schema(bundle):
 
 
 def classification_schema(bundle):  # backwards-compatible name
+    """Backwards-compatible alias for `answer_schema`."""
     return answer_schema(bundle)
 
 
@@ -364,6 +411,11 @@ def classification_schema(bundle):  # backwards-compatible name
 
 
 def result(text, bundle):
+    """Parse the assistant's final text into the step's JSON answer, or raise ValueError.
+
+    Raises ValueError for a Markdown-wrapped non-JSON reply, for tool-call markup leaked as text, and
+    for a delivery answer whose nested step keys are malformed.
+    """
     step = bundle.get("step", "separate-defects")
     # A reply that is exactly one Markdown-fenced block is still one JSON object; any text around it is not.
     fenced = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n[ \t]*```\s*", text, re.DOTALL)
@@ -586,6 +638,11 @@ def _delivery_result(value, step=""):
 
 
 def publish(ledger, store, traces, run, *, reopen_store=None, record=None):
+    """Project one durably completed (`publishing`) run into the store.
+
+    Raises Refused when the run holds no durable completion, so a caller never publishes a run the
+    ledger has not settled.
+    """
     row = ledger.get(run)
     if row["state"] == "done":
         return
@@ -913,6 +970,12 @@ def _prior_model_session(ledger, state, pin, run, index):
 def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
              observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
              classifier_slot=None):
+    """Reserve, claim, run and settle one step against the ready queue.
+
+    Raises ValueError for an unpinned route or a bad output cap, and Refused for an invalid intake
+    record, a lost claim or unavailable metering; lets diwan.HardLimit, gateway.BudgetExceeded and
+    gateway.NotDispatched reach the caller.
+    """
     if (not routes or any(r not in bundle["routes"] for r in routes) or
             (output_cap is not None and (type(output_cap) is not int or output_cap <= 0))):
         raise ValueError("expected pinned routes and a positive output cap if supplied")
