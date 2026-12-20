@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from sofa import checks, delivery as delivery_module
-from sofa.delivery import Delivery, check_verification, digest
+from sofa.delivery import DELIVERY_CONTRACTS, Delivery, check_verification, digest
 
 ACCEPTS_RECORDS = "records" in inspect.signature(check_verification).parameters
 
@@ -696,4 +696,49 @@ class AcceptBehaviour(unittest.TestCase):
         self.assertIn("missing independent verification", str(caught.exception),
                       "an executed nonzero exit contradicts the pass, so acceptance is refused by the "
                       "candidate need")
+
+
+class PassOnFailureRuleText(unittest.TestCase):
+    """c10: both advisory surfaces state the pass-on-failure rule.
+
+    The DELIVERY_CONTRACTS verify-done entry and the verify-done prompt fragment of
+    Worker.model_turn must state that a pass contradicting an executed nonzero exit is
+    refused, beside the surviving executed-record-is-not-unverifiable sentence. Every
+    needle is asserted unconditionally, so removing or rewording either surface fails
+    here instead of passing vacuously over a reverted source.
+    """
+
+    def test_contract_and_prompt_state_the_pass_on_failure_rule(self):
+        contract = DELIVERY_CONTRACTS["verify-done"]
+        self.assertIn("a pass contradicting an executed nonzero exit is refused", contract)
+        self.assertIn("executed-record-is-not-unverifiable rule", contract)
+        self.assertIn("never a pass", contract)
+        from sofa.implement import Worker
+
+        source = inspect.getsource(Worker.model_turn)
+        start = source.index('if step == "verify-done":')
+        block = source[start:source.index('if step == "verify-quality":', start)]
+        self.assertIn("Judge every verdict against the executed criterion", block)
+        self.assertIn("a pass contradicting an executed nonzero exit is refused", block)
+        self.assertIn("executed-record-is-not-unverifiable rule", block)
+        self.assertIn("Use unverifiable only", block)
+
+
+class ProtectedAcceptanceFiles(unittest.TestCase):
+    """c12: the protected acceptance files still collect as units.
+
+    The criterion's own git-diff command is the primary sensor; this case carries the
+    same promise as a registered unit test, so deleting or breaking a protected
+    acceptance file fails a collected case on its own name.
+    """
+
+    def test_protected_acceptance_files_still_collect(self):
+        root = Path(__file__).resolve().parents[2]
+        for rel in ("tests/sofa/test_delivery.py",
+                    "tests/sofa/test_criterion_checks.py",
+                    "tests/sofa/test_criterion_checks_guard.py"):
+            try:
+                compile((root / rel).read_text(encoding="utf8"), rel, "exec")
+            except SyntaxError as exc:
+                self.fail(f"{rel} no longer compiles: {exc}")
 

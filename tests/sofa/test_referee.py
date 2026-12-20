@@ -86,16 +86,19 @@ class RefereeDecisionTests(unittest.TestCase):
         self.assertEqual(m["impl"]["corrections"], max(0, w.correction_limit(m) - 1))
         self.assertEqual(m["impl"]["referee_directive"]["decision"], "retry")
 
-    def test_park_sets_a_referee_reason_without_resuming(self):
+    def test_park_opens_a_human_gate_for_the_operator_decision(self):
         w = worker()
         t = task(touchpoints=[], impl={"corrections": 3})
         m = t["metadata"]["sofa"]
         self._request(m, kind="protected_test_exception")
         out = {"decision": "park", "root_cause": "reviewer rejects the scope change",
                "allowed_paths": [], "instruction": "operator must decide whether to widen the task scope"}
-        self.assertIsNone(w.apply_model_step(t, m, "referee", out, "."))
-        self.assertTrue(m["park_reason"].startswith("referee: "))
-        self.assertIn("reviewer rejects", m["park_reason"])
+        self.assertEqual(w.apply_model_step(t, m, "referee", out, "."), "human-gate")
+        self.assertNotIn("park_reason", m)
+        self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertEqual(m["decision"]["resume"], "implement")
+        self.assertIn("reviewer rejects the scope change", m["decision"]["question"])
+        self.assertIn("operator must decide whether to widen the task scope", m["decision"]["question"])
         self.assertIsNone(m["impl"].get("referee_request"))
 
     def test_allowed_path_line_suffix_is_normalized(self):
@@ -134,14 +137,17 @@ class CorrectionRoutingTests(unittest.TestCase):
         self.assertEqual(m["impl"]["referee_rounds"], 1)
         self.assertNotIn("park_reason", m)
 
-    def test_referee_round_cap_falls_back_to_park(self):
+    def test_referee_round_cap_opens_a_human_gate(self):
         w = worker()
         from sofa.implement import REFEREE_LIMIT
         t = task(assessment={"change_risk": "low"},
                  impl={"corrections": 2, "referee_rounds": REFEREE_LIMIT})
         m = t["metadata"]["sofa"]
-        self.assertIsNone(w.correct(t, m, "check-build failed: x"))
-        self.assertIn("Correction limit 2 reached", m["park_reason"])
+        self.assertEqual(w.correct(t, m, "check-build failed: x"), "human-gate")
+        self.assertNotIn("park_reason", m)
+        self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertEqual(m["decision"]["resume"], "implement")
+        self.assertIn("Correction limit 2 reached", m["decision"]["question"])
 
     def test_stale_baseline_fast_forwards_only_from_the_branch_base(self):
         calls = []

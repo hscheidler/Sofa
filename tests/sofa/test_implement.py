@@ -1065,7 +1065,7 @@ class StepTests(unittest.TestCase):
         self.assertIn("add the missing assertion", text)   # the fix is carried, not a fixed string
         self.assertNotIn("C1", text)                       # a passing criterion is not part of the rejection
 
-    def test_only_an_unverifiable_criterion_needs_a_person_not_a_rework(self):
+    def test_only_an_unverifiable_criterion_opens_a_human_gate_not_a_rework(self):
         w = worker()
         only_unverifiable = {"integrity": "sensors-intact",
                              "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "no shell"}]}
@@ -1074,6 +1074,18 @@ class StepTests(unittest.TestCase):
                        "criteria": [{"id": "C4", "verdict": "unverifiable", "evidence": "x"},
                                     {"id": "C5", "verdict": "fail", "evidence": "y"}]}
         self.assertFalse(w.verification_unverifiable(with_a_fail))   # a real failure reworks
+        t = task("verify-done", ["sofa:q-ready-for-implementation", "sofa:next-verify-done"])
+        m = t["metadata"]["sofa"]
+        m["done_criteria"] = [{"id": "C4", "kind": "executable", "artifact": "tests/t.py",
+                               "check": "c4", "expected": "ok"}]
+        m["impl"] = {"implement_head": "a" * 40, "guard_proofs": [
+            {"criterion": "C4", "case": "tests.t.Guard.test_c4", "proof": "pass", "detail": "ok"}]}
+        w.test_integrity = lambda tree, boundary, head, declared=(): "sensors-intact"
+        self.assertEqual(w.apply_model_step(t, m, "verify-done", only_unverifiable, None), "human-gate")
+        self.assertNotIn("park_reason", m)
+        self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertEqual(m["decision"]["resume"], "verify-done")
+        self.assertIn("unverifiable", m["decision"]["question"])
 
     def test_correction_limit_comes_from_the_risk_vocabulary(self):
         w = worker()
