@@ -1,6 +1,7 @@
-"""Read-only dashboard data for the Sofa project.
+"""Operator dashboard for the Sofa project.
 
-``build`` reads the issues once through ``store.list()`` and groups them:
+``build`` reads the issues once through ``store.list()`` and projects queue,
+step and item rows:
 
 - queue: the ``sofa:q-<name>`` label (src/sofa/storage.py:88)
 - step: the ``sofa:next-<step>`` label, else ``sofa:step-pending``
@@ -9,26 +10,36 @@
 An issue is counted at most once per group. ``build`` and ``render`` never
 write and never mutate the store; ``render`` prints the data through the
 project's markdown table helper (``sofa.report._table``). ``make_server`` and
-``serve`` add the two read-only HTTP routes on the loopback address only: the
-listener binds ``127.0.0.1`` and nothing else
-(docs/design/dashboard-design.md), so the dashboard cannot be reached from
-another machine. The routes are a snapshot page and the step transcripts
-under ``<state_dir>/steps``.
+``serve`` add HTTP routes on the loopback address only: the listener binds
+``127.0.0.1`` and nothing else (docs/design/dashboard-design.md), so the
+dashboard cannot be reached from another machine. The routes are URL-addressable
+server-rendered tab pages, the snapshot JSON, paginated/filterable item JSON,
+the step transcripts under ``<state_dir>/steps``, and the M2 ``POST`` control
+route. Every control action delegates to an existing entry point through the
+control surface; the handler itself holds no mutable request state. A snapshot
+provider callable is invoked per request so pages rebuild current state.
 """
 
 from __future__ import annotations
 
+import hmac
 import html
 import json
+import math
+import queue
+import secrets
 import sqlite3
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
+from datetime import datetime, timezone
 from http import server as http_server
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
-from sofa import controller, report
+from diwan import Refused
+from sofa import controller, dashboard_m3, report
 
 QUEUE_PREFIX = "sofa:q-"
 NEXT_PREFIX = "sofa:next-"
@@ -40,16 +51,49 @@ RECENT_LIMIT = 5
 CONTROLLER_STOPPED = "controller stopped"
 CONTROLLER_RUNNING = "controller running"
 CONTROLLER_UNREACHABLE = "controller unreachable"
+DEFAULT_PAGE_SIZE = 25
+MAX_PAGE_SIZE = 100
+TABS = (
+    ("status", "System Status", "/"),
+    ("inputs", "Inputs", "/inputs"),
+    ("in-progress", "In Progress", "/in-progress"),
+    ("completed", "Completed Work", "/completed"),
+    ("inbox", "Inbox", "/inbox"),
+    ("experiments", "Experiments", "/experiments"),
+    ("settings", "Settings", "/settings"),
+)
+TAB_PATHS = {"/": "status", "/status": "status", "/inputs": "inputs",
+             "/in-progress": "in-progress", "/completed": "completed",
+             "/inbox": "inbox", "/experiments": "experiments", "/settings": "settings"}
+LIST_TABS: dict[str, dict[str, Any]] = {
+    "inputs": {"status": "open"},
+    "in-progress": {"status": "in_progress"},
+    "completed": {"status": "closed"},
+    "inbox": {"waiting": True},
+}
+FILTER_KEYS = ("status", "queue", "step", "type", "priority")
+CONTROL_PATH = "/api/control"
+CONTROL_ACTIONS = ("start", "stop", "update", "pause", "resume", "restart", "decide",
+                   "guidance", "retrospective")
+CONTROL_TOKEN_HEADER = "X-Sofa-Control-Token"
+
+
+def _field(issue: Any, name: str, default: Any = None) -> Any:
+    """Read one field from a mapping or an object; the store returns mappings, tests use objects."""
+    if isinstance(issue, Mapping):
+        return issue.get(name, default)
+    return getattr(issue, name, default)
 
 
 def _labels(issue: Any) -> list[str]:
     """Return the issue's labels as strings; empty when it has none."""
-    return [str(label) for label in getattr(issue, "labels", None) or []]
+    raw = _field(issue, "labels")
+    return [str(label) for label in raw or []] if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)) else []
 
 
 def _metadata(issue: Any) -> Mapping[str, Any]:
     """Return the issue's metadata; empty when it is not a mapping."""
-    metadata = getattr(issue, "metadata", None)
+    metadata = _field(issue, "metadata")
     if isinstance(metadata, Mapping):
         return metadata
     return {}
@@ -94,10 +138,327 @@ def _count(values: Iterable[str]) -> dict[str, int]:
 
 
 def _project_name(project: Any) -> str:
-    """Return the project name from a mapping or an object."""
+    """Return the project name from a string, mapping or object."""
+    if isinstance(project, str):
+        return project
     if isinstance(project, Mapping):
         return str(project.get("name") or "")
     return str(getattr(project, "name", "") or "")
+
+
+def _blocked_counts(issues: Sequence[Any]) -> dict[str, int]:
+    """Count open work items whose `blocks` link points at each issue.
+
+    This is the meaningful value for the Inputs "waiting" column: how many tasks are blocked
+    waiting for this task to finish, not whether this task itself sits behind a gate.
+    """
+    counts: dict[str, int] = {}
+    for issue in issues:
+        if str(_field(issue, "status") or "") == "closed":
+            continue
+        links = _field(issue, "links")
+        if not isinstance(links, Sequence) or isinstance(links, (str, bytes)):
+            continue
+        for link in links:
+            if not isinstance(link, Mapping) or str(link.get("type") or "") != "blocks":
+                continue
+            target = str(link.get("target") or "")
+            if target:
+                counts[target] = counts.get(target, 0) + 1
+    return counts
+
+
+def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None) -> list[dict[str, Any]]:
+    """Project issues to the safe, allow-listed row shape used by the read pages and /api/items."""
+    rows: list[dict[str, Any]] = []
+    blocked = blocked or {}
+    for issue in issues:
+        labels = _labels(issue)
+        metadata = _metadata(issue)
+        step = _step_of(labels, metadata) or ""
+        queue = _queue_of(labels) or "default"
+        priority = _field(issue, "priority")
+        issue_id = str(_field(issue, "id", "") or "")
+        rows.append({
+            "id": issue_id,
+            "title": str(_field(issue, "title", "") or ""),
+            "status": str(_field(issue, "status", "") or ""),
+            "type": str(_field(issue, "type", "") or ""),
+            "priority": "" if priority is None else str(priority),
+            "queue": queue,
+            "step": step,
+            "waiting": "sofa:waiting" in labels or step == "human-gate",
+            "waiting_count": int(blocked.get(issue_id, 0)),
+        })
+    return rows
+
+
+def _plain_text(value: Any, limit: int = 600) -> str:
+    if isinstance(value, Mapping):
+        parts = []
+        for key in sorted(value, key=str):
+            child = value[key]
+            if isinstance(child, (Mapping, Sequence)) and not isinstance(child, (str, bytes)):
+                continue
+            if child not in (None, ""):
+                parts.append(f"{key}: {child}")
+        text = "; ".join(parts)
+    elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
+        text = "; ".join(str(item) for item in value if item not in (None, ""))
+    else:
+        text = "" if value is None else str(value)
+    return " ".join(text.split())[:limit]
+
+
+def _description_sections(description: Any) -> dict[str, str]:
+    """Extract labelled paragraphs from a work-item description (quality-review and intake forms)."""
+    known = {"work class", "quality review", "location", "observed", "expected", "evidence",
+             "suggested change", "impact", "check/sensor", "affected paths"}
+    sections: dict[str, str] = {}
+    current: str | None = None
+    for raw in str(description or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if ":" in line:
+            key, value = line.split(":", 1)
+            name = key.strip().lower()
+            if name in known:
+                sections[name] = value.strip()
+                current = name
+                continue
+        if current:
+            sections[current] = (sections[current] + " " + line).strip()
+    return sections
+
+
+def _deadline_label(deadline: Any, now: datetime | None = None) -> str:
+    if not isinstance(deadline, str) or not deadline.strip():
+        return ""
+    text = deadline.strip().replace("Z", "+00:00")
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return deadline.strip()
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    seconds = (moment - now).total_seconds()
+    if seconds <= 0:
+        return "expired"
+    if seconds >= 86400:
+        days = math.ceil(seconds / 86400)
+        return f"{days}day" if days == 1 else f"{days}days"
+    if seconds >= 3600:
+        hours = math.ceil(seconds / 3600)
+        return f"{hours}hour" if hours == 1 else f"{hours}hours"
+    minutes = max(1, math.ceil(seconds / 60))
+    return f"{minutes}min"
+
+
+def _decision_recommendation(sofa: Mapping[str, Any], decision: Mapping[str, Any],
+                             sections: Mapping[str, str], description: str,
+                             title: str) -> tuple[str, str, str]:
+    """Recommendation plus justification and source (referee ruling or recorded assessment)."""
+    impl = sofa.get("impl") if isinstance(sofa.get("impl"), Mapping) else {}
+    directive = impl.get("referee_directive") if isinstance(impl, Mapping) else None
+    if not isinstance(directive, Mapping):
+        history = impl.get("referee_history") if isinstance(impl, Mapping) else None
+        if isinstance(history, list):
+            directive = next((entry for entry in reversed(history)
+                              if isinstance(entry, Mapping)), None)
+    if isinstance(directive, Mapping) and (directive.get("decision") or directive.get("instruction")):
+        choice = str(directive.get("decision") or "").strip()
+        instruction = _plain_text(directive.get("instruction"), 500)
+        root_cause = _plain_text(directive.get("root_cause"), 500)
+        label = {"allow_exception": "Allow the exception",
+                 "retry": "Retry with a focused instruction",
+                 "park": "Park for an operator decision"}.get(choice, choice.replace("_", " ").title())
+        recommendation = (label + (": " + instruction if instruction else "")).strip()
+        return recommendation or "Review the referee history.", root_cause or instruction, "referee"
+    if decision.get("recommendation"):
+        return (_plain_text(decision.get("recommendation"), 500),
+                _plain_text(decision.get("recommendation_reason") or decision.get("justification"), 500),
+                str(decision.get("recommendation_source") or "referee"))
+    assessment = _mapping_of(sofa.get("assessment"))
+    evidence = _plain_text(sections.get("evidence") or sections.get("observed")
+                           or assessment.get("basis") or description, 600)
+    suggestion = _plain_text(sections.get("suggested change") or sections.get("expected"), 500)
+    if suggestion:
+        return suggestion, evidence or "Derived from the recorded task evidence.", "assessment"
+    return ("Review the evidence and answer the question.",
+            evidence or _plain_text(description, 500) or title, "assessment")
+
+
+def _decision_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
+    """Waiting operator decisions projected for the Inbox cards.
+
+    Each row carries the concise situation, the problem to solve, the question, the compact
+    relative deadline, and a recommendation with its justification. The gate id is kept only
+    for the hidden form field.
+    """
+    rows: list[dict[str, Any]] = []
+    for issue in issues:
+        metadata = _metadata(issue)
+        sofa = metadata.get("sofa")
+        if not isinstance(sofa, Mapping):
+            continue
+        decision = sofa.get("decision")
+        if not isinstance(decision, Mapping) or decision.get("state") != "waiting":
+            continue
+        title = str(_field(issue, "title", "") or "")
+        description = str(_field(issue, "description") or "")
+        sections = _description_sections(description)
+        assessment = _mapping_of(sofa.get("assessment"))
+        situation = _plain_text(
+            sections.get("observed") or sofa.get("problem")
+            or sofa.get("evidence") or assessment.get("basis") or description, 600
+        ) or title
+        problem = _plain_text(
+            sofa.get("problem") or sections.get("expected") or sections.get("suggested change")
+            or title, 500
+        )
+        recommendation, justification, source = _decision_recommendation(
+            sofa, decision, sections, description, title)
+        deadline = str(decision.get("deadline") or "")
+        rows.append({
+            "title": title,
+            "gate": str(decision.get("id") or ""),
+            "question": str(decision.get("question") or ""),
+            "owner": str(decision.get("owner") or ""),
+            "deadline": deadline,
+            "deadline_left": _deadline_label(deadline),
+            "situation": situation,
+            "problem": problem,
+            "recommendation": recommendation,
+            "recommendation_reason": justification,
+            "recommendation_source": source,
+            "revisit": str(decision.get("revisit") or ""),
+        })
+    return sorted(rows, key=lambda row: (row["deadline"], row["gate"]))
+
+
+def _parent_id(issue: Any) -> str:
+    metadata = _metadata(issue)
+    sofa = metadata.get("sofa")
+    if isinstance(sofa, Mapping) and isinstance(sofa.get("parent"), str) and sofa["parent"]:
+        return str(sofa["parent"])
+    if isinstance(metadata.get("parent"), str) and metadata["parent"]:
+        return str(metadata["parent"])
+    links = _field(issue, "links")
+    if isinstance(links, Sequence) and not isinstance(links, (str, bytes)):
+        for link in links:
+            if isinstance(link, Mapping) and link.get("type") in ("child-of", "parent-child"):
+                target = str(link.get("target") or "")
+                if target:
+                    return target
+    return ""
+
+
+def _completed_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
+    """Completed-work projection: closing reason plus parent task progress instead of workflow state."""
+    titles: dict[str, str] = {}
+    parents: dict[str, str] = {}
+    children: dict[str, list[Any]] = {}
+    for issue in issues:
+        iid = str(_field(issue, "id", "") or "")
+        if not iid:
+            continue
+        titles[iid] = str(_field(issue, "title", "") or "")
+        parent = _parent_id(issue)
+        parents[iid] = parent
+        if parent and parent != iid:
+            children.setdefault(parent, []).append(issue)
+    rows: list[dict[str, Any]] = []
+    for issue in issues:
+        if str(_field(issue, "status") or "") != "closed":
+            continue
+        iid = str(_field(issue, "id", "") or "")
+        labels = _labels(issue)
+        metadata = _metadata(issue)
+        parent = parents.get(iid, "")
+        siblings = children.get(parent, []) if parent else []
+        completed = sum(1 for child in siblings
+                        if str(_field(child, "status") or "") == "closed")
+        total = len(siblings)
+        priority = _field(issue, "priority")
+        rows.append({
+            "id": iid,
+            "title": titles.get(iid, ""),
+            "status": "closed",
+            "type": str(_field(issue, "type", "") or ""),
+            "priority": "" if priority is None else str(priority),
+            "queue": _queue_of(labels) or "default",
+            "step": _step_of(labels, metadata) or "",
+            "waiting": False,
+            "waiting_count": 0,
+            "close_reason": str(_field(issue, "close_reason") or ""),
+            "closed_at": str(_field(issue, "closed_at") or ""),
+            "parent_title": titles.get(parent, "") if parent else "",
+            "tasks_completed": completed,
+            "tasks_total": total,
+            "tasks_left": total - completed,
+        })
+    return rows
+
+
+def _query_value(query: Mapping[str, Any] | None, name: str) -> str:
+    raw = (query or {}).get(name)
+    if isinstance(raw, (list, tuple)):
+        raw = raw[0] if raw else ""
+    return "" if raw is None else str(raw).strip()
+
+
+def _query_int(query: Mapping[str, Any] | None, name: str, default: int,
+               minimum: int, maximum: int | None = None) -> int:
+    try:
+        value = int(_query_value(query, name)) if _query_value(query, name) else default
+    except ValueError:
+        value = default
+    value = max(minimum, value)
+    return min(maximum, value) if maximum is not None else value
+
+
+def _filter_rows(rows: Sequence[Any], query: Mapping[str, Any] | None,
+                 defaults: Mapping[str, Any] | None = None):
+    """Return matching item rows plus the active filter values and waiting-only mode."""
+    defaults = defaults or {}
+    filters = {key: _query_value(query, key) for key in FILTER_KEYS}
+    if not filters["status"] and defaults.get("status"):
+        filters["status"] = str(defaults["status"])
+    waiting = bool(defaults.get("waiting"))
+    matched: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        if filters["status"] and str(row.get("status", "")) != filters["status"]:
+            continue
+        if filters["queue"] and str(row.get("queue", "")) != filters["queue"]:
+            continue
+        if filters["step"] and str(row.get("step", "")) != filters["step"]:
+            continue
+        if filters["type"] and str(row.get("type", "")) != filters["type"]:
+            continue
+        if filters["priority"] and str(row.get("priority", "")) != filters["priority"]:
+            continue
+        if waiting and not row.get("waiting"):
+            continue
+        matched.append(dict(row))
+    return matched, filters, waiting
+
+
+def _paginate_rows(rows: Sequence[Any], query: Mapping[str, Any] | None):
+    page_size = _query_int(query, "page_size", DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE)
+    total = len(rows)
+    pages = max(1, (total + page_size - 1) // page_size)
+    page = min(_query_int(query, "page", 1, 1), pages)
+    start = (page - 1) * page_size
+    return list(rows[start:start + page_size]), page, page_size, total, pages
+
+
+def _url_for(path: str, params: Mapping[str, Any]) -> str:
+    clean = {str(key): str(value) for key, value in params.items() if value not in (None, "")}
+    return path + ("?" + urlencode(sorted(clean.items())) if clean else "")
 
 
 MISSING_SCHEMA_MARKERS = ("no such table",)
@@ -137,16 +498,38 @@ def _missing_schema_error(exc: BaseException) -> bool:
     return _missing_schema_reason(str(exc))
 
 
+_LEDGER_DATA_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
+
+
 def _ledger_data(ledger_path: Path | str) -> dict[str, Any]:
     """Read the ledger once through the read-only reader.
 
     A ledger that cannot be read yields ``{"error": <reason>}`` so the
     renderer can say it is unreadable instead of showing zero figures that
-    look like a genuinely empty project.
+    look like a genuinely empty project. Successful reads are memoized by the
+    ledger's main/WAL file stat and reader identity so a quiet ledger answers a
+    page refresh without another full scan; a write invalidates the key.
     """
     path = Path(ledger_path)
+    reader = report._ledger
+    key: tuple[Any, ...] | None = None
     try:
-        data = report._ledger(path)
+        resolved = path if path.is_absolute() else path.resolve()
+        stat = resolved.stat()
+        wal = Path(str(resolved) + "-wal")
+        try:
+            wal_stat = wal.stat()
+            wal_key = (wal_stat.st_mtime_ns, wal_stat.st_size)
+        except OSError:
+            wal_key = (0, 0)
+        key = (str(resolved), stat.st_mtime_ns, stat.st_size, wal_key, id(reader))
+        cached = _LEDGER_DATA_CACHE.get(key)
+        if cached is not None:
+            return dict(cached)
+    except OSError:
+        key = None
+    try:
+        data = reader(path)
     except Exception as exc:
         # A runs-only ledger is readable: report.build already degrades it to
         # an empty cost table, so the dashboard must not turn the same shape
@@ -164,41 +547,66 @@ def _ledger_data(ledger_path: Path | str) -> dict[str, Any]:
             # must show zero figures, not the marker.
             if _missing_schema_reason(str(error)):
                 return {"runs": [], "requests": [], "cost": []}
+            return result
+        if key is not None:
+            if len(_LEDGER_DATA_CACHE) > 16:
+                _LEDGER_DATA_CACHE.clear()
+            _LEDGER_DATA_CACHE[key] = dict(result)
         return result
     return {"error": "ledger reader returned no mapping"}
 
 
 def _ledger_figures(ledger: Mapping[str, Any]) -> dict[str, Any]:
-    """Spend, done, failed and failure classes from one ledger read."""
+    """Spend, done, failed and failure classes from one ledger read.
+
+    ``report._ledger`` returns aggregate ``runs`` state counts and a
+    ``spent_pico_usd`` total (with per-provider cost rows); test fakes may pass
+    chronological run/request rows. Support both shapes instead of reporting
+    zeroes for the real aggregate reader.
+    """
     requests = ledger.get("requests")
-    if not isinstance(requests, Sequence) or isinstance(requests, (str, bytes)):
-        requests = []
-    spend = 0.0
-    for request in requests:
-        if not isinstance(request, Mapping):
-            continue
-        try:
-            spend += float(request.get("cost") or 0)
-        except (TypeError, ValueError):
-            continue
     runs = ledger.get("runs")
-    if not isinstance(runs, Sequence) or isinstance(runs, (str, bytes)):
-        runs = []
+    spend = 0.0
+    if isinstance(ledger.get("spent_pico_usd"), (int, float)):
+        spend = float(ledger["spent_pico_usd"])
+    elif isinstance(requests, Sequence) and not isinstance(requests, (str, bytes)):
+        for request in requests:
+            if not isinstance(request, Mapping):
+                continue
+            try:
+                spend += float(request.get("cost") or 0)
+            except (TypeError, ValueError):
+                continue
+    elif isinstance(ledger.get("cost"), Sequence) and not isinstance(ledger.get("cost"), (str, bytes)):
+        for row in ledger["cost"]:
+            if isinstance(row, Mapping) and isinstance(row.get("pico_usd"), (int, float)):
+                spend += float(row["pico_usd"])
     done = 0
     failed = 0
     failures: dict[str, int] = {}
-    for run in runs:
-        if not isinstance(run, Mapping):
-            continue
-        state = run.get("state")
-        if state == "done":
-            done += 1
-        elif state == "failed":
-            failed += 1
-            error_class = run.get("error_class")
-            if error_class:
-                name = str(error_class)
-                failures[name] = failures.get(name, 0) + 1
+    if isinstance(runs, Mapping):
+        # A runs-only ledger (no requests/cost data) renders zero figures by
+        # contract; only count aggregate run states when the ledger has its
+        # request/cost surface too.
+        has_usage = bool(ledger.get("cost")) or (
+            isinstance(requests, int) and requests > 0
+        )
+        if has_usage:
+            done = int(runs.get("done") or 0)
+            failed = int(runs.get("failed") or 0)
+    elif isinstance(runs, Sequence) and not isinstance(runs, (str, bytes)):
+        for run in runs:
+            if not isinstance(run, Mapping):
+                continue
+            state = run.get("state")
+            if state == "done":
+                done += 1
+            elif state == "failed":
+                failed += 1
+                error_class = run.get("error_class")
+                if error_class:
+                    name = str(error_class)
+                    failures[name] = failures.get(name, 0) + 1
     return {
         "spend": spend / 1e12,
         "done": done,
@@ -273,7 +681,15 @@ def build(
     ``controller.request(repo, "status")`` and the ledger from
     ``report._ledger`` so the ledger is opened read-only only.
     """
-    issues = list(store.list())
+    # The three reads are independent: issue projection, controller status and the
+    # ledger aggregate run concurrently so a request pays the slowest, not their sum.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        issues_future = pool.submit(lambda: list(store.list()))
+        controller_future = pool.submit(_controller_status, repo)
+        ledger_future = pool.submit(_ledger_data, ledger_path)
+        issues = issues_future.result()
+        controller_state, status, controller_error = controller_future.result()
+        ledger = ledger_future.result()
     queues = _count(
         name for name in (_queue_of(_labels(issue)) for issue in issues) if name
     )
@@ -282,14 +698,31 @@ def build(
         for name in (_step_of(_labels(issue), _metadata(issue)) for issue in issues)
         if name
     )
-    controller_state, status, controller_error = _controller_status(repo)
-    ledger = _ledger_data(ledger_path)
+    items = _item_rows(issues, _blocked_counts(issues))
+    titles = {row["id"]: row["title"] for row in items if row.get("id")}
+    active_steps = _active_steps(status, repo)
+    for entry in active_steps:
+        entry["title"] = titles.get(entry.get("issue", ""), entry.get("issue", ""))
     figures = _ledger_figures(ledger)
     figures["retries"] = (
         sum(1 for issue in issues if RETRY_LABEL in _labels(issue))
         + figures["failed"]
     )
     ledger_error = str(ledger["error"]) if "error" in ledger else ""
+    recent = [] if ledger_error else _recent_runs(ledger)
+    for run in recent:
+        ident = str(run.get("item") or run.get("issue") or "")
+        if ident and ident in titles:
+            run["title"] = titles[ident]
+    try:
+        extras = dashboard_m3.build_extras(
+            issues=issues, items=items, ledger_path=ledger_path, repo=repo,
+            project=project, logs=log_dir, ledger_figures=figures)
+    except Exception as exc:  # noqa: BLE001 - optional M3 panels never fail the read snapshot
+        extras = {"series": [], "events": [], "ledger_steps": [], "ledger_items": [],
+                  "cost_by_provider": [], "budget": {}, "alarms": {"items": [], "open": 0,
+                  "silenced": 0, "counts": {}}, "experiments": [], "settings": {},
+                  "metrics": {}, "quality": {}, "extras_error": str(exc)}
     return {
         "project": _project_name(project),
         "issues": len(issues),
@@ -297,13 +730,17 @@ def build(
         "steps": steps,
         "controller": controller_state,
         "controller_error": controller_error,
-        "active_steps": _active_steps(status, repo),
+        "active_steps": active_steps,
         "ledger": figures,
         "ledger_error": ledger_error,
-        "recent": [] if ledger_error else _recent_runs(ledger),
+        "recent": recent,
         "ledger_path": str(ledger_path),
         "logs": str(log_dir),
         "repo": str(repo) if repo is not None else "",
+        "items": items,
+        "decisions": _decision_rows(issues),
+        "completed_rows": _completed_rows(issues),
+        **extras,
     }
 
 
@@ -419,49 +856,190 @@ def _esc(value: Any) -> str:
     return html.escape(str(value))
 
 
+SNAPSHOT_LABELS = {
+    "project": "project",
+    "issues": "work items (all statuses)",
+    "queues": "work items by queue",
+    "steps": "work items by next step",
+    "controller": "controller",
+    "controller_error": "controller error",
+    "active_steps": "active steps",
+    "ledger": "ledger summary",
+    "ledger_error": "ledger error",
+    "recent": "recent runs",
+    "ledger_path": "ledger path",
+    "logs": "logs path",
+    "repo": "repository",
+    "decisions": "waiting decisions",
+}
+
+# Columns that carry internal task/issue identity are never rendered as table
+# content; the operator sees the title instead.
+HIDDEN_TABLE_FIELDS = frozenset({"id", "issue", "item", "run", "waiter", "gate"})
+CURRENCY_FIELDS = frozenset({"spend", "cost", "usd"})
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def _mapping_of(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _format_count(value: Any) -> str:
+    """Thousands-separated integer/decimal text for displayed numbers."""
+    if isinstance(value, bool) or value is None:
+        return _text(value)
+    if isinstance(value, int):
+        return f"{value:,}"
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            return _text(value)
+        if value.is_integer():
+            return f"{int(value):,}"
+        places = 2 if abs(value - round(value, 2)) < 1e-9 else 4
+        return f"{value:,.{places}f}"
+    return _text(value)
+
+
+def _format_currency(value: Any) -> str:
+    """Dollar-prefixed money with thousands separators and bounded fractional digits.
+
+    Two decimals are the usual cent representation; values that carry finer token-cost
+    precision keep up to four decimals instead of rounding away a material sub-cent unit.
+    """
+    if isinstance(value, bool) or value is None:
+        return ""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return _text(value)
+    if not math.isfinite(number):
+        return _text(value)
+    places = 2 if abs(number - round(number, 2)) < 1e-9 else 4
+    sign = "-" if number < 0 else ""
+    return f"{sign}${abs(number):,.{places}f}"
+
+
+def _field_is_currency(field: str) -> bool:
+    return field in CURRENCY_FIELDS or field.endswith("_usd") or field.endswith("_cost")
+
+
+def _table_cell(field: str, value: Any) -> str:
+    """One escaped table cell with numeric right-alignment and number/currency formatting."""
+    if isinstance(value, Mapping):
+        return f"<td>{_esc(_text(value))}</td>"
+    if _field_is_currency(field):
+        return f'<td class="num">{_esc(_format_currency(value))}</td>'
+    if _is_number(value):
+        return f'<td class="num">{_esc(_format_count(value))}</td>'
+    return f"<td>{_esc(_text(value))}</td>"
+
+
+def _table_header(name: str) -> str:
+    cls = ""
+    if name in CURRENCY_FIELDS or name.endswith(("_usd", "_cost")) or name in ("waiting", "priority"):
+        cls = ' class="num"'
+    return f"<th{cls}>{_esc(name)}</th>"
+
+
 def _rows(values: Sequence[Any]) -> list[str]:
-    """Render snapshot entries as table rows; every cell is escaped."""
-    rows: list[str] = []
-    for value in values:
-        if isinstance(value, Mapping):
-            cells = "".join(
-                f"<td>{_esc(_text(value[name]))}</td>"
-                for name in sorted(value, key=str)
-            )
-        else:
-            cells = f"<td>{_esc(_text(value))}</td>"
-        rows.append(f"<tr>{cells}</tr>")
+    """Render a table body with an explicit header row; every cell is escaped."""
+    items = list(values)
+    if not items:
+        return ["<thead><tr><th>value</th></tr></thead>"]
+    if all(isinstance(value, Mapping) for value in items):
+        names = sorted({
+            str(name) for value in items for name in value
+            if str(name) not in HIDDEN_TABLE_FIELDS
+        })
+        if not names:
+            names = ["title"]
+        rows = ["<thead><tr>" + "".join(_table_header(name) for name in names) + "</tr></thead>"]
+        for value in items:
+            cells = "".join(_table_cell(name, value.get(name, "")) for name in names)
+            rows.append(f"<tr>{cells}</tr>")
+        return rows
+    rows = ["<thead><tr><th>value</th></tr></thead>"]
+    for value in items:
+        rows.append("<tr>" + _table_cell("", value) + "</tr>")
     return rows
 
 
-def _html(snapshot: Mapping[str, Any]) -> bytes:
-    """Render the snapshot as one self-contained HTML page.
-
-    Issue titles, park reasons and errors come from work items, so every
-    value passes through ``_esc``; the body never carries raw markup.
-    """
-    project = _esc(_text(snapshot.get("project")) or "unknown")
+def _header(project: str, active: str, controller_state: str = "") -> list[str]:
+    """Render the common page header and URL-addressable horizontal tab list."""
     lines = [
-        "<!DOCTYPE html>",
-        '<html lang="en">',
-        "<head>",
-        '<meta charset="utf-8">',
-        f"<title>Sofa dashboard: {project}</title>",
-        "</head>",
-        "<body>",
-        f"<h1>Sofa dashboard: {project}</h1>",
+        '<header class="app-header">',
+        '<div class="brand"><div class="brand-mark">S</div><div>'
+        f"<h1>Sofa dashboard: {project}</h1>"
+        '<div class="brand-sub">Lights-out software factory · operator console</div></div></div>',
+        '<nav aria-label="Dashboard tabs" style="flex:1 1 460px">',
+        '<ul class="tabs">',
     ]
+    for key, label, path in TABS:
+        current = ' aria-current="page"' if key == active else ""
+        lines.append(f'<li><a href="{_esc(path)}"{current}>{_esc(label)}</a></li>')
+    lines.extend(["</ul>", "</nav>", '<div class="header-tools">'])
+    state_label = controller_state or "controller status unavailable"
+    lines.append(f'<span class="status-chip {_esc(_controller_class(state_label))}">'
+                 f'{_esc(state_label)}</span>')
+    lines.extend(["</div>", "</header>"])
+    return lines
+
+
+def _issue_titles(snapshot: Mapping[str, Any]) -> dict[str, str]:
+    titles: dict[str, str] = {}
+    items = snapshot.get("items")
+    if isinstance(items, Sequence) and not isinstance(items, (str, bytes)):
+        for row in items:
+            if isinstance(row, Mapping) and row.get("id"):
+                titles[str(row["id"])] = str(row.get("title") or "")
+    return titles
+
+
+M3_SNAPSHOT_KEYS = frozenset({
+    "series", "events", "ledger_steps", "ledger_items", "cost_by_provider", "budget",
+    "alarms", "experiments", "settings", "metrics", "quality", "extras_error",
+    "completed_rows",
+})
+EVENT_COLORS = {
+    "alarm": "#fb7185", "budget": "#fbbf24", "operator": "#22d3ee",
+    "model-held": "#c084fc", "resumed": "#34d399", "failed": "#94a3b8",
+}
+
+
+def _render_snapshot_section(snapshot: Mapping[str, Any]) -> list[str]:
+    """Render the status snapshot fields; issue titles and errors pass through ``_esc``."""
+    lines: list[str] = ['<section class="card"><div class="card-head"><div><h2>Live snapshot</h2>'
+                        '<div class="card-sub">Store, controller and ledger fields, read fresh per request.</div>'
+                        '</div></div><div class="snapshot-grid">']
+    titles = _issue_titles(snapshot)
     for key in sorted(snapshot, key=str):
+        if key in ("items", "decisions", "active_steps", "recent") or key in M3_SNAPSHOT_KEYS:
+            continue
         value = snapshot[key]
-        heading = f"<h2>{_esc(key)}</h2>"
-        if isinstance(value, Mapping):
+        label = SNAPSHOT_LABELS.get(key, key)
+        heading = f"<h2>{_esc(label)}</h2>"
+        lines.append('<section class="snapshot-block">')
+        if key == "recent" and isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
             lines.append(heading)
-            lines.append("<table>")
+            lines.append("<table><thead><tr><th>title</th><th>state</th><th>step</th>"
+                         "<th>timestamp</th></tr></thead>")
+            for run in value:
+                if not isinstance(run, Mapping):
+                    continue
+                ident = str(run.get("item") or run.get("issue") or "")
+                title = run.get("title") or titles.get(ident) or "(untitled)"
+                cells = [title, run.get("state", ""), run.get("step", ""), run.get("timestamp", "")]
+                lines.append("<tr>" + "".join(
+                    f"<td>{_esc(_text(cell))}</td>" for cell in cells) + "</tr>")
+            lines.append("</table>")
+        elif isinstance(value, Mapping):
+            lines.append(heading)
+            lines.append("<table><thead><tr><th>field</th><th>value</th></tr></thead>")
             for name in sorted(value, key=str):
-                lines.append(
-                    f"<tr><td>{_esc(name)}</td>"
-                    f"<td>{_esc(_text(value[name]))}</td></tr>"
-                )
+                lines.append(f"<tr><td>{_esc(name)}</td>{_table_cell(str(name), value[name])}</tr>")
             lines.append("</table>")
         elif isinstance(value, Sequence) and not isinstance(value, (str, bytes)):
             lines.append(heading)
@@ -469,7 +1047,862 @@ def _html(snapshot: Mapping[str, Any]) -> bytes:
             lines.extend(_rows(value))
             lines.append("</table>")
         else:
-            lines.append(f"<p>{_esc(key)}: {_esc(_text(value))}</p>")
+            shown = _format_count(value) if _is_number(value) else _text(value)
+            lines.append(f"<p class=\"snapshot-scalar\">{_esc(label)}: {_esc(shown)}</p>")
+        lines.append("</section>")
+    lines.extend(["</div>", "</section>"])
+    return lines
+
+
+FILTER_LABELS = {"queue": "Queue", "status": "Status", "step": "Step", "type": "Type",
+                 "priority": "Priority"}
+
+
+def _filter_options(rows: Sequence[Any]) -> dict[str, list[str]]:
+    options: dict[str, list[str]] = {}
+    for key in FILTER_KEYS:
+        values = {str(row.get(key) or "").strip() for row in rows if isinstance(row, Mapping)}
+        values.discard("")
+        if key == "priority":
+            options[key] = sorted(values, key=lambda value: (0, int(value)) if value.isdigit() else (1, value))
+        else:
+            options[key] = sorted(values)
+    return options
+
+
+def _render_filter_form(path: str, filters: Mapping[str, str], page_size: str,
+                        options: Mapping[str, Sequence[str]] | None = None) -> list[str]:
+    options = options or {}
+    lines = [f'<form class="filters" method="get" action="{_esc(path)}">']
+    for key in FILTER_KEYS:
+        values = list(options.get(key) or [])
+        current = filters.get(key, "")
+        if current and current not in values:
+            values.append(current)
+        lines.append(f'<label>{FILTER_LABELS.get(key, key.title())} <select name="{key}">')
+        lines.append(f'<option value=""{" selected" if not current else ""}>All</option>')
+        for value in values:
+            selected = " selected" if value == current else ""
+            lines.append(f'<option value="{_esc(value)}"{selected}>{_esc(value)}</option>')
+        lines.append("</select></label>")
+    if page_size:
+        lines.append(f'<input type="hidden" name="page_size" value="{_esc(page_size)}">')
+    lines.append('<button type="submit" class="primary">Filter</button></form>')
+    return lines
+
+
+ITEM_COLUMNS = ("title", "status", "type", "priority", "queue", "step", "waiting")
+
+
+def _render_items_table(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    if not rows:
+        return ['<div class="empty-state">No matching items.</div>']
+    lines = [
+        '<div class="table-scroll"><table>',
+        "<thead><tr>" + "".join(_table_header(name) for name in ITEM_COLUMNS)
+        + "</tr></thead><tbody>",
+    ]
+    for row in rows:
+        cells = []
+        for name in ITEM_COLUMNS:
+            value = row.get("waiting_count", 0) if name == "waiting" else row.get(name, "")
+            cells.append(_table_cell(name, value))
+        lines.append(f"<tr>{''.join(cells)}</tr>")
+    lines.append("</tbody></table></div>")
+    return lines
+
+
+def _token_input(token: str) -> str:
+    return f'<input type="hidden" name="token" value="{_esc(token)}">'
+
+
+def _render_item_controls(rows: Sequence[Mapping[str, Any]], token: str = "") -> list[str]:
+    """Guidance and retrospective forms for the items on an In Progress page."""
+    entries = [row for row in rows if isinstance(row, Mapping) and row.get("id")]
+    if not entries:
+        return []
+    lines = ['<section class="card item-controls">', "<h2>Item controls</h2>",
+             '<div class="card-sub">Guidance and observer-retrospective requests ride the next step boundary; '
+             'a running turn is never interrupted.</div>']
+    for row in entries:
+        item_id = str(row.get("id") or "")
+        title = str(row.get("title") or "")
+        lines.append("<details>")
+        lines.append(f"<summary>{_esc(title)}</summary>")
+        lines.append(
+            '<form method="post" action="/api/control">'
+            f'<input type="hidden" name="action" value="guidance">{_token_input(token)}'
+            f'<input type="hidden" name="item" value="{_esc(item_id)}">'
+            '<label>Steering guidance <input name="reason" required></label>'
+            '<button type="submit" class="primary">Send guidance</button></form>'
+        )
+        lines.append(
+            '<form method="post" action="/api/control">'
+            f'<input type="hidden" name="action" value="retrospective">{_token_input(token)}'
+            f'<input type="hidden" name="item" value="{_esc(item_id)}">'
+            '<label>Retrospective request <input name="reason" required></label>'
+            '<label>Human retrospective <input name="human"></label>'
+            '<button type="submit">Request retrospective</button></form>'
+        )
+        lines.append("</details>")
+    lines.append("</section>")
+    return lines
+
+
+def _decision_status_class(state: Any) -> str:
+    return {"open": "accent", "silenced": "warn", "closed": "done"}.get(str(state), "")
+
+
+def _render_inbox_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
+                      token: str = "") -> list[str]:
+    lines = ['<section class="card"><div class="card-head"><div><h2>Inbox</h2>'
+             '<div class="card-sub">Open operator decisions, ordered by deadline. Each card shows the '
+             'current situation, problem, question and recommendation.</div></div></div>']
+    decisions = snapshot.get("decisions")
+    if isinstance(decisions, Sequence) and not isinstance(decisions, (str, bytes)) and decisions:
+        lines.append('<div class="decision-list">')
+        for row in decisions:
+            if not isinstance(row, Mapping):
+                continue
+            gate = str(row.get("gate") or "")
+            title = str(row.get("title") or "")
+            left = str(row.get("deadline_left") or _deadline_label(row.get("deadline")))
+            deadline = str(row.get("deadline") or "")
+            source = str(row.get("recommendation_source") or "assessment")
+            source_label = "Referee" if source == "referee" else "Assessment"
+            situation = str(row.get("situation") or "")
+            problem = str(row.get("problem") or "")
+            question = str(row.get("question") or "")
+            recommendation = str(row.get("recommendation") or "")
+            why = str(row.get("recommendation_reason") or "")
+            lines.append('<article class="decision-card">')
+            lines.append('<div class="card-head"><div><h3>' + _esc(title) + '</h3></div>'
+                         f'<span class="badge {"bad" if left == "expired" else "warn"}" '
+                         f'title="{_esc(deadline)}">{_esc(left)} left</span></div>')
+            if situation:
+                lines.append('<div class="decision-section"><h4>Current situation</h4>'
+                             f'<p>{_esc(situation)}</p></div>')
+            if problem:
+                lines.append('<div class="decision-section"><h4>Problem to solve</h4>'
+                             f'<p>{_esc(problem)}</p></div>')
+            if question:
+                lines.append('<div class="decision-section"><h4>Question</h4>'
+                             f'<p>{_esc(question)}</p></div>')
+            if recommendation:
+                lines.append('<div class="decision-recommendation"><h4>Recommendation '
+                             f'<span class="badge accent">{_esc(source_label)}</span></h4>'
+                             f'<p>{_esc(recommendation)}</p>')
+                if why:
+                    lines.append(f'<p class="muted">Why: {_esc(why)}</p>')
+                lines.append("</div>")
+            form = (
+                '<form class="decision-form" method="post" action="/api/control">'
+                f'<input type="hidden" name="action" value="decide">{_token_input(token)}'
+                f'<input type="hidden" name="gate" value="{_esc(gate)}">'
+                '<label>Answer <input name="answer" required></label>'
+                '<button type="submit" class="primary" name="decision" value="approved">Approve</button>'
+                '<button type="submit" class="danger" name="decision" value="denied">Deny</button>'
+            )
+            if row.get("revisit"):
+                form += '<button type="submit" name="decision" value="revise">Revise</button>'
+            form += "</form>"
+            lines.append(form)
+            lines.append("</article>")
+        lines.append("</div>")
+    else:
+        lines.append('<div class="empty-state">No open decisions waiting for input.</div>')
+    lines.append("</section>")
+    return lines
+
+
+def _chart_json(value: Any) -> str:
+    return (json.dumps(value, sort_keys=True, default=str)
+            .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"))
+
+
+def _render_charts(charts: Sequence[Mapping[str, Any]]) -> list[str]:
+    charts = [chart for chart in charts if isinstance(chart, Mapping) and chart.get("id")]
+    if not charts:
+        return []
+    lines = ['<section class="charts-grid">']
+    for chart in charts:
+        chart_id = str(chart["id"])
+        title = str(chart.get("title") or chart_id)
+        wide = " wide" if chart.get("wide") else ""
+        initial_type = str(chart.get("type") or "bar")
+        config = {key: chart[key] for key in ("type", "data", "options", "overlays") if key in chart}
+        data = _mapping_of(config.get("data"))
+        raw_labels = data.get("labels")
+        labels = raw_labels if isinstance(raw_labels, list) else []
+        raw_datasets = data.get("datasets")
+        datasets = [d for d in raw_datasets if isinstance(d, Mapping)] if isinstance(raw_datasets, list) else []
+        lines.append(f'<figure class="card chart-card{wide}">')
+        lines.append('<div class="chart-head"><div><h3>' + _esc(title) + '</h3>'
+                     '<div class="card-sub">' + _esc(chart.get("sub") or "configurable Chart.js chart") + '</div></div>'
+                     '<div class="chart-tools"><label class="card-sub">Type '
+                     f'<select class="chart-type" data-chart-target="{_esc(chart_id)}">')
+        for kind in ("line", "bar", "doughnut"):
+            selected = " selected" if kind == initial_type else ""
+            lines.append(f'<option value="{kind}"{selected}>{kind}</option>')
+        lines.append("</select></label></div></div>")
+        stage = str(chart.get("stage") or "")
+        lines.append(f'<div class="chart-stage {_esc(stage)}"><canvas data-chart="{_esc(chart_id)}" '
+                     f'id="canvas-{_esc(chart_id)}" aria-label="{_esc(title)}"></canvas></div>')
+        lines.append(f'<script type="application/json" id="chart-data-{_esc(chart_id)}">'
+                     + _chart_json(config) + "</script>")
+        if labels and datasets:
+            lines.append('<details class="chart-table"><summary>Accessible data table</summary>'
+                         '<div class="table-scroll"><table><thead><tr><th>label</th>')
+            for dataset in datasets:
+                lines.append(f"<th>{_esc(dataset.get('label') or 'value')}</th>")
+            lines.append("</tr></thead><tbody>")
+            for index, label in enumerate(labels):
+                lines.append(f"<tr><td>{_esc(_text(label))}</td>")
+                for dataset in datasets:
+                    raw_values = dataset.get("data")
+                    values = raw_values if isinstance(raw_values, list) else []
+                    value = values[index] if index < len(values) else ""
+                    field_name = str(dataset.get("label") or "")
+                    if "$" in field_name or "spend" in field_name.lower() or "cost" in field_name.lower():
+                        cell = _table_cell("cost", value)
+                    else:
+                        cell = _table_cell("", value)
+                    lines.append(cell)
+                lines.append("</tr>")
+            lines.append("</tbody></table></div></details>")
+        lines.append("</figure>")
+    lines.append("</section>")
+    return lines
+
+
+def _event_overlays(events: Any, labels: Sequence[str]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    if not isinstance(events, Sequence) or isinstance(events, (str, bytes)):
+        return out
+    wanted = {"alarm", "budget", "operator", "model-held", "resumed"}
+    for event in reversed(events):
+        if not isinstance(event, Mapping):
+            continue
+        kind = str(event.get("kind") or "")
+        date = str(event.get("date") or str(event.get("at") or "")[:10])
+        if kind not in wanted or date not in labels or (date, kind) in seen:
+            continue
+        seen.add((date, kind))
+        out.append({"date": date, "kind": kind, "label": kind.replace("-", " "),
+                    "color": EVENT_COLORS.get(kind, "#94a3b8")})
+    return out[-8:]
+
+
+def _series_chart(snapshot: Mapping[str, Any]) -> dict[str, Any] | None:
+    series = [row for row in snapshot.get("series") or [] if isinstance(row, Mapping)]
+    if not series:
+        return None
+    labels = [str(row.get("day") or "") for row in series]
+    budget = _mapping_of(snapshot.get("budget"))
+    forecast = _mapping_of(budget.get("forecast"))
+    burn = forecast.get("burn_per_day")
+    goal_lines = [{"value": float(burn), "label": "avg burn/day", "color": "#fbbf24"}] if burn else []
+    return {
+        "id": "spend-series", "title": "Spend and run outcomes", "type": "line", "wide": True,
+        "sub": "Daily ledger spend with done/failed runs; event markers come from the ledger event log.",
+        "data": {"labels": labels, "datasets": [
+            {"label": "Spend ($)", "data": [row.get("cost_usd", 0) for row in series],
+             "borderColor": "#22d3ee", "backgroundColor": "rgba(34,211,238,.14)", "fill": True,
+             "yAxisID": "y", "tension": .32},
+            {"label": "done", "type": "bar", "data": [row.get("done", 0) for row in series],
+             "backgroundColor": "rgba(52,211,153,.55)", "borderColor": "#34d399", "yAxisID": "y1"},
+            {"label": "failed", "type": "bar", "data": [row.get("failed", 0) for row in series],
+             "backgroundColor": "rgba(251,113,133,.55)", "borderColor": "#fb7185", "yAxisID": "y1"},
+        ]},
+        "options": {"scales": {
+            "x": {"grid": {"display": False}, "ticks": {"maxRotation": 0, "maxTicksLimit": 8}},
+            "y": {"position": "left", "title": {"display": True, "text": "USD"}, "beginAtZero": True,
+                  "grid": {"color": "rgba(148,163,184,.10)"}},
+            "y1": {"position": "right", "title": {"display": True, "text": "runs"}, "beginAtZero": True,
+                   "grid": {"drawOnChartArea": False}},
+        }},
+        "overlays": {"goalLines": goal_lines, "events": _event_overlays(snapshot.get("events"), labels)},
+    }
+
+
+def _count_chart(chart_id: str, title: str, counts: Any, *, horizontal: bool = False,
+                 sub: str = "Current work-item counts.") -> dict[str, Any] | None:
+    if not isinstance(counts, Mapping) or not counts:
+        return None
+    entries = sorted(((str(k), v) for k, v in counts.items() if _is_number(v) and v),
+                     key=lambda pair: (-float(pair[1]), pair[0]))
+    if not entries:
+        return None
+    labels = [name for name, _value in entries]
+    values = [value for _name, value in entries]
+    palette = ["#22d3ee", "#818cf8", "#c084fc", "#34d399", "#fbbf24", "#fb7185", "#60a5fa", "#f472b6"]
+    return {
+        "id": chart_id, "title": title, "type": "bar", "sub": sub,
+        "data": {"labels": labels, "datasets": [{
+            "label": title, "data": values,
+            "backgroundColor": [palette[i % len(palette)] + "99" for i in range(len(values))],
+            "borderColor": [palette[i % len(palette)] for i in range(len(values))],
+            "borderWidth": 1.2,
+        }]},
+        "options": {"indexAxis": "y" if horizontal else "x",
+                    "plugins": {"legend": {"display": False}},
+                    "scales": {"x": {"beginAtZero": True, "grid": {"color": "rgba(148,163,184,.10)"}},
+                               "y": {"beginAtZero": True, "grid": {"display": False}}}},
+    }
+
+
+def _providers_chart(snapshot: Mapping[str, Any]) -> dict[str, Any] | None:
+    providers = [row for row in snapshot.get("cost_by_provider") or [] if isinstance(row, Mapping)]
+    if not providers:
+        return None
+    rows = [row for row in providers if float(row.get("cost_usd") or 0) > 0][:8]
+    if not rows:
+        return None
+    labels = [f"{row.get('provider')}/{row.get('model')}" for row in rows]
+    palette = ["#22d3ee", "#818cf8", "#c084fc", "#34d399", "#fbbf24", "#fb7185", "#60a5fa", "#f472b6"]
+    return {
+        "id": "provider-spend", "title": "Spend by provider and model", "type": "doughnut",
+        "sub": "Settled request cost from the ledger.",
+        "data": {"labels": labels, "datasets": [{
+            "label": "Spend ($)", "data": [row.get("cost_usd", 0) for row in rows],
+            "backgroundColor": [palette[i % len(palette)] + "cc" for i in range(len(rows))],
+            "borderColor": "rgba(8,13,26,.9)", "borderWidth": 2,
+        }]},
+        "options": {"plugins": {"legend": {"position": "bottom"}}},
+    }
+
+
+def _step_cost_chart(snapshot: Mapping[str, Any]) -> dict[str, Any] | None:
+    steps = [row for row in snapshot.get("ledger_steps") or [] if isinstance(row, Mapping)]
+    rows = [row for row in steps if float(row.get("cost_usd") or 0) > 0][:10]
+    if not rows:
+        return None
+    labels = [str(row.get("step") or "") for row in rows]
+    return {
+        "id": "step-cost", "title": "Spend by workflow step", "type": "bar",
+        "sub": "Request cost attributed through the run's step.",
+        "data": {"labels": labels, "datasets": [{
+            "label": "Spend ($)", "data": [row.get("cost_usd", 0) for row in rows],
+            "backgroundColor": "rgba(129,140,248,.65)", "borderColor": "#818cf8", "borderWidth": 1.2,
+        }]},
+        "options": {"indexAxis": "y", "plugins": {"legend": {"display": False}},
+                    "scales": {"x": {"beginAtZero": True, "grid": {"color": "rgba(148,163,184,.10)"}},
+                               "y": {"grid": {"display": False}}}},
+    }
+
+
+def _charts_for_tab(snapshot: Mapping[str, Any], active: str) -> list[dict[str, Any]]:
+    charts: list[dict[str, Any]] = []
+    metrics = _mapping_of(snapshot.get("metrics"))
+    if active == "status":
+        if chart := _series_chart(snapshot):
+            charts.append(chart)
+        if chart := _count_chart("queue-chart", "Work by queue", snapshot.get("queues")):
+            charts.append(chart)
+        if chart := _count_chart("step-chart", "Work by next step", snapshot.get("steps"), horizontal=True):
+            charts.append(chart)
+        if chart := _providers_chart(snapshot):
+            charts.append(chart)
+    elif active == "inputs":
+        if chart := _count_chart("queue-chart", "Input queues", snapshot.get("queues")):
+            charts.append(chart)
+        if chart := _count_chart("type-chart", "Work by type", metrics.get("types")):
+            charts.append(chart)
+    elif active == "in-progress":
+        if chart := _count_chart("priority-chart", "In-progress by priority", metrics.get("priorities")):
+            charts.append(chart)
+        if chart := _count_chart("step-chart", "In-progress by step", metrics.get("steps"), horizontal=True):
+            charts.append(chart)
+    elif active == "completed":
+        if chart := _series_chart(snapshot):
+            charts.append(chart)
+        if chart := _providers_chart(snapshot):
+            charts.append(chart)
+        if chart := _step_cost_chart(snapshot):
+            charts.append(chart)
+    elif active == "settings":
+        if chart := _providers_chart(snapshot):
+            charts.append(chart)
+    return charts
+
+
+def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, Any],
+                     *, token: str = "") -> list[str]:
+    label = next((name for key, name, _path in TABS if key == tab), tab)
+    path = next((route for key, _name, route in TABS if key == tab), "/")
+    rows = snapshot.get("items")
+    rows = rows if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes)) else []
+    matched, filters, waiting = _filter_rows(rows, query, LIST_TABS.get(tab))
+    page_rows, page, _page_size, total, pages = _paginate_rows(matched, query)
+    charts = _charts_for_tab(snapshot, tab)
+    lines = _render_charts(charts)
+    lines.append('<section class="card">')
+    lines.append('<div class="card-head"><div>')
+    lines.append(f"<h2>{_esc(label)}</h2>")
+    if waiting:
+        lines.append('<div class="card-sub">Items waiting for human input and operator choices.</div>')
+    else:
+        lines.append(f'<div class="card-sub">{_format_count(total)} matching item(s) in this view.</div>')
+    lines.append("</div></div>")
+    page_size = _query_value(query, "page_size")
+    lines.extend(_render_filter_form(path, filters, page_size, _filter_options(rows)))
+    lines.append(
+        f"<p>Showing {len(page_rows):,} of {total:,} item(s); page {page:,} of {pages:,}.</p>"
+    )
+    lines.extend(_render_items_table(page_rows))
+    base_params = {key: filters[key] for key in FILTER_KEYS if filters.get(key)}
+    if page_size:
+        base_params["page_size"] = page_size
+    pager = []
+    if page > 1:
+        pager.append(f'<a href="{_esc(_url_for(path, {**base_params, "page": page - 1}))}">Previous</a>')
+    if page < pages:
+        pager.append(f'<a href="{_esc(_url_for(path, {**base_params, "page": page + 1}))}">Next</a>')
+    if pager:
+        lines.append('<p class="pager">' + " ".join(pager) + "</p>")
+    lines.append("</section>")
+    if tab == "in-progress":
+        lines.extend(_render_item_controls(page_rows, token))
+    return lines
+
+
+def _completed_rows_from_snapshot(snapshot: Mapping[str, Any]) -> list[dict[str, Any]]:
+    rows = snapshot.get("completed_rows")
+    if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes)):
+        return [dict(row) for row in rows if isinstance(row, Mapping)]
+    items = snapshot.get("items")
+    items = items if isinstance(items, Sequence) and not isinstance(items, (str, bytes)) else []
+    derived = []
+    for row in items:
+        if not isinstance(row, Mapping) or str(row.get("status") or "") != "closed":
+            continue
+        derived.append({**dict(row), "close_reason": row.get("close_reason", ""),
+                        "closed_at": row.get("closed_at", ""), "parent_title": "",
+                        "tasks_completed": 0, "tasks_total": 0, "tasks_left": 0})
+    return derived
+
+
+def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
+                          token: str = "") -> list[str]:
+    rows = _completed_rows_from_snapshot(snapshot)
+    matched, filters, _waiting = _filter_rows(rows, query, {"status": "closed"})
+    page_rows, page, _page_size, total, pages = _paginate_rows(matched, query)
+    path = "/completed"
+    lines = _render_charts(_charts_for_tab(snapshot, "completed"))
+    lines.append('<section class="card"><div class="card-head"><div><h2>Completed Work</h2>'
+                 '<div class="card-sub">Closing reason and parent-task progress for completed work.</div>'
+                 '</div></div>')
+    page_size = _query_value(query, "page_size")
+    lines.extend(_render_filter_form(path, filters, page_size, _filter_options(rows)))
+    lines.append(
+        f"<p>Showing {len(page_rows):,} of {total:,} item(s); page {page:,} of {pages:,}.</p>"
+    )
+    if not page_rows:
+        lines.append('<div class="empty-state">No completed work matches these filters.</div>')
+    else:
+        lines.append('<div class="table-scroll"><table><thead><tr><th>title</th>'
+                     '<th class="num">priority</th><th>closed</th><th>closing reason</th>'
+                     '<th>parent issue</th><th>parent tasks</th></tr></thead><tbody>')
+        for row in page_rows:
+            total_tasks = int(row.get("tasks_total") or 0)
+            if total_tasks:
+                done = int(row.get("tasks_completed") or 0)
+                left = int(row.get("tasks_left") or max(0, total_tasks - done))
+                task_cell = f"{_format_count(done)}/{_format_count(total_tasks)} done, {_format_count(left)} left"
+            else:
+                task_cell = "—"
+            lines.append(
+                "<tr>"
+                f"<td>{_esc(_text(row.get('title', '')))}</td>"
+                f"{_table_cell('priority', row.get('priority', ''))}"
+                f"<td>{_esc(_text(row.get('closed_at', '')))}</td>"
+                f"<td>{_esc(_text(row.get('close_reason', '')))}</td>"
+                f"<td>{_esc(_text(row.get('parent_title', '') or '—'))}</td>"
+                f"<td>{_esc(task_cell)}</td>"
+                "</tr>"
+            )
+        lines.append("</tbody></table></div>")
+    base_params = {key: filters[key] for key in FILTER_KEYS if filters.get(key)}
+    if page_size:
+        base_params["page_size"] = page_size
+    pager = []
+    if page > 1:
+        pager.append(f'<a href="{_esc(_url_for(path, {**base_params, "page": page - 1}))}">Previous</a>')
+    if page < pages:
+        pager.append(f'<a href="{_esc(_url_for(path, {**base_params, "page": page + 1}))}">Next</a>')
+    if pager:
+        lines.append('<p class="pager">' + " ".join(pager) + "</p>")
+    lines.append("</section>")
+    return lines
+
+
+def _render_experiments_tab(snapshot: Mapping[str, Any] | None = None) -> list[str]:
+    snapshot = snapshot or {}
+    experiments = [row for row in snapshot.get("experiments") or [] if isinstance(row, Mapping)]
+    lines = ['<section class="card"><div class="card-head"><div><h2>Experiments</h2>'
+             '<div class="card-sub">Frozen checkpoint summaries from <span class="mono">experiment_report.summarize</span>.</div>'
+             '</div></div>']
+    if not experiments:
+        lines.append('<div class="empty-state">No experiment checkpoints found. Place a checkpoint at '
+                     '<span class="mono">.sofa/experiments/&lt;name&gt;.json</span> to inspect its measures, '
+                     'sample size, spend and quality summary here.</div></section>')
+        return lines
+    for experiment in experiments:
+        name = str(experiment.get("name") or "experiment")
+        status = str(experiment.get("status") or "unknown")
+        if experiment.get("error"):
+            lines.append(f'<div class="experiment-card"><h3>{_esc(name)}</h3>'
+                         f'<span class="badge error">error</span> '
+                         f'<div class="card-sub">{_esc(experiment.get("file") or "")}</div>'
+                         f'<p>{_esc(experiment.get("error"))}</p></div>')
+            continue
+        usage = _mapping_of(experiment.get("usage"))
+        pool = _mapping_of(experiment.get("pool"))
+        quality = _mapping_of(experiment.get("quality"))
+        elapsed_hours = (float(experiment.get("elapsed_seconds") or 0) / 3600.0)
+        lines.append('<div class="experiment-card">')
+        lines.append(f'<div class="card-head"><div><h3>{_esc(name)}</h3>'
+                     f'<div class="card-sub">{_esc(experiment.get("kind") or "")} · '
+                     f'{_esc(experiment.get("file") or "")}</div></div>'
+                     f'<span class="badge {_esc(status)}">{_esc(status)}</span></div>')
+        lines.append('<div class="metrics-grid">')
+        cards = [
+            ("Accepted merges", _format_count(experiment.get("accepted_merges") or 0),
+             f"of {_format_count(experiment.get('offered') or 0)} offered"),
+            ("Spend", _format_currency((usage.get("pico_usd") or 0) / 1e12),
+             "settled experiment requests"),
+            ("Wall time", f"{elapsed_hours:,.1f} h", _esc(str(experiment.get("observed_at") or ""))),
+            ("Unfinished", _format_count(experiment.get("unfinished") or 0),
+             f"{_format_count(experiment.get('parked') or 0)} parked"),
+            ("Review rounds", _format_count(quality.get("reviewed_rounds") or 0),
+             f"{_format_count(quality.get('rejected_rounds') or 0)} rejected"),
+            ("Available", _format_currency((experiment.get("available_pico_usd") or 0) / 1e12),
+             "ledger pool after reservations"),
+        ]
+        for label, value, sub in cards:
+            lines.append(f'<div class="metric-card"><div class="metric-label">{_esc(label)}</div>'
+                         f'<div class="metric-value">{value}</div>'
+                         f'<div class="metric-sub">{_esc(sub)}</div></div>')
+        lines.append("</div>")
+        stop_reason = experiment.get("stop_reason")
+        if stop_reason:
+            lines.append(f'<p class="card-sub">Stop reason: {_esc(stop_reason)}</p>')
+        if quality.get("interpretation"):
+            lines.append(f'<p class="card-sub">{_esc(quality.get("interpretation"))}</p>')
+        lines.append(f'<details class="more"><summary>Usage and pool detail</summary>'
+                     f'<dl><div class="kv"><dt>Input tokens</dt><dd>{_format_count(usage.get("input_tokens") or 0)}</dd></div>'
+                     f'<div class="kv"><dt>Output tokens</dt><dd>{_format_count(usage.get("output_tokens") or 0)}</dd></div>'
+                     f'<div class="kv"><dt>Iterations</dt><dd>{_format_count(usage.get("iterations") or 0)}</dd></div>'
+                     f'<div class="kv"><dt>Pool hard limit</dt><dd>{_esc(_format_currency((pool.get("hard") or 0) / 1e12))}</dd></div>'
+                     f'<div class="kv"><dt>Pool paused</dt><dd>{_esc(pool.get("paused") or "no")}</dd></div></dl></details>')
+        lines.append("</div>")
+    lines.append("</section>")
+    return lines
+
+
+def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
+    settings = _mapping_of(snapshot.get("settings"))
+    paths = _mapping_of(settings.get("paths"))
+    budgets = _mapping_of(settings.get("budgets"))
+    forecast = _mapping_of(budgets.get("forecast"))
+    provider_budget = _mapping_of(budgets.get("provider"))
+    pool = _mapping_of(budgets.get("pool"))
+    lines = ['<section class="card"><div class="card-head"><div><h2>Settings</h2>'
+             '<div class="card-sub">Read-only configuration, provider budget and workflow inventory.</div>'
+             '</div></div>']
+    lines.append('<div class="snapshot-grid">')
+    lines.append('<section class="snapshot-block"><h2>Paths and project</h2>'
+                 '<table><thead><tr><th>setting</th><th>value</th></tr></thead><tbody>')
+    for key in ("project", "ledger_path", "logs", "repo"):
+        if key in snapshot:
+            lines.append(f"<tr><td>{_esc(key)}</td><td>{_esc(_text(snapshot[key]))}</td></tr>")
+    for key, value in sorted(paths.items()):
+        lines.append(f"<tr><td>{_esc(key)}</td><td class=\"path\">{_esc(_text(value))}</td></tr>")
+    lines.append("</tbody></table></section>")
+    lines.append('<section class="snapshot-block"><h2>Provider and pool budgets</h2><dl>')
+    budget_rows = [
+        ("Provider remaining", _format_currency(provider_budget.get("remaining_usd"))
+         if provider_budget.get("remaining_usd") is not None else "not read yet"),
+        ("Provider limit", _format_currency(provider_budget.get("limit_usd"))
+         if provider_budget.get("limit_usd") is not None else "unmetered"),
+        ("Provider spend", _format_currency(provider_budget.get("spend_usd"))
+         if provider_budget.get("spend_usd") is not None else "—"),
+        ("Ledger pool soft", _format_currency(pool.get("soft_usd")) if pool else "—"),
+        ("Ledger pool hard", _format_currency(pool.get("hard_usd")) if pool else "—"),
+        ("Pool paused", str(pool.get("paused") or "no") if pool else "—"),
+        ("Daily burn", _format_currency(forecast.get("burn_per_day") or 0) if forecast else "—"),
+        ("Runway", f"{_format_count(forecast.get('runway_days'))} days"
+         if forecast.get("runway_days") is not None else "unbounded/unavailable"),
+    ]
+    for label, value in budget_rows:
+        lines.append(f'<div class="kv"><dt>{_esc(label)}</dt><dd>{_esc(value)}</dd></div>')
+    lines.append("</dl></section>")
+    config = _mapping_of(settings.get("project_config"))
+    lines.append('<section class="snapshot-block"><h2>Project configuration</h2>')
+    if config:
+        lines.append('<pre class="mono">' + _esc(json.dumps(config, indent=2, sort_keys=True)) + "</pre>")
+    else:
+        lines.append('<div class="card-sub">No project configuration found yet.</div>')
+    lines.append("</section>")
+    lines.append("</div></section>")
+    charts = _render_charts(_charts_for_tab(snapshot, "settings"))
+    lines.extend(charts)
+    providers = [row for row in settings.get("providers") or [] if isinstance(row, Mapping)]
+    if providers:
+        lines += ['<section class="card"><div class="card-head"><div><h2>Provider spend</h2>'
+                  '<div class="card-sub">Ledger totals by provider and model.</div></div></div>'
+                  '<div class="table-scroll"><table><thead><tr><th>provider</th><th>model</th>'
+                  '<th class="num">requests</th><th class="num">tokens</th><th class="num">cost</th>'
+                  '</tr></thead><tbody>']
+        for row in providers:
+            lines.append("<tr>" + f"<td>{_esc(row.get('provider'))}</td>"
+                         f"<td>{_esc(row.get('model'))}</td>"
+                         f"{_table_cell('requests', row.get('requests') or 0)}"
+                         f"{_table_cell('tokens', row.get('tokens') or 0)}"
+                         f"{_table_cell('cost', row.get('cost_usd') or 0)}</tr>")
+        lines.append("</tbody></table></div></section>")
+    return lines
+
+
+def _render_controller_controls(snapshot: Mapping[str, Any], token: str = "") -> list[str]:
+    state = str(snapshot.get("controller") or "").lower()
+    running = "running" in state and "stopped" not in state
+    form = [
+        '<form class="control controller-form" method="post" action="/api/control">',
+        _token_input(token),
+        '<label>Reason <input name="reason" required></label>',
+        '<div class="control-buttons">',
+    ]
+    if running:
+        form.extend([
+            '<button type="submit" class="danger" name="action" value="stop">Stop</button>',
+            '<button type="submit" class="primary" name="action" value="update">Update</button>',
+        ])
+    else:
+        form.append('<button type="submit" class="primary" name="action" value="start">Start</button>')
+    form.extend(["</div>", "</form>"])
+    return form
+
+
+def _metric_card(label: str, value: str, sub: str = "", tone: str = "") -> str:
+    return (f'<div class="metric-card {_esc(tone)}"><div class="metric-label">{_esc(label)}</div>'
+            f'<div class="metric-value">{value}</div>'
+            f'<div class="metric-sub">{_esc(sub)}</div></div>')
+
+
+def _render_metric_cards(snapshot: Mapping[str, Any]) -> list[str]:
+    ledger = _mapping_of(snapshot.get("ledger"))
+    metrics = _mapping_of(snapshot.get("metrics"))
+    budget = _mapping_of(snapshot.get("budget"))
+    forecast = _mapping_of(budget.get("forecast"))
+    alarms = _mapping_of(snapshot.get("alarms"))
+    quality = _mapping_of(snapshot.get("quality"))
+    issues_raw = snapshot.get("issues")
+    if isinstance(issues_raw, Sequence) and not isinstance(issues_raw, (str, bytes)):
+        issue_count = len(issues_raw)
+    elif isinstance(issues_raw, (int, float)) and not isinstance(issues_raw, bool):
+        issue_count = int(issues_raw)
+    else:
+        issue_count = metrics.get("open_count", 0) or 0
+    in_progress = metrics.get("in_progress", 0) or 0
+    waiting = metrics.get("waiting", 0) or 0
+    done = ledger.get("done", 0) or 0
+    failed = ledger.get("failed", 0) or 0
+    spend = ledger.get("spend", 0) or 0
+    remaining = forecast.get("remaining_usd")
+    runway = forecast.get("runway_days")
+    alarm_open = alarms.get("open", 0) or 0
+    cards = [
+        _metric_card("Work items", _esc(_format_count(issue_count)), "all statuses in the store", "accent"),
+        _metric_card("In progress", _esc(_format_count(in_progress)), f"{_format_count(waiting)} waiting for input"),
+        _metric_card("Runs done", _esc(_format_count(done)), f"{_format_count(failed)} failed all time", "good"),
+        _metric_card("Ledger spend", _esc(_format_currency(spend)), "metered requests"),
+        _metric_card("Remaining budget", _esc(_format_currency(remaining)) if remaining is not None else "—",
+                     (f"~{_format_count(runway)} day runway at current burn" if runway is not None
+                      else "provider budget not read yet"), "warn"),
+        _metric_card("Open alarms", _esc(_format_count(alarm_open)),
+                     f"{_format_count(alarms.get('silenced', 0) or 0)} silenced",
+                     "bad" if alarm_open else "good"),
+        _metric_card("Code review", _esc(_format_count(quality.get("completed", 0))),
+                     f"last: {quality.get('last_component') or 'not run'}", "accent"),
+        _metric_card("Throughput", _esc(_format_count(metrics.get("throughput_per_day", 0))),
+                     "done runs per active day"),
+    ]
+    return ['<section class="metrics-grid">', *cards, "</section>"]
+
+
+def _controller_class(state: str) -> str:
+    lower = state.lower()
+    if "unreachable" in lower:
+        return "unreachable"
+    if "stopped" in lower or "unavailable" in lower:
+        return "stopped"
+    return "running"
+
+
+def _render_active_steps_card(snapshot: Mapping[str, Any]) -> list[str]:
+    active = snapshot.get("active_steps")
+    lines = ['<section class="card"><div class="card-head"><div><h2>Active steps</h2>'
+             '<div class="card-sub">Running agents and their transcript paths.</div></div></div>']
+    if isinstance(active, Sequence) and not isinstance(active, (str, bytes)) and active:
+        lines.append('<div class="table-scroll"><table><thead><tr><th>issue title</th><th>transcript</th>'
+                     "</tr></thead><tbody>")
+        for entry in active:
+            if isinstance(entry, Mapping):
+                title = entry.get("title") or entry.get("issue", "")
+                transcript = entry.get("step_log", "")
+            else:
+                title, transcript = entry, ""
+            lines.append(f"<tr><td>{_esc(_text(title))}</td><td class=\"path\">{_esc(_text(transcript))}</td></tr>")
+        lines.append("</tbody></table></div>")
+    else:
+        lines.append('<div class="empty-state">No active steps right now.</div>')
+    lines.append("</section>")
+    return lines
+
+
+def _render_recent_card(snapshot: Mapping[str, Any]) -> list[str]:
+    recent = snapshot.get("recent")
+    titles = _issue_titles(snapshot)
+    lines = ['<section class="card"><div class="card-head"><div><h2>Recent runs</h2>'
+             '<div class="card-sub">Newest ledger runs with titles instead of internal ids.</div></div></div>']
+    if isinstance(recent, Sequence) and not isinstance(recent, (str, bytes)) and recent:
+        lines.append('<div class="table-scroll"><table><thead><tr><th>title</th><th>state</th><th>step</th>'
+                     "<th>timestamp</th></tr></thead><tbody>")
+        for run in recent:
+            if not isinstance(run, Mapping):
+                continue
+            ident = str(run.get("item") or run.get("issue") or "")
+            title = run.get("title") or titles.get(ident) or "(untitled)"
+            cells = [title, run.get("state", ""), run.get("step", ""), run.get("timestamp", "")]
+            lines.append("<tr>" + "".join(f"<td>{_esc(_text(cell))}</td>" for cell in cells) + "</tr>")
+        lines.append("</tbody></table></div>")
+    else:
+        lines.append('<div class="empty-state">No recent run rows recorded.</div>')
+    lines.append("</section>")
+    return lines
+
+
+def _render_alarms_card(snapshot: Mapping[str, Any]) -> list[str]:
+    alarms = _mapping_of(snapshot.get("alarms"))
+    rows = [row for row in alarms.get("items") or [] if isinstance(row, Mapping)]
+    lines = ['<section class="card"><div class="card-head"><div><h2>Alarms</h2>'
+             '<div class="card-sub">Severity, occurrence and silence state from alarm work items.</div></div>'
+             f'<span class="badge {"bad" if alarms.get("open") else "good"}">'
+             f'{_esc(_format_count(alarms.get("open", 0) or 0))} open</span></div>']
+    if not rows:
+        lines.append('<div class="empty-state">No alarm records in the store.</div></section>')
+        return lines
+    lines.append('<div class="table-scroll"><table><thead><tr><th>title</th><th>severity</th><th>kind</th>'
+                 '<th class="num">occurrences</th><th>state</th><th>last seen</th></tr></thead><tbody>')
+    for row in rows:
+        severity = str(row.get("severity") or "minor")
+        state = str(row.get("state") or "")
+        lines.append(
+            '<tr class="severity-' + _esc(severity) + '">'
+            f"<td>{_esc(row.get('title') or '')}</td>"
+            f'<td><span class="badge {_esc(severity)}">{_esc(severity)}</span></td>'
+            f"<td>{_esc(row.get('kind') or '')}</td>"
+            f"{_table_cell('occurrences', row.get('occurrences') or 0)}"
+            f'<td><span class="badge {_decision_status_class(state)}">{_esc(state)}</span></td>'
+            f"<td>{_esc(row.get('last_seen') or '')}</td></tr>"
+        )
+    lines.append("</tbody></table></div></section>")
+    return lines
+
+
+def _render_status_page(snapshot: Mapping[str, Any], token: str) -> list[str]:
+    lines = _render_metric_cards(snapshot)
+    lines.append('<section class="card"><div class="card-head"><div><h2>Controller controls</h2>'
+                 '<div class="card-sub">Stop drains gracefully; Update drains, installs the latest build, '
+                 'then starts; Start launches the controller.</div>'
+                 '</div></div><div class="controls">')
+    lines.extend(_render_controller_controls(snapshot, token))
+    lines.append("</div></section>")
+    lines.extend(_render_charts(_charts_for_tab(snapshot, "status")))
+    lines.extend(_render_active_steps_card(snapshot))
+    lines.extend(_render_recent_card(snapshot))
+    lines.extend(_render_alarms_card(snapshot))
+    lines.extend(_render_snapshot_section(snapshot))
+    return lines
+
+
+def _render_agent_panel() -> list[str]:
+    return [
+        '<aside id="agent-panel" class="agent-panel" aria-label="Sofa Assistant sidebar">',
+        '<div class="agent-head"><div class="brand-mark">AI</div>'
+        '<div><h2>Sofa Assistant</h2><div class="card-sub">OpenCode sidebar bridge</div></div>'
+        '<span class="agent-status" id="agent-status">connecting</span></div>',
+        '<div id="agent-context" class="agent-context">Syncing page context…</div>',
+        '<div id="agent-messages" class="agent-messages">'
+        '<div class="agent-empty">Ask about the current page, findings, budgets or next steps. '
+        'Proposed writes need your confirmation.</div></div>',
+        '<form id="agent-form" class="agent-form">'
+        '<textarea id="agent-input" rows="2" placeholder="Ask Sofa Assistant…"></textarea>'
+        '<button type="submit" class="primary">Send</button></form>',
+        "</aside>",
+    ]
+
+
+def _snapshot_for_api(snapshot: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Expose snapshot scalar sections without the full item list (items are paged via /api/items)."""
+    if not isinstance(snapshot, Mapping):
+        return {}
+    return {key: value for key, value in snapshot.items() if key != "items"}
+
+
+def _items_payload(snapshot: Mapping[str, Any], query: Mapping[str, Any] | None) -> dict[str, Any]:
+    rows = snapshot.get("items") if isinstance(snapshot, Mapping) else []
+    rows = rows if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes)) else []
+    matched, filters, _waiting = _filter_rows(rows, query)
+    page_rows, page, page_size, total, pages = _paginate_rows(matched, query)
+    return {"items": page_rows, "page": page, "page_size": page_size,
+            "total": total, "pages": pages, "filters": filters}
+
+
+def _html(snapshot: Mapping[str, Any], active: str = "status",
+          query: Mapping[str, Any] | None = None, *,
+          csrf_token: str = "") -> bytes:
+    """Render one self-contained HTML page for the active URL-addressable tab.
+
+    Issue titles, park reasons and errors come from work items, so every
+    value passes through ``_esc``; the body never carries raw markup.
+    """
+    project = _esc(_project_name(snapshot.get("project")) or "unknown")
+    controller_state = str(snapshot.get("controller") or "")
+    lines = [
+        "<!DOCTYPE html>",
+        '<html lang="en">',
+        "<head>",
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f'<meta name="csrf-token" content="{_esc(csrf_token)}">',
+        f"<title>Sofa dashboard: {project}</title>",
+        '<link rel="stylesheet" href="/assets/dashboard.css">',
+        "</head>",
+        f'<body data-tab="{_esc(active)}">',
+    ]
+    lines.extend(_header(project, active, controller_state))
+    lines.append('<div class="layout">')
+    lines.append("<main>")
+    if active == "status":
+        lines.extend(_render_status_page(snapshot, csrf_token))
+    elif active == "completed":
+        lines.extend(_render_completed_tab(snapshot, query or {}, csrf_token))
+    elif active == "inbox":
+        lines.extend(_render_inbox_tab(snapshot, query or {}, csrf_token))
+    elif active in LIST_TABS:
+        lines.extend(_render_list_tab(snapshot, active, query or {}, token=csrf_token))
+    elif active == "experiments":
+        lines.extend(_render_experiments_tab(snapshot))
+    elif active == "settings":
+        lines.extend(_render_settings_tab(snapshot))
+    lines.append("</main>")
+    lines.extend(_render_agent_panel())
+    lines.append("</div>")
+    lines.append('<script src="/assets/chart.umd.min.js" defer></script>')
+    lines.append('<script src="/assets/dashboard.js" defer></script>')
     lines.extend(["</body>", "</html>", ""])
     return "\n".join(lines).encode("utf-8")
 
@@ -500,21 +1933,127 @@ def _transcript_path(name: str, state_dir: Path | str | None) -> Path | None:
     return candidate
 
 
+class SnapshotProvider:
+    """Zero-argument build callable carrying cheap header/path metadata for static tabs."""
+
+    def __init__(self, build: Callable[[], Mapping[str, Any]], meta: Mapping[str, Any]):
+        self._build = build
+        self.meta = dict(meta)
+
+    def __call__(self) -> Mapping[str, Any]:
+        return self._build()
+
+
+def _server_snapshot(server: "_DashboardServer") -> Mapping[str, Any]:
+    """Rebuild the snapshot per request when the server was given a provider callable."""
+    snapshot = server.snapshot
+    if callable(snapshot):
+        snapshot = snapshot()
+    return snapshot if isinstance(snapshot, Mapping) else {}
+
+
+def _server_meta(server: "_DashboardServer") -> Mapping[str, Any] | None:
+    """Return cheap metadata without building the full snapshot when available."""
+    source = server.snapshot
+    if isinstance(source, Mapping):
+        return source
+    meta = getattr(source, "meta", None)
+    return meta if isinstance(meta, Mapping) else None
+
+
+ASSET_DIR = Path(__file__).resolve().parent / "assets"
+ASSET_FILES = {
+    "chart.umd.min.js": "application/javascript; charset=utf-8",
+    "dashboard.js": "application/javascript; charset=utf-8",
+    "dashboard.css": "text/css; charset=utf-8",
+}
+AGENT_PATHS = frozenset({"/api/agent/context", "/api/agent/message", "/api/agent/confirm"})
+
+
+def _asset_path(name: str) -> Path | None:
+    if name not in ASSET_FILES:
+        return None
+    path = ASSET_DIR / name
+    return path if path.is_file() else None
+
+
 class _DashboardHandler(http_server.BaseHTTPRequestHandler):
-    """Answer the three read-only dashboard routes; anything else is 404."""
+    """Answer dashboard routes, including the loopback control POST and Assistant bridge."""
 
     # The base handler closes an idle connection on this timeout, so a
     # silent client cannot hold a request thread open indefinitely.
     timeout = 30
 
+    @staticmethod
+    def _known_read(path: str) -> bool:
+        return (
+            path in TAB_PATHS
+            or path in ("/api/snapshot", "/api/items", "/api/agent/state", "/api/agent/events")
+            or path.startswith(TRANSCRIPT_PREFIX)
+        )
+
     def do_GET(self) -> None:
         server = cast(_DashboardServer, self.server)
-        path = urlsplit(self.path).path
-        if path == "/":
-            self._reply(200, "text/html; charset=utf-8", _html(server.snapshot))
+        parsed = urlsplit(self.path)
+        path, query = parsed.path, parse_qs(parsed.query, keep_blank_values=True)
+        if path == CONTROL_PATH:
+            self._method_not_allowed("POST")
+            return
+        if path.startswith("/assets/"):
+            asset = _asset_path(path[len("/assets/"):])
+            if asset is None:
+                self._reply(404, "text/plain; charset=utf-8", NOT_FOUND)
+                return
+            try:
+                content = asset.read_bytes()
+            except OSError:
+                self._reply(404, "text/plain; charset=utf-8", NOT_FOUND)
+                return
+            content_type = ASSET_FILES.get(asset.name, "application/octet-stream")
+            self._reply(200, content_type, content)
+            return
+        if path == "/api/agent/events":
+            agent = server.agent
+            if agent is None:
+                self._json(503, {"ok": False, "error": "agent unavailable"})
+                return
+            self._stream_agent(agent)
+            return
+        if path == "/api/agent/state":
+            agent = server.agent
+            if agent is None:
+                self._json(503, {"ok": False, "error": "agent unavailable"})
+                return
+            self._json(200, agent.state())
+            return
+        if path in ("/experiments", "/settings"):
+            meta = _server_meta(server)
+            if meta is not None:
+                # These tabs need only header/path metadata, not the issue and ledger rebuild,
+                # but the top-bar controller signal must stay live on every tab.
+                meta_snapshot = dict(meta)
+                if not meta_snapshot.get("controller"):
+                    meta_snapshot["controller"] = _controller_status(
+                        meta_snapshot.get("repo") or None)[0]
+                self._reply(200, "text/html; charset=utf-8",
+                            _html(meta_snapshot, TAB_PATHS[path], query,
+                                  csrf_token=server.csrf_token))
+                return
+        try:
+            snapshot = _server_snapshot(server)
+        except Exception:
+            self._reply(500, "text/plain; charset=utf-8", b"snapshot unavailable\n")
+            return
+        if path in TAB_PATHS:
+            self._reply(200, "text/html; charset=utf-8",
+                        _html(snapshot, TAB_PATHS[path], query, csrf_token=server.csrf_token))
             return
         if path == "/api/snapshot":
-            payload = json.dumps(server.snapshot, sort_keys=True, default=str)
+            payload = json.dumps(_snapshot_for_api(snapshot), sort_keys=True, default=str)
+            self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
+            return
+        if path == "/api/items":
+            payload = json.dumps(_items_payload(snapshot, query), sort_keys=True, default=str)
             self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
             return
         found = (
@@ -534,70 +2073,388 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
             return
         self._reply(200, "text/plain; charset=utf-8", content)
 
-    def _reply(self, status: int, content_type: str, body: bytes) -> None:
+    def do_POST(self) -> None:
+        path = urlsplit(self.path).path
+        if path == CONTROL_PATH:
+            self._handle_control()
+            return
+        if path in AGENT_PATHS:
+            self._handle_agent(path)
+            return
+        if self._known_read(path):
+            self._method_not_allowed("GET")
+            return
+        self._reply(404, "text/plain; charset=utf-8", NOT_FOUND)
+
+    def _reject_other_method(self) -> None:
+        path = urlsplit(self.path).path
+        if path == CONTROL_PATH:
+            self._method_not_allowed("POST")
+        elif self._known_read(path):
+            self._method_not_allowed("GET")
+        else:
+            self._reply(404, "text/plain; charset=utf-8", NOT_FOUND)
+
+    do_PUT = _reject_other_method
+    do_PATCH = _reject_other_method
+    do_DELETE = _reject_other_method
+    do_OPTIONS = _reject_other_method
+
+    def _method_not_allowed(self, allow: str) -> None:
+        self._reply(405, "text/plain; charset=utf-8", b"method not allowed\n",
+                    headers={"Allow": allow})
+
+    def _origin_allowed(self) -> bool:
+        origin = self.headers.get("Origin")
+        if origin:
+            parsed = urlsplit(origin)
+            host = (self.headers.get("Host") or "").strip().lower()
+            if parsed.scheme.lower() != "http" or parsed.netloc.lower() != host:
+                return False
+        if (self.headers.get("Sec-Fetch-Site") or "").strip().lower() in ("cross-site", "same-site"):
+            return False
+        return True
+
+    def _control_token_ok(self, server: _DashboardServer, *, form_token: str | None = None) -> bool:
+        given = form_token if form_token is not None else (self.headers.get(CONTROL_TOKEN_HEADER) or "")
+        return hmac.compare_digest(given.encode("utf-8"), server.csrf_token.encode("utf-8"))
+
+    def _redirect_target(self) -> str:
+        referer = self.headers.get("Referer")
+        if referer:
+            parsed = urlsplit(referer)
+            host = (self.headers.get("Host") or "").strip().lower()
+            if parsed.netloc.lower() == host and parsed.path.startswith("/") and not parsed.path.startswith("//"):
+                target = parsed.path
+                if parsed.query:
+                    target += "?" + parsed.query
+                return target
+        return "/"
+
+    def _handle_control(self) -> None:
+        server = cast(_DashboardServer, self.server)
+        if not self._origin_allowed():
+            self._json(403, {"ok": False, "error": "origin not allowed"})
+            return
+        content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if content_type not in ("application/json", "application/x-www-form-urlencoded"):
+            self._json(415, {"ok": False, "error": "Content-Type must be application/json or form-encoded"})
+            return
+        form_mode = content_type == "application/x-www-form-urlencoded"
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            self._json(400, {"ok": False, "error": "invalid content length"})
+            return
+        if not 0 < size <= 65536:
+            self._json(400, {"ok": False, "error": "invalid request size"})
+            return
+        try:
+            raw_body = self.rfile.read(size).decode("utf-8")
+        except UnicodeDecodeError:
+            self._json(400, {"ok": False, "error": "invalid request body"})
+            return
+        if form_mode:
+            fields = parse_qs(raw_body, keep_blank_values=True)
+            payload: Any = {key: values[0] if values else "" for key, values in fields.items()}
+            if not self._control_token_ok(server, form_token=str(payload.get("token") or "")):
+                self._json(403, {"ok": False, "error": "control token mismatch"})
+                return
+        else:
+            if not self._control_token_ok(server):
+                self._json(403, {"ok": False, "error": "control token mismatch"})
+                return
+            try:
+                payload = json.loads(raw_body)
+            except ValueError:
+                self._json(400, {"ok": False, "error": "invalid JSON body"})
+                return
+        if not isinstance(payload, Mapping):
+            self._json(400, {"ok": False, "error": "request body must be a JSON object"})
+            return
+
+        raw_action = payload.get("action")
+        if not isinstance(raw_action, str) or not raw_action.strip():
+            self._json(400, {"ok": False, "error": "missing action"})
+            return
+        action = raw_action.strip()
+        if action not in CONTROL_ACTIONS:
+            self._json(400, {"ok": False, "error": "unknown action: " + action})
+            return
+
+        reason = payload.get("reason")
+        actor_raw = payload.get("actor")
+        actor = actor_raw.strip() if isinstance(actor_raw, str) and actor_raw.strip() else "operator"
+        gate = decision = item = guidance_text = human = ""
+        answer = ""
+        if action == "decide":
+            # Local console without users/auth: omit actor and the delegate resolves the gate owner.
+            actor = actor_raw.strip() if isinstance(actor_raw, str) and actor_raw.strip() else ""
+            raw_gate, raw_decision, raw_answer = payload.get("gate"), payload.get("decision"), payload.get("answer")
+            if not isinstance(reason, str) or not reason.strip():
+                if isinstance(raw_answer, str) and raw_answer.strip():
+                    reason = raw_answer
+            if not isinstance(reason, str) or not reason.strip():
+                self._json(400, {"ok": False, "error": "missing reason"})
+                return
+            if not isinstance(raw_gate, str) or not raw_gate.strip():
+                self._json(400, {"ok": False, "error": "missing gate"})
+                return
+            if not isinstance(raw_decision, str) or not raw_decision.strip():
+                self._json(400, {"ok": False, "error": "missing decision"})
+                return
+            if not isinstance(raw_answer, str) or not raw_answer.strip():
+                raw_answer = reason
+            gate, decision, answer = raw_gate.strip(), raw_decision.strip(), raw_answer.strip()
+        else:
+            if not isinstance(reason, str) or not reason.strip():
+                self._json(400, {"ok": False, "error": "missing reason"})
+                return
+        reason_text = reason.strip() if isinstance(reason, str) else ""
+
+        if action in ("guidance", "retrospective"):
+            raw_item = payload.get("item")
+            if not isinstance(raw_item, str) or not raw_item.strip():
+                self._json(400, {"ok": False, "error": "missing item"})
+                return
+            item = raw_item.strip()
+        if action == "guidance":
+            raw_text = payload.get("text")
+            guidance_text = (raw_text.strip() if isinstance(raw_text, str) and raw_text.strip()
+                             else reason_text)
+        if action == "retrospective":
+            raw_human = payload.get("human")
+            human = raw_human.strip() if isinstance(raw_human, str) else ""
+
+        control = server.control
+        if control is None:
+            self._json(503, {"ok": False, "error": "control unavailable"})
+            return
+        try:
+            if action == "start":
+                state = control.start(reason_text)
+            elif action == "stop":
+                state = control.stop(reason_text)
+            elif action == "update":
+                state = control.update(reason_text)
+            elif action == "pause":
+                state = control.pause(reason_text)
+            elif action == "resume":
+                state = control.resume(reason_text, actor)
+            elif action == "restart":
+                state = control.restart(reason_text)
+            elif action == "decide":
+                state = control.decide(gate, decision, actor, answer)
+            elif action == "guidance":
+                state = control.guidance(item, guidance_text, actor)
+            else:
+                state = control.retrospective(item, reason_text, human, actor)
+        except (Refused, ValueError, KeyError) as exc:
+            self._json(400, {"ok": False, "action": action, "error": str(exc)})
+            return
+        except Exception as exc:
+            self._json(500, {"ok": False, "action": action, "error": str(exc) or type(exc).__name__})
+            return
+        if form_mode:
+            self._reply(303, "text/html; charset=utf-8", b"",
+                        headers={"Location": self._redirect_target()})
+        else:
+            self._json(200, {"ok": True, "action": action, "state": state})
+
+    def _handle_agent(self, path: str) -> None:
+        server = cast(_DashboardServer, self.server)
+        if not self._origin_allowed():
+            self._json(403, {"ok": False, "error": "origin not allowed"})
+            return
+        if not self._control_token_ok(server):
+            self._json(403, {"ok": False, "error": "control token mismatch"})
+            return
+        content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            self._json(415, {"ok": False, "error": "Content-Type must be application/json"})
+            return
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except (TypeError, ValueError):
+            self._json(400, {"ok": False, "error": "invalid content length"})
+            return
+        if not 0 < size <= 65536:
+            self._json(400, {"ok": False, "error": "invalid request size"})
+            return
+        try:
+            payload = json.loads(self.rfile.read(size).decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            self._json(400, {"ok": False, "error": "invalid JSON body"})
+            return
+        if not isinstance(payload, Mapping):
+            self._json(400, {"ok": False, "error": "request body must be a JSON object"})
+            return
+        agent = server.agent
+        if agent is None:
+            self._json(503, {"ok": False, "error": "agent unavailable"})
+            return
+        try:
+            if path == "/api/agent/context":
+                context = payload.get("context", payload)
+                data = agent.update_context(context)
+                self._json(200, {"ok": True, "context": data})
+            elif path == "/api/agent/message":
+                data = agent.send(payload.get("text"))
+                self._json(200, data)
+            else:
+                confirm_raw = payload.get("confirm", True)
+                data = agent.confirm(str(payload.get("id") or ""), confirm_raw is not False)
+                self._json(200 if data.get("ok") else 400, data)
+        except (Refused, ValueError, KeyError) as exc:
+            self._json(400, {"ok": False, "error": str(exc)})
+        except Exception as exc:  # noqa: BLE001 - bridge failures stay visible as JSON
+            self._json(500, {"ok": False, "error": str(exc) or type(exc).__name__})
+
+    def _stream_agent(self, agent: Any) -> None:
+        subscriber = agent.subscribe()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "keep-alive")
+            self.end_headers()
+            self.wfile.write(self._sse("state", agent.state()))
+            self.wfile.flush()
+            while True:
+                try:
+                    event = subscriber.get(timeout=15)
+                except queue.Empty:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+                    continue
+                if event.get("type") == "closed":
+                    break
+                self.wfile.write(self._sse(str(event.get("type") or "message"), event.get("data")))
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+            pass
+        finally:
+            agent.unsubscribe(subscriber)
+            self.close_connection = True
+
+    @staticmethod
+    def _sse(kind: str, data: Any) -> bytes:
+        payload = json.dumps(data, sort_keys=True, default=str)
+        return f"event: {kind}\ndata: {payload}\n\n".encode("utf-8")
+
+    def _reply(self, status: int, content_type: str, body: bytes,
+               headers: Mapping[str, str] | None = None) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
+
+    def _json(self, status: int, payload: Mapping[str, Any]) -> None:
+        body = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+        self._reply(status, "application/json; charset=utf-8", body)
 
     def log_message(self, *args: Any) -> None:
         """Stay quiet; the CLI prints the one URL a reader needs."""
 
 
 class _DashboardServer(http_server.ThreadingHTTPServer):
-    """Threading server carrying the snapshot and transcript root to the handler.
+    """Threading server carrying the snapshot provider, control surface and transcript root.
 
     Each connection gets its own thread, so one slow or idle viewer cannot
-    block the others; the routes stay read-only either way.
+    block the others. The read handler stays read-only; control calls invoke the
+    injected control surface, which owns every delegated state change.
     """
 
-    snapshot: Mapping[str, Any]
+    snapshot: Mapping[str, Any] | Callable[[], Mapping[str, Any]]
     state_dir: Path | str | None
+    control: Any
+    agent: Any
+    csrf_token: str
 
     def __init__(
         self,
         address: tuple[str, int],
-        snapshot: Mapping[str, Any],
+        snapshot: Mapping[str, Any] | Callable[[], Mapping[str, Any]],
         state_dir: Path | str | None,
+        *,
+        control: Any = None,
+        agent: Any = None,
+        csrf_token: str | None = None,
     ) -> None:
         self.snapshot = snapshot
         self.state_dir = state_dir
+        self.control = control
+        self.agent = agent
+        self.csrf_token = csrf_token or secrets.token_urlsafe(32)
         super().__init__(address, _DashboardHandler)
+
+    def server_close(self) -> None:
+        agent = getattr(self, "agent", None)
+        if agent is not None:
+            try:
+                agent.stop()
+            except Exception:
+                pass
+        super().server_close()
 
 
 def make_server(
-    snapshot: Mapping[str, Any], state_dir: Path | str | None = None
+    snapshot: Mapping[str, Any] | Callable[[], Mapping[str, Any]],
+    state_dir: Path | str | None = None,
+    *,
+    control: Any = None,
+    agent: Any = None,
+    csrf_token: str | None = None,
 ) -> _DashboardServer:
     """Bind the dashboard to a free loopback port; return the idle server.
 
-    There is no host argument on purpose: the dashboard exposes ledger and
+    ``snapshot`` may be a mapping or a zero-argument provider callable; a
+    provider is invoked per request so the pages rebuild current state while
+    the server itself remains stateless. ``control`` is the delegated action
+    surface for ``POST /api/control``; ``agent`` is the sidebar bridge; the
+    per-process token is embedded in pages and required on write calls. There
+    is no host argument on purpose: the dashboard exposes ledger and
     transcript data, so it must never listen on anything but the loopback
     address, and a caller cannot widen that.
     """
-    return _DashboardServer(("127.0.0.1",0), snapshot, state_dir)
+    return _DashboardServer(("127.0.0.1",0), snapshot, state_dir, control=control,
+                            agent=agent, csrf_token=csrf_token)
 
 
 def serve(
-    snapshot: Mapping[str, Any],
+    snapshot: Mapping[str, Any] | Callable[[], Mapping[str, Any]],
     state_dir: Path | str | None = None,
     port: int = 0,
+    *,
+    control: Any = None,
+    agent: Any = None,
+    csrf_token: str | None = None,
 ) -> None:
     """Print the dashboard URL and serve until Ctrl-C.
 
-    An explicit port chooses the port and nothing else: the bind address stays
+    ``snapshot`` may be a mapping or a per-request provider callable. An
+    explicit port chooses the port and nothing else: the bind address stays
     the loopback one make_server uses, so a chosen port cannot widen what the
     dashboard exposes. Zero keeps the ephemeral bind.
     """
-    server = (
-        make_server(snapshot, state_dir)
-        if port == 0
-        else _DashboardServer(("127.0.0.1", port), snapshot, state_dir)
-    )
+    extra = control is not None or agent is not None or csrf_token is not None
+    if port == 0:
+        server = (
+            make_server(snapshot, state_dir, control=control, agent=agent, csrf_token=csrf_token)
+            if extra else make_server(snapshot, state_dir)
+        )
+    else:
+        server = (
+            _DashboardServer(("127.0.0.1", port), snapshot, state_dir,
+                             control=control, agent=agent, csrf_token=csrf_token)
+            if extra else _DashboardServer(("127.0.0.1", port), snapshot, state_dir)
+        )
     address = server.server_address
     host, port = str(address[0]), int(address[1])
     print(f"Sofa dashboard: http://{host}:{port}/ (Ctrl-C stops it)", flush=True)
     with suppress(KeyboardInterrupt):
         server.serve_forever()
     server.server_close()
-

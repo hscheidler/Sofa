@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-t6ulonjhhpozrl2t",
-  "rev": 1,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-20T04:25:55Z",
+  "updated": "2026-12-20T07:01:52Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +19,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "a8caa53265511551fc97b90d7dd056275493004db75fc4b4d313039d285c3f05"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +59,102 @@
         "command": "Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "issue_detail_suppliers() is the read-only tool surface consumed by research.read_issue and the model. Its docstring promises that a fault raises so the read answers \"read failed\", but `steps()` catches any ledger.get exception and reports the row with `state: None`. Meanwhile `step_log_tail()` returns `{\"error\": \"log unavailable\"}` and `read()` raises. Consumers must handle three failure conventions and can misread a transient ledger fault as absent data. Expected: one result envelope (or consistent raising), with a ledger fault on an owned step reported as unavailable, not unknown."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/runner.py issue_detail_suppliers: docstring says \"A fault is not swallowed into a missing answer: the read raises\". steps() does `try: row = ledger.get(run_id) except Exception: row = None` (inline comment: \"A ledger fault degrades this one row to unknown step and state, never out of the supplier\") then appends {\"run\": run_id, \"step\": None, \"state\": None}. step_log_tail() returns {\"error\": \"log unavailable\"} on ledger.get fault, comment \"A ledger fault on a run this item owns is unavailability, never absence\". read() calls store.issue(issue_id) with no catch, so it raises. Consumer src/sofa/research.py read_issue docstring: \"A supplier that faults answers 'issue read failed'\"; it wraps issue/links/gates/steps in one try returning {\"error\": \"issue read failed\"}, has a separate step_log error envelope, and names a failed steps join as payload[\"steps_error\"] = \"step runs unavailable\". So a ledger fault inside steps() never reaches that handler: it surfaces as a real row with state None, i.e. absence where the contract says fault. Tests: tests/sofa/test_research_issue_detail.py holds fault tests test_store_fault_is_not_reported_as_a_missing_issue and test_step_log_fault_is_not_reported_as_absent (suppliers raising OSError), plus _served_error helper; grep found no test whose ledger.get raises for steps(). Item's affected path tests/sofa/test_research_search_filters.py is wrong: that file has no supplier/fault tests. Unknown: no test was run; whether steps() swallow was deliberate (its inline comment) or a docstring drift is a design intent question, but either way the served answer contradicts the read_issue contract, so class is defect not refactoring.",
+      "step_runs": [
+        "4cb6f74ea55b44f0b6ee7560f18f735c",
+        "601328f43d86460cba083d25997b0fee",
+        "f4e07883a6a743118e79374e48e8ab09"
+      ],
+      "last_step_run": "5652080607014405a9e986c4c6fa1e43",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Confirmed in /source at f80fa52: src/sofa/runner.py issue_detail_suppliers.docstring says \"A fault is not swallowed into a missing answer: the read raises\" but `steps()` does `try: row = ledger.get(run_id) except Exception: row = None` with inline comment \"A ledger fault degrades this one row to unknown step and state\" and appends `{\"run\": run_id, \"step\": None, \"state\": None}`. `read()` calls `store.issue(issue_id)` uncaught (raises); `step_log_tail()` returns `{\"error\": \"log unavailable\"}` on ledger fault. src/sofa/research.py read_issue wraps issue/links/gates/steps in one try -> \"issue read failed\", and names `payload[\"steps_error\"] = \"step runs unavailable\"` only when a supplier raises. No test drives a raising ledger.get through steps(): tests/sofa/test_research_issue_detail.py has test_ledger_fault_on_owned_run_serves_log_unavailable (step_log path only), test_steps_join_fault_is_named_and_never_served_as_empty (fake raising steps supplier), test_store_fault_is_not_reported_as_a_missing_issue; grep for `steps(`/`.steps` in that file finds only two join tests, so the swallow is unpinned. Candidates rejected: sofa-slrafc7qssnp6mjr asks to cover step_log_tail branches and pins ledger raise on step_log as \"log unavailable\" (correct there), not the steps() swallow; sofa-d6yzecbteo3xdngq extracts step_log path/tail policy, does not touch steps(); sofa-hvzum2sucbeuitfe (closed) questions read_issue tool existence, already shipped. No candidate owns the supplier error-convention unification. Search: dedupe pool query over error text, supplier names and file paths, window 2592000s, 8-16 result sets.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-a2xfacp4as6lu67h",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-dhynymvehitbmdrc",
+          "sofa-ecoucr4vma7avl7l",
+          "sofa-ey6b3b3oqd6i3ywh",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-hvzum2sucbeuitfe",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-jahcrdimdgs4rw5k",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-s77tibyevllszmib",
+          "sofa-slrafc7qssnp6mjr",
+          "sofa-uzki6545icvlhump",
+          "sofa-xbbsuk4zkbkhew3h",
+          "sofa-yqk67vgpnz34owrc"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/runner.py:issue_detail_suppliers.steps",
+          "sensor": "Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).",
+          "expected": "read_issue consumers can uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state.",
+          "observed": "The same supplier seam returns raises, error dictionaries, and silently degraded rows for equivalent backend failures.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "issue_detail_suppliers() is the read-only tool surface consumed by research.read_issue and the model. Its docstring promises that a fault raises so the read answers \"read failed\", but `steps()` catches any ledger.get exception and reports the row with `state: None`. Meanwhile `step_log_tail()` returns `{\"error\": \"log unavailable\"}` and `read()` raises. Consumers must handle three failure conventions and can misread a transient ledger fault as absent data. Expected: one result envelope (or consistent raising), with a ledger fault on an owned step reported as unavailable, not unknown."
+        }
+      },
+      "assessment": {
+        "basis": "Confirmed at runner.py issue_detail_suppliers docstring 'A fault is not swallowed into a missing answer: the read raises'. steps() does `except Exception: row = None` with comment 'A ledger fault degrades this one row to unknown step and state', appends {run, step:None, state:None}. step_log_tail returns {\"error\": \"log unavailable\"} on same fault. read() calls store.issue uncaught. research.py read_issue docstring 'A supplier that faults answers \"issue read failed\"' and names steps_error 'step runs unavailable' when steps supplier raises (test_steps_join_fault_is_named_and_never_served_as_empty) \u2014 so consumer expects visible faults; the steps() swallow contradicts both docstrings, proving defect not refactoring (metadata reclass agrees). Severity: degraded impact (misleading unknown instead of unavailable, read-only diagnostic surface), rare likelihood (only on ledger fault); major boundary routes broken secondary path with rare occurrence to minor; wrong-result boundary tension recorded but failure only occurs on exceptional ledger faults, normal reads unaffected. Risk medium: one component (runner), internal behavior correction, tests at tests/sofa/test_research_issue_detail.py pin neighboring fault paths and the fix adds the named sensor; strict boundary 'missing protection for a behavioral change is at least high' considered and rejected because the change ships its own pinning test and rollback is a plain revert with no data or persisted consumer state. Cost m: steps() in runner.py plus research.py mapping plus one new test extends coverage beyond local (s boundary). Priority low: impact rare diagnostic-only lowers; cost small m neutral; risk medium lowers; no performance claim so no backlog override. Affected path tests/sofa/test_research_search_filters.py is wrong per item's own metadata evidence \u2014 correct file is tests/sofa/test_research_issue_detail.py. Not run: no test executed; runtime behavior inferred from source only.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Which failure convention is authoritative for supplier seams: re-raise (docstring says so) or error envelope (step_log_tail does)? Decides whether research.py mapping is also touched, not the class or severity. Alternative reading: if inline steps() comment is authoritative, fix shrinks to docstring update (trivial/s); rejected because read_issue consumer code already names steps faults as steps_error, so the system treats steps faults as visible errors.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit restoring steps() swallow; no data written, supplier output not persisted, consumers hold no supplier state beyond one read (runner.py issue_detail_suppliers cache is per-call)",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "read_issue never serves a ledger fault as absent data; supplier failure convention consistent; sensor pins steps() fault path"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"read_issue consumers can uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state.\",\"location\":\"src/sofa/runner.py:issue_detail_suppliers.steps\",\"observed\":\"The same supplier seam returns raises, error dictionaries, and silently degraded rows for equivalent backend failures.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"issue_detail_suppliers() is the read-only tool surface consumed by research.read_issue and the model. Its docstring promises that a fault raises so the read answers \\\"read failed\\\", but `steps()` catches any ledger.get exception and reports the row with `state: None`. Meanwhile `step_log_tail()` returns `{\\\"error\\\": \\\"log unavailable\\\"}` and `read()` raises. Consumers must handle three failure conventions and can misread a transient ledger fault as absent data. Expected: one result envelope (or consistent raising), with a ledger fault on an owned step reported as unavailable, not unknown.\",\"sensor\":\"Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).",
+          "expected": "read_issue consumers can uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state. (observed: The same supplier seam returns raises, error dictionaries, and silently degraded rows for equivalent backend failures.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Unify read_issue supplier failure shapes; steps() swallows ledger faults",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:issue_detail_suppliers.steps\nObserved: The same supplier seam returns raises, error dictionaries, and silently degraded rows for equivalent backend failures.\nExpected: read_issue consumers can uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state.\nEvidence: Docstring: \"A fault is not swallowed into a missing answer: the read raises\". In steps: `try: row = ledger.get(run_id) except Exception: row = None`, then appends `{\"run\": run_id, \"step\": None, \"state\": None}`. step_log_tail: `except Exception: return {\"error\": \"log unavailable\"}`. read: `store.issue(issue_id)` is called without a catch.\nSuggested change: Define a supplier result convention (raise or `{\"error\": ...}`), make steps() re-raise ledger faults for owned runs, and map all supplier failures in research.read_issue to one \"read failed\" answer.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).\nAffected paths: src/sofa/runner.py, tests/sofa/test_research_search_filters.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nissue_detail_suppliers() is the read-only tool surface consumed by research.read_issue and the model. Its docstring promises that a fault raises so the read answers \"read failed\", but `steps()` catches any ledger.get exception and reports the row with `state: None`. Meanwhile `step_log_tail()` returns `{\"error\": \"log unavailable\"}` and `read()` raises. Consumers must handle three failure conventions and can misread a transient ledger fault as absent data. Expected: one result envelope (or consistent raising), with a ledger fault on an owned step reported as unavailable, not unknown.\nFinding key: supplier-error-conventions\n\nPinned intake evidence: {\"expected\":\"read_issue consumers can uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state.\",\"location\":\"src/sofa/runner.py:issue_detail_suppliers.steps\",\"observed\":\"The same supplier seam returns raises, error dictionaries, and silently degraded rows for equivalent backend failures.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"issue_detail_suppliers() is the read-only tool surface consumed by research.read_issue and the model. Its docstring promises that a fault raises so the read answers \\\"read failed\\\", but `steps()` catches any ledger.get exception and reports the row with `state: None`. Meanwhile `step_log_tail()` returns `{\\\"error\\\": \\\"log unavailable\\\"}` and `read()` raises. Consumers must handle three failure conventions and can misread a transient ledger fault as absent data. Expected: one result envelope (or consistent raising), with a ledger fault on an owned step reported as unavailable, not unknown.\",\"sensor\":\"Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/runner.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-3fd024b9a0ce83220468bd5642c9a061"
+      ]
     }
   },
   "master_sha256": "569ee3d7781d36ebc66e683dd3d063679e8344a1ec5e0160f241ba8d6149b9cf"

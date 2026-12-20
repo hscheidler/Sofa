@@ -126,6 +126,22 @@ class RefereeDecisionTests(unittest.TestCase):
         with self.assertRaises(Exception):
             w.apply_model_step(t, m, "referee", out, ".")
 
+    def test_referee_criteria_amendment_uses_the_definition_shape(self):
+        import json
+        from sofa.runner import result
+
+        good = {"decision": "retry", "root_cause": "malformed binding",
+                "allowed_paths": [], "instruction": "rerun the amended criterion",
+                "criteria": [{"id": "c1", "kind": "executable", "artifact": "tests/t.py",
+                              "check": "PYTHONPATH=src python -m unittest tests.t.Case.test_c1",
+                              "expected": "exit 0"}]}
+        parsed = result(json.dumps(good), {"step": "referee", "delivery": True})
+        self.assertEqual(parsed["criteria"][0]["kind"], "executable")
+        bad = dict(good, criteria=[{"id": "c1", "verdict": "pass", "evidence": "not a definition"}])
+        with self.assertRaisesRegex(ValueError, "referee: criteria must be an array of "
+                                                 "id/kind/check/expected/artifact"):
+            result(json.dumps(bad), {"step": "referee", "delivery": True})
+
     def test_unprotected_protection_goes_to_referee_before_a_human_gate(self):
         w = worker()
         t = task(touchpoints=["src/sofa/a.py"], impl={"corrections": 0})

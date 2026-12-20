@@ -35,7 +35,7 @@ from .profile import ROOT, load_yaml, profile_name, resource
 from .project import serving
 from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
                              openrouter_rates)
-from .runner import answer_schema, bundle_for_step, reserve_classes, result
+from .runner import answer_schema, bundle_for_step, operator_boundary_note, reserve_classes, result
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
           "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
@@ -1175,6 +1175,7 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
+        bundle["prompt"] += operator_boundary_note(meta)
         if step in ("related-tasks", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
@@ -1275,8 +1276,10 @@ class Worker:
                                  "concrete changed instruction for a mechanical/repairable failure, or park only "
                                  "for a genuine product/scope preference or unavailable permission. When the "
                                  "failure is a malformed or unexecutable criterion binding you may include a "
-                                 "replacement `criteria` array preserving the original intent and assertion "
-                                 "strength. Never weaken or delete a guard test merely to make verification pass.")
+                                 "replacement `criteria` array of full criterion objects "
+                                 "{id, kind, check, expected, artifact} preserving the original intent and "
+                                 "assertion strength. Never weaken or delete a guard test merely to make "
+                                 "verification pass.")
         if step == "adversarial-review":
             bundle["prompt"] += ("\nBe adversarial: check the diff against each done criterion and the "
                                  "promised behavior and look for a defect the implementer missed. Verdict: "
@@ -1441,10 +1444,19 @@ class Worker:
     def git(self, cwd, *args):
         if not args:
             raise Refused("git: no command given")
+        # The force-push guard is a staticmethod and reads no instance state, so it is reached through the
+        # class: a call that exercises git's argv/refusal logic without a fully built Worker (self None)
+        # then gets the refusal it asked for instead of an AttributeError naming the wrong defect.
+        # Deliberate: the spawn below passes no timeout. A missing git is normalized to Refused by the except
+        # clause, while a hung git blocks here instead of raising TimeoutExpired past the Refused-only callers.
         Worker._forbid_force_push(args)
+        from contextlib import nullcontext
+        from .git_guard import worktree_admin_lock
+        guard = worktree_admin_lock(self.repo) if str(args[0]) == "worktree" else nullcontext()
         try:
-            p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
-                                "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+            with guard:
+                p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                    "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
         except (OSError, subprocess.SubprocessError) as exc:
             # A spawn failure (no git binary, exhausted process table) is the same class of environment fault as
             # a nonzero exit, and every caller catches only Refused; normalize it here so a raw OSError cannot
@@ -2092,6 +2104,30 @@ class Worker:
                 gaps[path] = "cited but absent at base revision"
         return gaps
 
+    def criterion_staleness(self, tree, m):
+        """The staleness pass over the worktree head for the verifier's context.
+
+        The pass reads the runner's own check counts and guard paths, so a count, range or literal
+        the head no longer matches reaches verify-done as a note instead of a guess. A missing
+        check count is passed as no record, and staleness names that skip itself.
+        """
+        from .citations import staleness
+        impl = m.get("impl") or {}
+        checks = (impl.get("last_check") or {}).get("checks") or []
+        counts = next((check.get("counts") for check in checks
+                       if isinstance(check, dict) and str(check.get("name", "")).startswith("unit")
+                       and isinstance(check.get("counts"), dict)), None)
+        if counts is None:
+            counts = next((check.get("counts") for check in checks
+                           if isinstance(check, dict) and isinstance(check.get("counts"), dict)), None)
+        records = {"counts": counts} if counts else None
+        guards = tuple(str(guard.get("path")) for guard in impl.get("guards") or []
+                       if isinstance(guard, dict) and guard.get("path"))
+        # ``citations.staleness`` echoes its tree argument into a JSON-serializable context;
+        # the worktree path is a Path here, so stringify it before it reaches encode(context).
+        return staleness(str(tree) if tree is not None else None, m.get("done_criteria") or [],
+                         records=records, guards=guards)
+
     def test_files(self, tree):
         base = tree / "tests"
         return sorted(p.relative_to(tree).as_posix() for p in base.rglob("*.py")) if base.is_dir() else []
@@ -2317,6 +2353,10 @@ class Worker:
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
             ctx["operator_answer"] = m["operator_answer"]
+        if m.get("operator_guidance"):
+            ctx["operator_guidance"] = m["operator_guidance"]
+        if m.get("operator_retrospective"):
+            ctx["operator_retrospective"] = m["operator_retrospective"]
         if m.get("parent") and step in ("verify-done", "implement"):
             # A criterion may bind a decision recorded on the parent item rather than on this task.
             try:
@@ -2375,6 +2415,7 @@ class Worker:
         if step in ("protect-tests", "verify-done"):
             ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
+            ctx["criterion_staleness"] = self.criterion_staleness(tree, m)
         if step == "verify-done":
             ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
@@ -2903,7 +2944,12 @@ class Worker:
                 self.log("implement.scope_expanded", issue=task["id"], step="implement", paths=added)
             # A corrective round changes the work, not the history: amend this task's implement commit (the
             # tip, since check-build commits nothing) instead of piling up identical commits on the branch.
-            amend = impl.get("implement_head") is not None and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
+            # Amend only an unpublished implement commit. Once the branch/PR head has been published, amending
+            # it would rewrite remote history and the plain fast-forward push would rightly reject it.
+            published_head = (impl.get("pull_request") or {}).get("head")
+            amend = (impl.get("implement_head") is not None
+                     and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
+                     and published_head != impl["implement_head"])
             impl["implement_head"] = impl["head"] = self.commit(
                 tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend,
                 paths=[e.get("path") for e in edits])
@@ -2949,7 +2995,9 @@ class Worker:
                 self.log("implement.integrity_reconciled", issue=task["id"],
                          reported=out.get("integrity"), computed=computed)
                 out["integrity"] = computed
-            impl["verification"] = out
+            verification = dict(out)
+            verification.setdefault("criterion_staleness", self.criterion_staleness(tree, m))
+            impl["verification"] = verification
             # An unproved criterion is an unmet one whatever the reply claims, so the guard gate runs before the
             # verification shape check: a candidate whose verdicts would all pass still goes back to the step
             # that owns the guard, never to the implementer. The acceptance check in Delivery.accept

@@ -1,0 +1,315 @@
+"""M3 read projections for the operator dashboard: metrics, alarms, experiments, settings and charts.
+
+Everything here is read-only. The helpers extend the same store/ledger projections the
+dashboard already uses and degrade missing optional artifacts (provider budget cache,
+quality review state, experiment checkpoints) to explicit empty states rather than failing
+a page render.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Mapping
+
+from . import report
+
+ALARM_SEVERITY_ORDER = {"critical": 0, "major": 1, "minor": 2, "trivial": 3}
+SETTINGS_KEYS = ("workflow", "models", "skills")
+
+
+def _field(issue: Any, name: str, default: Any = None) -> Any:
+    if isinstance(issue, Mapping):
+        return issue.get(name, default)
+    return getattr(issue, name, default)
+
+
+def _metadata(issue: Any) -> Mapping[str, Any]:
+    raw = _field(issue, "metadata")
+    return raw if isinstance(raw, Mapping) else {}
+
+
+def _labels(issue: Any) -> list[str]:
+    raw = _field(issue, "labels")
+    return [str(label) for label in raw] if isinstance(raw, list) else []
+
+
+def _read_json(path: Path) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _short(value: Any, limit: int = 220) -> str:
+    return " ".join(str(value or "").split())[:limit]
+
+
+def _parse_time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    text = value.strip().replace("Z", "+00:00")
+    if " " in text and "T" not in text:
+        text = text.replace(" ", "T", 1)
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=timezone.utc)
+
+
+def collect_alarms(issues: list[Any]) -> dict[str, Any]:
+    """Alarm records from the work-item store, with severity counts and silence state."""
+    rows: list[dict[str, Any]] = []
+    now = datetime.now(timezone.utc)
+    for issue in issues:
+        sofa = _metadata(issue).get("sofa")
+        alarm = sofa.get("alarm") if isinstance(sofa, Mapping) else None
+        if not isinstance(alarm, Mapping) and "sofa:alarm" not in _labels(issue):
+            continue
+        alarm = alarm if isinstance(alarm, Mapping) else {}
+        severity = str(alarm.get("severity") or "minor")
+        silenced = _parse_time(alarm.get("silenced_until"))
+        open_state = _field(issue, "status") != "closed"
+        state = "open" if open_state else "closed"
+        if open_state and silenced and silenced > now:
+            state = "silenced"
+        rows.append({
+            "title": _short(_field(issue, "title"), 160),
+            "severity": severity,
+            "kind": _short(alarm.get("kind"), 80),
+            "key": _short(alarm.get("key"), 120),
+            "occurrences": int(alarm.get("occurrences") or 1),
+            "first_seen": str(alarm.get("first_seen") or ""),
+            "last_seen": str(alarm.get("last_seen") or ""),
+            "silenced_until": str(alarm.get("silenced_until") or ""),
+            "state": state,
+        })
+    rows.sort(key=lambda row: (0 if row["state"] == "open" else 1,
+                               ALARM_SEVERITY_ORDER.get(row["severity"], 9),
+                               row["last_seen"]), reverse=False)
+    counts = Counter(row["severity"] for row in rows if row["state"] == "open")
+    return {
+        "items": rows[:30],
+        "open": sum(1 for row in rows if row["state"] == "open"),
+        "silenced": sum(1 for row in rows if row["state"] == "silenced"),
+        "counts": {name: counts.get(name, 0) for name in ("critical", "major", "minor", "trivial")},
+    }
+
+
+def _experiment_paths(repo: Path) -> list[Path]:
+    root = repo / ".sofa"
+    paths: list[Path] = []
+    direct = root / "experiment.json"
+    if direct.is_file():
+        paths.append(direct)
+    folder = root / "experiments"
+    if folder.is_dir():
+        for path in sorted(folder.glob("*.json")):
+            if path.is_file() and path not in paths:
+                paths.append(path)
+        for path in sorted(folder.glob("*/checkpoint.json")):
+            if path.is_file() and path not in paths:
+                paths.append(path)
+        for path in sorted(folder.glob("*.checkpoint.json")):
+            if path.is_file() and path not in paths:
+                paths.append(path)
+    return paths
+
+
+def collect_experiments(repo: Path | str | None) -> list[dict[str, Any]]:
+    """Summaries of experiment checkpoints using the shared experiment_report summarizer."""
+    if repo is None:
+        return []
+    repo = Path(repo)
+    rows: list[dict[str, Any]] = []
+    from .experiment_report import summarize
+    for path in _experiment_paths(repo):
+        try:
+            point = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            rows.append({"name": path.stem, "status": "error", "error": _short(exc),
+                         "file": str(path.relative_to(repo))})
+            continue
+        if not isinstance(point, dict) or "manifest" not in point or "items" not in point:
+            continue
+        name = path.stem if path.name != "checkpoint.json" else path.parent.name
+        try:
+            summary = summarize(point)
+        except Exception as exc:  # noqa: BLE001 - a damaged checkpoint is an error row, not a dashboard crash
+            rows.append({"name": name, "status": "error", "error": _short(exc),
+                         "file": str(path.relative_to(repo))})
+            continue
+        quality = summary.get("quality") or {}
+        rows.append({
+            "name": name,
+            "file": str(path.relative_to(repo)),
+            "status": summary.get("status"),
+            "kind": summary.get("kind"),
+            "stop_reason": summary.get("stop_reason"),
+            "started_at": summary.get("started_at"),
+            "observed_at": summary.get("observed_at"),
+            "elapsed_seconds": summary.get("elapsed_seconds"),
+            "offered": summary.get("offered"),
+            "accepted_merges": summary.get("accepted_merges"),
+            "unfinished": len(summary.get("unfinished") or []),
+            "parked": len(summary.get("parked") or {}),
+            "usage": summary.get("usage") or {},
+            "pool": summary.get("pool") or {},
+            "available_pico_usd": summary.get("available_pico_usd"),
+            "reserved_pico_usd": summary.get("reserved_pico_usd"),
+            "quality": {key: quality.get(key) for key in
+                        ("reviewed_rounds", "rejected_rounds", "started_tasks", "corrected_tasks",
+                         "accepted_denominator", "recorded_defects", "recorded_reverts",
+                         "fewer_than_two_merges", "interpretation")},
+            "error": "",
+        })
+    rows.sort(key=lambda row: (0 if row.get("status") == "running" else 1,
+                               str(row.get("observed_at") or "")), reverse=False)
+    return rows[:20]
+
+
+def _collect_settings(repo: Path | str | None, project: Any, ledger_path: Any,
+                      logs: Any) -> dict[str, Any]:
+    config: dict[str, Any] = {}
+    if repo is not None:
+        raw = _read_json(Path(repo) / ".sofa" / "project.json")
+        if isinstance(raw, Mapping):
+            config = {key: raw[key] for key in SETTINGS_KEYS if key in raw}
+    budget = None
+    if repo is not None:
+        try:
+            from .provider_budget import cached
+            budget = cached(Path(repo))
+        except Exception:
+            budget = None
+    return {
+        "project_config": config,
+        "paths": {"ledger": str(ledger_path), "logs": str(logs), "repo": str(repo or "")},
+        "provider_budget": budget,
+    }
+
+
+def _quality_summary(repo: Path | str | None) -> dict[str, Any]:
+    if repo is None:
+        return {}
+    state = _read_json(Path(repo) / ".sofa" / "quality" / "review-state.json")
+    if not isinstance(state, Mapping):
+        return {}
+    raw_daily = state.get("daily")
+    daily = raw_daily if isinstance(raw_daily, Mapping) else {}
+    raw_last = daily.get("last_run")
+    last = raw_last if isinstance(raw_last, Mapping) else {}
+    raw_completed = daily.get("completed")
+    completed = raw_completed if isinstance(raw_completed, Mapping) else {}
+    return {
+        "completed": len(completed),
+        "last_component": last.get("component"),
+        "last_at": last.get("at"),
+        "last_status": last.get("status"),
+        "filed": len(last.get("filed") or []),
+        "reused": len(last.get("reused") or []),
+        "leads": last.get("leads", 0),
+    }
+
+
+def _item_ages(issues: list[Any]) -> dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    ages: list[float] = []
+    for issue in issues:
+        if _field(issue, "status") == "closed":
+            continue
+        created = _parse_time(_field(issue, "created_at"))
+        if created is not None:
+            ages.append(max(0.0, (now - created).total_seconds() / 86400.0))
+    if not ages:
+        return {"open_count": 0, "avg_age_days": None, "max_age_days": None}
+    return {"open_count": len(ages), "avg_age_days": round(sum(ages) / len(ages), 1),
+            "max_age_days": round(max(ages), 1)}
+
+
+def _priority_label(row: Mapping[str, Any]) -> str:
+    value = str(row.get("priority") or "").strip()
+    known = {"0": "urgent", "1": "high", "2": "normal", "3": "low", "4": "backlog"}
+    return known.get(value, value or "unset")
+
+
+def build_extras(
+    *,
+    issues: list[Any],
+    items: list[dict[str, Any]],
+    ledger_path: Any,
+    repo: Path | str | None,
+    project: Any,
+    logs: Any,
+    ledger_figures: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Build the M3 snapshot sections from one issues list and one bounded ledger read."""
+    ledger = report.ledger_dashboard(ledger_path)
+    titles = {str(row.get("id")): str(row.get("title") or "") for row in items if row.get("id")}
+    steps = [{**row, "title": row.get("step") or ""} for row in ledger.get("steps") or []]
+    cost_items = [{**row, "title": titles.get(str(row.get("item")), "(untitled)")}
+                  for row in ledger.get("items") or []]
+    priorities = Counter(_priority_label(row) for row in items)
+    types = Counter(str(row.get("type") or "unknown") for row in items)
+    statuses = Counter(str(row.get("status") or "unknown") for row in items)
+    queues = Counter(str(row.get("queue") or "default") for row in items)
+    step_counts = Counter(str(row.get("step") or "none") for row in items)
+    pool = ledger.get("pool")
+    budget = None
+    if repo is not None:
+        try:
+            from .provider_budget import cached
+            budget = cached(Path(repo))
+        except Exception:
+            budget = None
+    remaining = None
+    if isinstance(budget, Mapping) and budget.get("remaining_usd") is not None:
+        remaining = float(budget["remaining_usd"])
+    elif isinstance(pool, Mapping) and pool.get("hard_usd") is not None:
+        remaining = max(0.0, float(pool["hard_usd"]) - float(ledger_figures.get("spend") or 0.0))
+    burn = float(ledger.get("burn_per_day") or 0.0)
+    forecast = {
+        "burn_per_day": round(burn, 4),
+        "remaining_usd": remaining,
+        "runway_days": round(remaining / burn, 1) if remaining is not None and burn > 0 else None,
+        "source": "provider" if isinstance(budget, Mapping) and budget.get("remaining_usd") is not None
+                  else "ledger",
+    }
+    series = ledger.get("series") or []
+    active_days = [day for day in series if day.get("runs") or day.get("cost_usd")]
+    throughput = (sum(d.get("done", 0) for d in active_days) / max(1, len(active_days))
+                  if active_days else 0.0)
+    metrics = {
+        "priorities": dict(priorities),
+        "types": dict(types),
+        "statuses": dict(statuses),
+        "queues": dict(queues),
+        "steps": dict(step_counts),
+        "waiting": sum(1 for row in items if row.get("waiting")),
+        "in_progress": statuses.get("in_progress", 0),
+        "ages": _item_ages(issues),
+        "throughput_per_day": round(throughput, 1),
+        "waste": {"failed": int(ledger_figures.get("failed") or 0),
+                  "retries": int(ledger_figures.get("retries") or 0)},
+        "spend_per_closed": (float(ledger_figures.get("spend") or 0.0) /
+                             int(ledger_figures.get("done") or 1)),
+    }
+    settings = _collect_settings(repo, project, ledger_path, logs)
+    settings["budgets"] = {"pool": pool, "provider": budget, "forecast": forecast}
+    settings["providers"] = ledger.get("providers") or []
+    return {
+        "series": series,
+        "events": ledger.get("events") or [],
+        "ledger_steps": steps,
+        "ledger_items": cost_items,
+        "cost_by_provider": ledger.get("providers") or [],
+        "budget": {"provider": budget, "pool": pool, "forecast": forecast},
+        "alarms": collect_alarms(issues),
+        "experiments": collect_experiments(repo),
+        "settings": settings,
+        "metrics": metrics,
+        "quality": _quality_summary(repo),
+    }

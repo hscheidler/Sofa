@@ -1,23 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-55f8455a48c57ee20dd0799e7e0edd60",
-  "rev": 43,
+  "rev": 47,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "88bf686954be086175e84206",
-    "expires": 1797742898.313559
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-55f8455a48c57ee20dd0799e7e0edd60",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
     "sofa:deferred:implement.referee:1",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T04:06:05Z",
+  "updated": "2026-12-20T07:02:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -104,7 +100,7 @@
         "config/skills/review/review-change-coordinator/SKILL.md:32-48",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "472437c96f59426282ed3da3752a8eaa",
       "approval_required": false,
       "impl": {
@@ -1568,11 +1564,11 @@
         ],
         "guards": [
           {
-            "criterion": "C1 no consumer, producer or probe of the retired dedupe key at candidate revision",
+            "criterion": "C1",
             "path": "tests/sofa/test_promote.py",
             "case": "tests.sofa.test_promote.RetiredDedupeKeyScanTests.test_the_followup_writer_and_the_reviewer_skill_carry_no_retired_dedupe_key",
-            "wrong_change": "file_followup or any module under src/ reattaches the retired signature half: the follow-up ref derives from or probes a legacy_signature key again, so a re-review files duplicate items for one finding",
-            "evidence": "Reworked per referee. Case now scans the loaded module's own file Path(sofa.promote.__file__) \u2014 the copy the run executes and the copy the mutation harness edits \u2014 plus config/skills/review/*.md from the repo root. Token assembled from split literals so the guard file never carries the contiguous token. Prior round's proof was weak: the scan read Path(__file__).parents[2]/src/sofa/promote.py, a path the harness does not edit, so only unrelated cases failed. Under the recorded mutation the mutated module source carries the token, hits == [promote.py], assertEqual(hits, []) fails on this case itself. Baseline: token absent from supplied promote.py and SKILL.md; injected checks green, so the scan starts clean.",
+            "wrong_change": "file_followup or any module under src/ reattaches the retired signature half: the follow-up ref derives from or probes a legacy_signature key again, so a re-review files duplicate work items for one finding",
+            "evidence": "Reworked per referee; case is in the inventory at 090d18e8. Scan reads Path(sofa.promote.__file__) (the copy the run executes and the mutation harness edits) plus config/skills/review/*.md, and assembles the retired token from split literals so the guard file never carries the contiguous token. Under the recorded mutation the mutated promote.py source carries the token, hits == [promote.py], assertEqual(hits, []) fails on this case itself. Baseline: token absent from supplied src/sofa/promote.py and SKILL.md; injected checks green, so the scan starts clean. Proof recorded pass (method mutation, head 090d18e8).",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "ref = \"sofa:review-finding:\" + key",
@@ -1580,11 +1576,11 @@
             }
           },
           {
-            "criterion": "C2 follow-up ref derives from the finding key alone (sofa:review-finding:<signature>)",
+            "criterion": "C2",
             "path": "tests/sofa/test_promote.py",
             "case": "tests.sofa.test_promote.FollowupRevisionAnchorTests.test_file_followup_anchors_to_the_reviewed_base_and_cited_paths_exist_there",
             "wrong_change": "the ref prefix drifts (for example sofa:review-finding-<key>), so find_followup never matches the record a previous round filed and every re-review silently creates a duplicate work item",
-            "evidence": "Existing inventory case asserts created[\"external_ref\"] == \"sofa:review-finding:sig\". Under the prefix-drift mutation file_followup's need() shape check (promote.py:266-267, ref built at promote.py:264) raises Refused before any store.create, so the case errors and fails. Proof recorded pass last round; this rework does not touch it.",
+            "evidence": "Existing inventory case asserts created[\"external_ref\"] == \"sofa:review-finding:sig\". Under the prefix-drift mutation file_followup's need() shape check (ref built at the file_followup ref line, promote.py) raises Refused before any store.create, so the case errors and fails. Old occurs exactly once in src/sofa/promote.py. Proof recorded pass (method mutation, head 090d18e8); unchanged this round.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "ref = \"sofa:review-finding:\" + key",
@@ -1592,11 +1588,11 @@
             }
           },
           {
-            "criterion": "C3 reviewer contract unchanged: SKILL.md dedupes by cause, signature stays a finding-contract field, no retired-key text in promote.py, config/skills or test_promote.py",
+            "criterion": "C3",
             "path": "tests/sofa/test_promote.py",
             "case": "tests.sofa.test_promote.ReviewerContractGuardTests.test_the_reviewer_skill_dedupes_by_cause_and_keeps_the_signature_field",
             "wrong_change": "the reviewer contract doc drifts to dedupe by signature (the retired half of the dedupe) instead of by cause, or the signature field is dropped from the documented finding record",
-            "evidence": "Existing inventory case reads config/skills/review/review-change-coordinator/SKILL.md and asserts \"Deduplicate by `cause`\" present (SKILL.md:38 sentence), \"Deduplicate by `signature`\" absent, \"`id`, `signature`, `cause`\" intact (finding contract list, SKILL.md:32). Mutation flips the dedupe sentence so the first assertIn fails. Case text avoids the contiguous retired token so the C1 greps stay rc=1. Proof pass last round; unchanged.",
+            "evidence": "Existing inventory case reads config/skills/review/review-change-coordinator/SKILL.md and asserts \"Deduplicate by `cause`\" present (dedupe sentence), \"Deduplicate by `signature`\" absent, and \"`id`, `signature`, `cause`\" intact (finding contract list). The mutation flips the dedupe sentence so the first assertIn fails. Case text carries no contiguous retired token, so the C1 greps stay rc=1. Proof recorded pass (method mutation, head 090d18e8); unchanged.",
             "mutation": {
               "path": "config/skills/review/review-change-coordinator/SKILL.md",
               "old": "Deduplicate by `cause`",
@@ -1604,11 +1600,11 @@
             }
           },
           {
-            "criterion": "C4 existing promote behaviour stays pinned and green (tests.sofa.test_promote module passes, 39+ cases)",
+            "criterion": "C4",
             "path": "tests/sofa/test_promote.py",
             "case": "tests.sofa.test_promote.MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
             "wrong_change": "a resolved conflict is forge-merged or closed instead of being applied, committed, re-checked, pushed and re-reviewed \u2014 existing promote behaviour the verification promises not to break",
-            "evidence": "Existing inventory case runs a resolved conflict through resolve_conflict and asserts p.validate(t) == \"adversarial-review\" with forged == [] and closed == []; the mutation routes the resolve_conflict tail straight to merge, failing it. Old occurs exactly once (the only REVIEW projection call site). Proof pass last round; unchanged.",
+            "evidence": "Existing inventory case runs a resolved conflict through resolve_conflict and asserts p.validate(t) == \"adversarial-review\" with forged == [] and closed == []; the mutation routes the resolve_conflict tail straight to merge, failing the assertion. \"return self.project_validate(task, m, REVIEW)\" occurs exactly once in src/sofa/promote.py (the only REVIEW projection call site). Proof recorded pass (method mutation, head 090d18e8); unchanged.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "return self.project_validate(task, m, REVIEW)",
@@ -1616,11 +1612,11 @@
             }
           },
           {
-            "criterion": "C5 the pinned lint rule set stays clean (no new F/E4/E9 diagnostic)",
+            "criterion": "C5",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
             "wrong_change": "an unused import or undefined name lands in a touched source file, adding a lint diagnostic that fails the project build rule at any risk level",
-            "evidence": "Existing inventory case runs the pinned ruff selection (E4/E9/F, pyproject.toml:8-18) over the repository; the mutation adds an unused import to promote.py producing F401, so the case fails. Proof pass last round; unchanged.",
+            "evidence": "Existing inventory case runs the pinned ruff selection (E4/E9/F, pyproject.toml [tool.ruff.lint]) over the repository; the mutation adds an unused import to src/sofa/promote.py producing F401, so the case fails on returncode != 0. Baseline: injected lint check exit 0. Proof recorded pass (method mutation, head 090d18e8); unchanged.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "import json\nimport re",
@@ -1628,11 +1624,11 @@
             }
           },
           {
-            "criterion": "C6 dedupe path intact by signature ref: find_followup matches external_ref and file_followup keeps it as the single idempotency caller",
+            "criterion": "C6",
             "path": "tests/sofa/test_promote.py",
             "case": "tests.sofa.test_promote.FollowupIdempotencyTests.test_a_refiled_finding_reuses_the_existing_item",
             "wrong_change": "find_followup stops matching the record by external_ref (inverted or retargeted comparison), so a re-filed finding creates a second work item instead of returning the first",
-            "evidence": "Existing inventory case files the same finding signature twice and asserts the second call returns the existing item (id sofa-ex-0) with exactly one store.create; under the inversion at the external_ref comparison (promote.py:252) find_followup skips the matching row and the flow re-creates, failing len(created) == 1. Old occurs exactly once. Proof pass last round; unchanged.",
+            "evidence": "Existing inventory case files the same finding signature twice and asserts the second call returns the existing item (\"sofa-ex-0\") with exactly one store.create; under the inverted comparison at find_followup's external_ref check the matching row is skipped and the flow re-creates, failing len(created) == 1. \"if r.get(\\\"external_ref\\\") == ref:\" occurs exactly once in src/sofa/promote.py. Proof recorded pass (method mutation, head 090d18e8); unchanged.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "if r.get(\"external_ref\") == ref:",
@@ -1897,8 +1893,7 @@
         },
         "guard_repair_seen": [
           "951519d60e0a2341cbe2198398f592235574884227f2ed1bff86c05647ec2f71"
-        ],
-        "last_correction": "criterion C1 has no executed guard proof | criterion C2 has no executed guard proof | criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof"
+        ]
       }
     }
   },
