@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "id": "sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-19T23:47:10Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "caf8265cd252462cbc3053b90cd73bfd",
+      "parent": "sofa-udn72c2f7jgqrtn6",
+      "base": "65285f920dde0ef64c921a75be2761bae369fb70",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Confirmed by reading project.py list dispatch and tasklist.py at 65285f9. Not run: full suite, protected-test manifest, workflow JSON, storage adapter link coverage. Ordering contradiction (global priority vs controller step-first) is a design decision already recorded in item design, not a rating blocker.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "open_questions\":[], ",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert single commit; no store write on path (initialize=False keeps `sofa list` read-only per project.py comment). Residual: scripts parsing bare ids need rerun against new table; no data or migration to restore.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "/source HEAD 65285f9 read-only checks. project.py build_parser: `listing = actions.add_parser(\"list\", help=\"list project issues\")`; main() `if args.action == \"list\":` calls project_store(..., initialize=False) then `for path in sorted((repo/\".sofa\"/\"issues\").glob(\"*.md\")): print(path.stem)` \u2014 bare ids only, matches reporter. grep 'tasklist' over src/ returns nothing: src/sofa/tasklist.py unwired; only tests/sofa/test_tasklist.py imports it. tasklist.py already renders rows from controller-ready eligibility (module docstring: \"`sofa list` answers \\\"what would run next\\\" from the controller's own eligibility query\"), _flatten() flattens CR/LF/TAB. storage.py has ready_from/_order/records/links, so a claim-ordered queue query is local. Enhancement: new columns + new ordering on existing surface, not a defect. Risk high: `sofa list` stdout is a caller-visible contract (bare ids -> table); touches project.py, tasklist.py, storage.py; protected tests/sofa/test_tasklist.py must stay green. Cost m: four touchpoints, new tests/sofa/test_list_table.py, tests extended not rewritten, no persistent-format change. Priority normal: operator convenience on supported surface, no workflow broken, no high-impact dependency. Not performance work: no measurement claim, no throughput preservation, so the unmeasured-performance backlog override does not apply."
+      },
+      "pool": "chufu",
+      "process_version": "26203d4e7187b1b6ca4b6b840d0ba0f9a5c47be5f6f8eca9102f6027f316ba92",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/project.py main() `if args.action == \"list\":` + src/sofa/tasklist.py render_table",
+          "check": "Subprocess `python -m sofa.project list <repo>` on fixture repo with .sofa/project.json workflow and tasks -> exit 0; stdout first non-empty line is header `taskid  title  priority  type  next step  dependents`, second line all dashes; one row per controller-claimable task.",
+          "expected": "exit 0; header and dashes line present; row count equals controller.ready union across configured steps",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_list_table.py (new); src/sofa/tasklist.py _row",
+          "check": "New test tests/sofa/test_list_table.py drives real entry point with a fixture repo; asserts each row is `<taskid> <title> <priority> <type> <next step> <dependents>` with columns correctly populated (e.g. task type `task`, priority 1, step name first).",
+          "expected": "exit 0; every row carries the six requested values; no blank type/step columns",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project.py dispatch initialize=False; src/sofa/tasklist.py build_queue",
+          "check": "New test: snapshot store (status,assignee,lease,labels,metadata ordered by id) before and after `sofa list`; identical. No .update/.claim on path.",
+          "expected": "store unchanged; command reads only",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project.py dispatch fallback",
+          "check": "New test: fixture repo with issue store but no .sofa/project.json (or no workflow) -> `sofa list` exit 0, stderr names missing workflow, stdout still prints bare issue ids (fallback preserved).",
+          "expected": "exit 0; stderr note `no workflow configured; listing issue ids`; stdout bare ids",
+          "id": "C9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_list_command.py",
+          "check": "Run existing protected test tests/sofa/test_project_list_command.py (both cases) after change; must stay green (exit 0, `sofa-a` in stdout, no Traceback).",
+          "expected": "both list-command tests exit 0 and pass",
+          "id": "C10",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-udn72c2f7jgqrtn6",
+          "parent-child"
+        ],
+        [
+          "sofa-41bdf3438b436ecae4ceb18f41261dde",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/project.py `build_parser` list parser, `main()` `if args.action == \"list\":`",
+        "tests/sofa/test_list_table.py (new)",
+        "tests/sofa/test_project_list_command.py (read-only, must pass)",
+        "tests/sofa/test_project_usage_metavar.py, tests/sofa/test_project_help_listing_guard.py (read-only)"
+      ],
+      "next_step": "human-gate",
+      "released_by": "caf8265cd252462cbc3053b90cd73bfd",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-qexcyx4yiot73fa4",
+        "run": "caf8265cd252462cbc3053b90cd73bfd",
+        "owner": "vscode",
+        "question": "Approve high risk for Wire sofa list dispatch to the table? Rollback: Revert single commit; no store write on path (initialize=False keeps `sofa list` read-only per project.py comment). Residual: scripts parsing bare ids need rerun against new table; no data or migration to restore.",
+        "deadline": "2026-12-26T23:47:10+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "Subprocess `python -m sofa.project list <repo>` on fixture repo with .sofa/project.json workflow and tasks -> exit 0; stdout first non-empty line is header `taskid  title  priority  type  next step  dependents`, second line all dashes; one row per controller-claimable task. -> exit 0; header and dashes line present; row count equals controller.ready union across configured steps\nNew test tests/sofa/test_list_table.py drives real entry point with a fixture repo; asserts each row is `<taskid> <title> <priority> <type> <next step> <dependents>` with columns correctly populated (e.g. task type `task`, priority 1, step name first). -> exit 0; every row carries the six requested values; no blank type/step columns\nNew test: snapshot store (status,assignee,lease,labels,metadata ordered by id) before and after `sofa list`; identical. No .update/.claim on path. -> store unchanged; command reads only\nNew test: fixture repo with issue store but no .sofa/project.json (or no workflow) -> `sofa list` exit 0, stderr names missing workflow, stdout still prints bare issue ids (fallback preserved). -> exit 0; stderr note `no workflow configured; listing issue ids`; stdout bare ids\nRun existing protected test tests/sofa/test_project_list_command.py (both cases) after change; must stay green (exit 0, `sofa-a` in stdout, no Traceback). -> both list-command tests exit 0 and pass",
+  "master_sha256": "5ec3a0620008f2698b8cae94326b97cd147c7a15b34a890b51a639474ca9db0f"
+}
