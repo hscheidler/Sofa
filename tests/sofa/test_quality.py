@@ -137,17 +137,63 @@ class QualityScanTests(unittest.TestCase):
             self.assertIn("Current quality heatmap", report)
             self.assertIn("baseline heatmap", report)
 
+    def test_scan_project_reports_progress_messages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            messages = []
+            quality.scan_project(repo, now=1_700_000_000,
+                                 model_call=smell_model(alpha_observations=1),
+                                 progress=messages.append)
+            self.assertTrue(any("found 2 components" in message for message in messages))
+            self.assertTrue(any("scanning for smell architecture" in message for message in messages))
+            self.assertTrue(any("scanning for smell implementation" in message
+                                and "component alpha" in message for message in messages))
+            self.assertTrue(any("smell implementation" in message and "finished" in message
+                                for message in messages))
+            self.assertTrue(messages[-1].startswith("quality scan complete:"))
+
+    def test_scan_writes_an_active_scan_status_for_status_reporting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            seen = []
+
+            def model(prompt):
+                seen.append(quality.active_scan_status(repo))
+                return smell_model(alpha_observations=1)(prompt)
+
+            quality.scan_project(repo, now=1_700_000_000, model_call=model)
+            self.assertTrue(seen)
+            active = seen[0]
+            self.assertIsNotNone(active)
+            self.assertEqual(active["pid"], os.getpid())
+            self.assertEqual(active["revision"], quality.revision_of(repo))
+            self.assertTrue(active["message"])
+            self.assertIsNone(quality.active_scan_status(repo))
+
+    def test_active_scan_status_ignores_dead_process_records(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            path = repo / ".sofa" / "quality" / "scan-status.json"
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({"pid": 99999999, "message": "stale"}))
+            self.assertIsNone(quality.active_scan_status(repo))
+            path.write_text(json.dumps({"pid": os.getpid(), "message": "scanning"}))
+            self.assertEqual(quality.active_scan_status(repo)["message"], "scanning")
+
     def test_slice_failure_marks_component_provisional_not_clean(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)
+            messages = []
             snapshot = quality.scan_project(
                 repo, now=1_700_000_000,
-                model_call=smell_model(fail_scope="component beta"))
+                model_call=smell_model(fail_scope="component beta"), progress=messages.append)
             by_id = {c["id"]: c for c in snapshot["components"]}
             self.assertEqual(by_id["alpha"]["status"], "scored")
             self.assertEqual(by_id["beta"]["status"], "provisional")
             self.assertTrue(snapshot["scan"]["errors"])
             self.assertIsNone(by_id["beta"]["families"]["implementation"]["raw_density"])
+            self.assertTrue(any("smell implementation in component beta failed" in message
+                                for message in messages))
 
     def test_changes_and_trends_appear_after_three_snapshots(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -338,6 +384,7 @@ class ReviewHookupTests(unittest.TestCase):
                 self.items[fields["id"]] = fields
 
         profile = {"scheduling": {"triggers": [
+            {"kind": "ready-work", "processes": "all", "also_on_startup": True},
             {"kind": "schedule", "at": "01:00", "name": "monthly-heatmap",
              "processes": ["code-quality-heatmap"], "note": "monthly on first day"},
             {"kind": "schedule", "at": "02:00", "name": "monthly-cross-cutting-scan",
@@ -382,13 +429,22 @@ class QualityCliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)
             out = io.StringIO()
+            progress = io.StringIO()
             with mock.patch("sofa.quality.default_model_call",
                             return_value=smell_model(alpha_observations=1)), \
                     mock.patch("sys.argv", ["sofa", "quality", "scan", str(repo), "--json"]), \
-                    contextlib.redirect_stdout(out):
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(progress):
                 self.assertEqual(project.main(), 0)
             snapshot = json.loads(out.getvalue())
             self.assertEqual({c["id"] for c in snapshot["components"]}, {"alpha", "beta"})
+            progress_text = progress.getvalue()
+            self.assertIn("quality scan: found 2 components", progress_text)
+            self.assertIn("scanning for smell architecture", progress_text)
+            self.assertIn("scanning for smell implementation", progress_text)
+            self.assertIn("component alpha", progress_text)
+            self.assertIn("scoring 2 components", progress_text)
+            self.assertIn("quality scan complete: 2 components", progress_text)
+            self.assertIsNone(quality.active_scan_status(repo))
             report_out = io.StringIO()
             with mock.patch("sys.argv", ["sofa", "quality", "report", str(repo)]), \
                     contextlib.redirect_stderr(io.StringIO()), \
@@ -404,6 +460,35 @@ class QualityCliTests(unittest.TestCase):
                     contextlib.redirect_stderr(err):
                 self.assertEqual(project.main(), 1)
             self.assertIn("no quality snapshot", err.getvalue())
+
+    def test_controller_status_reports_an_active_command_line_quality_scan(self):
+        import time
+        from sofa import controller
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            quality_dir = repo / ".sofa" / "quality"
+            quality_dir.mkdir(parents=True)
+            (quality_dir / "scan-status.json").write_text(json.dumps({
+                "schema": 1, "pid": os.getpid(), "started_at": "2026-12-20T00:00:00Z",
+                "updated_at": "2026-12-20T00:00:01Z", "revision": "a" * 40,
+                "message": "scanning for smell implementation (map-implementation-smells) in component alpha",
+            }))
+            fake = controller.Controller.__new__(controller.Controller)
+            fake.repo = repo
+            fake.env = {}
+            fake.steps = {}
+            fake.workers = {}
+            fake.unavailable = {}
+            fake.started = time.monotonic()
+            fake.draining = False
+            fake.error = None
+            fake.route_saturated = {}
+            fake.trigger_status = lambda: []
+            data = fake.status()
+            self.assertEqual(data["quality_scan"]["message"],
+                             "scanning for smell implementation (map-implementation-smells) in component alpha")
+            self.assertEqual(data["quality_scan"]["pid"], os.getpid())
 
 
 class QualitySchedulingTests(unittest.TestCase):

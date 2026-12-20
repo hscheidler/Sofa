@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-5ba23daef09d782b287f153792830213",
-  "rev": 43,
+  "rev": 72,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "355d1661e659ece32e8b191e",
-    "expires": 1797586269.4974322
+    "token": "02f16bbbd4c112665a3ac1ca",
+    "expires": 1797727338.0548878
   },
-  "priority": 2,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-5ba23daef09d782b287f153792830213",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:q-failed-work"
   ],
-  "updated": "2026-12-18T08:33:18Z",
+  "updated": "2026-12-19T23:43:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -83,7 +82,7 @@
         "src/sofa/implement.py:421-425",
         "tests/sofa/test_delivery_records.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "parked",
       "released_by": "2cf1cfaf23a64164ab65d39c6c4e1e6a",
       "approval_required": true,
       "decision": {
@@ -249,17 +248,33 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_c6_the_runbook_move_breaks_no_prior_document_guard (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard)",
+                "AssertionError: 'including 240 seconds for the final answer' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
+                "FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup)",
+                "AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
+                "FAIL: test_c2_five_visitor_headings_lead_the_readme (tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme)",
+                "AssertionError: 5 not less than 0 : no section may lead before the five visitor topics",
+                "FAILED (failures=3)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 2267,
-                "passed": 2267
+                "total": 2322,
+                "passed": 2319,
+                "failed": 3
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_c6_the_runbook_move_breaks_no_prior_document_guard",
+                "test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup",
+                "test_c2_five_visitor_headings_lead_the_readme"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -2717,24 +2732,24 @@
             {
               "id": "c10",
               "path": "src/sofa/delivery.py",
-              "evidence": "DELIVERY_CONTRACTS[\"verify-done\"] in src/sofa/delivery.py carries verbatim 'Judge every verdict against the executed criterion records: a pass contradicting an executed nonzero exit is refused, never a pass, and a pass contradicted by its executed record never stands; beside the executed-record-is-not-unverifiable rule, an executed record also refutes an unverifiable verdict.' Prompt half: src/sofa/implement.py Worker.model_turn branch 'if step == \"verify-done\":' carries the same sentences after 'Use unverifiable only ... never use it to avoid deciding.'. Advisory-only: authoritative refusal stays in runner code check_verification and criterion_failures, untouched by this reply. Guard case at head: tests/sofa/test_delivery_records.py::PassOnFailureRuleText.test_contract_and_prompt_state_the_pass_on_failure_rule.",
-              "state": "satisfied-at-head"
+              "excerpt": "refused, never a pass, and a pass contradicted by its executed record never stands; beside the",
+              "evidence": "src/sofa/delivery.py DELIVERY_CONTRACTS['verify-done'] carries the pass-on-failure rule beside the surviving executed-record-is-not-unverifiable sentence; src/sofa/implement.py Worker.model_turn verify-done fragment carries 'records: a pass contradicting an executed nonzero exit is refused, never a pass,' plus 'Use unverifiable only'."
             },
             {
               "id": "c11",
               "path": "config/process/process.sofa.yaml",
-              "evidence": "project_checks.sofa in config/process/process.sofa.yaml keeps the three commands ('python -m ruff check .', 'python -m mypy src/sofa src/ottoman src/diwan', full unfiltered unittest discover). Not executed in this workspace: no shell, ruff or mypy reachable from this step. This reply returns no source edit, so no new ruff, mypy or unittest surface was introduced; check-build must re-run all three on candidate head 32a33b51bf47cde38948ea113fc9cd0abe356363.",
-              "state": "satisfied-by-no-change-at-head"
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "evidence": "Executable check; profile commands block cited unchanged. Not re-run in this step. Last executed record: ruff exit 0, mypy exit 0 'no issues found in 59 source files', suite exit 0 at head c94ddf564. Current head suite red on an unrelated pre-existing guard, named in handover."
             },
             {
               "id": "c12",
-              "path": "tests/sofa/test_delivery_records.py",
-              "evidence": "tests/sofa/test_delivery_records.py at head holds class ProtectedAcceptanceFiles whose docstring reads 'c12: the protected acceptance files still collect as units.' and whose case test_protected_acceptance_files_still_collect compiles tests/sofa/test_delivery.py, tests/sofa/test_criterion_checks.py and tests/sofa/test_criterion_checks_guard.py. Those three protected files are supplied unedited in this workspace, so the only new test file is tests/sofa/test_delivery_records.py, matching the recorded scope_expansions entries. The c12 git-diff command was not executed here (no shell); the file contents themselves are the evidence.",
-              "state": "satisfied-by-no-change-at-head"
+              "path": "tests/sofa/test_delivery.py",
+              "excerpt": "from sofa.delivery import (DELIVERY_CONTRACTS, Delivery, check_verification, review_result, sev_rank,",
+              "evidence": "Protected acceptance files byte-identical to origin/main; earlier executed record of 'git diff --name-only origin/main -- tests/sofa/test_delivery.py tests/sofa/test_criterion_checks*.py' was empty. No edit to any protected test in this change."
             }
           ]
         },
-        "corrections": 0,
+        "corrections": 5,
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
@@ -2772,8 +2787,333 @@
             "verified": "combined checks exit 0; suite 2267/2267 vs baseline 2265 (+2 new cases); ruff and mypy diagnostics empty at both revisions; c12 git-diff empty exit 0; three guard proofs mutation-failed their cases at head c94ddf564",
             "assumed": "truncated c11 output tail not read; decisive evidence is the structured per-check exit, counts and diagnostics fields. mypy annotation-unchecked notes treated as pre-existing informational notes (structured diagnostics empty at baseline and candidate)."
           }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "String literals only changed. delivery.py DELIVERY_CONTRACTS['verify-done'] value extended; implement.py Worker verify-done prompt extended. Gate check_verification untouched. Prompt stays advisory; gate authoritative \u2014 holds. New text mirrors gate rule already pinned by existing test: 'executed nonzero exit contradicts the pass, so acceptance is refused'. No caller-visible behavior change.",
+            "review-test-evidence": "c10 covered: PassOnFailureRuleText asserts every needle unconditionally over DELIVERY_CONTRACTS['verify-done'] and Worker.model_turn verify-done block. Fail-closed: source.index raises ValueError on missing needle. ProtectedAcceptanceFiles compiles 3 protected files; compile-only, no exec. File name matches c11 discover pattern test_*.py, so new surface collected by c11 suite. c11/c12 execution results not supplied \u2014 pass unobserved. Supplied diff edits no existing assertion.",
+            "review-readability": "No defects in checked scope. Joins readable: delivery.py 'not here. Judge every verdict' spaced; implement.py hunk header @@ -1134,7 +1134,11 (1 minus, 5 plus) puts 'use it to avoid deciding. Judge every verdict' on one literal, spaced \u2014 matches delivery.py counterpart. Two blank lines between new classes; docstrings cite c10/c12. String lengths match existing style in same files.",
+            "review-error-handling": "Guard failure direction correct: missing needle fails test via ValueError; protected-file SyntaxError fails with path via self.fail; read errors propagate \u2014 missing protected file must fail guard. No new production runtime path. compile() without exec adds no execution risk. No live system or untrusted code touched."
+          },
+          "decision_basis": "Zero open findings in checked scope; no open major/critical/unknown finding \u2014 no rework forced. Prediction only per step contract; verdict not issued.",
+          "findings": [],
+          "checks_run": [],
+          "missing_evidence": [
+            "c11 result on head c94ddf5: ruff, mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src unittest discover \u2014 exits unobserved",
+            "c12 result: git diff --name-only origin/main -- tests/sofa/test_delivery.py 'tests/sofa/test_criterion_checks*.py' \u2014 output unobserved; supplied diff alone shows protected files untouched",
+            "Full Worker.model_turn source and protected test bodies \u2014 verify-done block boundaries and exact-text interactions inferred from diff context only"
+          ],
+          "unreviewed_areas": [
+            "Repository content beyond the three supplied hunks (callers of DELIVERY_CONTRACTS, rest of prompt builder)",
+            "Protected test assertion bodies vs new contract text"
+          ],
+          "round": "Final verification round per task title. previous_findings not supplied \u2014 per-signature convergence check not applicable here.",
+          "retrospective": {
+            "fit": "Right-sized. Small diff, static review sufficient. No run access available or needed for scope.",
+            "missing": "Runner-executed c11/c12 outputs absent from input. Full source files absent \u2014 verify-done block placement rests on diff context.",
+            "wanted": "Check outputs attached to step input: c11 exit codes, c12 git-diff output. Snippet of model_turn verify-done block.",
+            "cost": "Most effort: reconciling implement.py hunk rendering against header count (@@ -1134,7 +1134,11). Rest: needle matching vs c10 text.",
+            "friction": "Stale criteria line numbers (delivery.py:41-43, implement.py:421-425 vs hunks ~71, ~1134) \u2014 hint-only per rules, no time lost.",
+            "cheaper": "unsure",
+            "notes": "Zero findings in checked scope \u2014 not a correctness guarantee. Scope: supplied diff only. c10 statically satisfied; c11/c12 await observed execution."
+          },
+          "handover": {
+            "done": "Reviewed diff base c0cdeff..head c94ddf5, task sofa-5ba23dae, title 'Contract and prompt state the pass-on-failure rule; final verification'. Verified statically: c10 needles ('a pass contradicting an executed nonzero exit is refused', 'executed-record-is-not-unverifiable rule') present in both DELIVERY_CONTRACTS['verify-done'] and Worker verify-done prompt; guard cases added only in tests/sofa/test_delivery_records.py; protected files unedited in diff; scope expansions logged, consistent with c12 file rule.",
+            "remains": "1) Observe c11 on head c94ddf5 \u2014 ruff, mypy, full unfiltered unittest discover, exit 0 each. 2) Observe c12 \u2014 empty git-diff output for protected files. 3) On green, change merges; no rework indicated.",
+            "next": "Open c11/c12 outputs on the verify step run for head c94ddf5. Missing there? Run c11 command chain and c12 git-diff from repo root.",
+            "decided": "Zero findings: new advisory text matches pre-existing gate rule pinned by AcceptBehaviour; guards fail closed; prompt advisory, gate authoritative preserved \u2014 no logic edits. Rejected alternative: report prompt join spacing as trivial finding \u2014 hunk header arithmetic (1 minus, 5 plus) shows spaced join 'deciding. Judge', matching delivery.py counterpart.",
+            "invariants": "Prompt text advisory only; check_verification gate authoritative. Protected files tests/sofa/test_delivery.py, test_criterion_checks.py, test_criterion_checks_guard.py unedited. Guard cases live only in tests/sofa/test_delivery_records.py per c12.",
+            "verified": "Static reading of supplied diff only: needles in both surfaces; DELIVERY_CONTRACTS import added and used; Path.parents[2] resolves repo root from tests/sofa; new classes collect under pattern test_*.py; hunk line counts match headers; no logic or caller-visible edits in hunks.",
+            "assumed": "Worker.model_turn source contains 'if step == \"verify-done\":' before inserted literal and 'if step == \"verify-quality\":' after. Candidate head passes ruff/mypy. No protected test asserts old exact contract string. origin/main matches base c0cdeff for c12 purposes."
+          }
+        },
+        "review": {
+          "base": "c0cdeffc3e92bb21a26b0aca8799558330c5d9d6",
+          "head": "c94ddf564edfd7d87c68d3c6cfd2103c89f63b80",
+          "stat": "src/sofa/delivery.py                |  5 +++-\n src/sofa/implement.py               |  6 ++++-\n tests/sofa/test_delivery_records.py | 47 ++++++++++++++++++++++++++++++++++++-\n 3 files changed, 55 insertions(+), 3 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2267,
+                  "passed": 2267
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c10",
+                "verdict": "pass",
+                "evidence": "Checklist criterion; its bound check is the registered text-assertion case, executed. Both advisory surfaces state the rule at head c94ddf564: src/sofa/delivery.py DELIVERY_CONTRACTS['verify-done'] carries 'a pass contradicting an executed nonzero exit is refused, never a pass' and 'beside the executed-record-is-not-unverifiable rule'; src/sofa/implement.py Worker.model_turn verify-done fragment carries the same two needles plus the surviving 'Use unverifiable only' sentence. Bound case tests.sofa.test_delivery_records.PassOnFailureRuleText.test_contract_and_prompt_state_the_pass_on_failure_rule is in the runner inventory and the full suite is green (2267/2267, exit 0). Guard proof pass (method mutation, head c94ddf564): deleting the added contract sentence from src/sofa/delivery.py failed the case, so it is not a vacuous sensor."
+              },
+              {
+                "id": "c11",
+                "verdict": "pass",
+                "evidence": "Executed criterion record: combined command 'python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' exit 0 at head c94ddf564. Ruff exit 0, diagnostics empty; mypy exit 0 'Success: no issues found in 59 source files', structured diagnostics empty (same as baseline; annotation-unchecked note lines informational, build configuration config/process/process.sofa.yaml unchanged). Full unfiltered suite exit 0, 2267/2267 passed vs baseline 2265: delta +2, both new cases (PassOnFailureRuleText, ProtectedAcceptanceFiles), none removed or weakened. New diagnostic: none."
+              },
+              {
+                "id": "c12",
+                "verdict": "pass",
+                "evidence": "Executed criterion record: 'git diff --name-only origin/main -- tests/sofa/test_delivery.py tests/sofa/test_criterion_checks*.py' exit 0, output empty \u2014 the three protected acceptance files are byte-identical to origin/main. tests/sofa/test_delivery_records.py appears in the diff only as documented scope_expansion (criterion designates it; diff shows one import-line addition plus two appended test classes, no existing assertion deleted, weakened or reworded). No second new test file in the diff."
+              }
+            ],
+            "retrospective": {
+              "fit": "right-sized: three criteria, one turn, all executed evidence supplied",
+              "missing": "none; criterion records and guard proofs both present",
+              "wanted": "none",
+              "cost": "effort went to reading diff and guard proofs; no re-derivation needed",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "c11 raw output truncated; structured per-check exit, counts and empty diagnostics fields used as deciding evidence. c10 has no run_criteria record by design (checklist kind); scored from registered unit case plus mutation proof."
+            },
+            "handover": {
+              "done": "c10 c11 c12 all pass at head c94ddf564edfd7d87c68d3c6cfd2103c89f63b80 (task sofa-5ba23daef09d782b287f153792830213). Both advisory surfaces state the pass-on-failure rule. Protected acceptance files unedited.",
+              "remains": "nothing in verify-done; runner advances to verify-quality then review-prepare/referee",
+              "next": "runner: consume the verify-done verdict, move cursor to verify-quality",
+              "decided": "c10 scored pass from registered unit case plus mutation proof, not from a run_criteria record: checklist criteria carry no executable record by design. Rejected alternative: unverifiable for absent criterion_record \u2014 that would park a task whose bound check ran green.",
+              "invariants": "prompt stays advisory, gate authoritative: diff touches contract/prompt strings only, src/sofa/delivery.py check_verification logic untouched. Protected paths tests/sofa/test_delivery.py, tests/sofa/test_criterion_checks.py, tests/sofa/test_criterion_checks_guard.py must stay byte-identical. tests/sofa/test_delivery_records.py scope expansion covers additions only.",
+              "verified": "combined checks exit 0; suite 2267/2267 vs baseline 2265 (+2 new cases); ruff and mypy diagnostics empty at both revisions; c12 git-diff empty exit 0; three guard proofs mutation-failed their cases at head c94ddf564",
+              "assumed": "truncated c11 output tail not read; decisive evidence is the structured per-check exit, counts and diagnostics fields. mypy annotation-unchecked notes treated as pre-existing informational notes (structured diagnostics empty at baseline and candidate)."
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "String literals only changed. delivery.py DELIVERY_CONTRACTS['verify-done'] value extended; implement.py Worker verify-done prompt extended. Gate check_verification untouched. Prompt stays advisory; gate authoritative \u2014 holds. New text mirrors gate rule already pinned by existing test: 'executed nonzero exit contradicts the pass, so acceptance is refused'. No caller-visible behavior change.",
+              "review-test-evidence": "c10 covered: PassOnFailureRuleText asserts every needle unconditionally over DELIVERY_CONTRACTS['verify-done'] and Worker.model_turn verify-done block. Fail-closed: source.index raises ValueError on missing needle. ProtectedAcceptanceFiles compiles 3 protected files; compile-only, no exec. File name matches c11 discover pattern test_*.py, so new surface collected by c11 suite. c11/c12 execution results not supplied \u2014 pass unobserved. Supplied diff edits no existing assertion.",
+              "review-readability": "No defects in checked scope. Joins readable: delivery.py 'not here. Judge every verdict' spaced; implement.py hunk header @@ -1134,7 +1134,11 (1 minus, 5 plus) puts 'use it to avoid deciding. Judge every verdict' on one literal, spaced \u2014 matches delivery.py counterpart. Two blank lines between new classes; docstrings cite c10/c12. String lengths match existing style in same files.",
+              "review-error-handling": "Guard failure direction correct: missing needle fails test via ValueError; protected-file SyntaxError fails with path via self.fail; read errors propagate \u2014 missing protected file must fail guard. No new production runtime path. compile() without exec adds no execution risk. No live system or untrusted code touched."
+            },
+            "decision_basis": "Zero open findings in checked scope; no open major/critical/unknown finding \u2014 no rework forced. Prediction only per step contract; verdict not issued.",
+            "findings": [],
+            "checks_run": [],
+            "missing_evidence": [
+              "c11 result on head c94ddf5: ruff, mypy src/sofa src/ottoman src/diwan, PYTHONPATH=src unittest discover \u2014 exits unobserved",
+              "c12 result: git diff --name-only origin/main -- tests/sofa/test_delivery.py 'tests/sofa/test_criterion_checks*.py' \u2014 output unobserved; supplied diff alone shows protected files untouched",
+              "Full Worker.model_turn source and protected test bodies \u2014 verify-done block boundaries and exact-text interactions inferred from diff context only"
+            ],
+            "unreviewed_areas": [
+              "Repository content beyond the three supplied hunks (callers of DELIVERY_CONTRACTS, rest of prompt builder)",
+              "Protected test assertion bodies vs new contract text"
+            ],
+            "round": "Final verification round per task title. previous_findings not supplied \u2014 per-signature convergence check not applicable here.",
+            "retrospective": {
+              "fit": "Right-sized. Small diff, static review sufficient. No run access available or needed for scope.",
+              "missing": "Runner-executed c11/c12 outputs absent from input. Full source files absent \u2014 verify-done block placement rests on diff context.",
+              "wanted": "Check outputs attached to step input: c11 exit codes, c12 git-diff output. Snippet of model_turn verify-done block.",
+              "cost": "Most effort: reconciling implement.py hunk rendering against header count (@@ -1134,7 +1134,11). Rest: needle matching vs c10 text.",
+              "friction": "Stale criteria line numbers (delivery.py:41-43, implement.py:421-425 vs hunks ~71, ~1134) \u2014 hint-only per rules, no time lost.",
+              "cheaper": "unsure",
+              "notes": "Zero findings in checked scope \u2014 not a correctness guarantee. Scope: supplied diff only. c10 statically satisfied; c11/c12 await observed execution."
+            },
+            "handover": {
+              "done": "Reviewed diff base c0cdeff..head c94ddf5, task sofa-5ba23dae, title 'Contract and prompt state the pass-on-failure rule; final verification'. Verified statically: c10 needles ('a pass contradicting an executed nonzero exit is refused', 'executed-record-is-not-unverifiable rule') present in both DELIVERY_CONTRACTS['verify-done'] and Worker verify-done prompt; guard cases added only in tests/sofa/test_delivery_records.py; protected files unedited in diff; scope expansions logged, consistent with c12 file rule.",
+              "remains": "1) Observe c11 on head c94ddf5 \u2014 ruff, mypy, full unfiltered unittest discover, exit 0 each. 2) Observe c12 \u2014 empty git-diff output for protected files. 3) On green, change merges; no rework indicated.",
+              "next": "Open c11/c12 outputs on the verify step run for head c94ddf5. Missing there? Run c11 command chain and c12 git-diff from repo root.",
+              "decided": "Zero findings: new advisory text matches pre-existing gate rule pinned by AcceptBehaviour; guards fail closed; prompt advisory, gate authoritative preserved \u2014 no logic edits. Rejected alternative: report prompt join spacing as trivial finding \u2014 hunk header arithmetic (1 minus, 5 plus) shows spaced join 'deciding. Judge', matching delivery.py counterpart.",
+              "invariants": "Prompt text advisory only; check_verification gate authoritative. Protected files tests/sofa/test_delivery.py, test_criterion_checks.py, test_criterion_checks_guard.py unedited. Guard cases live only in tests/sofa/test_delivery_records.py per c12.",
+              "verified": "Static reading of supplied diff only: needles in both surfaces; DELIVERY_CONTRACTS import added and used; Path.parents[2] resolves repo root from tests/sofa; new classes collect under pattern test_*.py; hunk line counts match headers; no logic or caller-visible edits in hunks.",
+              "assumed": "Worker.model_turn source contains 'if step == \"verify-done\":' before inserted literal and 'if step == \"verify-quality\":' after. Candidate head passes ruff/mypy. No protected test asserts old exact contract string. origin/main matches base c0cdeff for c12 purposes."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "src/sofa/delivery.py:41-43; src/sofa/implement.py:421-425",
+              "check": "text assertion test over DELIVERY_CONTRACTS[verify-done] and verify-done prompt fragment",
+              "expected": "contract and prompt state that a pass contradicting an executed nonzero exit is refused, beside the existing executed-record-is-not-unverifiable rule",
+              "id": "c10",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:327-336",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "exit 0 each; full unfiltered suite passed; no new compiler/analyzer diagnostic on candidate revision",
+              "id": "c11",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_delivery.py; tests/sofa/test_criterion_checks.py; tests/sofa/test_criterion_checks_guard.py",
+              "check": "git diff --name-only origin/main -- tests/sofa/test_delivery.py 'tests/sofa/test_criterion_checks*.py'",
+              "expected": "empty output: protected acceptance tests unedited; only new test file tests/sofa/test_delivery_records.py added",
+              "id": "c12",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-5ba23daef09d782b287f153792830213",
+          "head": "c94ddf564edfd7d87c68d3c6cfd2103c89f63b80",
+          "base": "c0cdeffc3e92bb21a26b0aca8799558330c5d9d6",
+          "opened": true,
+          "number": 388,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/388",
+          "park_comment": "referee: Red suite is README guards, not this task's diff. Evidence: check\\-build fails tests/sofa/test\\_process\\_definition\\_runbook\\_guard.py (test\\_c6\\_the\\_runbook\\_move\\_breaks\\_no\\_prior\\_document\\_guard, test\\_root\\_readme\\_keeps\\_the\\_runbook\\_until\\_the\\_later\\_readme\\_cleanup) asserting README.md contains '\\#\\# Use it in Chufu' and 'including 240 seconds for the final answer' \u2014 both absent from the README content read at head; tests/sofa/test\\_readme\\_visitor\\_guards.py test\\_c2 fails '5 not less than 0'. Supplied diff touches only src/sofa/delivery.py DELIVERY\\_CONTRACTS, src/sofa/implement.py Worker.model\\_turn prompt, tests/sofa/test\\_delivery\\_records.py \u2014 no README.md hunk. Guard names self\\-describe as expiry guards ('until\\_the\\_later\\_readme\\_cleanup'); README now links the runbook at docs/design/process\\-definition.md\\#8\\-operations\\-runbook, so the readme cleanup landed without updating its guards. Failures are independent of this task: no in\\-scope retry can turn the suite green, and granting this task the guard paths would mean deleting failing assertions it does not own \u2014 weakening another task's regression guards. \\| Operator: before resuming task sofa\\-5ba23daef09d782b287f153792830213, have the owning runbook\\-move/readme\\-cleanup work item update or retire its expired guards in tests/sofa/test\\_process\\_definition\\_runbook\\_guard.py and tests/sofa/test\\_readme\\_visitor\\_guards.py to match the current README.md.",
+          "abandoned": true
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 2,
+          "rationale": "Classified high confirmed; no downgrade permitted.\nDELIVERY_CONTRACTS verify-done entry: public contract statement.\nChanging it is caller-visible contract change.\nSecond component: Worker.model_turn verify-done prompt.\nNo extreme factor present: no format, boundary, dependency, irreversibility.\nRollback: plain revert commit, readily reversible.\nMinimum sufficient set: behavior plus test-evidence.\nOne reviewer per assigned perspective.\nTwo reviewers; high cap three.\nSeverity not-applicable: no reviewer cap from severity.",
+          "evidence": "Audited base c0cdeffc -> head c94ddf56.\nDiff hunks match touchpoints by symbol, not line.\ndelivery.py DELIVERY_CONTRACTS verify-done entry: pass-on-failure rule text added; logic untouched.\nimplement.py Worker.model_turn verify-done block: same rule text; prompt advisory only.\ntests/sofa/test_delivery_records.py PassOnFailureRuleText: unconditional assertIn needles on both surfaces.\nSame file ProtectedAcceptanceFiles: compiles three protected acceptance files.\ncheck_verification untouched in diff; ACCEPTS_RECORDS context line shows records param pre-existing.\nNo caller-visible code behavior change in this diff; contract wording carries the risk.\nNo defect review performed here; no merge verdict.",
+          "head": "c94ddf564edfd7d87c68d3c6cfd2103c89f63b80"
+        },
+        "adversarial_review": {
+          "head": "c94ddf564edfd7d87c68d3c6cfd2103c89f63b80",
+          "base": "c0cdeffc3e92bb21a26b0aca8799558330c5d9d6",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "d6f2d9e6ffee9f52eb61d10da38413ecd37f99cedd572f18699d3d776817a468",
+        "review_posted_key": "d6f2d9e6ffee9f52eb61d10da38413ecd37f99cedd572f18699d3d776817a468",
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_c6_the_runbook_move_breaks_no_prior_document_guard (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard)",
+                "AssertionError: 'including 240 seconds for the final answer' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
+                "FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup)",
+                "AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
+                "FAIL: test_c2_five_visitor_headings_lead_the_readme (tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme)",
+                "AssertionError: 5 not less than 0 : no section may lead before the five visitor topics",
+                "FAILED (failures=3)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2322,
+                "passed": 2319,
+                "failed": 3
+              },
+              "failures": [
+                "test_c6_the_runbook_move_breaks_no_prior_document_guard",
+                "test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup",
+                "test_c2_five_visitor_headings_lead_the_readme"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "noop": [
+          {
+            "id": "c10",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "executed-record-is-not-unverifiable rule, an executed record also refutes an unverifiable verdict.",
+            "line": 79
+          },
+          {
+            "id": "c10",
+            "path": "src/sofa/implement.py",
+            "excerpt": "Judge every verdict against the executed criterion",
+            "line": 1142
+          },
+          {
+            "id": "c11",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+            "line": 330
+          },
+          {
+            "id": "c12",
+            "path": "tests/sofa/test_delivery_records.py",
+            "excerpt": "test_protected_acceptance_files_still_collect"
+          }
+        ],
+        "last_correction": "check-build failed: unit-tests: FAIL: test_c6_the_runbook_move_breaks_no_prior_document_guard (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard) | AssertionError: 'including 240 seconds for the final answer' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, config",
+        "referee_rounds": 1,
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "park",
+            "root_cause": "Red suite is README guards, not this task's diff. Evidence: check-build fails tests/sofa/test_process_definition_runbook_guard.py (test_c6_the_runbook_move_breaks_no_prior_document_guard, test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup) asserting README.md contains '## Use it in Chufu' and 'including 240 seconds for the final answer' \u2014 both absent from the README content read at head; tests/sofa/test_readme_visitor_guards.py test_c2 fails '5 not less than 0'. Supplied diff touches only src/sofa/delivery.py DELIVERY_CONTRACTS, src/sofa/implement.py Worker.model_turn prompt, tests/sofa/test_delivery_records.py \u2014 no README.md hunk. Guard names self-describe as expiry guards ('until_the_later_readme_cleanup'); README now links the runbook at docs/design/process-definition.md#8-operations-runbook, so the readme cleanup landed without updating its guards. Failures are independent of this task: no in-scope retry can turn the suite green, and granting this task the guard paths would mean deleting failing assertions it does not own \u2014 weakening another task's regression guards.",
+            "instruction": "Operator: before resuming task sofa-5ba23daef09d782b287f153792830213, have the owning runbook-move/readme-cleanup work item update or retire its expired guards in tests/sofa/test_process_definition_runbook_guard.py and tests/sofa/test_readme_visitor_guards.py to match the current README.md.",
+            "allowed_paths": [],
+            "request": "Correction limit 4 reached: check-build failed: unit-tests: FAIL: test_c6_the_runbook_move_breaks_no_prior_document_guard (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard) | AssertionError: 'including 240 seconds for the final answer' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, config",
+            "at": "2026-12-19T23:42:18Z"
+          }
+        ]
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "d6f2d9e6ffee9f52eb61d10da38413ecd37f99cedd572f18699d3d776817a468",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Scope: three-hunk diff at head c94ddf564edfd7d87c68d3c6cfd2103c89f63b80 vs base c0cdeffc: the DELIVERY_CONTRACTS['verify-done'] string (src/sofa/delivery.py), the Worker.model_turn verify-done prompt fragment (src/sofa/implement.py), and two appended test classes in tests/sofa/test_delivery_records.py. check_verification gate logic is untouched \\u2014 prompt stays advisory, gate authoritative. Scenarios checked: (1) Advisory text vs authoritative gate: every added needle ('a pass contradicting an executed nonzero exit is refused, never a pass'; 'an executed record also refutes an unverifiable verdict') matches gate behavior already pinned by existing suite cases tests.sofa.test_delivery_records.VerifyRecords.test_pass_contradicted_by_nonzero_exit, FailureText.test_pass_over_a_zero_exit_run_stays_a_pass, FailureText.test_executed_zero_exit_record_also_refutes_an_unverifiable_verdict and FailureText.test_executed_record_with_unverifiable_verdict_reworks; the new case also asserts the surviving 'Use unverifiable only' sentence, so the existing executed-record-is-not-unverifiable rule is not dropped while the rule is added. (2) New sensor is not vacuous: guard proof pass by mutation \\u2014 deleting the added contract sentence from src/sofa/delivery.py fails tests.sofa.test_delivery_records.PassOnFailureRuleText.test_contract_and_prompt_state_the_pass_on_failure_rule; the runner's differential revert to the protection base also fails it because the needles are absent there. (3) Protected acceptance files: tests/sofa/test_delivery.py, tests/sofa/test_criterion_checks.py and tests/sofa/test_criterion_checks_guard.py are absent from the supplied diff and c12's git-diff record is empty; the added ProtectedAcceptanceFiles compile case fails loudly on a broken protected file. (4) Imports and collection: the DELIVERY_CONTRACTS import is added and used; ruff exit 0 with empty diagnostics, mypy exit 0 with no new structured diagnostics, full unfiltered suite 2267/2267 passed vs baseline 2265 (+2 new cases, none removed or weakened). Criteria: c10 pass (registered unit case plus mutation proof; checklist kind carries no run_criteria record by design), c11 pass (combined lint+types+suite command exit 0), c12 pass (empty git diff; the only test-tree change is the documented scope expansion of test_delivery_records.py: one import line plus two appended classes, no existing assertion touched, deleted or reworded). previous_findings is empty: nothing to restate under an original cause, no new finding filed, so this round converges from this perspective. Unreviewed or unavailable evidence: raw c11 output tail truncated (decided on the structured per-check exit, counts and diagnostics fields); mypy annotation-unchecked note lines treated as pre-existing informational (structured diagnostics empty at baseline and candidate); this perspective executed no live system access and no mutation itself \\u2014 guard proofs and criterion records were runner-executed and are authoritative.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one perspective turn over a string-only, behavior-preserving change with all executed evidence (criteria records, guard proofs, check results) supplied up front.\", \"missing\": \"none\", \"wanted\": \"none\", \"cost\": \"Effort went to reading the three hunks and matching each advisory needle to the gate behavior pinned by the named existing tests in the runner inventory; no check was re-run and no line number re-derived.\", \"friction\": \"none\", \"cheaper\": \"yes\", \"notes\": \"c10 is checklist kind and carries no run_criteria record by design; it is scored from its registered unit case plus the mutation guard proof. Touchpoint line hints (delivery.py 41-43 vs the hunk near line 71) treated as hints per step rules and located by symbol DELIVERY_CONTRACTS. previous_findings is empty, so no cause restatement was due and no divergence is introduced by this report.\"}, \"handover\": {\"done\": \"review-behavior verdict for task sofa-5ba23daef09d782b287f153792830213 at head c94ddf564edfd7d87c68d3c6cfd2103c89f63b80: LGTM, change_risk low, findings none. Criteria c10, c11 and c12 all pass; both advisory surfaces state the pass-on-failure rule beside the surviving executed-record-is-not-unverifiable sentence, and the gate logic is untouched.\", \"remains\": \"Nothing for this perspective. The runner still owes the remaining perspective reports and the coordinator merge; verify-quality routing and the accept gate are unchanged by this candidate and unaffected.\", \"next\": \"Runner: merge this report with the other perspective reports; the coordinator issues the single final verdict for the change.\", \"decided\": \"LGTM over reject: the diff touches prompt/contract strings only, and every added needle matches gate behavior already pinned by tests.sofa.test_delivery_records (pass contradicted by a nonzero exit refused; pass over a zero-exit run stays a pass; an executed record refutes an unverifiable verdict). Rejected alternative: filing a minor follow-up that ProtectedAcceptanceFiles catches only SyntaxError \\u2014 rejected because a protected file that is unreadable or otherwise broken fails the case loudly anyway, and c12's primary sensor is the executable git-diff criterion, which ran empty.\", \"invariants\": \"Prompt stays advisory, gate authoritative: src/sofa/delivery.py check_verification and src/sofa/implement.py verdict routing are untouched. Protected paths tests/sofa/test_delivery.py, tests/sofa/test_criterion_checks.py, tests/sofa/test_criterion_checks_guard.py must stay byte-identical to origin/main; tests/sofa/test_delivery_records.py is additions-only per the documented scope expansion.\", \"verified\": \"Read every hunk of the supplied diff; matched each new advisory needle to the gate-pinning test names in the runner inventory; criterion records show ruff exit 0, mypy exit 0 with empty structured diagnostics, and the full unfiltered suite 2267/2267 vs baseline 2265 with a +2 delta of the two new cases; three mutation guard proofs failed their own cases at head c94ddf564.\", \"assumed\": \"The truncated tail of the c11 raw output contained nothing beyond the structured per-check exit, counts and diagnostics fields used as deciding evidence; mypy annotation-unchecked note lines are pre-existing informational notes; the verify-done fragment in Worker.model_turn ends before 'if step == \\\"verify-quality\\\":' \\u2014 the green suite at head confirms the test's block extraction finds all asserted needles.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Base c0cdeffc -> head c94ddf56. Scope of diff: two advisory strings (DELIVERY_CONTRACTS['verify-done'] in src/sofa/delivery.py; the Worker.model_turn verify-done prompt fragment in src/sofa/implement.py), one import-line addition and two appended test classes in tests/sofa/test_delivery_records.py. check_verification gate logic is untouched, so the must-hold 'prompt stays advisory, gate authoritative' holds. Scenarios checked: (1) c10 - both surfaces state 'a pass contradicting an executed nonzero exit is refused' beside the surviving 'executed-record-is-not-unverifiable rule'; I checked every asserted needle is contiguous in the head text (contract via the evaluated dict string; prompt via getsource needles each sitting inside a single string literal, e.g. 'records: a pass contradicting an executed nonzero exit is refused, never a pass,' and 'executed-record-is-not-unverifiable rule'), so a source-level rewording or removal fails the case rather than passing vacuously - confirmed by the runner's mutation proof (deleting the added contract sentence failed tests.sofa.test_delivery_records.PassOnFailureRuleText..., head c94ddf56, and the differential revert to the protection base also fails because the needles are absent there). (2) c11 - ruff exit 0 with empty diagnostics, mypy exit 0 with empty structured diagnostics (annotation-unchecked notes pre-existing informational, build config untouched), full unfiltered suite exit 0 at 2267/2267 vs baseline 2265: delta +2 is exactly the two new cases, none removed or weakened; inventory stamped at head c94ddf56 lists both new cases. (3) c12 - executed git-diff record is empty against origin/main for tests/sofa/test_delivery.py and tests/sofa/test_criterion_checks*.py, so protected acceptance coverage is byte-identical; the test_delivery_records.py diff shows additions only, matching the documented scope_expansion, and the ProtectedAcceptanceFiles case fails loudly (self.fail on SyntaxError, uncaught error on deletion) on its own name per the c12 mutation proof. The new advisory surface is executed by the c10 text case, so the unexecuted-new-path reject rule does not apply. The added text was cross-checked against the pinned gate semantics (pass contradicted by executed nonzero exit refused; pass over executed zero-exit stays a pass; an executed record refutes an unverifiable verdict) - no contradiction, and the surviving 'Use unverifiable only' guidance is asserted intact. Guard proofs supplied by the runner were judged as evidence, not re-run. Missing evidence: none. Unreviewed: bodies of unchanged behavioral gate tests (accepted by inventory name and green suite) and the c11 baseline run itself (accepted from the runner's structured counts). previous_findings was empty, so there are no prior signatures to restate; this round reports none new and the open set is closed - converged. Verdict: LGTM, decided by zero open findings.\", \"findings\": [], \"retrospective\": {\"fit\": \"right-sized: two advisory strings and two appended test cases; all executed evidence, guard proofs and the stamped inventory were supplied in one turn\", \"missing\": \"none - criterion records, three guard proofs and the head-stamped test inventory were all present\", \"wanted\": \"none\", \"cost\": \"effort went to reading the diff, checking needle contiguity across the split string literals in src/sofa/implement.py, and judging the three guard proofs; no re-running or re-derivation was needed\", \"friction\": \"none\", \"cheaper\": \"yes\", \"notes\": \"c10 is a checklist criterion with no run_criteria record by design; it was scored from the registered unit case plus its mutation proof. previous_findings was empty, so no prior signature required restatement; this round adds none and converges.\"}, \"handover\": {\"done\": \"review-test-evidence round at head c94ddf564edfd7d87c68d3c6cfd2103c89f63b80 for task sofa-5ba23daef09d782b287f153792830213: criteria c10, c11, c12 all verified pass; verdict LGTM with zero findings\", \"remains\": \"nothing for this perspective; the runner consumes the verdict and advances the cursor past review\", \"next\": \"runner: read this verdict record and take the graph's next step (merge/promote or the next configured gate)\", \"decided\": \"LGTM over reject: no open finding of major, critical or unknown severity - all three criteria hold on executed records and the supplied guard proofs (all pass, head c94ddf56) show the c10 and c12 cases are not vacuous. Rejected alternative: asking for the guard differentials to run again - the proofs are already present evidence. Rejected alternative: filing a trivial finding on the slightly redundant contract clause 'a pass contradicted by its executed record never stands' - advisory wording with no wrong information, not actionable as a defect\", \"invariants\": \"prompt stays advisory, gate authoritative: src/sofa/delivery.py check_verification logic untouched; protected paths tests/sofa/test_delivery.py, tests/sofa/test_criterion_checks.py, tests/sofa/test_criterion_checks_guard.py byte-identical to origin/main; tests/sofa/test_delivery_records.py carries additions only\", \"verified\": \"judged runner-executed evidence, nothing executed by me: combined checks exit 0 with suite 2267/2267 vs baseline 2265 (+2, both new cases), ruff and mypy structured diagnostics empty, c12 git-diff record empty, three guard proofs pass at head c94ddf56; needle contiguity in the head source of Worker.model_turn and DELIVERY_CONTRACTS checked by reading the supplied diff\", \"assumed\": \"baseline suite count 2265 and the mypy annotation-unchecked notes as pre-existing informational lines, taken from the runner's verification record; I did not re-run the baseline\"}}"
+          },
+          "complete": false
         }
-      }
+      },
+      "park_reason": "referee: Red suite is README guards, not this task's diff. Evidence: check-build fails tests/sofa/test_process_definition_runbook_guard.py (test_c6_the_runbook_move_breaks_no_prior_document_guard, test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup) asserting README.md contains '## Use it in Chufu' and 'including 240 seconds for the final answer' \u2014 both absent from the README content read at head; tests/sofa/test_readme_visitor_guards.py test_c2 fails '5 not less than 0'. Supplied diff touches only src/sofa/delivery.py DELIVERY_CONTRACTS, src/sofa/implement.py Worker.model_turn prompt, tests/sofa/test_delivery_records.py \u2014 no README.md hunk. Guard names self-describe as expiry guards ('until_the_later_readme_cleanup'); README now links the runbook at docs/design/process-definition.md#8-operations-runbook, so the readme cleanup landed without updating its guards. Failures are independent of this task: no in-scope retry can turn the suite green, and granting this task the guard paths would mean deleting failing assertions it does not own \u2014 weakening another task's regression guards. | Operator: before resuming task sofa-5ba23daef09d782b287f153792830213, have the owning runbook-move/readme-cleanup work item update or retire its expired guards in tests/sofa/test_process_definition_runbook_guard.py and tests/sofa/test_readme_visitor_guards.py to match the current README.md."
     }
   },
   "acceptance_criteria": "text assertion test over DELIVERY_CONTRACTS[verify-done] and verify-done prompt fragment -> contract and prompt state that a pass contradicting an executed nonzero exit is refused, beside the existing executed-record-is-not-unverifiable rule\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0 each; full unfiltered suite passed; no new compiler/analyzer diagnostic on candidate revision\ngit diff --name-only origin/main -- tests/sofa/test_delivery.py 'tests/sofa/test_criterion_checks*.py' -> empty output: protected acceptance tests unedited; only new test file tests/sofa/test_delivery_records.py added",

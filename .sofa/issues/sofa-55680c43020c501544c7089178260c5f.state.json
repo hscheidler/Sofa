@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-55680c43020c501544c7089178260c5f",
-  "rev": 32,
+  "rev": 57,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2f693be3a0ee33644dea988a",
-    "expires": 1797584319.0879521
+    "token": "c0a0c916074d9f2b5ed067b1",
+    "expires": 1797728909.6428561
   },
-  "priority": 2,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-55680c43020c501544c7089178260c5f",
-    "sofa:q-ready-for-implementation",
     "sofa:retry:implement.check-build:2",
-    "sofa:next-implement"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-18T08:01:28Z",
+  "updated": "2026-12-20T00:09:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -99,14 +99,14 @@
         "tests/sofa/test_process_readme_planning_order_guard.py:1-40",
         "README.md:1-302"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "369f908654554db9ab9a1a5494816d4c",
       "approval_required": false,
       "impl": {
         "base": "25f26daef81af82c30c8fe9705c319c52ab5d272",
         "branch": "sofa/task-sofa-55680c43020c501544c7089178260c5f",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f",
-        "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4",
+        "head": "1decb763f659c4e83b56e3ed24baf72a71f76d9f",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -255,17 +255,33 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup)",
+                "AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout, including 240 seconds for the final answer. `sofa launch .`\\nauthorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
+                "FAIL: test_every_operator_heading_stays_below_the_visitor_block (tests.sofa.test_readme_root_content_guard.RootReadmeVisitorContent.test_every_operator_heading_stays_below_the_visitor_block)",
+                "AssertionError: -1 == -1 : operator heading missing: ## Use it in Chufu",
+                "FAIL: test_c2_five_visitor_headings_lead_the_readme (tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme)",
+                "AssertionError: 5 not less than 0 : no section may lead before the five visitor topics",
+                "FAILED (failures=3)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 2057,
-                "passed": 2057
+                "total": 2325,
+                "passed": 2322,
+                "failed": 3
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup",
+                "test_every_operator_heading_stays_below_the_visitor_block",
+                "test_c2_five_visitor_headings_lead_the_readme"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -2362,7 +2378,7 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4",
+        "test_inventory_revision": "61c9c58fcf3030cdc0c1567209deb57df801a0b5",
         "guards": [
           {
             "case": "tests.sofa.test_readme_root_content_guard.RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order",
@@ -2457,7 +2473,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4"
+            "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
           },
           {
             "criterion": "C2",
@@ -2466,7 +2482,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4"
+            "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
           },
           {
             "criterion": "C5",
@@ -2475,14 +2491,16 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4"
+            "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
           },
           {
             "criterion": "C6",
-            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "case": "tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c6_readme_documents_the_full_unfiltered_suite_command",
+            "path": "README.md",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
           },
           {
             "criterion": "C7",
@@ -2491,17 +2509,12 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4"
+            "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
           }
         ],
         "guard_rejections": [],
-        "guard_repair_seen": [
-          "fead0ed267a6a3d85f824500e2d190c338b1f21aec8ba0953ab068290342d8ef",
-          "66ba357474e133a71e5a2ca425e9d178e876c931884dc5f92eca0dfa34a35531",
-          "bdeb38a58636ca0baefb69d48b7dc787fd18a62b70fbbd9739049bf6f6c4949e"
-        ],
         "criterion_records": {
-          "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4",
+          "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5",
           "records": {
             "C1": {
               "id": "C1",
@@ -2515,11 +2528,10 @@
             "C2": {
               "id": "C2",
               "command": "rg -n '^#{1,3} (Getting started|Contributing|Support|What this project does|Why)' README.md and assert ordering visitor topics first",
-              "exit": 127,
-              "output": "/bin/sh: 1: rg: not found\n",
+              "output": "",
               "truncated": false,
-              "status": "executed",
-              "reason": ""
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
             },
             "C5": {
               "id": "C5",
@@ -2534,7 +2546,7 @@
               "id": "C6",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmpii6q50hg/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp1sa8gcdg/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp1sa8gcdg/prefix/lib/sofa/venvs/gateway/bin/litellm\n.................install: creating the LiteLLM gateway venv: /fast/tmpsq_fc010/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpsq_fc010/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n....................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n..........................................................................................................................................................{\"time\":\"2026-12-18T07:47:10.096295+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-18T07:47:10.096528+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-18T07:47:10.096697+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n........................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a2a98f100>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................../usr/lib/python3.13/http/client.py:1338: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a2a02df30>\n  for i, one_value in enumerate(values):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.......................................................................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n............................................................................................................................................................{\"time\":\"2026-12-18T07:47:25.233421+00:00\",\"event\":\"controller.started\",\"pid\":2526,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-18T07:47:25.234194+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-970y3_bz/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-18T07:47:25.234574+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-970y3_bz/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-18T07:47:25.234939+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-970y3_bz/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-18T07:47:25.235285+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-ha3718tp/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-18T07:47:25.235430+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-18T07:47:25.385002+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-970y3_bz/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-18T07:47:25.385083+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-18T07:47:25.585904+00:00\",\"event\":\"controller.stopped\",\"pid\":2526,\"error\":null}\n..............................................................................................................{\"time\":\"2026-12-18T07:47:28.494441+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpzrcjosqf/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-18T07:47:28.494866+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpk7tntz_d/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-18T07:47:28.495048+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpk7tntz_d/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n...................................................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n.................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.....adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n................................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:264: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a295ad8a0>\n  def next_possible_simple_key(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................................................................................................................................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a280a46d0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a280a47c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.../usr/lib/python3.13/threading.py:592: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a295aef20>\n  def __init__(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a295af100>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a280a4400>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a280a4220>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a280a48b0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a280a47c0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7e6a280a4310>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................................................................................................................................./home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/tests/sofa/test_citation_gate.py:245: SyntaxWarning: invalid escape sequence '\\|'\n  The criterion's check is ``grep -rn 'citations\\|resolve(' src/sofa/planning.py`` before the\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n...................................................{\"time\":\"2026-12-18T07:47:57.244801+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request body: k1 (trigger key already fired)\"}\n.{\"time\":\"2026-12-18T07:47:57.245746+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request: k1\"}\n......................................\n----------------------------------------------------------------------\nRan 2057 tests in 55.524s\n\nOK\n",
+              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmps3828qyd/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp7krn4vo2/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp7krn4vo2/prefix/lib/sofa/venvs/gateway/bin/litellm\n.................install: creating the LiteLLM gateway venv: /fast/tmpfj8nk5e7/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpfj8nk5e7/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n....................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n..........................................................................................................................................................{\"time\":\"2026-12-19T23:45:39.793683+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-19T23:45:39.794021+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-19T23:45:39.794391+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n........................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b24e3100>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................../usr/lib/python3.13/http/client.py:1338: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b1d5d4e0>\n  for i, one_value in enumerate(values):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.......................................................................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n............................................................................................................................................................{\"time\":\"2026-12-19T23:45:50.987292+00:00\",\"event\":\"controller.started\",\"pid\":2525,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-19T23:45:50.987621+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-nlxv6d4e/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-19T23:45:50.987995+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-nlxv6d4e/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-19T23:45:50.988359+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-nlxv6d4e/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-19T23:45:50.988722+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-76hgjlqs/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-19T23:45:50.988877+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-19T23:45:51.139103+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-nlxv6d4e/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-19T23:45:51.139183+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-19T23:45:51.340023+00:00\",\"event\":\"controller.stopped\",\"pid\":2525,\"error\":null}\n..............................................................................................................{\"time\":\"2026-12-19T23:45:53.468941+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpvz6jm2a2/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-19T23:45:53.469419+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpuunn489v/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-19T23:45:53.469613+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpuunn489v/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n...................................................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n.................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.....adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n................................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:264: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b05ad8a0>\n  def next_possible_simple_key(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................................................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/src/sofa/gateway.py:711: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b03506d0>\n  class Handler(BaseHTTPRequestHandler):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..../usr/lib/python3.13/contextlib.py:136: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b05ae7a0>\n  def __enter__(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/contextlib.py:136: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b05ae6b0>\n  def __enter__(self):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b05af100>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b03506d0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b0350400>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b0350310>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/src/sofa/controller.py:615: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b03504f0>\n  held = db.execute(\"SELECT key FROM holds LIMIT 1\").fetchone()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/src/sofa/controller.py:615: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b0350400>\n  held = db.execute(\"SELECT key FROM holds LIMIT 1\").fetchone()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/src/sofa/controller.py:615: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b0350b80>\n  held = db.execute(\"SELECT key FROM holds LIMIT 1\").fetchone()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/src/sofa/controller.py:615: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7653b0350e50>\n  held = db.execute(\"SELECT key FROM holds LIMIT 1\").fetchone()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/tests/sofa/test_citation_gate.py:245: SyntaxWarning: invalid escape sequence '\\|'\n  The criterion's check is ``grep -rn 'citations\\|resolve(' src/sofa/planning.py`` before the\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-55680c43020c501544c7089178260c5f/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n...................................................{\"time\":\"2026-12-19T23:46:15.278641+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request body: k1 (trigger key already fired)\"}\n.{\"time\":\"2026-12-19T23:46:15.279420+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request: k1\"}\n......................................\n----------------------------------------------------------------------\nRan 2057 tests in 41.432s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -2551,8 +2563,8 @@
           }
         },
         "guard_proof_carry": {
-          "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4",
-          "digest": "3ef645ef67a33b69458c024df2366bb3eedc5425c0766188bdbe770c6f6ed7f9",
+          "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5",
+          "digest": "6cc6205ca422caa55a11a0b8268f3dd5f969936b25f7cc944525a6df885b736d",
           "proofs": [
             {
               "criterion": "C1",
@@ -2561,7 +2573,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4"
+              "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
             },
             {
               "criterion": "C2",
@@ -2570,7 +2582,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4"
+              "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
             },
             {
               "criterion": "C5",
@@ -2579,7 +2591,16 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4"
+              "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
+            },
+            {
+              "criterion": "C6",
+              "case": "tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c6_readme_documents_the_full_unfiltered_suite_command",
+              "path": "README.md",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
             },
             {
               "criterion": "C7",
@@ -2588,9 +2609,378 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "0162398daf5cb6d8b4077fda02c47f8f1b163bf4"
+              "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
             }
           ]
+        },
+        "corrections": 2,
+        "last_correction": "check-build failed: unit-tests: FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup) | AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurab",
+        "implement_head": "1decb763f659c4e83b56e3ed24baf72a71f76d9f",
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "pass",
+              "evidence": "Executed record: `PYTHONPATH=src python -m unittest tests.sofa.test_readme_root_content_guard -v` exit 0, \"Ran 2 tests ... OK\" at head 61c9c58f. Artifact absent at base and red in runner last_check d6839099, so red-before/green-after holds. Guard proof pass at head 61c9c58f: mutation README.md `## What this project does` -> `## What Sofa does` made RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order fail (method mutation, path README.md) \u2014 the new guard is a real sensor. Both cases in head inventory; suite 2057/2057. Diff adds only this new file; README.md untouched per task promise. Note: the guard pins operator headings below the visitor block, not absent from the file; literal absence is impossible without editing README.md (forbidden) since the sections exist at head, and this matches the registered sibling contract (test_c2: no section leads before the visitor topics)."
+            },
+            {
+              "id": "C2",
+              "verdict": "pass",
+              "evidence": "Declared check string is prose (rg plus 'assert ordering...'), runner record status not-run: 'no shell command to run'. Executed evidence substitutes: the bound guard case tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme is in the head inventory, green in the executed full suite (2057/2057, exit 0), and its mutation proof passed at head 61c9c58f (README.md `## What this project does` demoted to prose, case fails, method mutation). Supplied README.md confirms the five visitor headings as markdown headings leading the file. README.md is untouched by this diff, so the verified state stands. Residual: the criterion's prose check should be rewritten to name the executable case."
+            },
+            {
+              "id": "C5",
+              "verdict": "pass",
+              "evidence": "Executed record: `PYTHONPATH=src python -m unittest tests.sofa.test_process_readme_planning_order_guard -v` exit 0, \"Ran 5 tests ... OK\". Green before (all five cases in baseline suite, 2055/2055) and after (2057/2057). Module subject is config/process/README.md (README = parents[2]/'config'/'process'/'README.md'), not the root README, as expected. Guard proof pass at head 61c9c58f: mutation config/process/README.md `scheduling.planning_order` -> `scheduling.planning` made the key/read-path case fail (method mutation). All five cases in head inventory. Module file untouched by this diff."
+            },
+            {
+              "id": "C6",
+              "verdict": "pass",
+              "evidence": "Executed record: `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, \"Ran 2057 tests ... OK\", unfiltered pattern intact. Baseline same command: 2055/2055 passed. Delta is exactly +2, the two new RootReadmeVisitorContent cases (C1 red-to-green); no other test changed state, no skip or filtering (behavioral backstop CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass green). Guard for C6 proof pass at head 61c9c58f: filtering the documented discover command in README.md makes test_c6_readme_documents_the_full_unfiltered_suite_command fail. The criterion text's '1600 tests' is a stale count hint; actual counts 2055 -> 2057."
+            },
+            {
+              "id": "C7",
+              "verdict": "pass",
+              "evidence": "Executed record: `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan` exit 0, 'All checks passed!' and 'Success: no issues found in 59 source files'. Baseline lint and types both exit 0 with no diagnostics; same commands, same pinned configuration (pyproject select [E4,E9,F], mypy files src/sofa src/ottoman src/diwan). The mypy 'note: By default the bodies of untyped functions are not checked' lines are pre-existing informational notes on the src scan set; this diff touches only tests/, outside the mypy files list, so no new diagnostic. Guard proof pass at head 61c9c58f: injected unused import (F401) in tests/sofa/test_readme_visitor_guards.py fails the pinned ruff leg; pin backstops (TestPinnedLintRuleSet, FullSuiteScopeGuard, MypyConfigGuard) all in inventory and green."
+            }
+          ],
+          "coverage": "Read: implement diff (one new file tests/sofa/test_readme_root_content_guard.py), the new guard module, sibling guards tests/sofa/test_process_readme_planning_order_guard.py, tests/sofa/test_readme_visitor_guards.py, tests/sofa/test_lint_rule_set_guard.py, pyproject.toml pins, README.md, config/process/README.md. Runner executed: C1 module run (exit 0), C5 module run (exit 0), full unfiltered suite (2057/2057, exit 0), ruff+mypy (exit 0), five guard mutation proofs at head 61c9c58f all pass. Not reachable: no shell of my own (nothing self-executed); C2's declared rg/prose command not executed by anyone; src/ modules untouched and not read line by line; baseline taken from the recorded baseline block at 25f26dae. Scope: diff stays inside the declared touchpoint tests/sofa/test_readme_root_content_guard.py; README.md and test_process_readme_planning_order_guard.py listed as touchpoints are untouched; final scope call belongs to review.",
+          "retrospective": {
+            "fit": "right-sized. One new test file, five criteria, all evidence pre-executed by runner.",
+            "missing": "none. Criterion records, guard proofs, sources and baseline all supplied.",
+            "wanted": "none.",
+            "cost": "reading the new guard against task wording; C2 prose-check vs guard-case decision took the most thought.",
+            "friction": "C2 check string is prose plus command; runner refused it while a proven executable guard exists. Two evidence shapes for one criterion.",
+            "cheaper": "yes",
+            "notes": "none"
+          },
+          "handover": {
+            "done": "verify-done for task sofa-55680c43020c501544c7089178260c5f 'Add root README visitor guard'. All five criteria C1 C2 C5 C6 C7 pass. Integrity sensors-intact: implement diff adds only tests/sofa/test_readme_root_content_guard.py, no existing acceptance test edited or deleted.",
+            "remains": "nothing for this round. Optional: rewrite C2's prose check to name its executable case tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme.",
+            "next": "runner: apply delivery rules on these verdicts; review step judges scope as usual.",
+            "decided": "C2 scored pass on executed guard evidence (case green in suite 2057/2057, mutation proof pass at head 61c9c58f), not unverifiable, because the bound case ran; rejected failing the round over the unexecuted prose command. C1 scored pass with operator headings pinned below the visitor block rather than absent: literal absence contradicts the untouched README.md promise and the registered test_c2 contract.",
+            "invariants": "README.md must stay untouched by this task. Full suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` unfiltered. Pinned ruff select [E4,E9,F] and mypy files src/sofa src/ottoman src/diwan. Guard file module name tests.sofa.test_readme_root_content_guard registered in inventory.",
+            "verified": "by runner records only: C1 module run exit 0 (2 tests), C5 module run exit 0 (5 tests), full suite 2057/2057 exit 0 vs baseline 2055/2055, ruff+mypy exit 0, five guard proofs pass at head 61c9c58f.",
+            "assumed": "mypy 'note:' lines pre-exist at baseline (parser records no diagnostics; scan set excludes tests). Test_c2 case semantics cover C2's ordering claim. No reading of src/ implementation modules was needed (diff touches none)."
+          }
+        },
+        "prediction": {
+          "probability": 0.7,
+          "checklist": {
+            "review-behavior": "Diff adds one file only: tests/sofa/test_readme_root_content_guard.py, class RootReadmeVisitorContent, two tests.\n- readme_heading_lines(): collects lines starting '#', toggles fence on stripped.startswith('```'), skips inside fences.\n- Test 1: all five VISITOR_HEADINGS found (heading_number != -1), line numbers == sorted(numbers). Pins order.\n- Test 2: each OPERATOR_HEADINGS line > max visitor line. Pins operator-below.\n- Contract match: file docstring 'stay below them'; criterion C2 'ordering visitor topics first'.\n- Interpretation recorded: 'Assert operator headings absent' = absent from lead, not absent from file; guard asserts presence-below, consistent with docstring and C2.\n- Limit: README.md not supplied to review; pass-on-head not verifiable statically.",
+            "review-test-evidence": "Change is itself the test; checks C1 (direct module run) and C6 (full discover) execute the new surface \u2014 special 'never run by any check' reject rule not triggered.\n- Static failure traces: dropped visitor heading fires assertNotEqual(-1); reorder fires sorted(numbers) mismatch; operator heading leading fires assertGreater. Both docstring failure scenarios covered.\n- Minor gap: heading outside the 10 pinned texts, placed above/between visitor block, not caught (cause root-readme-guard-allows-foreign-headings-above-visitor-block, severity minor, open).\n- No green run at head supplied; runner last_check C1 red at d6839099 with file absent = pre-change baseline, not a failure.",
+            "review-readability": "Docstrings state contract and fence rationale; helpers readme_heading_lines / heading_number split cleanly.\n- Style reference tests/sofa/test_process_readme_planning_order_guard.py:23-32 not supplied; style match unverified.\n- Two lines ~92 and ~93 chars (readme_heading_lines for-loop; test 2 last_visitor max()). If pyproject ruff selects E501 at line-length 88, C7 exits nonzero. Hypothesis; check = C7.",
+            "review-error-handling": "Missing headings: -1 sentinel with explicit f-string messages; no silent pass.\n- README.md absent/undecodable \u2192 read_text raises; test errors loudly \u2014 acceptable for a guard.\n- Fence tracker minimal (no nested fences); cannot affect exact-match pinned texts.\n- Test 2 max() weakens if a visitor heading is missing, but test 1 covers presence independently."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One file. Static review only.",
+            "missing": "README.md content absent from inputs. No green C1 run at head. pyproject ruff config absent. Reference test file content absent.",
+            "wanted": "README.md snapshot in inputs. Runner C1 output at head. pyproject.toml ruff section.",
+            "cost": "Reading diff twice. Re-counting long lines. Re-deriving 'absent' intent.",
+            "friction": "Runner last_check revision d6839099 matches neither base nor head. Touchpoint lists README.md but file not supplied.",
+            "cheaper": "unsure",
+            "notes": "Prediction step; LGTM withheld by instruction. No major open finding found statically; open items are minor gap plus unrun checks."
+          },
+          "handover": {
+            "done": "Reviewed sofa-55680c43020c501544c7089178260c5f 'Add root README visitor guard', base 25f26da, head 61c9c58f. Diff = new tests/sofa/test_readme_root_content_guard.py only. Static trace of RootReadmeVisitorContent complete. All four assigned perspectives mapped to evidence.",
+            "remains": "Runner executes C1 at head. C7 ruff+mypy at head. Verdict round after results.",
+            "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_readme_root_content_guard -v from repo root.",
+            "decided": "Read 'Assert operator headings absent' as absent-from-lead; rejected absent-from-file reading \u2014 file docstring 'stay below them' plus C2 'visitor topics first'. README.md untouched by diff \u2014 requirement met. probability 0.7 = P(guard green at head incl. C7); if C1 green and C7 clean, remaining findings minor-only \u2192 LGTM-eligible, not issued here.",
+            "invariants": "Do not edit README.md. Protect C1 artifact tests/sofa/test_readme_root_content_guard.py. Keep class name RootReadmeVisitorContent. tests/sofa/test_process_readme_planning_order_guard.py stays green.",
+            "verified": "Static trace only; no command executed in this step. Docstring failure scenarios traced against test assertions.",
+            "assumed": "README.md already leads with the five pinned visitor headings in order (C2 expected green without README edit). Operator headings exist with pinned texts/levels. Ruff config lacks E501 or line-length > 93. Python >= 3.9 for builtin generic annotations."
+          }
+        },
+        "review": {
+          "base": "25f26daef81af82c30c8fe9705c319c52ab5d272",
+          "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5",
+          "stat": "tests/sofa/test_readme_root_content_guard.py | 89 ++++++++++++++++++++++++++++\n 1 file changed, 89 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2057,
+                  "passed": 2057
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1",
+                "verdict": "pass",
+                "evidence": "Executed record: `PYTHONPATH=src python -m unittest tests.sofa.test_readme_root_content_guard -v` exit 0, \"Ran 2 tests ... OK\" at head 61c9c58f. Artifact absent at base and red in runner last_check d6839099, so red-before/green-after holds. Guard proof pass at head 61c9c58f: mutation README.md `## What this project does` -> `## What Sofa does` made RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order fail (method mutation, path README.md) \u2014 the new guard is a real sensor. Both cases in head inventory; suite 2057/2057. Diff adds only this new file; README.md untouched per task promise. Note: the guard pins operator headings below the visitor block, not absent from the file; literal absence is impossible without editing README.md (forbidden) since the sections exist at head, and this matches the registered sibling contract (test_c2: no section leads before the visitor topics)."
+              },
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "Declared check string is prose (rg plus 'assert ordering...'), runner record status not-run: 'no shell command to run'. Executed evidence substitutes: the bound guard case tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme is in the head inventory, green in the executed full suite (2057/2057, exit 0), and its mutation proof passed at head 61c9c58f (README.md `## What this project does` demoted to prose, case fails, method mutation). Supplied README.md confirms the five visitor headings as markdown headings leading the file. README.md is untouched by this diff, so the verified state stands. Residual: the criterion's prose check should be rewritten to name the executable case."
+              },
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "Executed record: `PYTHONPATH=src python -m unittest tests.sofa.test_process_readme_planning_order_guard -v` exit 0, \"Ran 5 tests ... OK\". Green before (all five cases in baseline suite, 2055/2055) and after (2057/2057). Module subject is config/process/README.md (README = parents[2]/'config'/'process'/'README.md'), not the root README, as expected. Guard proof pass at head 61c9c58f: mutation config/process/README.md `scheduling.planning_order` -> `scheduling.planning` made the key/read-path case fail (method mutation). All five cases in head inventory. Module file untouched by this diff."
+              },
+              {
+                "id": "C6",
+                "verdict": "pass",
+                "evidence": "Executed record: `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, \"Ran 2057 tests ... OK\", unfiltered pattern intact. Baseline same command: 2055/2055 passed. Delta is exactly +2, the two new RootReadmeVisitorContent cases (C1 red-to-green); no other test changed state, no skip or filtering (behavioral backstop CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass green). Guard for C6 proof pass at head 61c9c58f: filtering the documented discover command in README.md makes test_c6_readme_documents_the_full_unfiltered_suite_command fail. The criterion text's '1600 tests' is a stale count hint; actual counts 2055 -> 2057."
+              },
+              {
+                "id": "C7",
+                "verdict": "pass",
+                "evidence": "Executed record: `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan` exit 0, 'All checks passed!' and 'Success: no issues found in 59 source files'. Baseline lint and types both exit 0 with no diagnostics; same commands, same pinned configuration (pyproject select [E4,E9,F], mypy files src/sofa src/ottoman src/diwan). The mypy 'note: By default the bodies of untyped functions are not checked' lines are pre-existing informational notes on the src scan set; this diff touches only tests/, outside the mypy files list, so no new diagnostic. Guard proof pass at head 61c9c58f: injected unused import (F401) in tests/sofa/test_readme_visitor_guards.py fails the pinned ruff leg; pin backstops (TestPinnedLintRuleSet, FullSuiteScopeGuard, MypyConfigGuard) all in inventory and green."
+              }
+            ],
+            "coverage": "Read: implement diff (one new file tests/sofa/test_readme_root_content_guard.py), the new guard module, sibling guards tests/sofa/test_process_readme_planning_order_guard.py, tests/sofa/test_readme_visitor_guards.py, tests/sofa/test_lint_rule_set_guard.py, pyproject.toml pins, README.md, config/process/README.md. Runner executed: C1 module run (exit 0), C5 module run (exit 0), full unfiltered suite (2057/2057, exit 0), ruff+mypy (exit 0), five guard mutation proofs at head 61c9c58f all pass. Not reachable: no shell of my own (nothing self-executed); C2's declared rg/prose command not executed by anyone; src/ modules untouched and not read line by line; baseline taken from the recorded baseline block at 25f26dae. Scope: diff stays inside the declared touchpoint tests/sofa/test_readme_root_content_guard.py; README.md and test_process_readme_planning_order_guard.py listed as touchpoints are untouched; final scope call belongs to review.",
+            "retrospective": {
+              "fit": "right-sized. One new test file, five criteria, all evidence pre-executed by runner.",
+              "missing": "none. Criterion records, guard proofs, sources and baseline all supplied.",
+              "wanted": "none.",
+              "cost": "reading the new guard against task wording; C2 prose-check vs guard-case decision took the most thought.",
+              "friction": "C2 check string is prose plus command; runner refused it while a proven executable guard exists. Two evidence shapes for one criterion.",
+              "cheaper": "yes",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "verify-done for task sofa-55680c43020c501544c7089178260c5f 'Add root README visitor guard'. All five criteria C1 C2 C5 C6 C7 pass. Integrity sensors-intact: implement diff adds only tests/sofa/test_readme_root_content_guard.py, no existing acceptance test edited or deleted.",
+              "remains": "nothing for this round. Optional: rewrite C2's prose check to name its executable case tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme.",
+              "next": "runner: apply delivery rules on these verdicts; review step judges scope as usual.",
+              "decided": "C2 scored pass on executed guard evidence (case green in suite 2057/2057, mutation proof pass at head 61c9c58f), not unverifiable, because the bound case ran; rejected failing the round over the unexecuted prose command. C1 scored pass with operator headings pinned below the visitor block rather than absent: literal absence contradicts the untouched README.md promise and the registered test_c2 contract.",
+              "invariants": "README.md must stay untouched by this task. Full suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` unfiltered. Pinned ruff select [E4,E9,F] and mypy files src/sofa src/ottoman src/diwan. Guard file module name tests.sofa.test_readme_root_content_guard registered in inventory.",
+              "verified": "by runner records only: C1 module run exit 0 (2 tests), C5 module run exit 0 (5 tests), full suite 2057/2057 exit 0 vs baseline 2055/2055, ruff+mypy exit 0, five guard proofs pass at head 61c9c58f.",
+              "assumed": "mypy 'note:' lines pre-exist at baseline (parser records no diagnostics; scan set excludes tests). Test_c2 case semantics cover C2's ordering claim. No reading of src/ implementation modules was needed (diff touches none)."
+            }
+          },
+          "prediction": {
+            "probability": 0.7,
+            "checklist": {
+              "review-behavior": "Diff adds one file only: tests/sofa/test_readme_root_content_guard.py, class RootReadmeVisitorContent, two tests.\n- readme_heading_lines(): collects lines starting '#', toggles fence on stripped.startswith('```'), skips inside fences.\n- Test 1: all five VISITOR_HEADINGS found (heading_number != -1), line numbers == sorted(numbers). Pins order.\n- Test 2: each OPERATOR_HEADINGS line > max visitor line. Pins operator-below.\n- Contract match: file docstring 'stay below them'; criterion C2 'ordering visitor topics first'.\n- Interpretation recorded: 'Assert operator headings absent' = absent from lead, not absent from file; guard asserts presence-below, consistent with docstring and C2.\n- Limit: README.md not supplied to review; pass-on-head not verifiable statically.",
+              "review-test-evidence": "Change is itself the test; checks C1 (direct module run) and C6 (full discover) execute the new surface \u2014 special 'never run by any check' reject rule not triggered.\n- Static failure traces: dropped visitor heading fires assertNotEqual(-1); reorder fires sorted(numbers) mismatch; operator heading leading fires assertGreater. Both docstring failure scenarios covered.\n- Minor gap: heading outside the 10 pinned texts, placed above/between visitor block, not caught (cause root-readme-guard-allows-foreign-headings-above-visitor-block, severity minor, open).\n- No green run at head supplied; runner last_check C1 red at d6839099 with file absent = pre-change baseline, not a failure.",
+              "review-readability": "Docstrings state contract and fence rationale; helpers readme_heading_lines / heading_number split cleanly.\n- Style reference tests/sofa/test_process_readme_planning_order_guard.py:23-32 not supplied; style match unverified.\n- Two lines ~92 and ~93 chars (readme_heading_lines for-loop; test 2 last_visitor max()). If pyproject ruff selects E501 at line-length 88, C7 exits nonzero. Hypothesis; check = C7.",
+              "review-error-handling": "Missing headings: -1 sentinel with explicit f-string messages; no silent pass.\n- README.md absent/undecodable \u2192 read_text raises; test errors loudly \u2014 acceptable for a guard.\n- Fence tracker minimal (no nested fences); cannot affect exact-match pinned texts.\n- Test 2 max() weakens if a visitor heading is missing, but test 1 covers presence independently."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One file. Static review only.",
+              "missing": "README.md content absent from inputs. No green C1 run at head. pyproject ruff config absent. Reference test file content absent.",
+              "wanted": "README.md snapshot in inputs. Runner C1 output at head. pyproject.toml ruff section.",
+              "cost": "Reading diff twice. Re-counting long lines. Re-deriving 'absent' intent.",
+              "friction": "Runner last_check revision d6839099 matches neither base nor head. Touchpoint lists README.md but file not supplied.",
+              "cheaper": "unsure",
+              "notes": "Prediction step; LGTM withheld by instruction. No major open finding found statically; open items are minor gap plus unrun checks."
+            },
+            "handover": {
+              "done": "Reviewed sofa-55680c43020c501544c7089178260c5f 'Add root README visitor guard', base 25f26da, head 61c9c58f. Diff = new tests/sofa/test_readme_root_content_guard.py only. Static trace of RootReadmeVisitorContent complete. All four assigned perspectives mapped to evidence.",
+              "remains": "Runner executes C1 at head. C7 ruff+mypy at head. Verdict round after results.",
+              "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_readme_root_content_guard -v from repo root.",
+              "decided": "Read 'Assert operator headings absent' as absent-from-lead; rejected absent-from-file reading \u2014 file docstring 'stay below them' plus C2 'visitor topics first'. README.md untouched by diff \u2014 requirement met. probability 0.7 = P(guard green at head incl. C7); if C1 green and C7 clean, remaining findings minor-only \u2192 LGTM-eligible, not issued here.",
+              "invariants": "Do not edit README.md. Protect C1 artifact tests/sofa/test_readme_root_content_guard.py. Keep class name RootReadmeVisitorContent. tests/sofa/test_process_readme_planning_order_guard.py stays green.",
+              "verified": "Static trace only; no command executed in this step. Docstring failure scenarios traced against test assertions.",
+              "assumed": "README.md already leads with the five pinned visitor headings in order (C2 expected green without README edit). Operator headings exist with pinned texts/levels. Ruff config lacks E501 or line-length > 93. Python >= 3.9 for builtin generic annotations."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_readme_root_content_guard.py (file absent in /source; red in runner last_check at d6839099)",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_readme_root_content_guard -v",
+              "expected": "RootReadmeVisitorContent: 5 visitor headings present, agent-facing sections absent",
+              "id": "C1",
+              "kind": "executable",
+              "revision": "d683909948abb2076ec25151b7fa483044af4bd3"
+            },
+            {
+              "artifact": "README.md:1-302",
+              "check": "rg -n '^#{1,3} (Getting started|Contributing|Support|What this project does|Why)' README.md and assert ordering visitor topics first",
+              "expected": "five visitor topics as markdown headings at top of README.md",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_process_readme_planning_order_guard.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_process_readme_planning_order_guard -v",
+              "expected": "green before and after; guards config/process/README.md, not root README",
+              "id": "C5",
+              "kind": "executable"
+            },
+            {
+              "artifact": "pyproject.toml:24-31 full unfiltered suite",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "1600 tests pass, 0 failures; only C1 changes from red to green",
+              "id": "C6",
+              "kind": "executable"
+            },
+            {
+              "artifact": "pyproject.toml build config",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "exit 0 both, no new diagnostic",
+              "id": "C7",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-55680c43020c501544c7089178260c5f",
+          "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5",
+          "base": "25f26daef81af82c30c8fe9705c319c52ab5d272",
+          "opened": true,
+          "number": 393,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/393"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Actual diff adds one new test file only.\nREADME.md declared touchpoint but untouched in diff.\nNo src/ change, no public API, no caller-visible contract change.\nTest-only change: rollback = delete file, credible and local.\nChange itself is test protection; thin-protection trigger absent.\nClassified low holds; no elevation trigger found.\nLow allowed set = [review-behavior, review-test-evidence], reviewers_max 1.\nSubset chosen is the full low set; both mandated perspectives included.\nreviewers 1 = cap.",
+          "evidence": "Read diff base 25f26daef81af82c30c8fe9705c319c52ab5d272 -> head 61c9c58fcf3030cdc0c1567209deb57df801a0b5.\nSingle hunk: new file tests/sofa/test_readme_root_content_guard.py, 89 lines.\nClass RootReadmeVisitorContent, two tests; helper readme_heading_lines() skips fenced code blocks, reads root README.md via Path(__file__).parents[2].\nNo import of src/sofa; standalone unittest file.\ntests/sofa/test_process_readme_planning_order_guard.py: no hunk despite touchpoint line range 1-40.\nREADME.md: no hunk; task text 'Do not edit README.md' honored.\nCriteria C1-C7 target test file or existing suite only; no migration, no persistent format, no security surface, no concurrency.\nObservation passed to review-test-evidence: task text 'Assert operator headings absent' vs test test_every_operator_stays_below_the_visitor_block pinning operator headings below the visitor block, not absent; judged against done criterion C1 wording.\nNo commands run; supplied diff authoritative.",
+          "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5"
+        },
+        "adversarial_review": {
+          "head": "61c9c58fcf3030cdc0c1567209deb57df801a0b5",
+          "base": "25f26daef81af82c30c8fe9705c319c52ab5d272",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {
+            "c2-criterion-declares-an-unexecutable-prose-check": {
+              "attribution": "pre-existing-unrelated",
+              "location": "task sofa-55680c43020c501544c7089178260c5f criterion C2 check string (artifact README.md:1-302); executable bound case tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme",
+              "scenario": "A later verify or review pass resolves criterion C2 from its declared check string 'rg -n ... README.md and assert ordering visitor topics first' instead of the bound executable case.",
+              "expected": "Every executable criterion names a command the runner can run, record and prove.",
+              "observed": "C2's declared string is prose with an embedded command; the runner records it not-run ('no shell command to run') and the pass rests on the sibling case's green suite run plus its mutation proof at head 61c9c58f.",
+              "evidence": "Criterion C2 check string and the runner not-run record in this packet; guard proof pass for test_c2_five_visitor_headings_lead_the_readme at head 61c9c58f; the upstream verify handover already recorded the same residual.",
+              "impact": "Indirect: the criterion's standalone evidence depends on a substitute case rather than the declared check, so a re-run of C2 as written finds nothing to execute.",
+              "likelihood": "regular",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "follow-up",
+              "owner": "process-definition owner of the task criteria (not this pull request)",
+              "fix": "Rewrite criterion C2's check to the executable case, e.g. PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme -v, and state the ordering claim as that case's assertion.",
+              "cause": "c2-criterion-declares-an-unexecutable-prose-check",
+              "signature": "450c9c8007ae5dec451fe985f8fd14772479cb0ca342d7f982ec73316bda82e6"
+            }
+          },
+          "follow_ups": [
+            {
+              "id": "sofa-q5eq5yiezxlnvsik",
+              "title": "Rewrite criterion C2's check to the executable case, e.g. PYTHONPATH=src python\u2026"
+            }
+          ],
+          "base_probes": {
+            "c2-criterion-declares-an-unexecutable-prose-check": "unprobed"
+          }
+        },
+        "review_pending_key": "30c7a330f3a247222405fba1d30e84c9158ea727ad794ed2d65a41593b0891dc",
+        "review_posted_key": "30c7a330f3a247222405fba1d30e84c9158ea727ad794ed2d65a41593b0891dc",
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_c6_the_runbook_move_breaks_no_prior_document_guard (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_c6_the_runbook_move_breaks_no_prior_document_guard)",
+                "AssertionError: 'including 240 seconds for the final answer' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
+                "FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup)",
+                "AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout. `sofa launch .` authorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
+                "FAIL: test_every_operator_heading_stays_below_the_visitor_block (tests.sofa.test_readme_root_content_guard.RootReadmeVisitorContent.test_every_operator_heading_stays_below_the_visitor_block)",
+                "AssertionError: -1 == -1 : operator heading missing: ## Use it in Chufu",
+                "FAIL: test_c2_five_visitor_headings_lead_the_readme (tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme)",
+                "AssertionError: 5 not less than 0 : no section may lead before the five visitor topics",
+                "FAILED (failures=4)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2325,
+                "passed": 2321,
+                "failed": 4
+              },
+              "failures": [
+                "test_c6_the_runbook_move_breaks_no_prior_document_guard",
+                "test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup",
+                "test_every_operator_heading_stays_below_the_visitor_block",
+                "test_c2_five_visitor_headings_lead_the_readme"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "guard_repair_seen": [
+          "17a053d21d09b03c0796a77423802b9522e359f89c52802e355d7a735355b96a"
+        ]
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "30c7a330f3a247222405fba1d30e84c9158ea727ad794ed2d65a41593b0891dc",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-behavior only, at head 61c9c58f vs base 25f26dae. Read the implement diff (exactly one new file tests/sofa/test_readme_root_content_guard.py, class RootReadmeVisitorContent, two cases) and traced the guard beyond the diff: Path(__file__).resolve().parents[2] anchors README.md at the repo root, consistent with the sibling guard's parents[2]/'config'/'process'/README.md anchor; readme_heading_lines skips fenced blocks so shell '#' comments inside bash fences can never be read as headings; heading_number matches whole heading strings exactly ('## Support' cannot false-match a longer heading) and -1 means missing, so both cases fail loudly naming the drifted heading; case one asserts the five visitor headings present then strictly ascending line order; case two asserts every operator heading strictly below the last visitor heading and also fails if an operator heading is removed or re-levelled. Runner-executed evidence (nothing self-run): C1 module run exit 0 (Ran 2 tests, OK) with the artifact absent at base and red at runner last_check d6839099, so red-before/green-after holds; C5 module run exit 0 (Ran 5 tests, OK) on the untouched config/process/README.md guard; full unfiltered suite 2057/2057 exit 0 versus baseline 2055/2055, delta exactly the two new cases with no filtering (behavioral backstop CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass green); ruff exit 0 and mypy exit 0 on the pinned configuration with no new diagnostic (the diff touches only tests/, outside the mypy files list); all five guard mutation proofs pass at head 61c9c58f, including the C1 proof (README.md '## What this project does' renamed makes the new case fail), so the new guard is a proven sensor, not dead coverage. Adjudication: C1's expected text says agent-facing sections 'absent' but the guard pins them below the visitor block; literal absence is unsatisfiable because the task forbids editing README.md, which contains those sections at head, and 'pass on this head' plus the registered sibling contract test_c2 (no operator section leads before the visitor topics) fix this reading; the upstream verify step recorded the same adjudication and scored C1 pass. No existing test was edited or deleted; README.md is untouched by the diff; both new cases are registered in the head inventory; no new path of this change goes unexecuted. Unreviewed/unavailable: src/ modules untouched and not read line by line (none are touched by the diff); C2's declared rg command was executed by no one (prose check string); tests/sofa/test_process_readme_planning_order_guard.py and README.md are listed touchpoints the diff does not modify.\", \"findings\": [{\"cause\": \"c2-criterion-declares-an-unexecutable-prose-check\", \"attribution\": \"pre-existing-unrelated\", \"location\": \"task sofa-55680c43020c501544c7089178260c5f criterion C2 check string (artifact README.md:1-302); executable bound case tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme\", \"scenario\": \"A later verify or review pass resolves criterion C2 from its declared check string 'rg -n ... README.md and assert ordering visitor topics first' instead of the bound executable case.\", \"expected\": \"Every executable criterion names a command the runner can run, record and prove.\", \"observed\": \"C2's declared string is prose with an embedded command; the runner records it not-run ('no shell command to run') and the pass rests on the sibling case's green suite run plus its mutation proof at head 61c9c58f.\", \"evidence\": \"Criterion C2 check string and the runner not-run record in this packet; guard proof pass for test_c2_five_visitor_headings_lead_the_readme at head 61c9c58f; the upstream verify handover already recorded the same residual.\", \"impact\": \"Indirect: the criterion's standalone evidence depends on a substitute case rather than the declared check, so a re-run of C2 as written finds nothing to execute.\", \"likelihood\": \"regular\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"trivial\", \"disposition\": \"assessed\", \"status\": \"follow-up\", \"owner\": \"process-definition owner of the task criteria (not this pull request)\", \"fix\": \"Rewrite criterion C2's check to the executable case, e.g. PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme -v, and state the ordering claim as that case's assertion.\"}], \"retrospective\": {\"fit\": \"Right-sized. One new 89-line test file, five criteria, all execution evidence supplied by the runner; no shell of my own needed.\", \"missing\": \"The operator-heading contract is stated three ways with no canonical phrasing: task text 'Assert operator headings absent', C1 expected 'agent-facing sections absent', guard code 'stays below the visitor block'. I re-derived the adjudication (literal absence is unsatisfiable with a read-only README that contains those sections; below-the-block matches the registered test_c2 contract) from three sources.\", \"wanted\": \"Criterion C1's expected text naming the executable semantics ('operator headings stay below the five visitor headings', pointing at test_every_operator_heading_stays_below_the_visitor_block) and C2's check naming its bound case \\u2014 pairs with the missing canonical phrasing above.\", \"cost\": \"Reading the diff and the five guard proof records; most effort went into the absent-versus-below adjudication and the duplicate-coverage cross-check against test_c2; no re-runs, no retries.\", \"friction\": \"C2's check string is prose the runner cannot execute while a proven executable case exists \\u2014 two evidence shapes for one criterion; the task's 'absent' wording contradicts its own 'do not edit README.md' and 'pass on this head' constraints.\", \"cheaper\": \"unsure\", \"notes\": \"None beyond the fields above; the packet's guard proofs, criteria records and baseline counts were complete and internally consistent.\"}, \"handover\": {\"done\": \"review-behavior for task sofa-55680c43020c501544c7089178260c5f 'Add root README visitor guard' at head 61c9c58f: read the implement diff (only new file tests/sofa/test_readme_root_content_guard.py, class RootReadmeVisitorContent), traced its README parsing and anchor logic, checked all five criteria C1 C2 C5 C6 C7 and all five runner guard proofs. Verdict LGTM, change_risk low, one trivial follow-up filed.\", \"remains\": \"Nothing blocking. Filed follow-up only: rewrite criterion C2's prose check to name its executable case tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme.\", \"next\": \"Runner: apply delivery rules on this LGTM; with only a trivial follow-up the change merges without another review.\", \"decided\": \"LGTM instead of reject over C1's 'agent-facing sections absent' wording: the guard asserts operator headings below the visitor block, not absent, because literal absence is unsatisfiable (README.md is read-only for this task and contains those sections at head) and 'pass on this head' plus the registered test_c2 contract fix the reading; rejected alternative was failing the round over criterion wording the upstream verify step already adjudicated as pass.\", \"invariants\": \"README.md must stay untouched by this task; the full suite command (discover over tests with pattern test_*.py, unfiltered) stays intact; ruff select [E4,E9,F] and mypy files src/sofa src/ottoman src/diwan stay pinned; the guard case names RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order and RootReadmeVisitorContent.test_every_operator_heading_stays_below_the_visitor_block stay registered exactly as spelled.\", \"verified\": \"By runner records only (no shell of my own): C1 module run exit 0 (2 tests OK), C5 module run exit 0 (5 tests OK), full suite 2057/2057 exit 0 vs baseline 2055/2055 with delta exactly the two new cases, ruff exit 0, mypy exit 0, five mutation proofs pass at head 61c9c58f.\", \"assumed\": \"parents[2] of the new file resolves to the repo root (consistent with the sibling guard's config/process anchor and with the green suite run); the second guard case is exercised by suite execution but has no dedicated mutation proof; the mypy 'note:' lines pre-exist at baseline.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Scope: diff adds exactly one file, tests/sofa/test_readme_root_content_guard.py (class RootReadmeVisitorContent, 2 cases); README.md and tests/sofa/test_process_readme_planning_order_guard.py are declared touchpoints but untouched, so no removed or weakened coverage exists. Execution: both cases are registered in the head inventory at revision 61c9c58f (tests.sofa.test_readme_root_content_guard.RootReadmeVisitorContent.test_the_five_visitor_headings_are_present_and_in_order and .test_every_operator_heading_stays_below_the_visitor_block), the module run is green (PYTHONPATH=src python -m unittest tests.sofa.test_readme_root_content_guard -v, exit 0, 'Ran 2 tests ... OK'), and the unfiltered suite went 2055/2055 (base) -> 2057/2057 (head, exit 0) - the delta is exactly the two new cases, no skip or filtering (backstop tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass stays green). Sensor strength: the runner's C1 mutation proof at head 61c9c58f (README.md '## What this project does' -> '## What Sofa does') fails the new presence case, demonstrating a real sensor; I verified by reading that the two cases jointly pin the contract with no hole - presence assertions fail loudly on a dropped/demoted heading (-1), the sorted-numbers assertion pins visitor order, and the below-block assertion (each operator heading > max visitor heading line) fails an operator heading promoted above OR interleaved between visitor headings, since anything above the last visitor heading is below max only if it comes after; first-occurrence matching in heading_number is reader-relevant (leading occurrence is what a visitor hits first) and duplicates fail closed. Evidence quality: pure deterministic file read of README.md via Path(__file__).resolve().parents[2], no mocks, no network, no time dependence; the fence-skip helper is documented and correctly prevents shell '#' comment lines in bash blocks from counting as headings; an unreadable or absent README fails loudly rather than passing. Sibling guards unaffected and green: C5 module 5/5 (subject config/process/README.md, not root README), test_c2/test_c6/test_c7 pins green, C7 lint/types exit 0. Considered and dismissed, not filed: (1) task wording 'Assert operator headings absent' vs implemented 'stays below the visitor block' - literal absence contradicts 'Do not edit README.md' + 'Pass on this head' since the sections exist at head; below-the-visitor-block is the only coherent reading and matches the registered test_c2 contract (no section leads before the visitor topics), already settled in verification. (2) The module docstring's 'never the wording the current README happens to produce' phrase sits awkwardly next to exact-string pins, but pinning exact heading text IS the documented contract (a heading rename is a contract change and must fail deliberately); the docstring's failure examples are accurate, so this is below the filing bar. (3) The second new case has no mutation proof of its own - the runner proves one case per criterion - but its distinct logic (max/comparison) is simple, statically sound, and shares the mutation-proven helpers; registered and green. (4) A hypothetical future agent-facing section with a new name leading the README is outside the criterion's named five-section contract, not a defect in this change. No findings: nothing open, so LGTM.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized. One new test file, two cases, all execution evidence pre-supplied by the runner; the review was a reading-and-verification task, not a search task.\", \"missing\": \"None. Criterion records, guard proofs, the diff, sibling guard sources and baseline counts were all supplied.\", \"wanted\": \"None.\", \"cost\": \"Most effort went into tracing how the two cases interact - confirming the below-block max comparison plus sorted order leaves no interleave hole, and checking first-occurrence matching and fence-skip edge behavior in readme_heading_lines.\", \"friction\": \"None material. The C2 criterion carries a prose check string the runner cannot execute, but a proven executable substitute case existed, so no re-derivation was needed.\", \"cheaper\": \"yes\", \"notes\": \"None.\"}, \"handover\": {\"done\": \"review-test-evidence perspective for task sofa-55680c43020c501544c7089178260c5f 'Add root README visitor guard' at head 61c9c58f: verified both new RootReadmeVisitorContent cases as registered, executed and mutation-proven sensors; verdict LGTM, change_risk low, findings none.\", \"remains\": \"Nothing for this perspective. The review coordinator merges the perspective reports and issues the round verdict.\", \"next\": \"Coordinator: aggregate perspective reports for this head; no rework is demanded from test-evidence.\", \"decided\": \"No finding for the task's 'operator headings absent' wording vs the implemented 'stays below the visitor block' assertion: literal absence contradicts the untouched-README promise and pass-on-head requirement, and below-the-block matches the registered test_c2 contract (rejected the alternative of failing C1 for wording). Also rejected filing the docstring's 'never the wording' phrase as a trivial finding: pinning exact heading strings is the intended contract semantics and renames must fail.\", \"invariants\": \"README.md must stay untouched by this task. Full suite command 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' stays unfiltered. Module tests.sofa.test_readme_root_content_guard stays registered in the inventory. Pinned ruff select [E4,E9,F] and mypy files src/sofa src/ottoman src/diwan unchanged.\", \"verified\": \"By runner records: C1 module run exit 0 (2 tests OK), full suite 2057/2057 head vs 2055/2055 baseline (delta exactly +2), ruff+mypy exit 0, C1 mutation proof pass at head 61c9c58f. By reading: ordering and below-block assertion logic, fence-skip helper, parents[2] path resolution, absence of removed or edited tests.\", \"assumed\": \"README.md operator sections legitimately exist at head (file untouched), so 'absent' means absent from the leading visitor region. Heading lines outside fences in README.md contain no exact-string collisions from indented code blocks (suite green and green mutation proof support this).\"}}"
+          },
+          "complete": false
         }
       }
     }

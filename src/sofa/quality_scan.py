@@ -28,8 +28,9 @@ def main(argv=None):
         return 2
     try:
         if "--scan" in argv:
-            snapshot = scan_project(Path(root))
-            print(f"quality scan complete: {len(snapshot.get('components') or [])} components")
+            def progress(message):
+                print(f"quality scan: {message}", flush=True)
+            scan_project(Path(root), progress=progress)
             return 0
         if "--review" in argv:
             index = argv.index("--review")

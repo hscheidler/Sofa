@@ -36,6 +36,7 @@ LATEST_FILE = "latest.json"
 REPORT_FILE = "report.md"
 HEATMAP_DIR = "heatmaps"
 REVIEW_STATE_FILE = "review-state.json"
+SCAN_STATUS_FILE = "scan-status.json"
 TREND_MIN_POINTS = 3
 MAX_REVIEW_ISSUES = 10
 MAX_REVIEW_CHARS = 60000
@@ -176,6 +177,39 @@ def _unique_id(base, used):
 
 def _quality_root(repo):
     return Path(repo) / ".sofa" / QUALITY_DIR
+
+
+def _pid_alive(pid):
+    """Whether a recorded scan process still exists; POSIX-only liveness probe."""
+    if type(pid) is not int or pid <= 0 or os.name != "posix":
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def active_scan_status(repo):
+    """The running quality scan record for status, or None when no scan process is alive.
+
+    Both the on-demand CLI and the scheduled compute worker write this file while ``scan_project`` runs,
+    so status can report a scan that does not belong to the controller's worker table too.
+    """
+    path = _quality_root(repo) / SCAN_STATUS_FILE
+    if not path.is_file():
+        return None
+    try:
+        value = _read_json(path)
+    except QualityError:
+        return None
+    if not isinstance(value, dict) or not _pid_alive(value.get("pid")):
+        return None
+    return value
 
 
 def _atomic_write(path, text):
@@ -680,7 +714,24 @@ def _fill_unowned(repo, files, components, origin):
     return components
 
 
-def _load_or_discover_map(repo, files, *, model_call=None, refresh_components=False):
+def _progress(progress, message):
+    if progress is not None:
+        progress(message)
+
+
+def _announce_components(progress, components, origin, source):
+    if progress is None:
+        return
+    ids = [str(component.get("id") or "") for component in components]
+    shown = ", ".join(ids[:20])
+    if len(ids) > 20:
+        shown += f", ... (+{len(ids) - 20} more)"
+    suffix = f": {shown}" if shown else ""
+    _progress(progress, f"found {len(components)} component{'s' if len(components) != 1 else ''} "
+                        f"from {source} ({origin}){suffix}")
+
+
+def _load_or_discover_map(repo, files, *, model_call=None, refresh_components=False, progress=None):
     path = _quality_root(repo) / COMPONENTS_FILE
     warnings = []
     if path.is_file() and not refresh_components:
@@ -707,6 +758,7 @@ def _load_or_discover_map(repo, files, *, model_call=None, refresh_components=Fa
             value = {"schema": SCHEMA, "origin": origin, "components": components,
                      "warnings": [*existing.get("warnings", []), *warnings]}
             _write_json(path, value)
+            _announce_components(progress, components, origin, "existing component map")
             return value
         except QualityError as exc:
             warnings.append(f"existing component map ignored: {exc}")
@@ -715,28 +767,35 @@ def _load_or_discover_map(repo, files, *, model_call=None, refresh_components=Fa
     structural = _structural_components(repo, files)
     origin = "memory"
     components = memory_components
+    source = "project memory"
     if not components:
         origin = "structural"
         components = structural
+        source = "repository structure"
         if model_call is not None:
+            _progress(progress, "grouping files into components with the model")
             try:
                 components = _request_model_components(model_call, repo, files, structural)
                 origin = "model"
+                source = "model grouping"
             except QualityError as exc:
                 warnings.append(f"model component grouping failed, using structural components: {exc}")
+                _progress(progress, f"model component grouping failed; using repository structure: {exc}")
     components = _fill_unowned(repo, files, components, "residual")
     value = {"schema": SCHEMA, "origin": origin, "components": components, "warnings": warnings}
     _write_json(path, value)
+    _announce_components(progress, components, origin, source)
     return value
 
 
-def discover_components(repo, *, model_call=None, refresh=False):
+def discover_components(repo, *, model_call=None, refresh=False, progress=None):
     """Return and persist the component map for the repository."""
     repo = Path(repo)
     files = list_repo_files(repo)
     if not files:
         raise QualityError(f"no source files to map in {repo}")
-    return _load_or_discover_map(repo, files, model_call=model_call, refresh_components=refresh)
+    return _load_or_discover_map(repo, files, model_call=model_call, refresh_components=refresh,
+                                 progress=progress)
 
 
 def _parse_model_json(raw, what="model response"):
@@ -875,7 +934,7 @@ def _infer_observations(component_ids, location, evidence, owners):
     return found
 
 
-def _scan_slices(repo, component_map, owners, files, model_call):
+def _scan_slices(repo, component_map, owners, files, model_call, *, progress=None):
     components = component_map["components"]
     by_id = {c["id"]: c for c in components}
     scannable = [path for path in files if _is_scannable(path)]
@@ -952,16 +1011,21 @@ def _scan_slices(repo, component_map, owners, files, model_call):
     observations = []
     errors = []
     slice_results = []
-    for spec in slices:
+    total_slices = len(slices)
+    for index, spec in enumerate(slices, 1):
         family = spec["family"]
         component_id = spec["component"]
+        scope = spec["scope"]
         file_paths = [entry["path"] for entry in spec["files"]]
+        _progress(progress, f"scanning for smell {family} ({FAMILY_SKILLS[family]}) in {scope} "
+                            f"[{index}/{total_slices}, {len(file_paths)} file{'s' if len(file_paths) != 1 else ''}]")
         try:
             raw = model_call(spec["prompt"])
             value = _parse_model_json(raw, f"smell scan {family}")
         except Exception as exc:  # noqa: BLE001 - one failed slice becomes partial coverage, never a lost scan
             errors.append({"family": family, "component": component_id,
                            "files": file_paths, "error": f"{type(exc).__name__}: {exc}"})
+            _progress(progress, f"smell {family} in {scope} failed: {type(exc).__name__}: {str(exc)[:160]}")
             for path in file_paths:
                 cid = component_id or owner_for.get(path)
                 if cid and (cid, family) in coverage:
@@ -1044,6 +1108,8 @@ def _scan_slices(repo, component_map, owners, files, model_call):
             })
         slice_results.append({"family": family, "component": component_id,
                               "files": len(file_paths), "observations": len(raw_observations)})
+        _progress(progress, f"smell {family} in {scope} finished: {len(raw_observations)} "
+                            f"observation{'s' if len(raw_observations) != 1 else ''}")
 
     for key, cov in coverage.items():
         if cov["files_total"] == 0:
@@ -1381,11 +1447,13 @@ def _strip_private(snapshot):
     return {key: value for key, value in snapshot.items() if not key.startswith("_")}
 
 
-def scan_project(repo, *, now=None, model_call=None, refresh_components=False):
+def scan_project(repo, *, now=None, model_call=None, refresh_components=False, progress=None):
     """Run one quality scan on demand or from the monthly scheduler.
 
     ``model_call`` receives a prompt string and returns a JSON object (or its text). When omitted the
-    configured operator model binding is used.
+    configured operator model binding is used. ``progress``, when supplied, receives short status messages
+    as the scan advances; callers print them to their terminal or step log. The active scan record is
+    written under ``.sofa/quality`` so ``sofa status`` can report scans run outside the controller too.
     """
     repo = Path(repo)
     if not repo.is_dir():
@@ -1395,17 +1463,51 @@ def scan_project(repo, *, now=None, model_call=None, refresh_components=False):
     files = list_repo_files(repo)
     if not files:
         raise QualityError(f"no source files to scan in {repo}")
-    component_map = _load_or_discover_map(repo, files, model_call=model_call,
-                                          refresh_components=refresh_components)
-    owners = _owner_map(files, component_map["components"])
-    scan = _scan_slices(repo, component_map, owners, files, model_call)
-    snapshot = _score_snapshot(repo, revision, component_map, owners, files, scan, now=now)
-    previous, history = _previous_snapshot(repo)
-    _save_snapshot(repo, snapshot)
-    report = render_report(snapshot, _strip_private(previous) if previous else None,
-                           [_strip_private(item) for item in history])
-    _atomic_write(_quality_root(repo) / REPORT_FILE, report)
-    return snapshot
+    status_path = _quality_root(repo) / SCAN_STATUS_FILE
+    status = {"schema": SCHEMA, "pid": os.getpid(), "started_at": _iso(_utc()),
+              "updated_at": _iso(_utc()), "revision": revision, "message": "starting quality scan"}
+
+    def report(message):
+        status["updated_at"] = _iso(_utc())
+        status["message"] = message
+        try:
+            _write_json(status_path, status)
+        except OSError:
+            pass
+        _progress(progress, message)
+
+    def finish_status():
+        try:
+            current = _read_json(status_path)
+            if current.get("pid") == os.getpid():
+                status_path.unlink(missing_ok=True)
+        except (OSError, QualityError):
+            pass
+
+    try:
+        _write_json(status_path, status)
+        report(f"scanning revision {revision[:12]} ({len(files)} source/test files)")
+        component_map = _load_or_discover_map(repo, files, model_call=model_call,
+                                              refresh_components=refresh_components, progress=report)
+        components = component_map["components"]
+        owners = _owner_map(files, components)
+        scan = _scan_slices(repo, component_map, owners, files, model_call, progress=report)
+        observations = scan["observations"]
+        report(f"found {len(observations)} smell observation"
+               f"{'s' if len(observations) != 1 else ''} across {len(scan['slices'])} slices")
+        report(f"scoring {len(components)} component{'s' if len(components) != 1 else ''}")
+        snapshot = _score_snapshot(repo, revision, component_map, owners, files, scan, now=now)
+        previous, history = _previous_snapshot(repo)
+        _save_snapshot(repo, snapshot)
+        report("writing heatmap report")
+        rendered = render_report(snapshot, _strip_private(previous) if previous else None,
+                                 [_strip_private(item) for item in history])
+        _atomic_write(_quality_root(repo) / REPORT_FILE, rendered)
+        report(f"quality scan complete: {len(snapshot.get('components') or [])} components, "
+               f"{len(observations)} observations")
+        return snapshot
+    finally:
+        finish_status()
 
 
 def latest_snapshot(repo):
@@ -1458,12 +1560,12 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
     lowest-quality component, so it is skipped until a snapshot exists. Each fire key is idempotent
     for its window; the items created here are run records only, never finding/work items.
     """
-    from .triggers import TriggersState, fire_key, parse_triggers
+    from .triggers import TRIGGER_KINDS, TriggersState, fire_key, parse_triggers
 
     repo = Path(repo)
     selected = set(processes) if processes is not None else set(QUALITY_PROCESS_ENTRY_STEPS)
     declared = [entry for entry in ((profile.get("scheduling") or {}).get("triggers") or [])
-                if isinstance(entry, dict)]
+                if isinstance(entry, dict) and entry.get("kind") in TRIGGER_KINDS]
     parsed, _diagnostics = parse_triggers(declared)
     time_now = float(now if now is not None else _utc().timestamp())
     dt = _utc(time_now)
