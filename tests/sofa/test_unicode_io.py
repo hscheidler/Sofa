@@ -19,7 +19,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from sofa.project import _read_stdin
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -154,6 +153,8 @@ class ReadStdinTests(unittest.TestCase):
 
             def read(self):
                 raise UnicodeDecodeError("utf-8", b"\xe9", 0, 1, "invalid start byte")
+
+        from sofa.project import _read_stdin  # local: absent at the protection base
 
         with patch.object(sys, "stdin", InvalidStdin()):
             with self.assertRaisesRegex(ValueError, "the issue body on stdin is not valid UTF-8"):
