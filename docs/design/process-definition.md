@@ -671,11 +671,13 @@ The quality processes are implemented in
   review perspectives (`review-architecture`, build/release, journeys, privacy, protocol and
   production-operation perspectives) and files the most impactful refactoring improvements as
   `internal-issues` with structured review evidence for fast-track intake.
-- `daily-quality-scan` queues `quality-review-scan` at 06:00 each day until the next heatmap. It takes the
-  lowest-quality component from the heatmap first and distributes component/class/function/file-level
-  review perspectives over the month, persisting progress in `.sofa/quality/review-state.json`; each
-  finding is filed as a refactoring issue with evidence, or appended to an existing open issue instead of
-  duplicating it.
+- `daily-quality-scan` queues `quality-review-scan` at 06:00 each day until the next heatmap; the first
+  daily review for a newly generated heatmap fires on the next scheduler tick on that UTC day instead of
+  waiting for 06:00, and later components follow at 06:00 on subsequent days. Each run takes the next
+  lowest-quality component from the heatmap and runs every component/class/function/file review perspective
+  for that component together, persisting progress in `.sofa/quality/review-state.json`; related findings
+  can be grouped and deduplicated across perspectives. Each finding is filed as a refactoring issue with
+  evidence, or appended to an existing open issue instead of duplicating it.
 
 Complete review evidence is stored in the issue metadata as `intake_evidence` (and the full review record
 under `quality_review`), so refactoring intake can fast-track from evidence the review already produced.

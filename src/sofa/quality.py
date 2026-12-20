@@ -57,7 +57,7 @@ PROJECT_REVIEW_PERSPECTIVES = (
     "review-protocol-contract",
     "review-protocol-resilience",
 )
-# Component/class/function/file reviews are distributed over the month, lowest heatmap score first.
+# One daily review covers every component/class/function/file perspective for one component, lowest score first.
 AREA_REVIEW_LEVELS = {
     "review-behavior": "component",
     "review-component-design": "component",
@@ -1556,14 +1556,35 @@ def statistics_for_review(repo):
     return {"source": snapshot.get("revision"), "areas": areas, "heatmap": snapshot}
 
 
+def _daily_first_review_due(repo, snapshot, dt):
+    """Whether today's daily review should fire before 06:00 for a freshly generated heatmap."""
+    if not isinstance(snapshot, dict):
+        return False
+    generated = str(snapshot.get("generated_at") or "")
+    try:
+        generated_at = datetime.fromisoformat(generated.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if generated_at.utcoffset() is None or generated_at.astimezone(timezone.utc).date() != dt.date():
+        return False
+    state = _load_review_state(repo)
+    daily = state.get("daily") if isinstance(state.get("daily"), dict) else {}
+    if tuple(daily.get("heatmap") or ()) != _snapshot_identity(snapshot):
+        return True
+    completed = daily.get("completed")
+    return not (isinstance(completed, dict) and completed)
+
+
 def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, now=None):
     """Create run items for due quality schedules: monthly heatmap, project review and daily review.
 
     The profile's named schedule entries are monthly-heatmap (01:00 on the first UTC day),
     monthly-cross-cutting-scan (02:00 on the first UTC day, right after the smell scan) and
     daily-quality-scan (06:00 each day). The daily component review needs a heatmap to choose the
-    lowest-quality component, so it is skipped until a snapshot exists. Each fire key is idempotent
-    for its window; the items created here are run records only, never finding/work items.
+    lowest-quality component, so it is skipped until a snapshot exists. On the UTC day a new heatmap
+    was generated, its first daily review fires immediately at the next scheduler tick instead of
+    waiting for 06:00; later components follow at 06:00 on subsequent days. Each fire key is
+    idempotent for its window; the items created here are run records only, never finding/work items.
     """
     from .triggers import TRIGGER_KINDS, TriggersState, fire_key, parse_triggers
 
@@ -1593,11 +1614,13 @@ def fire_due_quality_scans(store, repo, profile, revision, *, processes=None, no
         monthly = trigger.name.startswith("monthly-")
         if monthly and dt.day != 1:
             continue
-        if (dt.hour, dt.minute) < (hour, minute):
-            continue
-        if "quality-review-scan" in targets and latest_snapshot(repo) is None:
+        snapshot = latest_snapshot(repo) if "quality-review-scan" in targets else None
+        if "quality-review-scan" in targets and snapshot is None:
             # Daily component review is driven by the heatmap; do not invent an untargeted review.
             continue
+        if (dt.hour, dt.minute) < (hour, minute):
+            if not _daily_first_review_due(repo, snapshot, dt):
+                continue
         key = fire_key(str(repo.resolve()), trigger, time_now)
         if state.fired(key):
             continue
@@ -2083,7 +2106,7 @@ def _save_review_state(repo, state):
 
 
 def review_tasks(snapshot):
-    """The daily component-review queue: lowest heatmap quality first, then every area perspective."""
+    """The component-review queue: lowest heatmap quality first, with every area perspective grouped."""
     components = list(snapshot.get("components") or [])
     scored = [c for c in components if isinstance(c.get("score"), (int, float))]
     scored.sort(key=lambda c: (float(c["score"]), str(c.get("id") or "")))
@@ -2156,11 +2179,13 @@ def run_project_review(repo, *, now=None, model_call=None, store=None, perspecti
 
 
 def run_daily_review(repo, *, now=None, model_call=None, store=None):
-    """Run the next scheduled component/class/function/file review from the quality heatmap.
+    """Run every area review perspective for the next lowest-scoring component.
 
-    The task queue is built from the latest heatmap with the lowest-scoring component first; each
-    daily run completes one task and persists progress in .sofa/quality/review-state.json so the
-    work is spread over the month. When the heatmap epoch changes the queue starts again.
+    Components are taken in ascending score order. One daily run reviews one complete component across
+    all component/class/function/file perspectives, so related findings are filed together and can be
+    deduplicated across perspectives. Progress is persisted per perspective in
+    ``.sofa/quality/review-state.json``; an interrupted component resumes at its next missing perspective,
+    and when all components are complete the queue reports ``complete`` until a new heatmap epoch starts.
     """
     repo = Path(repo)
     if not repo.is_dir():
@@ -2178,55 +2203,81 @@ def run_daily_review(repo, *, now=None, model_call=None, store=None):
         state["daily"] = daily
     completed = daily.setdefault("completed", {})
     tasks = review_tasks(snapshot)
-    task = next((item for item in tasks if item["key"] not in completed), None)
-    if task is None:
+    groups, order = {}, []
+    for task in tasks:
+        cid = task["component"]
+        if cid not in groups:
+            groups[cid] = []
+            order.append(cid)
+        groups[cid].append(task)
+    component_id = next((cid for cid in order
+                         if any(task["key"] not in completed for task in groups[cid])), None)
+    if component_id is None:
         state["daily"]["last_run"] = {"at": _iso(_utc(now)), "status": "complete", "issues": []}
         _save_review_state(repo, state)
-        return {"mode": "daily", "status": "complete", "task": None, "filed": [], "reused": [],
-                "leads": 0}
+        return {"mode": "daily", "status": "complete", "component": None, "task": None, "tasks": [],
+                "perspectives": [], "filed": [], "reused": [], "leads": 0}
+    batch = [task for task in groups[component_id] if task["key"] not in completed]
     component = next((c for c in snapshot.get("components") or []
-                      if c.get("id") == task["component"]), {})
+                      if c.get("id") == component_id), {})
     files = list_repo_files(repo)
     owners = _owner_map(files, snapshot.get("components") or [])
-    comp_files = [path for path in files if owners.get(path) == task["component"]]
+    comp_files = [path for path in files if owners.get(path) == component_id]
     if not comp_files:
         # A malformed or old snapshot without path globs: fall back to all component-named paths.
-        comp_files = [path for path in files if task["component"].lower() in path.lower()]
+        comp_files = [path for path in files if component_id.lower() in path.lower()]
     observations = [obs for obs in snapshot.get("observations") or []
-                    if task["component"] in (obs.get("component_ids") or [])]
+                    if component_id in (obs.get("component_ids") or [])]
     priority = [_path_part(obs.get("location")) for obs in observations]
     bundle, _included, _omitted = _review_files_bundle(repo, comp_files, priority_paths=priority)
-    skill_text, skill_hash = _read_review_skill(task["perspective"])
-    prompt = _component_review_prompt(repo, component, task["level"], task["perspective"], skill_text,
-                                      component, observations, comp_files, bundle)
-    value = _parse_model_json(model_call(prompt), f"{task['perspective']} review")
-    issues, leads = _normalize_review_issues(value, perspective=task["perspective"], mode="daily",
-                                             component=task["component"], level=task["level"])
     revision = snapshot.get("revision") or revision_of(repo)
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision or ""):
         revision = revision_of(repo)
-    filed = []
-    reused = []
-    for issue in issues:
-        record = _file_review_issue(repo, store, issue, perspective=task["perspective"], mode="daily",
-                                    component=task["component"], level=task["level"],
-                                    revision=revision, snapshot=snapshot)
-        (reused if record["reused"] else filed).append(record)
-    completed[task["key"]] = {
-        "completed_at": _iso(_utc(now)),
-        "component": task["component"],
-        "perspective": task["perspective"],
-        "level": task["level"],
-        "skill_hash": skill_hash,
-        "filed": [row["id"] for row in filed],
-        "reused": [row["id"] for row in reused],
-        "leads": leads,
-    }
+    filed_all, reused_all, perspective_summaries = [], [], []
+    leads_total = 0
+    for task in batch:
+        skill_text, skill_hash = _read_review_skill(task["perspective"])
+        prompt = _component_review_prompt(repo, component, task["level"], task["perspective"], skill_text,
+                                          component, observations, comp_files, bundle)
+        value = _parse_model_json(model_call(prompt), f"{task['perspective']} review")
+        issues, leads = _normalize_review_issues(value, perspective=task["perspective"], mode="daily",
+                                                 component=component_id, level=task["level"])
+        filed, reused = [], []
+        for issue in issues:
+            record = _file_review_issue(repo, store, issue, perspective=task["perspective"], mode="daily",
+                                        component=component_id, level=task["level"],
+                                        revision=revision, snapshot=snapshot)
+            (reused if record["reused"] else filed).append(record)
+        completed[task["key"]] = {
+            "completed_at": _iso(_utc(now)),
+            "component": component_id,
+            "perspective": task["perspective"],
+            "level": task["level"],
+            "skill_hash": skill_hash,
+            "filed": [row["id"] for row in filed],
+            "reused": [row["id"] for row in reused],
+            "leads": leads,
+        }
+        filed_all.extend(filed)
+        reused_all.extend(reused)
+        leads_total += leads
+        perspective_summaries.append({
+            "perspective": task["perspective"], "level": task["level"],
+            "filed": len(filed), "reused": len(reused), "leads": leads,
+        })
+        state["daily"]["last_run"] = {
+            "at": _iso(_utc(now)), "status": "in_progress", "component": component_id,
+            "perspective": task["perspective"], "filed": [row["id"] for row in filed],
+            "reused": [row["id"] for row in reused], "leads": leads,
+        }
+        _save_review_state(repo, state)
     state["daily"]["last_run"] = {
-        "at": _iso(_utc(now)), "status": "completed", "task": task["key"],
-        "filed": [row["id"] for row in filed], "reused": [row["id"] for row in reused],
-        "leads": leads,
+        "at": _iso(_utc(now)), "status": "completed", "component": component_id,
+        "perspectives": [row["perspective"] for row in perspective_summaries],
+        "filed": [row["id"] for row in filed_all], "reused": [row["id"] for row in reused_all],
+        "leads": leads_total,
     }
     _save_review_state(repo, state)
-    return {"mode": "daily", "status": "completed", "task": task, "filed": filed,
-            "reused": reused, "leads": leads}
+    return {"mode": "daily", "status": "completed", "component": component_id,
+            "task": batch[0], "tasks": batch, "perspectives": perspective_summaries,
+            "filed": filed_all, "reused": reused_all, "leads": leads_total}
