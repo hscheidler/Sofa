@@ -35,6 +35,9 @@ def settings(repo):
 
 
 def _git(repo, *args, check=True):
+    if args and args[0] == "push":
+        if any(token in ("--force", "-f") or str(token).startswith("--force-with-lease") for token in args[1:]):
+            raise Refused("force push is forbidden: remote history may only advance fast-forward")
     try:
         proc = subprocess.run(
             ['git', '-C', str(repo), *args],

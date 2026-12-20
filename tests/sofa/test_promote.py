@@ -3875,5 +3875,112 @@ class RefreshMainTests(unittest.TestCase):
         self.assertEqual(asked, ["rebase-merge", "rebase-apply"])
 
 
+class DemandTiedAlreadyAddressedTests(unittest.TestCase):
+    """C2: addressed marking is tied to the finding's own demand, never to guard proximity.
+
+    A live guard's mutation path is one of the change's own source files, so a bare file match
+    would silence every finding located there - including the finding that reports the defect.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        (root / "src" / "sofa").mkdir(parents=True)
+        (root / "src" / "sofa" / "a.py").write_text("APPLIED\n", encoding="utf-8")
+        self.worker = Promoter.__new__(Promoter)
+
+    def guards(self):
+        return [{"criterion": "c5", "case": "test_provided_signature_beats_a_64_hex_cause",
+                 "path": "tests/sofa/test_delivery.py",
+                 "mutation": {"path": "src/sofa/a.py", "old": "APPLIED", "new": "x"}}]
+
+    def marked(self, found):
+        return Promoter.mark_addressed_at_head(self.worker, found, self.guards(), self.tmp.name, "HEAD0")
+
+    def test_an_unrelated_open_finding_in_a_guarded_file_stays_open(self):
+        # The negative sensor: no guard/mutation demand and no criterion reference, so sharing the
+        # live guard's file is not evidence and the finding keeps forcing rework.
+        found = {**finding("major"), "location": "src/sofa/a.py:1", "status": "open",
+                 "fix": "guard the empty case in src/sofa/a.py"}
+        out = self.marked(found)
+        self.assertEqual(finding_status(out), "open")
+        self.assertNotIn("deduped", out)
+        self.assertEqual(Promoter.route_review(self.worker, {"k": out}, {"p": "LGTM"}), "rework")
+
+    def test_a_finding_that_only_names_the_guarded_case_in_prose_stays_open(self):
+        found = {**finding("major"), "location": "src/sofa/a.py:1",
+                 "fix": "make test_provided_signature_beats_a_64_hex_cause pass"}
+        self.assertEqual(finding_status(self.marked(found)), "open")
+
+    def test_an_explicit_reviewer_open_status_is_never_overwritten(self):
+        found = {**finding("major"), "status": "open", "demands_guard": "c5"}
+        out = self.marked(found)
+        self.assertEqual(out.get("status"), "open")
+        self.assertNotIn("deduped", out)
+
+    def test_a_consumed_demanded_preimage_marks_addressed(self):
+        # The demanded fix landed: its declared live guard exists and its preimage is gone at head.
+        found = {**finding("major"), "demands_guard": "c5",
+                 "mutation": {"path": "src/sofa/a.py", "old": "NOT-PRESENT", "new": "x"}}
+        out = self.marked(found)
+        self.assertEqual(finding_status(out), "addressed")
+        self.assertTrue(out.get("deduped"))
+
+    def test_a_consumed_preimage_without_a_declared_guard_stays_open(self):
+        # A bare preimage is not a demand: only its declared live guard ties it to this finding.
+        found = {**finding("major"), "mutation": {"path": "src/sofa/a.py", "old": "NOT-PRESENT",
+                                                  "new": "x"}}
+        self.assertEqual(finding_status(self.marked(found)), "open")
+
+    def test_a_still_applying_demanded_preimage_stays_open(self):
+        # The demanded fix was not applied: its preimage is still at head. The old stale_guards
+        # reading of this state called it addressed, which is the inverted polarity this pins.
+        found = {**finding("major"), "guard": {"path": "src/sofa/a.py", "old": "APPLIED", "new": "x"}}
+        self.assertEqual(finding_status(self.marked(found)), "open")
+
+    def test_a_missing_or_unreadable_demanded_target_stays_open(self):
+        for path in ("src/sofa/gone.py", "../escape.py", "/etc/hostname"):
+            with self.subTest(path=path):
+                found = {**finding("major"), "mutation": {"path": path, "old": "APPLIED", "new": "x"}}
+                self.assertEqual(finding_status(self.marked(found)), "open")
+
+    def test_a_declared_criterion_marks_addressed_only_when_that_guard_is_live(self):
+        self.assertEqual(finding_status(self.marked({**finding("major"), "demands_guard": "c5"})),
+                         "addressed")
+        self.assertEqual(finding_status(self.marked({**finding("major"), "demands_guard": "c9"})),
+                         "open")
+        stale = [{**g, "stale": True} for g in self.guards()]
+        self.assertEqual(finding_status(Promoter.mark_addressed_at_head(
+            self.worker, {**finding("major"), "demands_guard": "c5"}, stale, self.tmp.name, "HEAD0")),
+            "open")
+
+
+class StoredSignatureEchoContractTests(unittest.TestCase):
+    """C1 boundary: a prior keyed before this change stays matched through the echo requirement.
+
+    Stored keys were digested over raw text, so the canonical digest cannot recompute them. The
+    reviewer contract requires a restatement to be reported under its original signature, and
+    `finding_signature` honours a 64-hex stored key byte-exact, so a pre-change key keeps its own
+    identity across the boundary instead of reading as a newcomer.
+    """
+
+    def test_the_reviewer_contract_requires_echoing_the_stored_signature(self):
+        from sofa.delivery import DELIVERY_CONTRACTS
+
+        contract = DELIVERY_CONTRACTS["adversarial-review"]
+        self.assertIn("match each one you still see to its original signature", contract)
+        self.assertIn("never a rephrased new one", contract)
+
+    def test_an_echoed_stored_key_survives_the_canonical_digest(self):
+        from sofa.delivery import review_result
+
+        stored = {**finding("major"), "signature": "b" * 64, "cause": "b" * 64,
+                  "location": "a.py reworded at head"}
+        verdict, findings = review_result({"p": report("reject", [stored])}, ["p"])
+        self.assertEqual(verdict, "reject")
+        self.assertEqual(list(findings), ["b" * 64])
+
+
 if __name__ == "__main__":
     unittest.main()
