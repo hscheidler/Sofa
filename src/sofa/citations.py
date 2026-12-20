@@ -10,8 +10,10 @@ refusals: a caller that must not publish an unchecked citation cannot read
 "could not check" as "nothing wrong".
 
 Limits (documented, not bugs): a token with no ``/`` and no known file suffix
-is not treated as a citation, and a dotted symbol only has its first component
-verified against module-level names.
+is not treated as a citation, nor is an extension-only token or a bare basename
+that matches several files in the tree (a shared name such as ``SKILL.md`` names
+a kind, not one path); a dotted symbol only has its first component verified
+against module-level names.
 """
 
 from __future__ import annotations
@@ -32,6 +34,8 @@ _EXEMPT_PREFIXES = (
     ".sofa/issues",
     ".sofa/history",
     ".sofa/attachments",
+    # Operator state is described in prose as private/operator.json, never a repository path.
+    "private",
 )
 _SUFFIXES = frozenset(
     {
@@ -99,6 +103,10 @@ def _normalize_token(token: str) -> str | None:
     path, sep, rest = token.partition(":")
     if "%" in path:
         path = urllib.parse.unquote(path)
+    if path.startswith("/source/"):
+        path = path[len("/source/"):]
+    while path.startswith("./"):
+        path = path[2:]
     if re.search(r"N{3,}|X{3,}|<[^>]+>|\{[^}]+\}", path):
         return None
     return path + (":" + rest if sep else "")
@@ -108,8 +116,9 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     """A relative slash word-pair such as try/except or controller/log is prose, not a file citation.
 
     A token naming a real existing path without an extension stays a citation; dotfiles, relative
-    traversals, extensions and absolute paths keep their strict review (so x/.git/config and /etc/passwd
-    still refuse)."""
+    traversals, known file extensions and absolute paths keep their strict review (so x/.git/config and
+    /etc/passwd still refuse). A slash-separated class names such as ValueError/OSError/yaml.YAMLError
+    carry dots without a known file suffix and stay prose."""
     if path.startswith("/api/"):
         return True
     if path.startswith("/") and path.count("/") == 1:
@@ -120,7 +129,8 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     if not parts or any(part in ("", ".", "..", ".git") for part in parts):
         return False
     last = parts[-1]
-    if "." in last:
+    suffix = last.rsplit(".", 1)[1].lower() if ("." in last and not last.startswith(".")) else ""
+    if suffix in _SUFFIXES or any(part.startswith(".") for part in parts):
         return False
     full = os.path.join(tree, path.rstrip("/"))
     try:
@@ -173,8 +183,9 @@ def _is_citation(token: str) -> bool:
     if "/" in token:
         return True
     path = token.partition(":")[0]
-    _, dot, suffix = path.rpartition(".")
-    return bool(dot) and suffix.lower() in _SUFFIXES
+    stem, dot, suffix = path.rpartition(".")
+    # An extension-only token such as `.py` is prose about a file kind, not a path claim.
+    return bool(stem) and bool(dot) and suffix.lower() in _SUFFIXES
 
 
 def _is_exempt(path: str) -> bool:
@@ -216,9 +227,16 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
         # aborting the scan the module promises never to raise out of.
         return ABSENT_PATH + token
     if not found:
-        resolved = _unique_basename(tree, path) if "/" not in path else _unique_suffix(tree, path)
-        if resolved is None and "/" in path:
-            resolved = _unique_basename(tree, path.rsplit("/", 1)[-1])
+        if "/" not in path:
+            matches = _basename_matches(tree, path)
+            if len(matches) > 1:
+                # A shared basename such as SKILL.md names a file kind, not one path claim.
+                return ""
+            resolved = matches[0] if matches else None
+        else:
+            resolved = _unique_suffix(tree, path)
+            if resolved is None:
+                resolved = _unique_basename(tree, path.rsplit("/", 1)[-1])
         if resolved is not None:
             path = resolved
             full = os.path.join(tree, path)
@@ -227,8 +245,10 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
         if path.startswith("tests/") or path.startswith(".sofa/memory/"):
             return ""
         return ABSENT_PATH + token
-    if rest.startswith(":"):
-        rest = rest[1:]
+    rest = rest.strip(":")
+    if rest.startswith("~") and _RANGE_RE.match(rest[1:].strip()):
+        # A tilde-prefixed range is an approximate line hint, not a symbol name.
+        return ""
     is_range = bool(rest) and bool(_RANGE_RE.match(rest))
     is_symbol = bool(rest) and not is_range and path.endswith(".py")
     if not (is_range or is_symbol):
@@ -256,9 +276,13 @@ def _walk_files(tree: str):
             yield (name if rel_root == "." else rel_root + "/" + name)
 
 
+def _basename_matches(tree: str, name: str) -> list[str]:
+    return [rel for rel in _walk_files(tree) if rel.rsplit("/", 1)[-1] == name]
+
+
 def _unique_basename(tree: str, name: str) -> str | None:
     """The single tree-relative path with this basename, or None when absent or ambiguous."""
-    matches = [rel for rel in _walk_files(tree) if rel.rsplit("/", 1)[-1] == name]
+    matches = _basename_matches(tree, name)
     return matches[0] if len(matches) == 1 else None
 
 
