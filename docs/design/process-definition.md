@@ -856,7 +856,8 @@ runner described by [config/process/README.md](../../config/process/README.md).
 | Knob | Where it is read | Documented value | Enforced today |
 | --- | --- | --- | --- |
 | Ledger slot (`per-item`, not global) | claim query in `sofa/ledger.py` | one active run per item, plus one slot per classifier | yes |
-| `scheduling.concurrency.per_project` | read by `concurrency()` (`sofa/controller.py:112`), passed as `SOFA_MAX_WORKERS` (`sofa/controller.py:759`), consumed by `Controller.max_workers` = `max(1, env SOFA_MAX_WORKERS or 1)` (`sofa/controller.py:377`), which gates the claim loop at `sofa/controller.py:512` | Sofa 12; Chufu 1 | yes — the only knob the controller reads |
+| `scheduling.concurrency.per_project` | read by `concurrency()` in `src/sofa/controller.py` (summed with `classifier` into `SOFA_MAX_WORKERS`), consumed by `Controller.max_workers` = `max(1, env SOFA_MAX_WORKERS or 1)`, which gates the claim loop | Sofa 12; Chufu 1 | yes — worker caps; catalog caps are read separately for route admission |
+| `classifier` | `concurrency_limits` in `src/sofa/controller.py`; `Controller.classifier_max` (raised to the size of the configured classification pool) | Sofa 4; Chufu 1 | yes — dedicated classifier slots |
 | `per_queue` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa 12; Chufu 1 | declared and validated only |
 | `per_provider` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: strata 4, copilot 1; Chufu 1 | declared and validated only |
 | `per_resource` | `profile.validate_profile` (`src/sofa/profile.py`) | Sofa: git_host 12; Chufu 1 | declared and validated only |
