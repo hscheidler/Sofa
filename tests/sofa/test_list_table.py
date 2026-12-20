@@ -106,3 +106,20 @@ class ListTableTests(unittest.TestCase):
             self.assertIn(NOTE, probe.stderr)
             self.assertIn("sofa-a", probe.stdout)
             self.assertNotIn(HEADER, probe.stdout)
+
+    def test_table_path_reads_the_store_without_writing(self):
+        from sofa import controller, project, tasklist
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _store(tmp)
+            (repo / ".sofa" / "project.json").write_text(PROJECT_JSON, encoding="utf-8")
+            _run("list", str(repo), cwd=repo)  # prime store construction
+            before = _issues_bytes(repo)
+            with mock.patch.object(sys, "argv", ["sofa", "list", str(repo)]), \
+                 mock.patch.object(controller, "workflow", return_value=dict(STEPS)), \
+                 mock.patch.object(tasklist, "build_queue", return_value=[dict(ROW)]):
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with redirect_stdout(stdout), redirect_stderr(stderr):
+                    code = project.main()
+            self.assertEqual(code, 0, stderr.getvalue())
+            self.assertIn(HEADER, stdout.getvalue())
+            self.assertEqual(before, _issues_bytes(repo), "sofa list must not write to the store")
