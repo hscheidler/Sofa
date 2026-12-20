@@ -60,7 +60,9 @@ class DeclaredGuardPathTests(unittest.TestCase):
                     tree, head,
                     [{"path": "tests/test_a.py", "old": "DECLARED = 1", "new": "CHANGED = 3"}],
                     (), guards=True, guard_paths=())
-            self.assertIn("protection may only add new tests", str(caught.exception))
+            # The refusal states both allowances now: adding new tests, and repairing a declared guard path.
+            self.assertIn("protection may only add new tests or repair a declared guard path",
+                          str(caught.exception))
 
     def test_guards_mode_still_admits_a_brand_new_test_file(self):
         from sofa.delivery import commit_edits

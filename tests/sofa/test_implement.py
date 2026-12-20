@@ -166,7 +166,7 @@ class ProtectContractTests(unittest.TestCase):
         # commit_edits now also permits rewriting an existing test-tree path the task declared as a guard, so
         # the contract the protection step reads must state the widened set: an understated permission makes
         # that step refuse a legitimate repair turn.
-        self.assertIn("declares as a guard", sentence)
+        self.assertIn("as a guard for a criterion", sentence)
         self.assertIn("rewritten in place", sentence)
 
 
@@ -185,8 +185,13 @@ class GuardRepairWiringTests(unittest.TestCase):
         # The wired call wraps across two lines at head, so pin it on whitespace-normalized
         # text: a single-line needle breaks on formatting alone and then senses nothing.
         flat = " ".join(source.split())
-        self.assertIn("guards=True, guard_paths=guard_repair_paths(guards))", flat)
+        self.assertIn("guards=True, guard_paths=guard_repair_paths(guards)", flat)
+        self.assertIn("expanded=expanded_paths)", flat)                # scope expansions still forwarded
         self.assertIn("commit_edits(tree, head, edits, scope)", flat)   # implement stays blocked
+        # The repair set is computed from the validated guard declarations, never from a model-declared
+        # production path, and the delivery pre-check consults that same set before applying edits.
+        self.assertIn("repairable = guard_repair_paths(", flat)
+        self.assertIn("path not in repairable", flat)
 
     def test_the_wired_repair_rewrites_a_declared_guard_and_refuses_an_undeclared_edit(self):
         from sofa.delivery import commit_edits, guard_repair_paths
