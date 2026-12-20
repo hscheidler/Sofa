@@ -2023,6 +2023,7 @@ class RejectedHeadSurvivabilityTests(unittest.TestCase):
         self.assertEqual(mc.get("rejected_head"), "OURS0")
         self.assertEqual(mc.get("theirs"), "THEIRS0")
         self.assertEqual(mc.get("paths"), ["src/sofa/x.py"])
+        self.assertEqual(mc.get("round"), 1)
 
     def test_a_refused_forge_merge_keeps_the_rejected_record(self):
         # Same contract on the refusal exit: a clean local trial merge keeps the generic
@@ -2035,6 +2036,7 @@ class RejectedHeadSurvivabilityTests(unittest.TestCase):
         mc = m["impl"]["merge_conflict"]
         self.assertEqual(mc.get("outcome"), "rejected")
         self.assertEqual(mc.get("rejected_head"), "OURS0")
+        self.assertEqual(mc.get("round"), 1)
 
 
 class TestFileStubPins(unittest.TestCase):
