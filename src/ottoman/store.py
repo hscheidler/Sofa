@@ -383,7 +383,24 @@ class Tracker:
 
     def _records(self):
         for path in sorted(self.issues.glob("*.md")):
-            front, body = _split_master(path.read_text(encoding="utf-8"))
+            # A master that cannot be read - invalid UTF-8, missing front matter, malformed YAML - is named by
+            # reconcile() and left on disk as evidence. Every sweep that walks the store (list, ready, claim,
+            # reap, snapshot) must survive it too, and the record must not vanish from the listing: it is held
+            # for a person when its state half survives, and skipped when there is no state half to hold.
+            # Same catch as reconcile()'s loop head: UnicodeDecodeError and IssueError are ValueErrors, and
+            # malformed YAML raises yaml.YAMLError, which is not one and must be caught explicitly.
+            try:
+                front, body = _split_master(path.read_text(encoding="utf-8"))
+            except (ValueError, OSError, yaml.YAMLError):
+                # Hold the damaged record on the read side: nothing on disk is rewritten, so reconcile's
+                # evidence stays byte-identical, yet the record still lists for a person while a ready or
+                # claim sweep skips it, and the hold is what the sibling damage branches carry. A damaged
+                # master whose state half is gone has no record to hold, so it is skipped, never listed
+                # under an id no file agrees with. The stem names the record without parsing the master.
+                stem = Path(path).stem
+                if self._state_path(stem).is_file():
+                    yield self._record({"id": stem}, {"id": stem, "labels": [PARK]}, "")
+                continue
             # A state file that cannot be parsed is named by reconcile() and left on disk as evidence. Every
             # sweep that walks the store (list, ready, claim, reap, snapshot) must survive it too: one damaged
             # file must not abort the caller, and the issue must not disappear from the listing either, because
