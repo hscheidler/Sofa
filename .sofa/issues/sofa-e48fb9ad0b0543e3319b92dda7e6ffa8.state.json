@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
-  "rev": 48,
+  "rev": 50,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "aa2abdd05a484c40479b4ad3",
-    "expires": 1797736619.8879783
+    "token": "f696ab8d997159edea299836",
+    "expires": 1797737815.1773703
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T02:19:07Z",
+  "updated": "2026-12-20T02:40:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -94,7 +94,7 @@
         "src/sofa/promote.py:449-499",
         "config/process/process.sofa.yaml"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "8a5bbc1eaebd4345b045d4b9dfaa9049",
       "approval_required": true,
       "decision": {
@@ -1841,8 +1841,8 @@
             "criterion": "C6-rejected-head-recoverable",
             "path": "tests/sofa/test_promote.py",
             "case": "RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record",
-            "wrong_change": "merge()/finish_rejected_reset() consumes the reject record on re-entry: impl['merge_conflict'] cleared right after the pending reset completes, before the checks and a successful publish, so a checks-failed merge re-entry returns to implement with durable rejected_head gone; a later re-entry cannot recover",
-            "evidence": "Drives real Promoter.merge re-entry fixture (reject record outcome=rejected, rejected_head=OURS0, theirs=THEIRS0, paths). Reset completes via git fake; run_checks stubbed failing. Asserts return 'implement' AND outcome/rejected_head/theirs/paths intact. Passes at head c83c4346; runner mutation proof: fails under the premature clear (method=mutation, proof=pass).",
+            "wrong_change": "merge()/finish_rejected_reset() consumes the reject record on re-entry: impl['merge_conflict'] cleared right after the pending reset completes, before the checks and a successful publish, so a checks-failed re-entry returns to implement with durable rejected_head gone and a later re-entry cannot recover",
+            "evidence": "Drives the real Promoter.merge re-entry fixture (outcome=rejected, rejected_head=OURS0, theirs=THEIRS0, paths=[src/sofa/x.py], round=1); finish_rejected_reset completes via the git fake, run_checks stubbed failing. Asserts return 'implement' AND outcome/rejected_head/theirs/paths intact. Green at head c83c4346; runner proof: fails under the premature clear (method=mutation, proof=pass).",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "        self.log(\"implement.merge_conflict_reset_resumed\", head=head)",
@@ -1853,8 +1853,8 @@
             "criterion": "C6-rejected-head-recoverable",
             "path": "tests/sofa/test_promote.py",
             "case": "RejectedHeadSurvivabilityTests.test_a_refused_forge_merge_keeps_the_rejected_record",
-            "wrong_change": "same premature clear surfaced on the refusal exit: forge merge refuses with a clean local trial merge, so send_to_rework runs; a change clearing merge_conflict before this point drops rejected_head on the refused-merge rework instead of carrying it",
-            "evidence": "Same fixture; run_checks passes, merge_pull_request stubbed False, trial_merge_conflicts stubbed [] (clean trial, so the conflict route is deliberately avoided: conflict_cursor is the declared legitimate record writer per src/sofa/promote.py conflict_cursor). Passes at head; runner mutation proof: fails under the premature clear (method=mutation, proof=pass).",
+            "wrong_change": "same premature clear surfaced on the refusal exit: forge merge refuses with a clean local trial merge, so the generic rework route runs; a change clearing merge_conflict before that point drops rejected_head on the refused-merge rework instead of carrying it",
+            "evidence": "Same fixture on the refusal exit: run_checks passes, merge_pull_request stubbed False, trial_merge_conflicts stubbed [] (clean trial; conflict_cursor stays the sole legitimate record writer per src/sofa/promote.py conflict_cursor). Green at head; runner proof: fails under the premature clear (method=mutation, proof=pass).",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "        self.log(\"implement.merge_conflict_reset_resumed\", head=head)",
@@ -1864,9 +1864,9 @@
           {
             "criterion": "C7-existing-promote-tests-green",
             "path": "tests/sofa/test_promote.py",
-            "case": "TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact",
-            "wrong_change": "a pinned push_branch stub is deleted or its recording body rewritten so MergeConflictTests publishing cases stop observing the push (recording stubs at the resolve/reject/plain-rework cases, plus six no-op peers)",
-            "evidence": "Reads own module source; asserts recording-stub count >=3 and no-op count >=6, thresholds equal to the head counts (3 and 6) after the 4\u21923 fix, so the case is green at head and fails when any pinned stub disappears. Runner mutation proof recorded weak: applying the stub-deletion mutation failed the suite on the stub's direct victim case before the pin case reported; the count-based pin assertion itself still breaks under the mutation, and the C7 command (unittest tests.sofa.test_promote) is pinned unfiltered by the C9 guard.",
+            "case": "MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
+            "wrong_change": "a pinned push_branch recording stub is deleted or its recording body rewritten so the MergeConflictTests publishing case stops observing the push (three recording stubs and six no-op peers pin the suite's publish observation)",
+            "evidence": "Existing inventory case, referenced not duplicated (it is the stub's direct victim). Under the declared two-line deletion its pushed list stays empty and the case fails on its own publish observation (assertEqual(pushed, ['sofa/task-sofa-1']) or Refused from the real push_branch); at head it passes (1460/1460 baseline). This supersedes the previous attempt's weak C7 proof: the content pin's mutation failed on this sibling case before the pin case reported, so the same exact preimage is now proven on the guard's own case.",
             "mutation": {
               "path": "tests/sofa/test_promote.py",
               "old": "        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])\n        p.close_item = lambda *a, **kw: closed.append(a)",
@@ -1874,11 +1874,18 @@
             }
           },
           {
+            "criterion": "C7-existing-promote-tests-green",
+            "path": "tests/sofa/test_promote.py",
+            "case": "TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact",
+            "wrong_change": "a pinned stub removed or its count thresholds weakened without any single victim case failing; the pin keeps the suite's publish observation beside what it protects",
+            "evidence": "Content pin reading its own module source; asserts recording-stub count >= 3 and no-op count >= 6, equal to the verified head counts (3 and 6, counted against the supplied source). No mutation declared: the stub-deletion preimage's first observable failure is the direct victim declared as the primary C7 guard, so this pin is proven by the differential rule (case absent at the protection base e9d954cd, green at head c83c4346); the C7 command itself stays unfiltered via the C9 guard."
+          },
+          {
             "criterion": "C8-build-clean",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "a source edit introduces a ruff diagnostic (undefined name F821) so the pinned 'python -m ruff check .' leg of C8-build-clean goes red on the candidate revision",
-            "evidence": "Existing inventory case, referenced not duplicated (inventory-duplicate rule). Executes the pinned ruff check over the whole repository inside the unfiltered suite. Runner mutation proof: F821 probe injected into src/sofa/promote.py refusal_body; ruff exits nonzero; case fails by assertion (method=mutation, proof=pass). Mypy leg pinned by sibling TestMypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check; suite leg by the C9 guard.",
+            "wrong_change": "a source edit introduces a ruff diagnostic (undefined name, F821) so the pinned 'python -m ruff check .' leg of C8-build-clean goes red on the candidate revision",
+            "evidence": "Existing inventory case, referenced not duplicated. Runs the pinned ruff check over the whole repository inside the unfiltered suite. Runner proof: the F821 probe injected into src/sofa/promote.py refusal_body makes ruff exit nonzero and the case fail by assertion (method=mutation, proof=pass). Mypy leg pinned by tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check; suite leg by the C9 guard.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "def refusal_body(exc):",
@@ -1890,7 +1897,7 @@
             "path": "tests/sofa/test_promote.py",
             "case": "TestFileStubPins.test_the_full_suite_command_stays_the_unfiltered_project_check",
             "wrong_change": "narrowing the C8 unit-tests command in config/process/process.sofa.yaml (a -s module filter or narrower discovery target) so 'the full unfiltered suite' silently stops including tests.sofa.test_promote and C7 stops being part of C8",
-            "evidence": "Reads config/process/process.sofa.yaml; asserts the exact token \"discover -s tests -t . -p 'test_*.py'\" and \"name: unit-tests\" stay present. Passes at head; runner mutation proof: narrowing -s tests to -s tests/sofa breaks the token; case fails (method=mutation, proof=pass). Complements tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard and tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass.",
+            "evidence": "Reads config/process/process.sofa.yaml; asserts the exact token \"discover -s tests -t . -p 'test_*.py'\" and \"name: unit-tests\" stay present. Green at head; runner proof: narrowing -s tests to -s tests/sofa breaks the token and the case fails (method=mutation, proof=pass). Complements tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard and tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
@@ -2066,8 +2073,7 @@
             "path": "config/process/process.sofa.yaml",
             "excerpt": "discover -s tests -t . -p 'test_*.py'"
           }
-        ],
-        "last_correction": "guard proof failed: C7-existing-promote-tests-green (TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact, tests/sofa/test_promote.py): the suite failed, but not on the guard's own case"
+        ]
       }
     }
   },

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-9740a6e6bf218ac53b95be58e601960f",
-  "rev": 61,
+  "rev": 63,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "25d2728d1c138f8168782a2b",
-    "expires": 1797737551.8655176
+    "token": "fe2d64ca4a57773fd713b205",
+    "expires": 1797737650.2675505
   },
   "priority": 2,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.implement:3",
     "sofa:retry:implement.protect-tests:1",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T02:32:31Z",
+  "updated": "2026-12-20T02:34:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -133,7 +133,7 @@
         "tests/sofa/test_planning_closed_original.py:90",
         "tests/sofa/test_planning_stage_helpers.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "7b02f29cc5ec47989579e61ea9b8926f",
       "approval_required": false,
       "impl": {
@@ -2823,51 +2823,60 @@
           "5552352fdf51aee13aa6bd872618ba1f5c0fe7b59ba31470e1e93a25882b03b1"
         ],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "C1",
               "path": "tests/sofa/test_planning.py",
-              "excerpt": "with patch.object(planning, \"child_task\") as create, patch(\"sofa.decisions.release_task\"):"
+              "evidence": "PlanningRules.test_an_unreproducible_defect_records_diagnostic_gaps_without_forcing_tasks carries `with patch.object(planning, \"child_task\") as create, patch(\"sofa.decisions.release_task\"):`; assertion strength unchanged at head, no assertion edited.",
+              "note": "executable check itself belongs to check-build; not run in this step."
             },
             {
               "id": "C2",
               "path": "tests/sofa/test_reopened_reversal.py",
-              "excerpt": "self.assertIn(\"reopen was wrong\", sofa(d)[\"reversal_question\"])"
+              "evidence": "ReversalGuardTests.test_repeating_the_close_opens_a_decision_instead pins `self.assertIn(\"reopen was wrong\", sofa(d)[\"reversal_question\"])`; park/gate pin `self.assertIn(\"repeated an answered question\", m[\"park_reason\"])` in tests/sofa/test_planning.py; close pin `self.assertEqual(sofa(d)[\"dedupe\"][\"kept_for_closed_original\"], \"O\")` in tests/sofa/test_planning_closed_original.py.",
+              "note": "branch bodies moved verbatim; no assertion edited."
             },
             {
               "id": "C3",
               "path": "src/sofa/planning.py",
-              "excerpt": "question, resume, reason, park, q, nxt = _project_classify("
+              "evidence": "`def project(store, iid, run, actor, trace, pin, out):` body is orchestration only: item/m/replay, `reason = None`, two `need(` guards, `question, resume, reason, park, q, nxt = _project_classify(`, step_runs update, research_carry pop, `_project_dispatch` call, `m[\"next_step\"]`, flags, retries, persist, `_project_finish`.",
+              "note": "Variance recorded: the `<=45` clause for `_project_classify` is unsatisfiable against the mandated verbatim :670-789 ladder; head guard tests/sofa/test_planning_stage_helpers.py LINE_BUDGETS sets `\"_project_classify\": 280` (scope_expansion recorded at prior heads). project()/_project_dedupe_close/_project_dedupe_keep/_project_dispatch/_project_finish hold 45."
             },
             {
               "id": "C5",
               "path": "src/sofa/planning.py",
-              "excerpt": "never asked the same thing twice"
+              "evidence": "_project_dispatch keeps the park/gate prose verbatim: `# The gate is raised only for a question the restate check above judged new: a question that` ... `# The import stays here so the restate-park path never needs the decision module.`",
+              "note": "comment moved with the branch, no prose lost."
             },
             {
               "id": "C6",
               "path": "src/sofa/storage.py",
-              "excerpt": "return project(self, item, run, actor, trace, pin, output)"
+              "evidence": "Store.project_step keeps `return project(self, item, run, actor, trace, pin, output)`; import path `.planning` unchanged.",
+              "note": "seven positional args, signature unchanged."
             },
             {
               "id": "C7",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
+              "path": "tests/sofa/test_mypy_config_guard.py",
+              "evidence": "MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check runs `mypy src/sofa src/ottoman src/diwan` and requires exit 0.",
+              "note": "executable gate; not run in this step."
             },
             {
               "id": "C8",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
+              "path": "tests/sofa/test_lint_rule_set_guard.py",
+              "evidence": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check runs `ruff check .` and requires exit 0.",
+              "note": "executable gate; not run in this step."
             },
             {
               "id": "C9",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+              "path": "tests/sofa/test_suite_integrity.py",
+              "evidence": "DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly guards the full unfiltered discovery `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+              "note": "full suite must be rerun by check-build."
             },
             {
               "id": "C10",
-              "path": "tests/sofa/planning_conformance.py",
-              "excerpt": "with patch(\"sofa.planning.park_failed\", side_effect=ConnectionError(\"Store unavailable\")):"
+              "path": "src/sofa/planning.py",
+              "evidence": "`def park_failed(store, pin, actor, run, reason):` and `def child_task(store, item, run, pin, t, defined, a, *, diagnostic):` stay module-level; tests/sofa/test_duplicate_chain.py keeps `from sofa.planning import Refused, project`; tests/sofa/planning_conformance.py patches `sofa.planning.park_failed`.",
+              "note": "patch targets resolve; no relocation."
             }
           ]
         },

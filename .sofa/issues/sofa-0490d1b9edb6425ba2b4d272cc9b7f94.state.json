@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
-  "rev": 27,
+  "rev": 29,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "66a54252ffcd20242ffdaf6c",
-    "expires": 1797736037.9825077
+    "token": "e0568d2d9369ba656051c52c",
+    "expires": 1797738113.7745626
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-0490d1b9edb6425ba2b4d272cc9b7f94",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T02:09:03Z",
+  "updated": "2026-12-20T02:44:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -76,7 +76,7 @@
         "src/sofa/project_planner.py:37/60 (stamp/stamp_bytes surface, read-only)",
         "config/process/process.sofa.yaml:330-334 (checks)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "894f7b1f2dab4be0b5c45d4a419cb91b",
       "approval_required": false,
       "impl": {
@@ -2434,8 +2434,13 @@
             "criterion": "C6",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "a check command narrowed, filtered or replaced so lint, types or the full unfiltered suite no longer gate the candidate",
-            "evidence": "existing pinned sensor referenced, not duplicated (also FullSuiteScopeGuard.test_pinned_ruff_select_and_mypy_files_survive_a_literal_swap and CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean); runner-executed baseline at edb8410: all three commands exit 0, unit-tests 2145/2145"
+            "wrong_change": "a check command narrowed, filtered or replaced so lint, types or the full unfiltered suite no longer gate the candidate; named wrong_change is a filtered unit discovery, the exact C6 failure mode",
+            "evidence": "existing pinned sensor referenced, not duplicated (also FullSuiteScopeGuard.test_pinned_ruff_select_and_mypy_files_survive_a_literal_swap and CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean); runner-executed baseline at edb8410: lint exit 0, types exit 0, unit-tests 2145/2145; the change is test-only and must leave the config byte-identical, so the differential revert leaves this case green by construction \u2014 the executable proof is the declared mutation: apply the filtered-pattern wrong change, the exact-literal assertIn legs fail, case red; at head the case is green",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "new": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_sofa*.py'\", expect: full-unfiltered-suite-passed }"
+            }
           }
         ],
         "scope_expansions": [
@@ -2510,8 +2515,7 @@
               "head": "51b3a1aaa82a511612eb68b5a651efe7e31b9609"
             }
           ]
-        },
-        "last_correction": "guard proof failed: C6 (ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+        }
       }
     }
   },

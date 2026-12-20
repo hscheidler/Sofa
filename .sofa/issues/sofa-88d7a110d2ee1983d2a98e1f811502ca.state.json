@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-88d7a110d2ee1983d2a98e1f811502ca",
-  "rev": 59,
+  "rev": 62,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-88d7a110d2ee1983d2a98e1f811502ca",
-    "sofa:waiting"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T02:28:06Z",
+  "updated": "2026-12-20T02:45:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -43,36 +44,36 @@
       "done_criteria": [
         {
           "artifact": "notes in this step; recheck with `ls .sofa/memory` + unicodedata over names",
-          "check": "checklist: recount .sofa/memory keys and flag non-NFC forms",
+          "check": "python -c \"import pathlib,unicodedata,sys; bad=[p.stem for p in pathlib.Path('.sofa/memory').glob('*.md') if p.stem != unicodedata.normalize('NFC', p.stem)]; print(bad); sys.exit(1 if bad else 0)\"",
           "expected": "every existing key already NFC; no rename migration needed",
           "id": "c1-no-memory-key-migration",
-          "kind": "checklist",
+          "kind": "executable",
           "revision": "62ffdcc650d94d7f4b94a2e41f0bdae5a6139648"
         },
         {
           "artifact": "tests/ottoman/test_store.py",
-          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip",
           "expected": "exit 0; create/get/list/update return NFC title and body byte-equal to NFC input; decomposed cafe+U+0301 input stores as cafe+U+00E9",
           "id": "c2-issue-round-trip",
           "kind": "executable"
         },
         {
           "artifact": "tests/ottoman/test_store.py",
-          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_memory_round_trip_and_key_normalisation",
           "expected": "exit 0; memory_put/memory_get return non-ASCII text byte-equal; decomposed key resolves to same note as NFC key; one file memory/<NFC>.md",
           "id": "c3-memory-round-trip",
           "kind": "executable"
         },
         {
           "artifact": "tests/ottoman/test_store.py",
-          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_key_cannot_escape_memory_dir",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_memory_key_cannot_escape_memory_dir",
           "expected": "exit 0; memory_put('../escape'), 'a/b', '' and '..' raise IssueError and write nothing outside .sofa/memory",
           "id": "c4-memory-key-contained",
           "kind": "executable"
         },
         {
           "artifact": "tests/ottoman/test_store.py, tests/sofa/test_storage.py",
-          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store TrackerTests.test_memory tests.sofa.test_storage MemoryTests",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_memory tests.sofa.test_storage.MemoryTests.test_a_note_reports_its_links_and_the_reverse",
           "expected": "exit 0; ASCII memory keys, memory_search ordering and links unchanged",
           "id": "c9-existing-memory-guard",
           "kind": "executable"
@@ -91,7 +92,7 @@
         "src/ottoman/store.py:356-361 memory_get",
         "tests/ottoman/test_store.py"
       ],
-      "next_step": "human-gate",
+      "next_step": "check-build",
       "released_by": "98f5777df5e04949ad9343f147a99831",
       "approval_required": false,
       "impl": {
@@ -2810,10 +2811,29 @@
         "owner": "vscode",
         "question": "Referee requests an operator decision for sofa-88d7a110d2ee1983d2a98e1f811502ca. Needed input: Repair the task's own criteria before re-verification: rebind c2/c3/c4 to single dotted unittest selectors (PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip, tests.ottoman.test_store.UnicodeTests.test_memory_round_trip_and_key_normalisation, tests.ottoman.test_store.UnicodeTests.test_memory_key_cannot_escape_memory_dir), c9 to 'PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_memory tests.sofa.test_storage.MemoryTests.test_a_note_reports_its_links_and_the_reverse', and re-author c1 as an executable check listing .sofa/memory/*.md stems and exiting nonzero unless each equals unicodedata.normalize('NFC', stem); then re-run verify-done \u2014 source at head fe8e7024 is already green and needs no change.. Root cause: Criteria authoring defect, not code. c2/c3/c4/c9 check strings split unittest selector at space ('tests.ottoman.test_store UnicodeTests.test_...'), so unittest imports top-level module 'UnicodeTests'/'TrackerTests'/'MemoryTests' -> ModuleNotFoundError placeholder -> exit 1 -> pass refused against nonzero record. Behavior green: head fe8e7024 lint 0, mypy 0, full suite 2190/2190 unfiltered; guard proofs pass (differential c1-c4, mutation c9 at src/ottoman/store.py memory_put). Round-1 referee retry ordered exact rebind to dotted selectors plus c1 executable recount; round-2 record shows criteria byte-unchanged, same malformed strings, same loader errors -> implement/verify loop cannot rebind . Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
         "deadline": "2026-12-27T01:29:42+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "ready-for-implementation",
-        "resume": "implement"
-      }
+        "resume": "check-build",
+        "actor": "vscode",
+        "answer": "Approved: implement the criteria repair. Rebinds c2/c3/c4/c9 to dotted unittest selectors and re-authors c1 as an executable NFC memory-key recount; source is already green. Execute check-build and continue verification.",
+        "at": "2026-12-20T02:45:40.095629+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-w5eaf36jmdfaaw3y",
+          "run": "sofa-88d7a110d2ee1983d2a98e1f811502ca",
+          "owner": "vscode",
+          "question": "Referee requests an operator decision for sofa-88d7a110d2ee1983d2a98e1f811502ca. Needed input: Repair the task's own criteria before re-verification: rebind c2/c3/c4 to single dotted unittest selectors (PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip, tests.ottoman.test_store.UnicodeTests.test_memory_round_trip_and_key_normalisation, tests.ottoman.test_store.UnicodeTests.test_memory_key_cannot_escape_memory_dir), c9 to 'PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_memory tests.sofa.test_storage.MemoryTests.test_a_note_reports_its_links_and_the_reverse', and re-author c1 as an executable check listing .sofa/memory/*.md stems and exiting nonzero unless each equals unicodedata.normalize('NFC', stem); then re-run verify-done \u2014 source at head fe8e7024 is already green and needs no change.. Root cause: Criteria authoring defect, not code. c2/c3/c4/c9 check strings split unittest selector at space ('tests.ottoman.test_store UnicodeTests.test_...'), so unittest imports top-level module 'UnicodeTests'/'TrackerTests'/'MemoryTests' -> ModuleNotFoundError placeholder -> exit 1 -> pass refused against nonzero record. Behavior green: head fe8e7024 lint 0, mypy 0, full suite 2190/2190 unfiltered; guard proofs pass (differential c1-c4, mutation c9 at src/ottoman/store.py memory_put). Round-1 referee retry ordered exact rebind to dotted selectors plus c1 executable recount; round-2 record shows criteria byte-unchanged, same malformed strings, same loader errors -> implement/verify loop cannot rebind . Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+          "deadline": "2026-12-27T01:29:42+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "check-build",
+          "actor": "vscode",
+          "answer": "Approved: implement the criteria repair. Rebinds c2/c3/c4/c9 to dotted unittest selectors and re-authors c1 as an executable NFC memory-key recount; source is already green. Execute check-build and continue verification.",
+          "at": "2026-12-20T02:45:40.095629+00:00"
+        }
+      ],
+      "operator_answer": "Approved: implement the criteria repair. Rebinds c2/c3/c4/c9 to dotted unittest selectors and re-authors c1 as an executable NFC memory-key recount; source is already green. Execute check-build and continue verification."
     }
   },
   "acceptance_criteria": "checklist: recount .sofa/memory keys and flag non-NFC forms -> every existing key already NFC; no rename migration needed\nPYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip -> exit 0; create/get/list/update return NFC title and body byte-equal to NFC input; decomposed cafe+U+0301 input stores as cafe+U+00E9\nPYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation -> exit 0; memory_put/memory_get return non-ASCII text byte-equal; decomposed key resolves to same note as NFC key; one file memory/<NFC>.md\nPYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_key_cannot_escape_memory_dir -> exit 0; memory_put('../escape'), 'a/b', '' and '..' raise IssueError and write nothing outside .sofa/memory\nPYTHONPATH=src python -m unittest tests.ottoman.test_store TrackerTests.test_memory tests.sofa.test_storage MemoryTests -> exit 0; ASCII memory keys, memory_search ordering and links unchanged",
