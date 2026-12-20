@@ -2587,7 +2587,10 @@ class Worker:
             need(isinstance(raw_paths, list), "referee allowed_paths must be an array")
             paths = []
             for raw in raw_paths:
-                path = safe_path(touchpoint_path(str(raw)))
+                # A referee often names the file with a line range or symbol suffix (path:71-77);
+                # touchpoint_path strips that suffix before the path-safety check. Directories and globs are
+                # valid when the criteria require a whole group of files.
+                path = safe_scope_path(touchpoint_path(str(raw)))
                 if path and path not in paths:
                     paths.append(path)
             for path in paths:
@@ -2623,9 +2626,14 @@ class Worker:
                             "Approve with the needed input to resume this step, or deny to park the task.")
                 return self.open_operator_gate(task, m, question, resume)
             if decision == "allow_exception" and paths:
-                allowed = {touchpoint_path(p) for p in m.get("touchpoints") or []}
-                m["touchpoints"] = sorted(allowed | set(paths))
-            # Any refereed continuation grants one focused extra correction round, not a fresh full budget.
+                added = apply_scope_expansion(
+                    task, m, [{"path": p, "reason": "referee exception: " + root_cause} for p in paths],
+                    "referee")
+                if added:
+                    self.log("implement.scope_expanded", issue=task["id"], step="referee", paths=added)
+            # Any refereed continuation (retry or an allowed exception) grants one focused extra correction
+            # round, not a fresh full budget: the next correction lands at the configured cap and a further
+            # distinct question returns to the referee; a repeated question fails to the operator gate.
             impl["corrections"] = max(0, self.correction_limit(m) - 1)
             impl["referee_directive"] = {"root_cause": root_cause, "instruction": instruction,
                                          "decision": decision, "paths": paths}
@@ -2920,7 +2928,8 @@ class Worker:
             # escaped as an exception reached neither the implementer nor the operator.
             refusal, passed_gate = "", True
             try:
-                passed_gate = check_verification(out, defined, executions=executions)
+                passed_gate = check_verification(out, criteria(m["done_criteria"]), records=records,
+                                                 executions=executions)
             except Refused as exc:
                 passed_gate, refusal = False, str(exc)
             if passed_gate:
@@ -2931,9 +2940,15 @@ class Worker:
             failures = self.verification_failures(out)
             reason = " | ".join(part for part in (failures, refusal, execution_gaps(executions)) if part)[:1400]
             if self.verification_unverifiable(out):
-                # The verifier found no failed criterion; it could not obtain evidence, so a person decides.
-                m["park_reason"] = reason
-                return None
+                # The verifier found no failed criterion; it could not obtain evidence. Ask the referee first
+                # (it may repair a malformed criterion binding or direct protection); only a repeated question
+                # or an explicit park opens the operator gate. The question keeps the recorded not-run causes
+                # from execution_gaps, so an executor fault reads differently from a criterion nobody ran.
+                question = (f"Criterion verification is unverifiable for {task.get('id')}: {reason[:900]}. "
+                            "Provide the missing evidence or operator direction, then approve to resume "
+                            "verify-done, or deny to park the task.")
+                return self.escalate_to_referee(task, m, kind="unverifiable_criteria", reason=reason,
+                                                resume="verify-done", question=question)
             return self.correct(task, m, reason)
         if step == "verify-quality":
             impl["prediction"] = self.check_prediction(out)
@@ -3230,7 +3245,14 @@ class Worker:
 
     def abandon_pull_request(self, task, m):
         """Close the task's pull request once; the marker makes a retry a no-op."""
-        pr = (m.get("impl") or {}).get("pull_request") or {}
+        impl = m.get("impl")
+        if not isinstance(impl, dict):
+            impl = {}
+        # The park drops the stale impl.pr_reconcile marker before any early return: an abandoned pull
+        # request needs no reconciliation, and the promote pins read its absence after a park that had no
+        # pull request at all.
+        impl.pop("pr_reconcile", None)
+        pr = impl.get("pull_request") or {}
         if pr.get("abandoned"):
             return
         number = pr.get("number")
