@@ -315,6 +315,22 @@ class ContextCase(unittest.TestCase):
         for key in ("head", "notes", "checked", "skipped"):
             self.assertIn(key, block)
 
+    def test_protect_tests_leg_also_gets_the_staleness_block(self):
+        """Review finding ctx-protect-tests-leg-unpinned: the shared protect-tests/verify-done branch
+        sets ctx['criterion_staleness'] for both steps, so the protect-tests leg needs its own sensor."""
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c6t", "mod.py:1 keeps FLOOR = 2 per token")]
+        last_check = {"passed": True, "checks": [
+            {"name": "unit-tests", "exit": 0, "counts": {"passed": 3, "total": 3}},
+        ]}
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        ctx = self._worker().context(task, self._sofa_meta(criteria, last_check), "protect-tests", tree)
+        block = ctx["criterion_staleness"]
+        for key in ("head", "notes", "checked", "skipped"):
+            self.assertIn(key, block)
+        self.assertEqual(block["notes"], [])
+
 
 class VerificationPersistenceCase(unittest.TestCase):
     """Review finding verification-persistence-unpinned: a verify-done turn stores the staleness block
@@ -361,6 +377,22 @@ class VerificationPersistenceCase(unittest.TestCase):
         for key in ("head", "notes", "checked", "skipped"):
             self.assertIn(key, block)
         self.assertEqual(block["notes"], [])
+
+
+class GitSelfNoneRefusalCase(unittest.TestCase):
+    """Review finding git-self-none-refusal-unpinned: Worker.git reaches the force-push guard through the
+    class, so an unbuilt worker still gets the named refusal instead of an AttributeError naming the
+    wrong defect. Red if the call site goes back to `self._forbid_force_push(args)`."""
+
+    def test_force_push_is_refused_without_a_built_worker(self):
+        import sofa.implement as implement_module
+        from diwan import Refused
+
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with self.assertRaises(Refused) as caught:
+            implement_module.Worker.git(None, tree, "push", "--force", "origin", "x")
+        self.assertIn("force push is forbidden", str(caught.exception))
 
 
 class CapCase(unittest.TestCase):
