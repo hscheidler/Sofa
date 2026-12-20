@@ -4,7 +4,7 @@ One worker per step, claimed from the pull-request queue: ``adversarial-review``
 perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``
 re-runs the project checks, merges through the forge API, closes the work item — which unblocks the tasks
 that ``blocks``-depend on it — and removes the task's worktree. A failing review or merge sends the task back
-to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.
+to ``implement`` (rework) on its existing worktree; a correction limit opens a human gate for the operator.
 """
 
 import hashlib
@@ -23,7 +23,7 @@ from .decisions import open_decision
 from .gateway import local_json
 from diwan import PROJECT_ACTOR as ACTOR, Refused
 from .planning import cursor_labels, need
-from .implement import Worker, line_excerpt, touchpoint_path
+from .implement import QUEUE, Worker, line_excerpt, touchpoint_path
 
 
 def refusal_body(exc):
@@ -1621,11 +1621,12 @@ class Promoter(Worker):
         impl["corrections"], impl["last_correction"] = n, reason[:500]
         self.log("implement.rework", issue=task["id"], round=n, limit=limit, reason=reason)
         if n > limit:
-            m["park_reason"] = f"Correction limit {limit}: {reason}"
-            # Persist the park (including its forge abandon) before freeing the worktree: a transient forge
-            # refusal must leave the branch and worktree intact so the retry can complete the same park.
-            nxt = self.project_validate(task, m, None, parked=True)
-            self.cleanup(m)
+            question = (f"Rework correction limit {limit} reached for {task.get('id')}. "
+                        f"Resume cursor: implement. Last rejection: {reason[:900]}. "
+                        "The branch and pull request are preserved. Approve with operator direction to "
+                        "resume implementation, or deny to park the task.")
+            self.open_operator_gate(task, m, question, "implement", queue=QUEUE)
+            nxt = self.project_validate(task, m, None, gated=True)
             task["metadata"]["sofa"] = m
             self.store.update(task["id"], metadata=self.store_metadata(task, m))
             return nxt

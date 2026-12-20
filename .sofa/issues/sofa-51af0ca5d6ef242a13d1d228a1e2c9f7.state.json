@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
-  "rev": 3,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
-    "sofa:waiting"
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-19T23:47:10Z",
+  "updated": "2026-12-20T00:18:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -93,7 +93,7 @@
         "tests/sofa/test_project_list_command.py (read-only, must pass)",
         "tests/sofa/test_project_usage_metavar.py, tests/sofa/test_project_help_listing_guard.py (read-only)"
       ],
-      "next_step": "human-gate",
+      "next_step": "worktree",
       "released_by": "caf8265cd252462cbc3053b90cd73bfd",
       "approval_required": true,
       "decision": {
@@ -102,10 +102,29 @@
         "owner": "vscode",
         "question": "Approve high risk for Wire sofa list dispatch to the table? Rollback: Revert single commit; no store write on path (initialize=False keeps `sofa list` read-only per project.py comment). Residual: scripts parsing bare ids need rerun against new table; no data or migration to restore.",
         "deadline": "2026-12-26T23:47:10+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "ready-for-implementation",
-        "resume": "worktree"
-      }
+        "resume": "worktree",
+        "actor": "vscode",
+        "answer": "Approved: the change is a reversible single commit; rollback reverts that commit and scripts parsing bare sofa list ids must be updated for the new table.",
+        "at": "2026-12-20T00:18:05.431174+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-qexcyx4yiot73fa4",
+          "run": "caf8265cd252462cbc3053b90cd73bfd",
+          "owner": "vscode",
+          "question": "Approve high risk for Wire sofa list dispatch to the table? Rollback: Revert single commit; no store write on path (initialize=False keeps `sofa list` read-only per project.py comment). Residual: scripts parsing bare ids need rerun against new table; no data or migration to restore.",
+          "deadline": "2026-12-26T23:47:10+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "vscode",
+          "answer": "Approved: the change is a reversible single commit; rollback reverts that commit and scripts parsing bare sofa list ids must be updated for the new table.",
+          "at": "2026-12-20T00:18:05.431174+00:00"
+        }
+      ],
+      "operator_answer": "Approved: the change is a reversible single commit; rollback reverts that commit and scripts parsing bare sofa list ids must be updated for the new table."
     }
   },
   "acceptance_criteria": "Subprocess `python -m sofa.project list <repo>` on fixture repo with .sofa/project.json workflow and tasks -> exit 0; stdout first non-empty line is header `taskid  title  priority  type  next step  dependents`, second line all dashes; one row per controller-claimable task. -> exit 0; header and dashes line present; row count equals controller.ready union across configured steps\nNew test tests/sofa/test_list_table.py drives real entry point with a fixture repo; asserts each row is `<taskid> <title> <priority> <type> <next step> <dependents>` with columns correctly populated (e.g. task type `task`, priority 1, step name first). -> exit 0; every row carries the six requested values; no blank type/step columns\nNew test: snapshot store (status,assignee,lease,labels,metadata ordered by id) before and after `sofa list`; identical. No .update/.claim on path. -> store unchanged; command reads only\nNew test: fixture repo with issue store but no .sofa/project.json (or no workflow) -> `sofa list` exit 0, stderr names missing workflow, stdout still prints bare issue ids (fallback preserved). -> exit 0; stderr note `no workflow configured; listing issue ids`; stdout bare ids\nRun existing protected test tests/sofa/test_project_list_command.py (both cases) after change; must stay green (exit 0, `sofa-a` in stdout, no Traceback). -> both list-command tests exit 0 and pass",

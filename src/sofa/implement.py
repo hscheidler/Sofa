@@ -1100,20 +1100,26 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict", "referee"):
+        if step in ("related-tasks", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
-            # edits are exact-diff; short reasoning is the right trade.
-            bundle["prompt"] += ("\nReason concisely. The answer is a small JSON object and every edit is a "
+            # edits are exact-diff; short reasoning is the right trade. This line is about code edits: a guard
+            # is declared by the wrong change it names, not by an implementation preimage.
+            bundle["prompt"] += ("\nReason concisely. The answer is a small JSON object and every code edit is a "
                                  "minimal {path,old,new} diff that must match the file exactly once; keep your "
                                  "reasoning short and spend the budget on the answer, not on a long trace.")
         if perspective:
             bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
         if step == "protect-tests":
-            bundle["prompt"] += ("\nGuards are proven by the runner deterministically: the guard case must fail on "
-                                 "the implementation reverted to the protection base and pass at head. Do not spend "
-                                 "turns reproducing exact preimages: an optional {path,old,new} mutation is only a "
-                                 "fast path, and a stale one falls back to differential proof automatically.")
+            bundle["prompt"] += ("\nDeclare each guard by the wrong change it catches, in the shape "
+                                 "{criterion, path, case, wrong_change}: name wrong_change, never transcribe an "
+                                 "implementation preimage. Guards are proven by the runner deterministically: the "
+                                 "guard case must fail on the implementation reverted to the protection base and "
+                                 "pass at head. An exact {path,old,new} mutation is optional and only a fast path; "
+                                 "a stale one falls back to differential proof automatically. "
+                                 "Keep your reasoning short and spend the budget on the answer: a protection "
+                                 "turn measured ~30k reasoning tokens for a ~2 KB test, so state the shape "
+                                 "and stop there.")
         if step in ("implement", "protect-tests"):
             bundle["prompt"] += ("\nIf the work needs a path outside the task's declared touchpoints (including an "
                                  "existing protected test or pin), declare it explicitly in scope_expansion: an array "
@@ -2502,8 +2508,12 @@ class Worker:
                 "request": req.get("reason"), "at": task.get("updated")})
             if decision == "park":
                 impl["referee_request"] = None
-                m["park_reason"] = "referee: " + root_cause + " | " + instruction
-                return None
+                resume = (req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee"
+                          else "implement")
+                question = (f"Referee requests an operator decision for {task.get('id')}. Needed input: "
+                            f"{instruction[:900]}. Root cause: {root_cause[:700]}. Resume cursor: {resume}. "
+                            "Approve with the needed input to resume this step, or deny to park the task.")
+                return self.open_operator_gate(task, m, question, resume)
             if decision == "allow_exception" and paths:
                 added = apply_scope_expansion(
                     task, m, [{"path": p, "reason": "referee exception: " + root_cause} for p in paths],
@@ -2528,6 +2538,8 @@ class Worker:
             impl["related"] = related
             return "protect-tests"
         if step == "protect-tests":
+            # Guard shape: {criterion, path, case, wrong_change}; wrong_change names the sensor, and an exact
+            # mutation is optional fast path only, so no preimage is transcribed.
             expansions = parse_scope_expansion(out)
             expanded_paths = {entry["path"] for entry in expansions}
             declared_before = {touchpoint_path(str(t)) for t in m.get("touchpoints") or []}
@@ -2793,8 +2805,11 @@ class Worker:
             if self.verification_unverifiable(out, records=records):
                 # The verifier found no failed criterion; it could not obtain evidence. That is not a change the
                 # implementer can make, so it needs a person, not another blind corrective round.
-                m["park_reason"] = self.verification_failures(out, records=records)
-                return None
+                failure = self.verification_failures(out, records=records)
+                question = (f"Criterion verification is unverifiable for {task.get('id')}: {failure[:900]}. "
+                            "Provide the missing evidence or operator direction, then approve to resume "
+                            "verify-done, or deny to park the task.")
+                return self.open_operator_gate(task, m, question, "verify-done")
             return self.correct(task, m, self.verification_failures(out, records=records))
         if step == "verify-quality":
             impl["prediction"] = self.check_prediction(out)
@@ -2823,8 +2838,10 @@ class Worker:
             if self.request_referee(task, m, {"kind": "correction_limit", "reason": full[:1500],
                                                "resume": nxt}):
                 return "referee"
-            m["park_reason"] = full
-            return None
+            question = (f"Correction limit {limit} reached and the referee retry limit is exhausted for "
+                        f"{task.get('id')}. Resume cursor: {nxt}. Last failure: {full[:900]}. "
+                        "Approve with operator direction to resume this step, or deny to park the task.")
+            return self.open_operator_gate(task, m, question, nxt)
         return nxt
 
     def repair_guard(self, task, m, reason, *, nxt="protect-tests"):
@@ -2855,22 +2872,28 @@ class Worker:
         log("implement.guard_repair", issue=task.get("id"), next=nxt, reason=str(reason)[:500])
         return nxt
 
-    def open_guard_gate(self, task, m, question, resume):
-        """Open a human decision gate for a stuck guard/test repair, preserving all work in place."""
+    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE):
+        """Open a human decision gate when automation needs operator input, preserving branch and worktree."""
         from .decisions import open_decision
-        if resume not in CURSORS or resume == "worktree":
-            resume = "protect-tests"
+        if resume not in CURSORS or resume in ("worktree", "referee"):
+            resume = "implement"
         policy = {"owner": self.op.get("owner") or "operator", "gate_seconds": 7 * 86400}
         store = getattr(self, "store", None)
         if store is not None and hasattr(store, "manual_gate") and hasattr(store, "gates_for"):
-            open_decision(store, task, task.get("id") or "guard", question, policy, QUEUE, resume)
+            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume)
         else:
             # Lightweight test doubles without the gate store still get the durable decision shape.
             m["decision"] = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
-                             "queue": QUEUE, "resume": resume, "answer": None, "actor": None}
+                             "queue": queue, "resume": resume, "answer": None, "actor": None}
         log = getattr(self, "log", None) or (lambda *a, **k: None)
-        log("implement.guard_gate", issue=task.get("id"), resume=resume, reason=question[:400])
+        log("implement.operator_gate", issue=task.get("id"), resume=resume, reason=question[:400])
         return "human-gate"
+
+    def open_guard_gate(self, task, m, question, resume):
+        """Open a human decision gate for a stuck guard/test repair, preserving all work in place."""
+        if resume not in CURSORS or resume == "worktree":
+            resume = "protect-tests"
+        return self.open_operator_gate(task, m, question, resume)
 
     @staticmethod
     def known_case(case, inventory):
