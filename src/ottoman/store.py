@@ -658,6 +658,14 @@ class Tracker:
             except (ValueError, OSError, yaml.YAMLError):
                 problems.append(f"unreadable master: {path.name}")
                 continue
+            if not isinstance(front, dict):
+                # Front matter that parses to a scalar or a list carries no id to read: front.get below
+                # would raise AttributeError and abort the sweep, the failure this guard exists to prevent.
+                # The reason rides in the same line: "unreadable master" alone is the wording a truncated or
+                # non-UTF-8 master gets, so a launch report would read a valid YAML list or scalar as a parse
+                # failure. The prefix stays byte-identical, so a reader matching it keeps working.
+                problems.append(f"unreadable master: {path.name}: front matter is not a mapping")
+                continue
             iid = front.get("id")
             if not iid or str(iid) != Path(str(iid)).name:
                 # An id that is not a file stem would build a path outside issues/: name it, touch nothing.
