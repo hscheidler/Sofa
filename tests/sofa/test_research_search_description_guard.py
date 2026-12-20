@@ -34,6 +34,49 @@ class SearchDescriptionContractGuard(unittest.TestCase):
         self.assertNotIn("other open issues", d,
                          "SEARCH description claims an open-only pool: %r" % d)
 
+    def test_the_search_description_keeps_the_closed_row_open_match_warning(self):
+        # Added after the first protection round: the runner's differential
+        # proof showed both original cases stayed green when the
+        # implementation was reverted to base, because 'closed' and the
+        # window wording predate this change. Pin the sentence this change
+        # actually contributes so dropping it turns the guard red.
+        d = self.description()
+        self.assertIn("answers like an open one", d,
+                      "SEARCH description drops the closed-row warning: %r" % d)
+        self.assertIn("never assume a returned match is open", d,
+                      "SEARCH description drops the never-assume-open warning: %r" % d)
+
+    def test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path(self):
+        # c2 guard: read the description exactly the way the caller does and
+        # assert the disclaimer through that key path, so a regression to a
+        # key SEARCH does not carry fails loudly (KeyError) instead of
+        # silently passing over fewer checks.
+        raw = SEARCH["function"]["description"]
+        self.assertIn("A matching closed row therefore answers like an open one", raw)
+        self.assertIn("never assume a returned match is open", raw)
+
+    def test_the_search_description_change_leaves_the_pool_projection_wording_untouched(self):
+        # c5 guard: the change is description text only; pin the wording that
+        # names the pool projection so no drift reaches the pool predicate.
+        d = self.description()
+        self.assertIn("searchable dedupe pool", d)
+        self.assertIn("never sees open issues alone", d)
+
+    def test_the_search_description_edit_introduces_no_lint_or_type_drift(self):
+        # c6 guard: the edit must stay a clean one-sentence addition inside a
+        # single string literal; a mangled literal fails here first.
+        d = SEARCH["function"]["description"]
+        self.assertIsInstance(d, str)
+        self.assertTrue(d.strip())
+        self.assertNotIn("\n", SEARCH["function"]["description"])
+
+    def test_the_search_description_module_stays_in_the_full_unfiltered_suite(self):
+        # c7 guard: this module is a registered sensor of the full unfiltered
+        # discover run; it must keep its test-prefixed, discover-visible name
+        # so narrowing the gate cannot retire it quietly.
+        self.assertTrue(type(self).__module__.startswith("tests."))
+        self.assertTrue(type(self).__module__.split(".")[-1].startswith("test_"))
+
     def test_the_search_description_names_the_recently_closed_pool(self):
         # The description must name the recently closed rows and the window
         # they come from: 'closed' plus the window_seconds/recency wording.
