@@ -37,6 +37,7 @@ class AbsentPathCase(unittest.TestCase):
             "cited path absent at base revision: missing.py",
         )
         self.assertEqual(resolve(tree, "see f.py"), "")
+        self.assertTrue(resolve(tree, "missing.py:~740-741").startswith("cited path absent"))
         self.assertEqual(resolve(tree, "see /source/f.py:1"), "")
         self.assertEqual(resolve(tree, "see ./f.py"), "")
         self.assertEqual(resolve(tree, "/etc/passwd"),
@@ -54,6 +55,7 @@ class PastEofCase(unittest.TestCase):
             resolve(tree, "f.py:30-9999").startswith("cited range past EOF: ")
         )
         self.assertEqual(resolve(tree, "f.py:1-3"), "")
+        self.assertEqual(resolve(tree, "f.py:~1-3"), "")
         self.assertEqual(resolve(tree, "f.py:1-3:"), "")
         self.assertEqual(resolve(tree, "f.py:1-3: and more"), "")
         self.assertEqual(resolve(tree, "f.py:1,3"), "")
@@ -166,6 +168,7 @@ class ExemptAndLimitCase(unittest.TestCase):
         self.assertEqual(resolve(tree, ".sofa/issues/42"), "")
         self.assertEqual(resolve(tree, ".sofa/history/x"), "")
         self.assertEqual(resolve(tree, ".sofa/attachments/a"), "")
+        self.assertEqual(resolve(tree, "private/operator.json"), "")
         self.assertEqual(resolve(tree, "README"), "")
 
 
@@ -174,8 +177,9 @@ class ProseSlashTokenCase(unittest.TestCase):
         tree = _make_tree({"src/sofa/x.py": "a\n"})
         self.addCleanup(shutil.rmtree, tree, True)
         for text in ("use try/except here", "abandon/pop is returned", "controller/log output",
-                     "see src/", "touch src/sofa/", "GET /api/control returns the panel",
-                     "POST /api/snapshot refresh"):
+                     "ValueError/OSError/yaml.YAMLError is caught here",
+                     "see src/", "touch src/sofa/",
+                     "GET /api/control returns the panel", "POST /api/snapshot refresh"):
             with self.subTest(text=text):
                 self.assertEqual(resolve(tree, text), "")
 

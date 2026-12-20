@@ -1756,6 +1756,31 @@ class AbandonIdempotencyTests(unittest.TestCase):
             w.abandon_pull_request(task, m)          # second abandon: marker present
             self.assertEqual(len(calls), before, "second abandon with the marker present made forge calls")
 
+    def test_abandon_closes_with_patch_not_post(self):
+        # The forge's pull-request state endpoint answers POST with 405; a parked task must close its PR
+        # with PATCH, while the best-effort reason comment stays a POST.
+        import sofa.forge as forge_module
+
+        w = self.worker()
+        calls = []
+
+        def record(url, headers, data, timeout, **kwargs):
+            calls.append((str(url), data, kwargs.get("method")))
+            return {}, None
+
+        task = {"id": "sofa-1", "title": "T"}
+        pr = {"number": 9, "opened": True}
+        m = {"impl": {"pull_request": pr}, "park_reason": "capped"}
+        with patch.object(forge_module, "local_json", side_effect=record):
+            w.abandon_pull_request(task, m)
+        close = [c for c in calls if c[0].endswith("/pulls/9")]
+        comment = [c for c in calls if c[0].endswith("/issues/9/comments")]
+        self.assertEqual(len(close), 1)
+        self.assertEqual(close[0][2], "PATCH")
+        self.assertEqual(close[0][1], {"state": "closed"})
+        self.assertEqual(len(comment), 1)
+        self.assertIsNone(comment[0][2])
+
     def test_abandon_without_a_token_is_a_noop_that_stores_no_marker(self):
         import sofa.forge as forge_module
 
@@ -2656,6 +2681,43 @@ class ReanchorRefusalBranchTests(unittest.TestCase):
         out = reanchor({"a": {**finding("minor"), "location": "src/a.py:9"}}, tmp.name, "HEAD0")
         self.assertEqual(out["a"]["head_location"], "src/a.py")
         self.assertEqual(out["a"]["head_revision"], "HEAD0")
+
+
+class ReworkParkPersistenceTests(unittest.TestCase):
+    """A capped rework persists its park before freeing the worktree; a refused park keeps it."""
+
+    def capped_item(self):
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m["assessment"] = {"change_risk": "low"}
+        m["impl"] = {"corrections": 4, "tree": "/tmp/sofa-tree", "branch": "sofa/task-sofa-1"}
+        return t, m
+
+    def test_a_refused_park_keeps_the_worktree_for_intact_retry(self):
+        p = promoter(FakeStore())
+        p.log = lambda event, **kw: None
+        p.cleanup = lambda *a, **kw: self.fail("cleanup must not run before the park persists")
+
+        def refuse(task, m, nxt, **kw):
+            raise Refused("HTTP Error 405")
+
+        p.project_validate = refuse
+        t, m = self.capped_item()
+        with self.assertRaises(Refused):
+            p.send_to_rework(t, m, "review rejected: major x")
+        self.assertEqual(m["impl"]["tree"], "/tmp/sofa-tree")
+
+    def test_the_park_persists_before_cleanup_clears_the_tree_field(self):
+        store = FakeStore()
+        p = promoter(store)
+        p.log = lambda event, **kw: None
+        p.abandon_pull_request = lambda *a: None
+        p.cleanup = lambda m: m["impl"].__setitem__("tree", None)
+        t, m = self.capped_item()
+        self.assertEqual(p.send_to_rework(t, m, "review rejected: major x"), "parked")
+        updates = [c for c in store.calls if c["op"] == "update"]
+        self.assertIn("sofa:q-failed-work", updates[0]["add"])
+        self.assertIsNone(updates[-1]["metadata"]["sofa"]["impl"]["tree"])
 
 
 class ReworkReanchorTests(unittest.TestCase):
