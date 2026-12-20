@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-ecoucr4vma7avl7l",
-  "rev": 2,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1ae56690f34bf2dea04f154e",
+    "expires": 1797745732.2925215
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-20T04:25:08Z",
+  "updated": "2026-12-20T04:50:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +26,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "8be541b074cea5cda62f6417394e93fbe2a30408a17ce1f37c645fa5c2a93e8b"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,9 +65,17 @@
         "command": "Add tests: freeze(settings_without_strata_model, ...) raises Refused; freeze(..., step='not-a-step') raises Refused. Run python -m unittest tests.sofa.test_runner.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "freeze/bundle_for_step promise Refused for rejected profiles and unsupported processes, but missing operator settings, unknown steps, missing skills and missing estimate bands escape as raw KeyError, ValueError or StopIteration. Callers that catch Refused will crash on a malformed operator profile."
-      }
+      },
+      "disposition": "evidence-needed",
+      "evidence": "Verified in src/sofa/runner.py: bundle_for_step (def bundle_for_step at src/sofa/runner.py:149) raises Refused only on the unsupported-process branch (raise Refused(\"unsupported process\")) and on the later context_tokens check. Same function then indexes graph.index(step), p[\"steps\"][step], unpacks skill from a list comprehension over versions, unpacks band from load_yaml(vocab[\"estimate-bands\"])[\"bands\"], and reads settings[\"budget_classes\"][band[\"budget_class\"]] and settings[\"strata_model\"] with no guard, so KeyError/ValueError/StopIteration escape. freeze (src/sofa/runner.py:108) delegates to it at src/sofa/runner.py:124, so the public boundary carries the same gap. Live callers exist: src/sofa/project_planner.py:654 and src/sofa/implement.py:1098 both call bundle_for_step; runner.py catches Refused at 388, 478, 501, 1118 and parks via str(exc), so a raw KeyError bypasses that handling. Reporter's observation (malformed operator profile crashes callers) not reproduced by me; no existing test in tests/sofa/test_runner.py exercises bundle_for_step error paths (grep shows only worktree/budget Refused assertions). Class is defect not the metadata's refactoring: the change alters which exception type escapes a public boundary. Not enhancement: Refused is already the declared refusal type at this boundary. Missing check for disposition: whether required keys (strata_model, host_limits, step_timeout, gate_timeout, recent_closed_window, diagnostic_task_limit) are validated by an upstream settings/profile loader before bundle_for_step runs, and whether any test pins the current KeyError/ValueError; a guaranteed-complete loader makes this unreachable hardening rather than a reachable contract breach. Not a human question.",
+      "step_runs": [
+        "ec767b900979450db173b15fad73af12"
+      ],
+      "last_step_run": "c66d4eca31ab426c9c0e9c373d5c87f7",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d1efe061a007bf39a19dc4ba3b534b453b7555328378eadd4413a3ad977b15f3",
-  "notes": "Re-observed by quality daily review (review-api-consumer-fit) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:bundle_for_step/result\nObserved: A bundle obtained from freeze()/bundle_for_step() for an implement or validate-and-merge step does not set the key result() uses to select delivery validation.\nExpected: The bundle producer and result() share an explicit, always-present mode field; delivery steps always run _delivery_result and its nested-shape checks.\nEvidence: bundle_for_step returns step/process keys and conditionally adds perspectives/stall_seconds/recovery_retries/checklist, but never a \"delivery\" key; result does `if bundle.get(\"delivery\"): return _delivery_result(value, step)`, and _delivery_result has no other caller in the supplied file.\nSuggested change: Set `\"delivery\": delivery` in the returned bundle, make result() use it (or derive mode from process/step), and update answer_schema/validate_step to read the same field; add a regression test.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a tests/sofa/test_runner.py case: build a bundle via freeze(..., process=\"implement\", step=\"implement\"), call result(json.dumps({\"edits\":[\"garbage\"]}), bundle), and assert ValueError; current flow returns without delivery validation.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nConsumers run delivery steps by calling freeze(..., process=\"implement\" or \"validate-and-merge\") and then pass the returned bundle to result()/validate_step(). The producer computes a local `delivery` boolean but never exports it, while result() gates the entire _delivery_result path on `bundle.get(\"delivery\")`. Therefore a normal freeze() bundle can skip delivery-specific validation, so malformed edits/drive_by/guards/criteria or an adversarial-review verdict may be accepted and fail later. Expected: one mode field owned by the bundle producer (or result derives it from process/step) and covered by a test.\nFinding key: bundle-delivery-mode"
+  "notes": "Re-observed by quality daily review (review-api-consumer-fit) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:bundle_for_step/result\nObserved: A bundle obtained from freeze()/bundle_for_step() for an implement or validate-and-merge step does not set the key result() uses to select delivery validation.\nExpected: The bundle producer and result() share an explicit, always-present mode field; delivery steps always run _delivery_result and its nested-shape checks.\nEvidence: bundle_for_step returns step/process keys and conditionally adds perspectives/stall_seconds/recovery_retries/checklist, but never a \"delivery\" key; result does `if bundle.get(\"delivery\"): return _delivery_result(value, step)`, and _delivery_result has no other caller in the supplied file.\nSuggested change: Set `\"delivery\": delivery` in the returned bundle, make result() use it (or derive mode from process/step), and update answer_schema/validate_step to read the same field; add a regression test.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a tests/sofa/test_runner.py case: build a bundle via freeze(..., process=\"implement\", step=\"implement\"), call result(json.dumps({\"edits\":[\"garbage\"]}), bundle), and assert ValueError; current flow returns without delivery validation.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nConsumers run delivery steps by calling freeze(..., process=\"implement\" or \"validate-and-merge\") and then pass the returned bundle to result()/validate_step(). The producer computes a local `delivery` boolean but never exports it, while result() gates the entire _delivery_result path on `bundle.get(\"delivery\")`. Therefore a normal freeze() bundle can skip delivery-specific validation, so malformed edits/drive_by/guards/criteria or an adversarial-review verdict may be accepted and fail later. Expected: one mode field owned by the bundle producer (or result derives it from process/step) and covered by a test.\nFinding key: bundle-delivery-mode\nPlanning paused: Refused: unreconciled provider request; deferred 1; no retry charged"
 }
