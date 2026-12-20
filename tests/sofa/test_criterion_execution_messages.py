@@ -11,7 +11,9 @@ from pathlib import Path
 from unittest import mock
 
 from sofa import delivery as delivery_module
+from sofa import implement as implement_module
 from sofa.delivery import Delivery, digest
+from sofa.implement import Worker
 
 BASE = "a" * 40
 HEAD = "b" * 40
@@ -123,6 +125,58 @@ class VerifyDoneNamesExecutionGap(unittest.TestCase):
         result, corrected = self._advance("executed", 0, "")
         self.assertEqual(result, "verify-quality")
         self.assertEqual(corrected, [])
+
+
+class ImplementVerifyDoneNamesExecutionGap(unittest.TestCase):
+    """The implement process's verify-done branch surfaces the recorded not-run cause too.
+
+    The gate raises on a pass over a not-run record; that refusal must reach the durable correction message
+    together with the recorded cause, exactly as the delivery branch does, instead of escaping the step.
+    """
+
+    def test_not_run_cause_reaches_the_implement_correction(self):
+        found = []
+        worker = object.__new__(Worker)
+        worker.log = lambda *_a, **_k: None
+        worker.correct = lambda task, m, reason, **_k: (found.append(reason), "implement")[1]
+        defined = [dict(id="C1", kind="executable", check="python -m unittest tests.sofa.test_x")]
+        m = dict(next_step="verify-done", done_criteria=defined, assessment={"change_risk": "low"},
+                 impl=dict(guard_proofs=[dict(criterion="C1")]))
+        task = dict(id="sofa-x", metadata={"sofa": m})
+        records = {"C1": dict(id="C1", status="not-run", exit=None, reason="the executor timed out")}
+        out = dict(integrity="sensors-intact",
+                   criteria=[dict(id="C1", verdict="pass", evidence="looks green")])
+        # The criterion fixture is deliberately minimal: it names only what this case reads (id and kind), so the
+        # real done-criteria validator is mapped away here instead of failing the case on fields it never varies.
+        with mock.patch.object(implement_module, "run_criteria", return_value=records), \
+                mock.patch.object(implement_module, "criteria",
+                                  lambda rows: {r["id"]: r for r in rows}):
+            result = worker.apply_model_step(task, m, "verify-done", out, Path("/ws/ws"))
+        self.assertEqual(result, "implement")
+        self.assertEqual(len(found), 1)
+        self.assertIn("criterion passed without an executed check: C1", found[0])
+        self.assertIn("C1 not-run", found[0])
+        self.assertIn("the executor timed out", found[0])
+
+    def test_executed_clean_record_reaches_verify_quality(self):
+        found = []
+        worker = object.__new__(Worker)
+        worker.log = lambda *_a, **_k: None
+        worker.correct = lambda task, m, reason, **_k: (found.append(reason), "implement")[1]
+        defined = [dict(id="C1", kind="executable", check="python -m unittest tests.sofa.test_x")]
+        m = dict(next_step="verify-done", done_criteria=defined, assessment={"change_risk": "low"},
+                 impl=dict(guard_proofs=[dict(criterion="C1")]))
+        task = dict(id="sofa-x", metadata={"sofa": m})
+        records = {"C1": dict(id="C1", status="executed", exit=0)}
+        out = dict(integrity="sensors-intact",
+                   criteria=[dict(id="C1", verdict="pass", evidence="suite green")])
+        # Same minimal fixture: map the criteria so this case pins the clean-record advance, not the validator.
+        with mock.patch.object(implement_module, "run_criteria", return_value=records), \
+                mock.patch.object(implement_module, "criteria",
+                                  lambda rows: {r["id"]: r for r in rows}):
+            result = worker.apply_model_step(task, m, "verify-done", out, Path("/ws/ws"))
+        self.assertEqual(result, "verify-quality")
+        self.assertEqual(found, [])
 
 
 if __name__ == "__main__":

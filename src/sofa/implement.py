@@ -24,7 +24,7 @@ from pathlib import Path, PurePosixPath
 from urllib.error import HTTPError
 
 from . import forge
-from .delivery import check_verification, run_criteria
+from .delivery import check_verification, execution_gaps, run_criteria
 from .gateway import NotDispatched, answer_problem, local_json, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
@@ -2503,15 +2503,28 @@ class Worker:
             executions = run_criteria(tree, defined)
             out = dict(out, executions=executions)
             impl["verification"] = out
-            if check_verification(out, defined, executions=executions):
+            # The gate raises when a pass cites no executed run. Keep that refusal as the correction's opening
+            # cause instead of letting the step die on it, so the round names the row it refused; a refusal that
+            # escaped as an exception reached neither the implementer nor the operator.
+            refusal, passed_gate = "", True
+            try:
+                passed_gate = check_verification(out, defined, executions=executions)
+            except Refused as exc:
+                passed_gate, refusal = False, str(exc)
+            if passed_gate:
                 impl.pop("guard_repair_seen", None)
                 return "verify-quality"
+            # One durable message: the verifier's own non-pass evidence, the refused row, and each criterion's
+            # recorded not-run cause (the delivery branch joins the same three parts). A not-run cause that
+            # reached no message was invisible to the implementer and the operator alike.
+            failures = self.verification_failures(out)
+            reason = " | ".join(part for part in (failures, refusal, execution_gaps(executions)) if part)[:1400]
             if self.verification_unverifiable(out):
                 # The verifier found no failed criterion; it could not obtain evidence. That is not a change the
                 # implementer can make, so it needs a person, not another blind corrective round.
-                m["park_reason"] = self.verification_failures(out)
+                m["park_reason"] = reason
                 return None
-            return self.correct(task, m, self.verification_failures(out))
+            return self.correct(task, m, reason)
         if step == "verify-quality":
             impl["prediction"] = self.check_prediction(out)
             return "review-prepare"
