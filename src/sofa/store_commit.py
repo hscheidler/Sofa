@@ -16,7 +16,7 @@ from pathlib import Path
 from diwan import Refused
 from .project_config import commit_settings, local_file, read_json
 
-SCOPE = ('.sofa/issues', '.sofa/memory', '.sofa/history')
+SCOPE = ('.sofa/issues', '.sofa/memory', '.sofa/history', '.sofa/quality')
 SUBJECT = 'Save the live work-item store'
 TIMEOUT_SECONDS = 120
 IDENTITY = ('user.name=Sofa', 'user.email=runner@localhost')

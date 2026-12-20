@@ -20,6 +20,7 @@ links:
 - component-store
 - component-ledger
 - component-config
+- component-quality
 supersedes: []
 ---
 

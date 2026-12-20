@@ -4,7 +4,7 @@ One worker per step, claimed from the pull-request queue: ``adversarial-review``
 perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge``
 re-runs the project checks, merges through the forge API, closes the work item — which unblocks the tasks
 that ``blocks``-depend on it — and removes the task's worktree. A failing review or merge sends the task back
-to ``implement`` (rework) on its existing worktree; a correction limit parks it for the operator.
+to ``implement`` (rework) on its existing worktree; a correction limit opens a human gate for the operator.
 """
 
 import hashlib
@@ -23,7 +23,7 @@ from .decisions import open_decision
 from .gateway import local_json
 from diwan import PROJECT_ACTOR as ACTOR, Refused
 from .planning import cursor_labels, need
-from .implement import Worker, line_excerpt, touchpoint_path
+from .implement import QUEUE, Worker, line_excerpt, touchpoint_path
 
 
 def refusal_body(exc):
@@ -326,7 +326,21 @@ class Promoter(Worker):
             annotated.append(guard)
         return annotated
 
+    def resume_at_entry(self, task, m):
+        """Reopen a pull request a park closed, before review or merge reads the record.
+
+        A parked task's pull request was PATCHed to state=closed, so the forge refuses to merge it until it is
+        reopened. A refused reopen is not a reason to fail this step: Worker.resume_pull_request keeps the
+        abandoned marker on the record when the forge refuses, so the next attempt retries, and the step reports
+        the refusal instead of dying before it can do any work.
+        """
+        try:
+            self.resume_pull_request(m)
+        except Refused as exc:
+            self.log("implement.resume_refused", issue=task.get("id"), error=str(exc)[:200])
+
     def review(self, task, m):
+        self.resume_at_entry(task, m)
         tree = self.tree_of(m)
         impl = m.setdefault("impl", {})
         previous = impl.get("adversarial_review") or {}
@@ -980,6 +994,7 @@ class Promoter(Worker):
         return out
 
     def merge(self, task, m):
+        self.resume_at_entry(task, m)
         impl = m.setdefault("impl", {})
         pull = impl.get("pull_request") or {}
         # The resolver turn and the post-integration push both read impl["branch"]; a resumed task can carry
@@ -1606,9 +1621,15 @@ class Promoter(Worker):
         impl["corrections"], impl["last_correction"] = n, reason[:500]
         self.log("implement.rework", issue=task["id"], round=n, limit=limit, reason=reason)
         if n > limit:
-            m["park_reason"] = f"Correction limit {limit}: {reason}"
-            self.cleanup(m)  # the change is abandoned; free its worktree
-            return self.project_validate(task, m, None, parked=True)
+            question = (f"Rework correction limit {limit} reached for {task.get('id')}. "
+                        f"Resume cursor: implement. Last rejection: {reason[:900]}. "
+                        "The branch and pull request are preserved. Approve with operator direction to "
+                        "resume implementation, or deny to park the task.")
+            self.open_operator_gate(task, m, question, "implement", queue=QUEUE)
+            nxt = self.project_validate(task, m, None, gated=True)
+            task["metadata"]["sofa"] = m
+            self.store.update(task["id"], metadata=self.store_metadata(task, m))
+            return nxt
         return self.project_validate(task, m, "implement")
 
     def open_gate(self, task, m, question, run):

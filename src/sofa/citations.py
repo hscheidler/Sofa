@@ -34,6 +34,8 @@ _EXEMPT_PREFIXES = (
     ".sofa/issues",
     ".sofa/history",
     ".sofa/attachments",
+    # Operator state is described in prose as private/operator.json, never a repository path.
+    "private",
 )
 _SUFFIXES = frozenset(
     {
@@ -114,8 +116,9 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     """A relative slash word-pair such as try/except or controller/log is prose, not a file citation.
 
     A token naming a real existing path without an extension stays a citation; dotfiles, relative
-    traversals, extensions and absolute paths keep their strict review (so x/.git/config and /etc/passwd
-    still refuse)."""
+    traversals, known file extensions and absolute paths keep their strict review (so x/.git/config and
+    /etc/passwd still refuse). A slash-separated class names such as ValueError/OSError/yaml.YAMLError
+    carry dots without a known file suffix and stay prose."""
     if path.startswith("/api/"):
         return True
     if path.startswith("/") and path.count("/") == 1:
@@ -126,7 +129,8 @@ def _is_prose_slash(path: str, tree: str) -> bool:
     if not parts or any(part in ("", ".", "..", ".git") for part in parts):
         return False
     last = parts[-1]
-    if "." in last:
+    suffix = last.rsplit(".", 1)[1].lower() if ("." in last and not last.startswith(".")) else ""
+    if suffix in _SUFFIXES or any(part.startswith(".") for part in parts):
         return False
     full = os.path.join(tree, path.rstrip("/"))
     try:
@@ -242,6 +246,9 @@ def _check(tree: str, token: str, tests_only: bool, strict: bool) -> str:
             return ""
         return ABSENT_PATH + token
     rest = rest.strip(":")
+    if rest.startswith("~") and _RANGE_RE.match(rest[1:].strip()):
+        # A tilde-prefixed range is an approximate line hint, not a symbol name.
+        return ""
     is_range = bool(rest) and bool(_RANGE_RE.match(rest))
     is_symbol = bool(rest) and not is_range and path.endswith(".py")
     if not (is_range or is_symbol):
