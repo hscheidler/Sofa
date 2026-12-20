@@ -1,4 +1,6 @@
+import ast
 import concurrent.futures
+import inspect
 import json
 import sqlite3
 import subprocess
@@ -343,6 +345,78 @@ class DispatchCarriedRefGuard(unittest.TestCase):
         self.assertEqual(
             referenced_branch_text("Title", "Body.", {"impl": {"branch": "sofa/task-sofa-" + "a" * 32}}),
             "Title\nBody.\nsofa/task-sofa-" + "a" * 32)
+
+
+class DispatchRefWiringTests(unittest.TestCase):
+    """Call-site sensor for the carried impl.branch (c1-c3 of the carried-ref task).
+
+    test_dispatch_passes_metadata_branch parses runner.dispatch rather than only the helper:
+    the second argument of its referenced_branches call must be a Call to a runner
+    module-level function, and that function, fed the item shape dispatch hands it, must
+    return text holding the branch beside the title and description. An inline
+    ``data["title"] + "\n" + data["description"]`` at the call site is not a Call, so the
+    case fails naming the dispatch line and no carried branch reaches the snapshot.
+    test_the_carrier_keeps_the_impl_branch pins the carrier body itself: the metadata
+    branch survives into the appended text while title and description stay there.
+    """
+
+    BRANCH = "sofa/task-sofa-" + "a" * 32
+
+    def _item(self):
+        # Item shape dispatch receives: title, description and the tracker metadata. The branch
+        # is carried under metadata.sofa.impl.branch; the flat impl map stays too so a helper
+        # reading either documented location finds the same branch, never whole metadata.
+        return {"id": "sofa-refwiring", "title": "Reconcile the carried task branch",
+                "description": "Diff the branch against the base revision.",
+                "metadata": {"sofa": {"schema_version": 1, "impl": {"branch": self.BRANCH}},
+                             "impl": {"branch": self.BRANCH}}}
+
+    def _carrier(self):
+        from sofa import runner
+
+        source = inspect.getsource(runner.dispatch)
+        lines = source.splitlines()
+        call = second = None
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.Call):
+                func = node.func
+                name = func.id if isinstance(func, ast.Name) else getattr(func, "attr", None)
+                if name == "referenced_branches" and len(node.args) >= 2:
+                    call, second = node, node.args[1]
+                    break
+        self.assertIsNotNone(call, "runner.dispatch no longer calls referenced_branches with two "
+                                   "arguments: the snapshot fetches no carried branch")
+        index = call.lineno - 1
+        excerpt = lines[index].strip() if 0 <= index < len(lines) else ""
+        where = f"runner.py dispatch line {call.lineno}: {excerpt}"
+        self.assertIsInstance(second, ast.Call,
+                              f"{where} passes {ast.dump(second)} as the ref text: an inline "
+                              "title+description concat drops metadata.sofa.impl.branch")
+        self.assertIsInstance(second.func, ast.Name,
+                              f"{where} passes {ast.dump(second)}: the ref text must come from "
+                              "a named runner helper, not an attribute or a lambda")
+        helper = getattr(runner, second.func.id, None)
+        self.assertTrue(inspect.isfunction(helper) and helper.__module__ == runner.__name__,
+                        f"{where} names sofa.runner.{second.func.id}, which is not a module-level "
+                        "function of sofa.runner")
+        return helper
+
+    def test_dispatch_passes_metadata_branch(self):
+        carrier = self._carrier()
+        item = self._item()
+        text = carrier(item["title"], item["description"], item["metadata"])
+        self.assertIn(self.BRANCH, text)
+        self.assertIn(item["title"], text)
+        self.assertIn(item["description"], text)
+
+    def test_the_carrier_keeps_the_impl_branch(self):
+        carrier = self._carrier()
+        item = self._item()
+        text = carrier(item["title"], item["description"], item["metadata"])
+        self.assertIn(self.BRANCH, text)
+        self.assertGreater(text.index(self.BRANCH), text.index(item["description"]))
+        self.assertIn(item["title"], text)
+        self.assertIn(item["description"], text)
 
 
 class ReadMemoryTests(unittest.TestCase):
