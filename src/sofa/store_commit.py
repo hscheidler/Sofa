@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 from diwan import Refused
+from .git_guard import forbid_destructive_git
 from .project_config import commit_settings, local_file, read_json
 
 SCOPE = ('.sofa/issues', '.sofa/memory', '.sofa/history', '.sofa/quality')
@@ -35,6 +36,7 @@ def settings(repo):
 
 
 def _git(repo, *args, check=True):
+    forbid_destructive_git(args, allow_main=True)
     try:
         proc = subprocess.run(
             ['git', '-C', str(repo), *args],

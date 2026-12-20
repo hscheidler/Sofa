@@ -34,6 +34,7 @@ QUALITY_DIR = "quality"
 COMPONENTS_FILE = "components.json"
 LATEST_FILE = "latest.json"
 REPORT_FILE = "report.md"
+HTML_REPORT_FILE = "report.html"
 HEATMAP_DIR = "heatmaps"
 REVIEW_STATE_FILE = "review-state.json"
 SCAN_STATUS_FILE = "scan-status.json"
@@ -1500,9 +1501,13 @@ def scan_project(repo, *, now=None, model_call=None, refresh_components=False, p
         previous, history = _previous_snapshot(repo)
         _save_snapshot(repo, snapshot)
         report("writing heatmap report")
-        rendered = render_report(snapshot, _strip_private(previous) if previous else None,
-                                 [_strip_private(item) for item in history])
+        clean_previous = _strip_private(previous) if previous else None
+        clean_history = [_strip_private(item) for item in history]
+        rendered = render_report(snapshot, clean_previous, clean_history)
         _atomic_write(_quality_root(repo) / REPORT_FILE, rendered)
+        from .quality_html import render_html
+        _atomic_write(_quality_root(repo) / HTML_REPORT_FILE,
+                      render_html(snapshot, clean_previous, clean_history))
         report(f"quality scan complete: {len(snapshot.get('components') or [])} components, "
                f"{len(observations)} observations")
         return snapshot

@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from sofa.implement import Worker
+from sofa.implement import Worker, edit_in_scope, referee_question
 from sofa.remediation import triage_parked
 
 
@@ -126,6 +126,33 @@ class RefereeDecisionTests(unittest.TestCase):
         with self.assertRaises(Exception):
             w.apply_model_step(t, m, "referee", out, ".")
 
+    def test_unprotected_protection_goes_to_referee_before_a_human_gate(self):
+        w = worker()
+        t = task(touchpoints=["src/sofa/a.py"], impl={"corrections": 0})
+        m = t["metadata"]["sofa"]
+        out = {"verdict": "unprotected-with-reasons", "guards": [],
+               "evidence": "the documented contract needs a production hook not in this task"}
+        self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, None), "referee")
+        self.assertEqual(m["impl"]["referee_request"]["kind"], "unprotected_criteria")
+        self.assertEqual(w.apply_model_step(t, m, "protect-tests", out, None), "human-gate")
+        self.assertEqual(m["decision"]["state"], "waiting")
+
+
+class ScopeExpansionGlobTests(unittest.TestCase):
+    def test_glob_touchpoints_allow_matching_files_and_expand_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "src" / "sofa" / "a.py").write_text("A = 1\n", encoding="utf-8")
+            (tree / "src" / "sofa" / "b.py").write_text("B = 2\n", encoding="utf-8")
+            allowed = ["src/sofa/*.py (2 files)"]
+            self.assertTrue(edit_in_scope("src/sofa/a.py", allowed, tree))
+            self.assertFalse(edit_in_scope("docs/readme.md", allowed, tree))
+            w = worker()
+            m = {"touchpoints": allowed, "source_paths": []}
+            sources = w.sources(tree, m)
+            self.assertEqual(sorted(sources), ["src/sofa/a.py", "src/sofa/b.py"])
+
 
 class CorrectionRoutingTests(unittest.TestCase):
     def test_exhausted_correction_budget_goes_to_referee_once(self):
@@ -137,17 +164,64 @@ class CorrectionRoutingTests(unittest.TestCase):
         self.assertEqual(m["impl"]["referee_rounds"], 1)
         self.assertNotIn("park_reason", m)
 
-    def test_referee_round_cap_opens_a_human_gate(self):
+    def test_same_referee_question_twice_opens_a_human_gate(self):
         w = worker()
-        from sofa.implement import REFEREE_LIMIT
-        t = task(assessment={"change_risk": "low"},
-                 impl={"corrections": 2, "referee_rounds": REFEREE_LIMIT})
+        t = task(assessment={"change_risk": "low"}, impl={"corrections": 2})
         m = t["metadata"]["sofa"]
+        self.assertEqual(w.correct(t, m, "check-build failed: x"), "referee")
+        m["impl"]["corrections"] = 2
+        m["impl"].pop("referee_request", None)
         self.assertEqual(w.correct(t, m, "check-build failed: x"), "human-gate")
         self.assertNotIn("park_reason", m)
         self.assertEqual(m["decision"]["state"], "waiting")
         self.assertEqual(m["decision"]["resume"], "implement")
         self.assertIn("Correction limit 2 reached", m["decision"]["question"])
+
+    def test_distinct_referee_questions_are_not_capped_by_lifetime_rounds(self):
+        w = worker()
+        t = task(assessment={"change_risk": "low"},
+                 impl={"corrections": 2, "referee_rounds": 2})
+        m = t["metadata"]["sofa"]
+        self.assertEqual(w.correct(t, m, "README guard conflict with main"), "referee")
+        self.assertEqual(m["impl"]["referee_rounds"], 3)
+        m["impl"]["corrections"] = 2
+        m["impl"].pop("referee_request", None)
+        self.assertEqual(w.correct(t, m, "criterion selector uses a space instead of a dot"), "referee")
+        self.assertEqual(m["impl"]["referee_rounds"], 4)
+
+    def test_near_identical_referee_question_counts_as_no_progression(self):
+        w = worker()
+        t = task(impl={}, assessment={"change_risk": "low"})
+        m = t["metadata"]["sofa"]
+        request = {"kind": "guard_repair_stalled", "reason": "guard proof missing for criterion C4 and C5",
+                   "resume": "protect-tests"}
+        self.assertTrue(w.request_referee(t, m, request))
+        m["impl"].pop("referee_request", None)
+        self.assertFalse(w.request_referee(t, m, dict(request, reason="guard proof missing for criterion C4 or C5")))
+
+    def test_referee_exception_can_widen_scope_to_a_glob_and_amend_criteria(self):
+        w = worker()
+        t = task(touchpoints=["src/sofa/a.py"], impl={"corrections": 3})
+        m = t["metadata"]["sofa"]
+        m["impl"]["referee_request"] = {"kind": "unverifiable_criteria", "reason": "selector malformed",
+                                        "resume": "verify-done", "round": 1}
+        m["impl"]["referee_rounds"] = 1
+        m["done_criteria"] = [{"id": "c1", "kind": "executable", "artifact": "tests/t.py",
+                               "check": "bad selector", "expected": "ok"}]
+        out = {"decision": "allow_exception", "root_cause": "selector typo",
+               "allowed_paths": ["src/sofa/*.py"], "instruction": "fix the selector and rerun checks",
+               "criteria": [{"id": "c1", "kind": "executable", "artifact": "tests/t.py",
+                             "check": "PYTHONPATH=src python -m unittest tests.t.Case.test_c1",
+                             "expected": "ok"}]}
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "src" / "sofa" / "a.py").write_text("x = 1\n", encoding="utf-8")
+            self.assertEqual(w.apply_model_step(t, m, "referee", out, tree), "check-build")
+        self.assertIn("src/sofa/*.py", m["touchpoints"])
+        self.assertEqual(m["done_criteria"][0]["check"],
+                         "PYTHONPATH=src python -m unittest tests.t.Case.test_c1")
+        self.assertTrue(m["impl"]["referee_history"][-1]["criteria_changed"])
 
     def test_stale_baseline_fast_forwards_only_from_the_branch_base(self):
         calls = []
@@ -311,6 +385,10 @@ class RemediationTests(unittest.TestCase):
                              "protected and outside this task's permitted files (src/sofa/x.py); "
                              "protect-tests must extend them"),
             parked("sofa-op", "referee: already decided", impl={"referee_rounds": 2}),
+            parked("sofa-repeat", "Correction limit 4 reached: same failure",
+                   impl={"referee_questions": [referee_question({
+                       "kind": "correction_limit", "reason": "Correction limit 4 reached: same failure",
+                       "resume": "implement"})]}),
         ])
         actions = triage_parked(store, ".", limit=10)
         by_id = {a["issue"]: a for a in actions}
@@ -319,6 +397,7 @@ class RemediationTests(unittest.TestCase):
         self.assertEqual(by_id["sofa-r"]["action"], "referee")
         self.assertEqual(by_id["sofa-r"]["kind"], "protected_test_exception")
         self.assertNotIn("sofa-op", by_id)
+        self.assertNotIn("sofa-repeat", by_id)
         rows = {r["id"]: r for r in store.rows}
         self.assertIn("sofa:q-ready-for-implementation", rows["sofa-b"]["labels"])
         self.assertIn("sofa:next-protect-tests", rows["sofa-b"]["labels"])

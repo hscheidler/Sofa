@@ -744,7 +744,7 @@ class MergeConflictTests(unittest.TestCase):
         p.git = self.fake_git(log)
         head = p.merge_main_after_resolution("/wt", ["src/sofa/x.py"])
         self.assertEqual(head, "OURS0")
-        origin_merges = [a for a in log["git"] if "origin/main" in a]
+        origin_merges = [a for a in log["git"] if "merge" in a and "origin/main" in a]
         self.assertEqual(len(origin_merges), 2)
         self.assertIn("-X", origin_merges[1])
         self.assertIn("ours", origin_merges[1])
@@ -2798,6 +2798,23 @@ class ReanchorRefusalBranchTests(unittest.TestCase):
         self.assertEqual(out["a"]["head_revision"], "HEAD0")
 
 
+class ReviewEscalationRefereeTests(unittest.TestCase):
+    def test_review_escalation_goes_through_referee_first(self):
+        store = FakeStore()
+        p = promoter(store)
+        p.log = lambda event, **kw: None
+        t = item("adversarial-review", ["sofa:q-pull-request", "sofa:next-adversarial-review"])
+        m = t["metadata"]["sofa"]
+        m.setdefault("impl", {})
+        self.assertEqual(p.escalate_review(t, m, "Review needs a human decision",
+                                           "run-1", "finding survived two rework rounds",
+                                           "review_escalation"), "referee")
+        self.assertEqual(m["impl"]["referee_request"]["kind"], "review_escalation")
+        updates = [c for c in store.calls if c["op"] == "update"]
+        self.assertIn("sofa:next-referee", updates[0]["add"])
+        self.assertNotIn("sofa:waiting", updates[0]["add"])
+
+
 class ReworkGatePersistenceTests(unittest.TestCase):
     """A capped rework opens a human gate and keeps the branch, PR and worktree intact."""
 
@@ -2811,6 +2828,7 @@ class ReworkGatePersistenceTests(unittest.TestCase):
     def test_a_refused_gate_projection_keeps_the_worktree_for_intact_retry(self):
         p = promoter(FakeStore())
         p.log = lambda event, **kw: None
+        p.request_referee = lambda *a, **kw: False
         p.cleanup = lambda *a, **kw: self.fail("cleanup must not run while opening the operator gate")
 
         def refuse(task, m, nxt, **kw):
@@ -2823,13 +2841,33 @@ class ReworkGatePersistenceTests(unittest.TestCase):
         self.assertEqual(m["impl"]["tree"], "/tmp/sofa-tree")
         self.assertEqual(m["decision"]["state"], "waiting")
 
-    def test_a_capped_rework_opens_a_human_gate_without_cleaning_the_tree(self):
+    def test_a_capped_rework_goes_through_referee_first(self):
+        store = FakeStore()
+        p = promoter(store)
+        p.log = lambda event, **kw: None
+        p.abandon_pull_request = lambda *a: self.fail("a capped task keeps its pull request")
+        p.cleanup = lambda m: self.fail("a capped task keeps its worktree")
+        t, m = self.capped_item()
+        self.assertEqual(p.send_to_rework(t, m, "review rejected: major x"), "referee")
+        updates = [c for c in store.calls if c["op"] == "update"]
+        self.assertIn("sofa:q-ready-for-implementation", updates[0]["add"])
+        self.assertIn("sofa:next-referee", updates[0]["add"])
+        self.assertNotIn("sofa:waiting", updates[0]["add"])
+        self.assertNotIn("sofa:q-failed-work", updates[0]["add"])
+        self.assertEqual(m["next_step"], "referee")
+        self.assertEqual(m["impl"]["referee_request"]["kind"], "rework_limit")
+
+    def test_a_repeated_rework_question_opens_a_human_gate_without_cleaning_the_tree(self):
+        from sofa.implement import referee_question
         store = FakeStore()
         p = promoter(store)
         p.log = lambda event, **kw: None
         p.abandon_pull_request = lambda *a: self.fail("a gated task keeps its pull request")
         p.cleanup = lambda m: self.fail("a gated task keeps its worktree")
         t, m = self.capped_item()
+        reason = "Rework correction limit 2 reached: review rejected: major x"
+        m["impl"]["referee_questions"] = [referee_question(
+            {"kind": "rework_limit", "reason": reason, "resume": "implement"})]
         self.assertEqual(p.send_to_rework(t, m, "review rejected: major x"), "human-gate")
         updates = [c for c in store.calls if c["op"] == "update"]
         self.assertIn("sofa:waiting", updates[0]["add"])

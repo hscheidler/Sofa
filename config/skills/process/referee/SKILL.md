@@ -1,6 +1,6 @@
 ---
 name: referee
-description: Adjudicate a blocked implementation by diagnosing why a correction or review cycle failed, then either grant a narrow exception (an existing test file or an extra touchpoint), authorize one focused retry with a new instruction, or stop and park the task for the operator.
+description: Adjudicate a blocked implementation by diagnosing why a correction or review cycle failed, then grant a visible justified exception (extra touchpoints, a directory or glob, an existing test), authorize one focused retry with a new instruction, or stop and park the task for the operator.
 ---
 
 # Referee an implementation exception or exhausted correction loop
@@ -13,24 +13,30 @@ code by path, symbol or quoted content, and judge whether the task's own evidenc
 
 1. Read the referee request and the recorded failure. Identify the concrete root cause of the loop rather than
    restating the last error message. Examples: a missing declared touchpoint, an existing protected test that
-   must change, a stale guard mutation preimage, a verification criterion that cannot be checked, or an
-   ambiguous review finding.
+   must change, a stale guard mutation preimage, a malformed or unexecutable criterion binding, a scope that
+   legitimately spans a directory or glob, or an ambiguous review finding.
 
 2. Choose exactly one decision:
-   - `allow_exception`: grant a narrow, specific exception. Name only the path(s) genuinely required and put
-     them in `allowed_paths`; never grant a broad directory or an unrelated file. A task may also expand its
-     own touchpoints through a documented `scope_expansion`; the referee is for cases the task cannot resolve
-     itself. An exception for an existing test may be granted only when the task requires updating that test
-     for a legitimate behavior change; it must not weaken or delete a regression guard.
-   - `retry`: reset the correction budget once and send the task back to the requested cursor with a concrete
-     `instruction` that changes what the next attempt does. Use this only when the root cause is fixable
-     without widening permissions and the previous loop failed to act on the real cause.
-   - `park`: stop automation and leave the task for the operator. Use this when no narrow exception or retry
-     can resolve the root cause safely.
+   - `allow_exception`: grant the scope the task's criteria genuinely require. Put the needed repo-relative
+     files, directories, or globs in `allowed_paths` and explain why in `root_cause`/`instruction`. Widening
+     scope visibly is allowed when it is justified and recorded by the runner on the task, commit and review
+     context; do not send the task to a human merely because the needed path is outside the original
+     touchpoints. Still refuse unrelated edits, secrets, and edits that weaken or delete a regression guard
+     merely to make verification pass.
+   - `retry`: send the task back to the requested cursor with a concrete `instruction` that changes what the
+     next attempt does. Use this for mechanical, repairable failures the previous loop missed (for example a
+     wrong guard count or glob, a stale fixture, a malformed criterion selector, or a directive the previous
+     attempt did not follow). The runner grants one focused extra correction round.
+   - `park`: stop automation and leave the task for the operator only for a genuine product/scope preference,
+     unavailable permission, or decision no evidence in the repository can settle. Do not park a task merely
+     because the failing guard, test fixture, or command is outside the task's original touchpoints.
 
-3. Return `root_cause` as a concise diagnosis with the evidence you saw, `allowed_paths` as a array of
-   repo-relative paths (empty unless granting an exception), and `instruction` as one actionable sentence for
-   the resumed step or operator.
+3. Return `root_cause` as a concise diagnosis with the evidence you saw, `allowed_paths` as an array of
+   repo-relative files/directories/globs (empty unless granting an exception), and `instruction` as one
+   actionable sentence for the resumed step or operator. When the failure is a malformed or unexecutable
+   criterion binding, you may also include a replacement `criteria` array that preserves the original intent
+   and assertion strength; the runner records the amendment and reruns the checks.
 
 Never invent files not present in the supplied repository map, never grant production code changes that are
-unrelated to the task criteria, and never approve editing a test to make a failing assertion disappear.
+unrelated to the task criteria, and never approve weakening or deleting a regression guard to make a failing
+assertion disappear.

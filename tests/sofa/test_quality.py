@@ -136,6 +136,9 @@ class QualityScanTests(unittest.TestCase):
             report = quality.latest_report(repo)
             self.assertIn("Current quality heatmap", report)
             self.assertIn("baseline heatmap", report)
+            html_report = (repo / ".sofa" / "quality" / "report.html").read_text(encoding="utf-8")
+            self.assertIn("Code quality heatmap", html_report)
+            self.assertIn("Baseline heatmap", html_report)
 
     def test_scan_project_reports_progress_messages(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -451,6 +454,13 @@ class QualityCliTests(unittest.TestCase):
                     contextlib.redirect_stdout(report_out):
                 self.assertEqual(project.main(), 0)
             self.assertIn("Current quality heatmap", report_out.getvalue())
+            html_out = io.StringIO()
+            with mock.patch("sys.argv", ["sofa", "quality", "report", str(repo), "--format=html"]), \
+                    contextlib.redirect_stderr(io.StringIO()), \
+                    contextlib.redirect_stdout(html_out):
+                self.assertEqual(project.main(), 0)
+            self.assertTrue(html_out.getvalue().startswith("<!doctype html>"))
+            self.assertIn("Code quality heatmap", html_out.getvalue())
             # A fresh project without a snapshot reports a clear refusal.
             empty = Path(tmp) / "empty"
             empty.mkdir()
