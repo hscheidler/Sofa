@@ -70,10 +70,11 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   once through `store.list()`, reads the ledger once through `report._ledger` and asks the
   controller once for `status`; it renders aggregate counts plus a bounded recent-run list. That
   is intended for hundreds of items.
-- The design fails or becomes inefficient at thousands to millions of tasks. Item lists in the
-  future screens must be **paginated and filtered server-side** (queue, type, step, priority,
-  state), not shipped as one response. The current snapshot has no pagination because it carries
-  counts and at most the newest few runs, not full lists.
+- The design fails or becomes inefficient at thousands to millions of tasks. **List screens and
+  their query APIs are paginated and filtered server-side from the start** (M1), with page/filter
+  state kept in the URL: queue, type, step, priority and state are query parameters, not a whole
+  list serialized into one response. The current shipped snapshot has no pagination because it
+  carries counts and at most the newest few runs, not full lists.
 - **Data production must be measured before choosing one HTML stream versus asynchronous loads.**
   The shipped page is one self-contained HTML response built from the snapshot. Future graphs,
   issue lists, transcripts and the settings graph need their own read costs checked: latency,
@@ -102,13 +103,15 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   local plugin), and every canvas is paired with an accessible summary/table fallback. Plain
   server-rendered SVG is not the target renderer for configurable charts.
 - **Sidebar agent (decided architecture):** the sidebar is a browser frontend for an OpenCode
-  instance running on the server. A same-origin panel talks to a server-side agent bridge that
-  owns or proxies the OpenCode session; every dashboard page change automatically emits a
-  structured context update to that session. The bridge sits outside the read-only
-  `src/sofa/dashboard.py` no-outbound handler (its own module and threat model), keeps model
-  credentials and session state server-side, sends only an allow-listed context payload, and
-  routes any proposed issue/workflow change through the existing delegated control path. The
-  transport (for example SSE or WebSocket) and session lifecycle remain open questions below.
+  instance running on the server. The dashboard backend starts and stops one managed OpenCode
+  child process for its lifetime; the sidebar is available only while that managed process is
+  running. A same-origin panel talks to a server-side agent bridge that owns the session: every
+  dashboard page change automatically POSTs a structured context update to the bridge and the
+  bridge injects it into the OpenCode session, while assistant replies stream back over
+  Server-Sent Events (SSE). The agent may explain, draft issues or propose workflow changes, but
+  a delegated write runs only after explicit operator confirmation. The bridge sits outside the
+  read-only `src/sofa/dashboard.py` no-outbound handler (its own module and threat model), keeps
+  model credentials and session state server-side, and sends only an allow-listed context payload.
 - **Data storage:** the existing work-item store and read-only SQLite ledger. No new database,
   queue, search index or server-side cache is part of this design.
 - **Browser baseline and accessibility** are not selected yet; the shipped HTML uses plain
@@ -148,16 +151,17 @@ control route is the M2 target and is not implemented by the read-only slice.
 | Route | Returns | Source | Status |
 | --- | --- | --- | --- |
 | `/` | the single HTML page; a server-rendered snapshot page with escaped tables and no client fetch | `_html` in `src/sofa/dashboard.py` | shipped read-only |
-| `/api/snapshot` | `GET` JSON: the snapshot mapping from `dashboard.build` (project, issue count, queue counts, step counts, controller state/error, active steps, ledger figures, recent runs) | `store.list`, `controller.request`, `report._ledger`, `src/sofa/dashboard.py` | shipped read-only; captured once at server launch |
+| `/api/snapshot` | `GET` JSON: the snapshot mapping from `dashboard.build` (project, issue count, queue counts, step counts, controller state/error, active steps, ledger figures, recent runs) | `store.list`, `controller.request`, `report._ledger`, `src/sofa/dashboard.py` | shipped read-only; current build captures once at launch, M1 changes it to rebuild per request |
 | `/transcript/<basename>` | `GET` plain-text bytes of one step transcript named by a plain basename | `<state_dir>/steps/<basename>` via confined lookup in `src/sofa/dashboard.py` | shipped read-only |
 | `/api/control` | `POST` JSON: the accepted action and the state it produced | controller, ledger and decision entry points under "Control semantics" | planned M2, no control code shipped |
 
-The shipped snapshot is built once before `serve` starts and the read routes return that captured
-mapping; there is no live refresh per request yet. A future refresh mode must rebuild or revalidate
-the snapshot without adding mutable handler state. `/transcript/<basename>` is the transcript
-read: it resolves one plain filename directly under `<state_dir>/steps`, not a caller path and not
-a ledger id. A ledger-id-addressed transcript lookup, if needed for Inspector navigation, belongs
-to a later read projection and is a gap below.
+**Decided freshness rule:** each page and `/api/snapshot` request rebuilds the snapshot from the
+store, controller and ledger instead of serving one captured launch-time mapping. The current
+shipped server still captures the snapshot once before `serve` starts; moving the rebuild onto the
+request path (still without mutable handler state) is required M1 work. `/transcript/<basename>` is
+the transcript read: it resolves one plain filename directly under `<state_dir>/steps`, not a
+caller path and not a ledger id. A ledger-id-addressed transcript lookup, if needed for Inspector
+navigation, belongs to a later read projection and is a gap below.
 
 Target method and error contract: an unknown path answers `404`; a non-`GET` request to a read
 route or a non-`POST` request to `/api/control` answers `405`; there is no catch-all. The shipped
@@ -182,14 +186,14 @@ no-exfiltration guarantee, only a statement about this server's own code path.
 
 ### Service lifecycle
 
-- **Start:** `sofa dashboard` builds the snapshot and serves the loopback page; it prints the URL
-  and runs until interrupted. `sofa dashboard --json` prints the snapshot and exits without
-  starting a listener.
+- **Start (decided for the MVP):** `sofa dashboard` serves the loopback page manually; it prints
+  the URL and runs until interrupted. `sofa dashboard --json` prints the snapshot and exits
+  without starting a listener. No daemon mode or OS autostart is designed.
 - **Stop:** `Ctrl-C` closes the listener (`serve` uses `server_close`). The shipped slice has no
   daemon mode, OS service unit, auto-start, port file or background zombie supervisor.
 - **Independence and portability:** the process is platform-independent Python and does not need
-  the Sofa controller or an OS-specific runtime. Whether the future service is launched manually,
-  installed as an OS service, or managed by Sofa is an open design decision (see Design gaps).
+  the Sofa controller or an OS-specific runtime. OS-service packaging, boot autostart and port
+  persistence are out of scope unless the manual CLI requirement changes.
 
 ## Threat limits
 
@@ -288,26 +292,28 @@ screens below are proposals for M1–M3 unless marked shipped.
   inspect/add/remove models under providers and assign/unassign them to pools; inspect or change
   model-level budgets; view workflow queues, steps and gates, preferably as a graph. No settings
   route or write contract is designed yet.
-- **Sidebar agent** — a browser frontend for an OpenCode instance on the server. It answers
-  "explain to me ...", files issues or proposes workflow/issue changes, and automatically receives
-  a context update whenever the dashboard page changes (tab, selected item, filter or visible
-  panel). It is not built and is not part of the shipped loopback handler; the bridge needs an
-  explicit context allow-list, a server-side session/transport design, and a write-delegate path
-  for any proposed change.
+- **Sidebar agent** — a browser frontend for one dashboard-managed OpenCode child process on the
+  server. It answers "explain to me ...", files issues or proposes workflow/issue changes, and
+  automatically POSTs a context update whenever the dashboard page changes (tab, selected item,
+  filter or visible panel); replies stream over SSE. Proposed writes require explicit operator
+  confirmation before a delegated control runs. It is not built and is not part of the shipped
+  loopback handler; the bridge still needs its explicit context allow-list and wire schema.
 
 Cross-cutting UI gaps that must be resolved before these screens are designed in detail:
 
 - **Data availability and screen latency.** For every chart/list panel, verify that the data is
-  reachable through an existing read path, measure how long it takes, and decide whether one
-  server-rendered HTML stream carries it or the shell async-loads JSON panels after paint. The
-  shipped snapshot reads once at launch; no panel timings have been measured yet.
+  reachable through an existing read path and measure how long a per-request snapshot rebuild
+  takes, deciding whether one server-rendered HTML stream carries it or the shell async-loads JSON
+  panels after paint. The shipped snapshot currently captures once at launch; no panel timings
+  have been measured yet.
 - **Browser Back and navigation state.** Tabs are URL-addressable server-rendered routes, so
-  moving between tabs and refreshing naturally use browser navigation. Still decide how filter and
-  selection state appears in the URL and ensure browser Back/refresh after mutating actions (edits,
-  gate answers, launches) never repeats a non-idempotent POST; use explicit redirect/GET
-  boundaries.
-- **Pagination and selection.** Lists for hundreds of items need page/filter state in the URL and
-  a server-side query even though the current snapshot is small.
+  moving between tabs and refreshing naturally use browser navigation. Filter/page parameters are
+  also URL state from the start; still define post-mutation history rules so browser Back/refresh
+  after edits, gate answers or launches never repeats a non-idempotent POST (use explicit
+  redirect/GET boundaries).
+- **Pagination and selection (decided).** List screens use server-side page/filter query
+  parameters from the start, with page and filter state in the URL even for the current
+  hundred-item scale.
 - **Security of future controls.** A local control route with no authentication must not be
   reachable cross-origin from another web page; the M2 design must explicitly address origin/
   CSRF binding around the loopback listener, not assume loopback alone is sufficient once writes
@@ -317,17 +323,16 @@ Cross-cutting UI gaps that must be resolved before these screens are designed in
 
 These are open decisions or missing capabilities, not silently assumed behavior:
 
-1. **Authentication and remote/multi-client access.** No auth, TLS or session model exists; the
-   trusted local single-operator assumption is the boundary. If the dashboard becomes reachable
-   remotely or supports multiple operators, authentication, authorization, CSRF/origin checks,
-   audit identity and concurrent-edit semantics must be designed.
-2. **Snapshot freshness and live updates.** The shipped snapshot is built once at launch; polling
-   `/api/snapshot` returns the same mapping. Decide whether M1/M2 rebuilds on request, polls on a
-   timer, or pushes updates, and how that interacts with `no state on server` and the controller
-   status call.
-3. **Scale beyond hundreds of tasks.** No pagination, chunking or historical series storage
-   exists yet. Thousands of tasks or time-series graphs need server-side paging/aggregation; large
-   lists must never be serialized whole into one HTML page.
+1. **Authentication and remote/multi-client access (not an MVP goal).** The MVP is decided as one
+   local project, one trusted loopback operator, no auth/TLS/session; remote access, multi-operator
+   identity and concurrent-edit semantics are out of scope unless that assumption changes.
+2. **Snapshot freshness (decided: rebuild per request).** The shipped server still captures one
+   launch-time snapshot; M1 must rebuild the snapshot on every page/API request from the store,
+   controller and ledger while keeping the handler stateless. The only remaining gap is that M1
+   implementation and its latency measurement.
+3. **Scale beyond hundreds of tasks.** List screens are paginated/filtered from the start, but
+   historical time-series storage and aggregation for thousands of tasks or long ranges still
+   need a separate design; large lists must never be serialized whole into one HTML page.
 4. **Vendored Chart.js and offline assets.** Chart.js and its annotation plugin must be pinned,
    vendored locally and served through the loopback server with no CDN or release-time network
    fetch; decide the exact plugin set and per-page loading, and provide equivalent text/table data
@@ -336,21 +341,20 @@ These are open decisions or missing capabilities, not silently assumed behavior:
 5. **Browser Back, filter state and action replay.** Tab navigation is URL-addressable, but
    filter/selection URL encoding and post-mutation history rules are not fixed yet; form posts and
    control actions need explicit redirect/GET rules, especially stop/restart/launch.
-6. **OpenCode sidebar bridge details.** The architecture is decided (browser frontend for a
-   server-side OpenCode instance with automatic page-context updates), but the exact transport
-   (SSE/WebSocket), context schema, update timing/debouncing, which server process starts and owns
-   the OpenCode instance, session lifetime/persistence, model/provider credentials, and how
-   proposed writes are confirmed and delegated remain open. The bridge must stay outside the
-   read-only `src/sofa/dashboard.py` no-outbound guard and define its own allow-list/threat model.
+6. **OpenCode sidebar bridge details.** Decided: the dashboard backend owns one managed OpenCode
+   child process for its lifetime; browser context updates use POST, assistant replies stream via
+   SSE; the agent may propose changes but an operator confirms before a delegated write. Still
+   open for M3: the exact context-update schema and debounce/timing rules, how the OpenCode session
+   is configured and its model/provider credentials are sourced, session retention on dashboard
+   restart, and the bridge's own allow-list/threat model outside `src/sofa/dashboard.py`.
 7. **Screens and read projections.** The System Status, Inputs, In Progress, Completed Work,
    Inbox, Experiments and Settings screens are not built; several require fields not reachable
    through the four current read paths (priority counts/ages, review success rate, per-agent and
    model-concurrency state, budget/waste attribution, event series, settings inventory, inbox
    queries). Each needs a named projection first.
-8. **Service packaging.** Manual CLI start/stop is the shipped lifecycle; OS service/autostart,
-   single-instance and port persistence, log rotation and launch at boot are undecided. The
-   Python/stdlib implementation is portable, but packaging across Windows/Linux/macOS is not
-   verified.
+8. **Service packaging.** Decided for the MVP: manual `sofa dashboard` start and Ctrl-C stop.
+   OS service/autostart, single-instance and port persistence, log rotation and launch at boot are
+   deferred unless the requirement changes; packaging across Windows/Linux/macOS is not verified.
 9. **Route error and concurrency semantics.** The shipped handler implements `GET` only (default
    `501` for other methods) while the target contract asks for `405`; the loopback HTTP server
    handles connections in threads with no shared request state, but write-action concurrency
@@ -361,8 +365,9 @@ These are open decisions or missing capabilities, not silently assumed behavior:
 11. **Budget attribution and audit rules.** Per-step/per-task/per-issue budget sums, waste cost,
     subscription token distribution and period forecast are not implemented in the dashboard read
     path; the ledger has request/run records but no verified dashboard aggregation for them.
-12. **Multi-project/team/global dashboards.** Requirements §3 leaves this open; the shipped
-    console serves one project/state directory only.
+12. **Multi-project/team/global dashboards.** MVP decided as one local project per dashboard and
+    one trusted loopback operator without auth; requirements §3 leaves team/global dashboards
+    open outside the MVP scope.
 
 ## Contract checklist
 
@@ -479,7 +484,7 @@ named scope replaces it. No bullet is silently dropped.
 | §3d time from intake to merge, and the share of merged changes that later needed a fix | deferred | no verified field pair for intake time and later fix; owner: M3 metrics work item |
 | §3e running and completed experiments with measures, sample size and result | deferred | `src/sofa/experiment_report.py` computes the summary from a frozen checkpoint, but no HTTP read path serves it yet; owner: M3 metrics work item |
 | §4a Inbox for operator input: ordered questions/approvals, consequences, owners, deadlines, reminders, channels, recorded answers | deferred | no inbox projection or channel adapter is designed in this slice; M2 adds `decide` behind `/api/control`, M3 owns reminders/escalation/multi-channel and richer inbox lists |
-| §4b Explore the system in a model conversation; sidebar agent | deferred | decided as a browser frontend for a server-side OpenCode instance with automatic page-context updates; transport, session lifecycle, context allow-list and write boundary remain open; owner: M3 |
+| §4b Explore the system in a model conversation; sidebar agent | deferred | decided as a browser frontend for one dashboard-managed OpenCode child process, POST page-context updates with SSE replies, and operator-confirmed delegated writes; context schema and bridge threat model remain open; owner: M3 |
 
 A met row names the read path or delegate that carries it; a deferred row names its owner; a
 corrected row names the scope that replaces the requirement. The guard files under "Contract
@@ -493,8 +498,9 @@ working:
 - **Stage 0 (shipped):** `build`/`render` snapshot, loopback `make_server`/`serve`, and the
   read-only `/`, `/api/snapshot` and `/transcript/<basename>` routes.
 - **Stage 1 — UI structure:** server-rendered common header with horizontal tab list, each tab a
-  URL-addressable page; each tab initially shows a static HTML mockup with mock data, and the
-  sidebar shell connects to the OpenCode bridge and updates context on tab/page changes.
+  URL-addressable page; each tab initially shows a static HTML mockup with mock data, the snapshot
+  route rebuilds per request, and the sidebar shell POSTs context to the dashboard-managed
+  OpenCode bridge on tab/page changes while replies stream over SSE.
 - **Stage 2 — Inbox read-only:** render open questions and approvals from existing decision/store
   projections with links and consequences, no mutation controls yet.
 - **Stage 3 — Inbox interactions:** add delegate-backed answers, refreshes and recorded audit
@@ -511,19 +517,19 @@ Three phases, each its own work item with its own risk assessment. The current r
 pagination, freshness and route method semantics above are still M1 work. This design change adds
 no control code, no HTTP control handler and no `/api/control` route.
 
-- **M1 — read-only panels.** The four read routes and their error semantics, paginated/filterable
-  screens, the loopback listener, freshness/latency decisions, and the read panels for queue
-  status, budget use, completed work, inbox and one step transcript. Risk: medium — several files
-  in one component, no public API and no persisted format change.
+- **M1 — read-only panels.** The four read routes and their error semantics, per-request snapshot
+  rebuild, paginated/filterable list APIs with URL state from the start, the loopback listener,
+  and the read panels for queue status, budget use, completed work, inbox and one step transcript.
+  Risk: medium — several files in one component, no public API and no persisted format change.
 - **M2 — control routes.** `/api/control` with the delegation table above, the gate decision,
   explicit origin/CSRF protection for the local control surface, and the step-boundary delivery of
   guidance and observer-retrospective requests. Risk: high — caller-visible behaviour and a
   coordinated rollback with the controller; the human gate applies.
 - **M3 — metrics, experiments and assistant.** Configurable Chart.js graphs with goal lines and
   event annotations, alarms with their own worker, budget attribution/forecast series, the
-  experiment read path over `src/sofa/experiment_report.py`, the browser sidebar frontend to a
-  server-side OpenCode instance with automatic page-context updates, and the deferred §3d series.
-  Risk: high — new components and a new event series.
+  experiment read path over `src/sofa/experiment_report.py`, the browser sidebar frontend to the
+  dashboard-managed OpenCode child (POST context updates, SSE replies, confirmed delegated
+  writes), and the deferred §3d series. Risk: high — new components and a new event series.
 
 M2 and M3 are named so a reader sees the intended order; neither is promised as done here. The
 per-agent steering gap named in the matrix stays a gap until one of those phases states how
