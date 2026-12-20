@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from urllib.error import HTTPError
 
+from .citations import staleness
 from .delivery import review_result
 from .decisions import open_decision
 from .gateway import local_json
@@ -227,6 +228,25 @@ def reanchor(findings, tree=None, head=None):
             anchored["head_revision"] = head
         out[key] = anchored
     return out
+
+
+def last_check_counts(last_check):
+    """The passed/total numbers an impl `last_check` block records, in the shape staleness() reads.
+
+    staleness() takes its expected counts from records["counts"], while the implement step stores the whole
+    block ({passed, checks: [{counts}]}). Handing the block over unchanged made every count claim unresolved:
+    the pass skipped it and the reviewer packet carried no drift note for a stale "N passed" criterion.
+    """
+    if not isinstance(last_check, dict):
+        return None
+    counts = last_check.get("counts")
+    if isinstance(counts, dict) and counts:
+        return counts
+    checks = last_check.get("checks")
+    for check in checks if isinstance(checks, list) else []:
+        if isinstance(check, dict) and isinstance(check.get("counts"), dict) and check["counts"]:
+            return check["counts"]
+    return None
 
 
 class Promoter(Worker):
@@ -452,6 +472,17 @@ class Promoter(Worker):
             # The reviewer judges live sensors, so each guard is read at head before the packet is assembled.
             impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head,
                                                        impl.get("guard_proofs") or [])
+        # The reviewers judge the cited criteria themselves, so the staleness pass runs on the same head
+        # beside the guard refresh; the block joins the packet and never rewrites the criteria.
+        last_check = impl.get("last_check")
+        records = dict(last_check) if isinstance(last_check, dict) else {}
+        counts = last_check_counts(records)
+        if counts is not None and not isinstance(records.get("counts"), dict):
+            records["counts"] = counts
+        impl["criterion_staleness"] = staleness(
+            tree, m.get("done_criteria") or [], records=records,
+            guards=[g["path"] for g in impl.get("guards") or []
+                    if isinstance(g, dict) and isinstance(g.get("path"), str) and g["path"].strip()])
         previous_open = {}
         for signature, entry in self.previous_open_set(previous).items():
             if isinstance(entry, dict):
@@ -479,6 +510,7 @@ class Promoter(Worker):
                        test_inventory_revision=str(impl.get("test_inventory_revision") or ""),
                        implementer_responses=impl.get("review_responses"),
                        checks=(impl.get("last_check") or {}).get("checks"),
+                       criterion_staleness=impl.get("criterion_staleness"),
                        # Only the previous round's still-open findings are worth restating. Passing every
                        # accumulated finding (including hundreds of addressed echoes) floods the prompt and makes
                        # reviewers re-emit resolved history under fresh signatures.
