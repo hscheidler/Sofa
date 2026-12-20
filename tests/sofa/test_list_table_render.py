@@ -78,7 +78,7 @@ class PopulatedRowColumnContract(unittest.TestCase):
         self.assertTrue(cells[2].startswith(" ") and cells[2].endswith("2"))
         self.assertTrue(cells[5].startswith(" ") and cells[5].endswith("0"))
         self.assertTrue(cells[0].startswith("T-1") and cells[0].endswith(" "))
-        self.assertTrue(cells[3].startswith("task") and cells[3].endswith(" "))
+        self.assertEqual(cells[3], "task")
         for (_, end), (start, _) in zip(WINDOWS, WINDOWS[1:]):
             self.assertEqual(data[end:start], "  ")
 
