@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-0a36c3daf3a6b7fe6c97e8679f471c9d",
-  "rev": 26,
+  "rev": 29,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "556385b5f24fecf9b6a1875c",
-    "expires": 1797743744.5700743
+    "token": "ba71f5064d5c376ffbb0284c",
+    "expires": 1797751170.93131
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-0a36c3daf3a6b7fe6c97e8679f471c9d",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T04:17:35Z",
+  "updated": "2026-12-20T06:21:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -88,7 +88,7 @@
         "src/sofa/implement.py:388? no",
         "tests/sofa/test_promote.py:93 Promoter.__new__ construction precedent"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "c82c4682aebb448da6b06805d27b5489",
       "approval_required": true,
       "decision": {
@@ -347,7 +347,7 @@
           ],
           "passed": true
         },
-        "protection_head": "7727f4a4b925b560df01aaa2f3ad2a6a989604c4",
+        "protection_head": "d889091ffb207a72e2eeb721c988bbd23014eaf2",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1919,29 +1919,44 @@
             "criterion": "C2-symlink",
             "path": "tests/sofa/test_forge_token_open_once.py",
             "case": "ForgeTokenOpenOnceTests.test_symlink_target_bytes_are_never_returned",
-            "wrong_change": "the open-once/private-file check stops refusing a symlinked token path: forge_token follows the link and returns the target's bytes (or degrades the Refused into a None return) instead of raising",
-            "evidence": "case configures forge_token_file at a symlink to a 0600 file whose body is a sentinel, asserts Refused and that the sentinel never appears in the refusal text; a wrong change that follows the link or swallows the refusal fails here"
+            "wrong_change": "the forge_token seam drops the open-once/private-file checks and reads the configured path directly: a symlinked token path is followed and the target's bytes returned instead of raising Refused (or the refusal degrades to a token return)",
+            "evidence": "case configures forge_token_file at a symlink to a 0600 file whose body is the sentinel 'target-secret-bytes', asserts Refused is raised and the sentinel never appears in the exception text; a seam that follows the link and returns bytes raises nothing, so assertRaises(Refused) fails",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "    def forge_token(self):\n        return forge.forge_token(self.op)",
+              "new": "    def forge_token(self):\n        path = self.op.get(\"forge_token_file\")\n        if not path:\n            return None\n        return Path(path).read_text(encoding=\"utf-8\").strip()"
+            }
           },
           {
             "criterion": "C3-mode-refusal",
             "path": "tests/sofa/test_forge_token_open_once.py",
             "case": "ForgeTokenOpenOnceTests.test_world_readable_file_is_refused_with_the_existing_message",
-            "wrong_change": "the mode check is dropped or widened so a world-readable 0644 token file is accepted and its bytes returned, or the documented refusal message 'must be a private regular file you own (mode 600)' is rewritten",
-            "evidence": "case writes a 0644 token file in a 0700 dir, asserts Refused with the exact documented message substring; a dropped mode check or reworded message fails here"
+            "wrong_change": "the documented refusal for a world-readable token file is rewritten: the seam catches the Refused and re-raises it with new wording, so the message 'must be a private regular file you own (mode 600)' no longer reaches callers",
+            "evidence": "case writes a 0644 token file in a 0700 dir, asserts Refused and the exact documented substring 'must be a private regular file you own (mode 600)'; a re-raised generic message still raises Refused but fails assertIn on the wording",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "    def forge_token(self):\n        return forge.forge_token(self.op)",
+              "new": "    def forge_token(self):\n        try:\n            return forge.forge_token(self.op)\n        except Refused:\n            raise Refused(\"forge token file rejected\") from None"
+            }
           },
           {
             "criterion": "C4-happy-path",
             "path": "tests/sofa/test_forge_token_open_once.py",
             "case": "ForgeTokenOpenOnceTests.test_env_token_wins_and_private_file_is_stripped",
-            "wrong_change": "SOFA_FORGE_TOKEN stops winning over the file, the 0600 file's token stops being stripped, or a missing forge_token_file op key stops yielding None",
-            "evidence": "case pins all three legs green at head: 0600 file with padded body returns 'file-token', env set returns 'env-token' over the file, empty op returns None; any leg breaking fails here"
+            "wrong_change": "SOFA_FORGE_TOKEN stops winning over the configured file: the seam discards the environment token, so with both sources set the file's token is returned instead of the env token (and a no-op change to the environment also breaks the stripped-file leg)",
+            "evidence": "case pins three legs: 0600 file with padded body returns 'file-token', env set to 'env-token' wins over the file, empty op returns None; popping the env key at the seam before delegating makes the env leg return the file token, so assertEqual(w.forge_token(), 'env-token') fails",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "    def forge_token(self):\n        return forge.forge_token(self.op)",
+              "new": "    def forge_token(self):\n        os.environ.pop(\"SOFA_FORGE_TOKEN\", None)\n        return forge.forge_token(self.op)"
+            }
           },
           {
             "criterion": "C5-missing-file",
             "path": "tests/sofa/test_forge_token_open_once.py",
             "case": "ForgeTokenOpenOnceTests.test_missing_file_raises_the_same_exception_as_before",
             "wrong_change": "a configured-but-missing token path is swallowed into a None return (or a different exception class) instead of raising the same FileNotFoundError a bare path.stat() raises today",
-            "evidence": "case points forge_token_file at an absent path and asserts FileNotFoundError; a swallow-to-None or class change fails here",
+            "evidence": "case points forge_token_file at an absent path in a 0700 tmp dir and asserts FileNotFoundError; returning None instead raises nothing, so assertRaises(FileNotFoundError) fails; this exact mutation was already executed at head d889091ffb207a72e2eeb721c988bbd23014eaf2 and the case failed (proof pass, method mutation)",
             "mutation": {
               "path": "src/sofa/implement.py",
               "old": "    def forge_token(self):\n        return forge.forge_token(self.op)",
@@ -1950,7 +1965,6 @@
           }
         ],
         "corrections": 1,
-        "last_correction": "guard proof failed: C2-symlink (ForgeTokenOpenOnceTests.test_symlink_target_bytes_are_never_returned, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 2 more line(s)",
         "implement_head": "d889091ffb207a72e2eeb721c988bbd23014eaf2",
         "criterion_records": {
           "head": "d889091ffb207a72e2eeb721c988bbd23014eaf2",

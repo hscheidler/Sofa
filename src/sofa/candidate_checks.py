@@ -23,8 +23,12 @@ SHA = re.compile("[a-f0-9]{40}")
 
 def git(directory, *args, data=None):
     forbid_destructive_git(args)
-    return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
-                                    "-C", directory, *args], input=data).decode().rstrip("\n")
+    from contextlib import nullcontext
+    from .git_guard import worktree_admin_lock
+    guard = worktree_admin_lock(directory) if args and str(args[0]) == "worktree" else nullcontext()
+    with guard:
+        return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                        "-C", directory, *args], input=data).decode().rstrip("\n")
 
 
 def initialize(state, checkout, base):

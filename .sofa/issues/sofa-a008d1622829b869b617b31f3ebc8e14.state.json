@@ -1,22 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-a008d1622829b869b617b31f3ebc8e14",
-  "rev": 34,
+  "rev": 38,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "a1fb4c4c0f098cb90f047c34",
-    "expires": 1797742161.016547
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a008d1622829b869b617b31f3ebc8e14",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T03:49:49Z",
+  "updated": "2026-12-20T06:55:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -86,7 +82,7 @@
         "src/sofa/project.py:62-89",
         "tests/sofa/test_project_file.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "feb6ab2d429446f18190c076f3a24fbb",
       "approval_required": true,
       "decision": {
@@ -1466,8 +1462,8 @@
             "criterion": "C1",
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update",
-            "wrong_change": "create writes sha256 of the raw padded body instead of the stored stripped body; a crash after store.create then leaves persisted entry_sha256 != sha256(stored body)",
-            "evidence": "case files a padded body ('x' plus trailing spaces, tab, newline), reads the persisted record, asserts entry_sha256 == sha256(saved description 'x'); raw-input digest makes that assert fail at head",
+            "wrong_change": "create digests the raw padded body, not the stored stripped body; crash after store.create leaves persisted entry_sha256 != sha256(stored body)",
+            "evidence": "case files padded body 'x  \\t\\n', reads persisted record, asserts entry_sha256 == sha256(saved description 'x'); raw-input digest fails that assert at head",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
@@ -1479,7 +1475,7 @@
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
             "wrong_change": "digest of the raw input instead of the stored stripped body",
-            "evidence": "existing green case files 'Body text with a trailing newline\\n'; stored form drops the newline, so a raw-input digest mismatches sha256(saved description) and the entry_sha256 assertEqual fails",
+            "evidence": "case files 'Body text with a trailing newline\\n'; store drops the newline; raw digest mismatches sha256(saved description), assertEqual fails",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
@@ -1633,8 +1629,7 @@
         },
         "guard_repair_seen": [
           "37612573fecba828180b96604a30752ec0dbbc6e9ada4af4a1c9e0006f160a9d"
-        ],
-        "last_correction": "criterion C3 has no executed guard proof | criterion C7 has no executed guard proof"
+        ]
       }
     }
   },

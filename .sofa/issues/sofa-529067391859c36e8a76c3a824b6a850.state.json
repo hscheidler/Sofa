@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-529067391859c36e8a76c3a824b6a850",
-  "rev": 22,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "21873f52f4e442acd1da300b",
-    "expires": 1797744388.7907033
-  },
+  "rev": 27,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-529067391859c36e8a76c3a824b6a850",
     "sofa:q-ready-for-implementation",
-    "sofa:next-check-build"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T04:26:28Z",
+  "updated": "2026-12-20T07:10:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -100,7 +96,7 @@
         "src/sofa/decisions.py:232-234 (read-only, mutated then reverted)",
         "src/sofa/decisions.py:117-141 (asserted expired path)"
       ],
-      "next_step": "check-build",
+      "next_step": "implement",
       "released_by": "272803260bff4fb1a0d36cbb8d6f89fb",
       "approval_required": false,
       "impl": {
@@ -344,7 +340,7 @@
           ],
           "passed": true
         },
-        "protection_head": "3f3f59918b75976f10dae7c9c6871038fc7a63ad",
+        "protection_head": "912e137045f58d5931a50b37bcfe4cb24e663cbf",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1764,24 +1760,116 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_removed_worktree_and_branch_restore_the_pushed_task_head",
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
-        "test_inventory_revision": "3f3f59918b75976f10dae7c9c6871038fc7a63ad",
+        "test_inventory_revision": "912e137045f58d5931a50b37bcfe4cb24e663cbf",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_decisions.py",
             "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter",
-            "wrong_change": "tick drops the overdue-deadline branch (src/sofa/decisions.py:232-234): overdue waiter never decided, never parked, never notified, keeps sofa:waiting, gate stays open, tick returns []",
-            "evidence": "Runner proves differentially: case green at head, red with branch deleted at src/sofa/decisions.py:232-234, green restored after revert. Guard asserts profile contract on_timeout park-and-notify plus expired decision state, not current output wording.",
+            "wrong_change": "tick drops the overdue-deadline branch (src/sofa/decisions.py tick, elif now >= deadline): overdue waiter never decided expired, never parked, no notification record, no sofa:notify label, sofa:waiting kept, native gate stays open, tick returns []",
+            "evidence": "Runner executed the mutation fast path at head 912e1370 (guard_proofs c1 proof=pass, method=mutation): case red with the elif branch deleted (unittest exit 1), green after revert (exit 0). Differential fallback: case absent at base d0db3a8, so running it red. Guard asserts the human_gate on_timeout park-and-notify contract plus expired decision state, never current-output wording.",
             "mutation": {
               "path": "src/sofa/decisions.py",
               "old": "\n        elif now >= datetime.fromisoformat(d[\"deadline\"]):\n            results.append(decide(store, item[\"id\"], d[\"id\"], \"expired\", \"sofa-deadline\",\n                                  \"Decision deadline elapsed\", now=now))",
               "new": ""
             }
+          },
+          {
+            "criterion": "c4",
+            "path": "tests/sofa/test_suite_integrity.py",
+            "case": "tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly",
+            "wrong_change": "guard placement escapes the configured discovery (module renamed out of test_*.py, moved below tests/ top level, or parked in a HELPERS sandbox script), so the deadline guard is dead while the suite runs green",
+            "evidence": "Integrity module green at head (recorded checks). New case lives in top-level tests/sofa/test_decisions.py: matches test_*.py, absent from the HELPERS frozenset, so DiscoveryGuardTests pins its collection. Registered inventory case; carries the discovery contract for the module run."
+          },
+          {
+            "criterion": "c5",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "project_checks.sofa stops pinning lint, types and the full unfiltered unit-suite command (or a filtered/truncated suite counts as a pass), so check-build reports pass without the deadline guard running",
+            "evidence": "Recorded baseline at head: lint exit 0, types exit 0, unittest discover 1417/1417 passed; no new ruff/mypy diagnostic. Registered case statically pins the three commands in config/process/process.sofa.yaml."
           }
         ],
         "corrections": 1,
-        "last_correction": "a noop advance needs a recorded implement_head: the candidate head must already be a commit this task produced; return the edits the criteria require",
-        "implement_head": "912e137045f58d5931a50b37bcfe4cb24e663cbf"
+        "implement_head": "912e137045f58d5931a50b37bcfe4cb24e663cbf",
+        "criterion_records": {
+          "head": "912e137045f58d5931a50b37bcfe4cb24e663cbf",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter -v",
+              "exit": 0,
+              "output": "test_tick_expires_an_overdue_waiter (tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.023s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c3": {
+              "id": "c3",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions -v",
+              "exit": 0,
+              "output": "test_a_reopened_gate_does_not_inherit_the_previous_answer (tests.sofa.test_decisions.ManualGateTests.test_a_reopened_gate_does_not_inherit_the_previous_answer) ... ok\ntest_decide_accepts_an_identical_replay_and_stays_unchanged (tests.sofa.test_decisions.ManualGateTests.test_decide_accepts_an_identical_replay_and_stays_unchanged) ... ok\ntest_decide_answers_a_manual_gate_and_resumes_the_waiter (tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter) ... ok\ntest_decide_refuses_a_conflicting_replay (tests.sofa.test_decisions.ManualGateTests.test_decide_refuses_a_conflicting_replay) ... ok\ntest_decide_refuses_a_gate_that_is_not_wired_to_the_waiter (tests.sofa.test_decisions.ManualGateTests.test_decide_refuses_a_gate_that_is_not_wired_to_the_waiter) ... ok\ntest_manual_gate_is_a_prerequisite_of_its_waiter (tests.sofa.test_decisions.ManualGateTests.test_manual_gate_is_a_prerequisite_of_its_waiter) ... ok\ntest_open_gate_blocks_readiness_until_it_closes (tests.sofa.test_decisions.ManualGateTests.test_open_gate_blocks_readiness_until_it_closes) ... ok\ntest_tick_expires_an_overdue_waiter (tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 0.099s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c4": {
+              "id": "c4",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_suite_integrity -v",
+              "exit": 0,
+              "output": "test_a_baseless_class_holding_test_methods_is_flagged (tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_baseless_class_holding_test_methods_is_flagged)\nThe commonest zero-collect mistake, a class with no ``TestCase`` base, is read as a holder. ... ok\ntest_a_case_class_holding_test_methods_is_not_flagged (tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_case_class_holding_test_methods_is_not_flagged)\nA collected class with test methods is a case, not a holder. ... ok\ntest_a_class_inheriting_a_local_case_is_still_a_case (tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_class_inheriting_a_local_case_is_still_a_case)\nA case defined in the module, then a subclass of it, is still a case under any header shape. ... ok\ntest_a_collected_module_with_only_uncollected_test_holders_is_named (tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_collected_module_with_only_uncollected_test_holders_is_named)\nA collected module whose only test holders unittest does not collect is named. ... /home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-529067391859c36e8a76c3a824b6a850/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-529067391859c36e8a76c3a824b6a850/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-529067391859c36e8a76c3a824b6a850/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\nok\ntest_a_module_with_no_test_holder_is_out_of_scope (tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_module_with_no_test_holder_is_out_of_scope)\nA module with no test holder is named out of scope, not promised here. ... ok\ntest_a_test_method_of_an_unresolvable_base_class_is_not_flagged (tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_method_of_an_unresolvable_base_class_is_not_flagged)\nA base imported from elsewhere may be a case, so its module is unknown, not a missing case. ... ok\ntest_a_test_module_outside_the_discovery_pattern_fails_loudly (tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_a_test_module_outside_the_discovery_pattern_fails_loudly)\nEvery non-helper .py file at the top level of tests/ matches the configured pattern. ... ok\ntest_every_legal_test_case_header_shape_is_read_as_a_case (tests.sofa.test_suite_integrity.DiscoveryGuardTests.test_every_legal_test_case_header_shape_is_read_as_a_case)\nA multi-line header, a trailing comma or TestCase after another base is still a case. ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 0.245s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c5": {
+              "id": "c5",
+              "command": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "All checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:104: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:292: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:275: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:241: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:242: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:294: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:549: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:133: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1120: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1128: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1132: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 56 source files\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmp2kkw8wgz/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmplc7u5kk7/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmplc7u5kk7/prefix/lib/sofa/venvs/gateway/bin/litellm\n.............install: creating the LiteLLM gateway venv: /fast/tmp06zge37a/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp06zge37a/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n..........................................................................implement.carry_discarded reason=no_entry key=k-new\n........................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:799: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c3a77100>\n  def __setattr__(self, name, value):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................../usr/lib/python3.13/unittest/mock.py:458: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2a114e0>\n  new = type(cls.__name__, bases, {'__doc__': cls.__doc__})\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.....................................................................................................................................................................................................................................................................................................................{\"time\":\"2026-12-20T04:27:17.839665+00:00\",\"event\":\"controller.started\",\"pid\":1844,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T04:27:17.839990+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-n_7fo1ea/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T04:27:17.841178+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-n_7fo1ea/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T04:27:17.841718+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-u075z75r/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T04:27:17.842610+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T04:27:17.992698+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-n_7fo1ea/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T04:27:17.992763+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T04:27:18.194428+00:00\",\"event\":\"controller.stopped\",\"pid\":1844,\"error\":null}\n.........................................................................................{\"time\":\"2026-12-20T04:27:19.431650+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp56o06aio/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T04:27:19.432005+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp6qygug93/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T04:27:19.432235+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp6qygug93/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n...................................................................................................................................................................................................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2b2c220>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2b2da80>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2b2d6c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2b2d8a0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2b2d4e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2b2e6b0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2b2dd50>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2b2e020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f91c2b2d300>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................................................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-529067391859c36e8a76c3a824b6a850/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-529067391859c36e8a76c3a824b6a850/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-529067391859c36e8a76c3a824b6a850/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n............................................{\"time\":\"2026-12-20T04:27:37.962779+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request body: k1 (trigger key already fired)\"}\n.{\"time\":\"2026-12-20T04:27:37.963509+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request: k1\"}\n.........................\n----------------------------------------------------------------------\nRan 1417 tests in 33.139s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c6": {
+              "id": "c6",
+              "command": "run the planning conformance sandbox (entry tests/sofa/m13_sandbox.py:8); exact command unconfirmed in this step \u2014 verify before relying on it",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_proof_carry": {
+          "head": "912e137045f58d5931a50b37bcfe4cb24e663cbf",
+          "digest": "32d0525481a58c5bafb6bfce1246b81c1bfb0b98aefbed90ff4fa1731cd219e2",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter",
+              "path": "src/sofa/decisions.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "912e137045f58d5931a50b37bcfe4cb24e663cbf"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_decisions.ManualGateTests.test_tick_expires_an_overdue_waiter",
+            "path": "src/sofa/decisions.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "912e137045f58d5931a50b37bcfe4cb24e663cbf"
+          }
+        ],
+        "guard_rejections": [],
+        "guard_repair_seen": [
+          "d83fc6d2f1c539f5f51a20d03525cef0f3047feeb902a72370beb8e74c51e6a6"
+        ]
       }
     }
   },

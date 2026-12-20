@@ -105,6 +105,25 @@ class CommitSafetyTests(unittest.TestCase):
             self.w.commit(str(self.repo), "feat: delete a", paths=["src/a.py"])
 
 
+class WorktreeAdminLockTests(unittest.TestCase):
+    def test_repo_and_linked_worktree_share_the_common_lock_file(self):
+        from sofa.git_guard import _common_git_dir, worktree_admin_lock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            run_git(repo, "init", "-q", "-b", "main")
+            (repo / "a.txt").write_text("a\n", encoding="utf-8")
+            run_git(repo, "add", "-A")
+            run_git(repo, "-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "base")
+            linked = Path(tmp) / "linked"
+            run_git(repo, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
+            self.assertEqual(_common_git_dir(linked), _common_git_dir(repo))
+            with worktree_admin_lock(repo):
+                pass
+            self.assertTrue((repo / ".git" / "sofa-worktree-admin.lock").is_file())
+
+
 class MainPreservationTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -135,6 +154,20 @@ class MainPreservationTests(unittest.TestCase):
 
     def test_clean_merge_preserves_main_changes(self):
         self.p.verify_main_preserved(str(self.repo), self.before, self.merged)
+
+    def test_preservation_uses_one_tree_diff_instead_of_per_path_probes(self):
+        calls = []
+        original = self.p.git
+
+        def record(tree, *args):
+            calls.append(args)
+            return original(tree, *args)
+
+        self.p.git = record
+        self.p.verify_main_preserved(str(self.repo), self.before, self.merged)
+        diffs = [args for args in calls if args and args[0] == "diff"]
+        self.assertEqual(len(diffs), 3)
+        self.assertTrue(all("--" not in args for args in diffs))
 
     def test_merge_that_drops_a_main_only_change_is_refused(self):
         # Rewrite the merged tree to the old main_only.py content while keeping main as a parent.
