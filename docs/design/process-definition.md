@@ -677,7 +677,9 @@ The quality processes are implemented in
   lowest-quality component from the heatmap and runs every component/class/function/file review perspective
   for that component together, persisting progress in `.sofa/quality/review-state.json`; related findings
   can be grouped and deduplicated across perspectives. Each finding is filed as a refactoring issue with
-  evidence, or appended to an existing open or in-progress issue instead of duplicating it.
+  evidence, or appended to an existing open or in-progress issue only when its title and body wording also
+  match; distinct findings at one cited function or location are filed separately, and intake dedupe closes
+  semantic duplicates.
 
 Complete review evidence is stored in the issue metadata as `intake_evidence` (and the full review record
 under `quality_review`), so refactoring intake can fast-track from evidence the review already produced.

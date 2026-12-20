@@ -34,32 +34,45 @@ Times are UTC from `.sofa/quality/review-state.json`; duration is from the previ
 | `review-security-memory-concurrency` | class | 04:41:00 | 94s | 0 | 6 | 0 |
 
 Totals: **14/14 perspectives completed**, **21 filed events**, **67 reuse events**, **88 total
-finding references**, **21 unique issues**, **0 leads**. Wall time from run start to final
+finding references**, **21 filed issues**, **0 leads**. Wall time from run start to final
 completion: **25m54s** (mean 111s per perspective; max 159s), well inside the configured
-`9600s` chore timeout.
+`9600s` chore timeout. The 67 reuse events actually preserve **82 distinct
+(finding_key, location) pairs** across issue bodies and notes, so the reuse count is not a true
+duplicate count (see the location-matcher bug below).
 
 ## How well grouping worked
 
 - **All perspectives completed in one run.** The grouped schedule finished all 14 perspectives for
   `runner` in one chore, carrying the same component heatmap snapshot and cumulative review state
   across the run. There were no timeouts, schema failures or dropped perspectives.
-- **Strong deduplication.** 88 finding references were reduced to 21 unique issues (~76%
-  reduction). Later perspectives repeatedly reused earlier issues, e.g.:
-  - `sofa-325q3k45dnc37cr4` (decompose `dispatch`) was referenced by 9 perspectives.
-  - `sofa-6zviskxtkalxb4cq` (stale module docstring) was referenced by 8 perspectives.
-  - `sofa-643zwqnffbde64hj` (raw SQL in `_prior_model_session`) was referenced by 5 perspectives.
-  - `sofa-6vzkkzpovmtpamzd` (`publish` non-atomic check-then-act) was referenced by 4 perspectives.
+- **Deduplication initially over-counted and misattributed findings.** Later perspectives appended
+  their findings to earlier issues, e.g. `sofa-325q3k45dnc37cr4` (decompose `dispatch`) has 13
+  occurrences, `sofa-6zviskxtkalxb4cq` (stale module docstring) has 33, and
+  `sofa-643zwqnffbde64hj` (raw SQL in `_prior_model_session`) has 5. That was not mostly genuine
+  reuse: the location matcher used token-subset similarity, and `src/sofa/runner.py:1` is a token
+  subset of every `src/sofa/runner.py:<symbol>` location, so findings at `:result`, `:dispatch`,
+  `:worktree`, `:issue_detail_suppliers.step_log_tail` and others were appended to the first filed
+  issue for the component. Even exact location is not enough inside a large function: `dispatch`,
+  `result` and `_remember_research` each accumulated unrelated findings. Most of the 82 distinct
+  `(finding_key, location)` pairs are therefore separate findings, not duplicate mentions. The raw
+  evidence is preserved in issue notes, but those findings were not filed as separate issues. This
+  wake fixed the root cause with `planning.same_location` (exact normalized location equality) in
+  `already_filed`, and quality-review dedupe now requires agreeing title and body wording instead
+  of reusing solely by location; regression tests cover both cases.
+- **`review-test-evidence` was a casualty of that matcher.** It filed 0 issues; its five reuse
+  events were misattributed to `sofa-6zvis…`: four distinct findings
+  (`delivery-gate-untested`, `tree-forward-double`, `dispatch-mock-fanout` and
+  `step-log-tail-branches`) plus one duplicate symlink-test finding (`sofa-glwty…`). It did flag
+  test-evidence gaps (untested delivery branches, a signature-adaptive double, ambient mock fan-out
+  and five refusal/degradation paths), but they did not become separate issues. No generic "low
+  test coverage" issue was filed: the perspective skill explicitly says not to equate test count or
+  coverage with correctness, and the heatmap's `coverage 0.0737` is smell-scan slice coverage, not
+  test coverage.
 - **Intake dedupe also caught semantic duplicates.** Of the 21 quality-review issues, 4 were later
   closed as duplicates by the normal intake dedupe step (`sofa-of3lo5…` and `sofa-3xpdvjf…`
   duplicate of `sofa-z2srvacy…`, `sofa-nm7cz44…` duplicate of `sofa-usvkxqkbf…`, and
   `sofa-glwtyy…` duplicate of `sofa-yvns7sap…`), confirming that grouping + intake handling
   resolves overlapping findings even when the raw titles differ.
-- **Repeated reuse within one perspective is noisy.** Some perspectives reused the same issue ID
-  many times inside one response (e.g. `review-documentation` and `review-test-evidence` reused
-  `sofa-6zviskxtkalxb4cq` repeatedly; `review-api-contract` reused two issues twice each). The
-  location-first matcher in `_find_existing_quality_issue` is collapsing multiple distinct findings
-  at the same location into one issue and appending repeated occurrences. Narrowing dedupe identity
-  or deduplicating reused IDs per perspective would make the notes and counts cleaner.
 - **Some duplicates were still filed before intake dedupe.** The duplicate pairs above are examples:
   two step-taxonomy items, two planning-shim items, two symlink-test items and two delivery-flag
   validator items. During the run the controller moved some issues to `in_progress`, while
@@ -74,6 +87,13 @@ completion: **25m54s** (mean 111s per perspective; max 159s), well inside the co
 
 ## Root causes found and fixed this wake
 
+- **Location-based dedupe collapsed distinct findings in the same file.** `planning._similar`
+  treated any shorter location token set as contained in a longer one, so an origin at
+  `src/sofa/runner.py:1` matched every symbol location in `runner.py`. Even after exact location
+  matching, multiple unrelated findings in `dispatch`/`result` still shared one location. Fixed by
+  `planning.same_location` (normalized location equality) for generic filing dedupe and by making
+  quality-review dedupe require matching title and body wording; regression tests cover
+  line-vs-symbol, symbol-vs-symbol and same-location-distinct-finding cases.
 - **Referee criteria amendments were rejected by the runner's generic criteria validator.** The
   validator assumed every `criteria` array was an acknowledgement/verdict (`id/evidence` or
   `id/verdict/evidence`) and rejected the referee's replacement criterion definitions
@@ -89,7 +109,9 @@ completion: **25m54s** (mean 111s per perspective; max 159s), well inside the co
 
 ## Recommendation
 
-Keep the grouped daily schedule. It produces one coherent issue set per component, completes in
-under half an hour, and makes cross-perspective reuse and intake deduplication work. Follow up on
-the two residual quality-dedupe issues above if next runs show repeated same-perspective reuse or
-duplicate filings after concurrent intake claims.
+Keep the grouped daily schedule. It produces one coherent evidence bundle per component and
+completes in under half an hour. The location-matcher fix removes the false reuse that obscured
+distinct findings in this first batch; future runs should file separate issues for distinct cited
+locations. The existing runner run's swallowed findings remain recorded in issue notes for
+follow-up/backfill if desired. Continue watching for concurrent intake-claim duplicates and
+same-perspective repeated reuse.

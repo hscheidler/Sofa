@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-20T05:17:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5cb3e9f933464c49be8c41548cd21230",
+      "parent": "sofa-d6yzecbteo3xdngq",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Read src/sofa/runner.py `issue_detail_suppliers` (def 617) and closure `step_log_tail` (def 673): owns `path.is_symlink()`, `path.is_file()`, `path.resolve().is_relative_to(Path(root).resolve())`, env `SOFA_STEP_LOG_DIR`, limits `READ_STEP_LOG_TAIL`/`READ_STEP_LOG_CAP` (src/sofa/research.py:213=6000, :209=8000), plus ownership/ledger/pin/error mapping. Reporter claim matches source. | Sole caller: src/sofa/runner.py `issue_detail_suppliers(store, ledger, item, run, step_log) if research else None`. | Guard coverage read in tests/sofa/test_research_issue_detail.py: classes `ReadIssueStepLogGuardTests`, cases for 6000-char tail, `test_missing_log_file_serves_log_unavailable`, `test_foreign_run_serves_run_belongs_to_another_item`, `test_ledger_fault_on_owned_run_serves_log_unavailable`. No symlink or root-escape case found by grep. | Item sensor says `python -m unittest tests.sofa.test_runner`; that file has no step-log path-policy test. Real home is test_research_issue_detail.py. | Severity matched on indirect_criteria minor: recurring extra work in one component; not trivial because security branches, not formatting; not major because no multi-caller pattern and no repeated defect. | Cost m: three touchpoints (runner.py, new reader module, test module), tests extended not rewritten, no API change. | Priority low over class default normal: one caller, no measured development weight (heatmap 0.0/coverage 0.0737 provisional), no recurrence evidence, umbrella item sofa-jybknwkzdimz7k6n (split runner.py into modules) would absorb same code. Not not-worth-it: value floor is cost 0.056351 USD / 24 requests / 11 runs, and this work adds named test coverage the code lacks. | Boundary: behavior-preserving extraction, no public API, no file format, no caller-visible change -> stays indirect, not enhancement path.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "once",
+        "measurement": "unknown",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Which scope is intended: extract StepLogReader only (this item) or fold into umbrella sofa-jybknwkzdimz7k6n module split? Ratings above assume extraction only.",
+        "reversibility": "readily-reversible",
+        "rollback": "Rollback = git revert of extraction commit. Consumer affected: src/sofa/runner.py read_issue suppliers only. No data, no on-disk format, no migration. Recovery evidence: prior closure state is in git at revision f80fa52. Residual: reverting drops the new root-escape/symlink tests, leaving policy unpinned again. Readily reversible does not lower change_risk here; unpinned security branch keeps risk medium.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local_reasoning: policy hidden in nested closure `step_log_tail` (src/sofa/runner.py, def at 673); reader must hold ownership+ledger+pin+path rules at once. Extract makes it testable. gain small, one closure ~70 lines. | later_work_cheaper: two unpinned branches (symlink refusal, root containment) exist in code; no test names them. grep 'symlink' in tests/sofa/test_research_issue_detail.py: no hit. tests/sofa/test_runner.py SOFA_STEP_LOG_DIR hits are Controller wiring only. Later path-policy fix must find them inside closure. gain moderate. | dev_weight: unknown. Heatmap component score 0.0, coverage 0.0737, status provisional. One call site only: src/sofa/runner.py `read_issue = issue_detail_suppliers(...) if research else None`. Touchpoint frequency of other open items on this closure unmeasured. | confusion_cost: moderate. Path guard sits under ownership/JSON branches; edit loosening containment easy to miss. No defect filed against it in pool. | spread: low. No duplicate of this policy found; other `is_symlink`/`is_relative_to` sites are other concerns (candidate_checks.py, chufu.py, controller.py). No duplication-rate statistic named this item. | fix_risk: moderate. Partial guard exists: tail truncation (6000 chars), missing-file, foreign-run, ledger-fault cases in tests/sofa/test_research_issue_detail.py. Symlink and root-escape unpinned, so nothing proves containment preserved."
+      },
+      "pool": "chufu",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add unit tests for StepLogReader root escape, symlink, missing file, and tail truncation; run `python -m unittest tests.sofa.test_runner`.",
+          "expected": "A StepLogReader component (or store/log port) owning root containment, symlink/regular-file checks, tail limits, and error mapping; runner supplies only ownership/run identity. (observed: A read-only model tool supplier owns path-security policy and has deep nesting; the same policy cannot be tested or reused independently.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-d6yzecbteo3xdngq",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/runner.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "5cb3e9f933464c49be8c41548cd21230",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Add unit tests for StepLogReader root escape, symlink, missing file, and tail truncation; run `python -m unittest tests.sofa.test_runner`. -> A StepLogReader component (or store/log port) owning root containment, symlink/regular-file checks, tail limits, and error mapping; runner supplies only ownership/run identity. (observed: A read-only model tool supplier owns path-security policy and has deep nesting; the same policy cannot be tested or reused independently.)",
+  "master_sha256": "9abbb005c519928ba9ce83af94929d6057a05f3abab71deb53d1d868d1bc1a74"
+}

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-dhynymvehitbmdrc",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "20eefab540879154c6aedf38",
+    "expires": 1797745224.8525856
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-20T04:22:02Z",
+  "updated": "2026-12-20T04:42:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "6d3a4cf61e6666b7d01e5d537103f046d2341be172c1939c73b1793ef6530fe4"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add a test in tests/sofa/test_runner.py with a fake store whose metadata gains a concurrent key between `issue()` and `update()`; assert the concurrent key survives. Also grep for whole-metadata `store.update(..., metadata=...)` writes in runner.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`_remember_research` reads the issue, mutates `metadata.sofa.research_carry`, then writes the entire metadata object back. Any concurrent writer (controller appending `step_runs`, operator answer, impl branch/task state) that updated the record between the read and write is silently overwritten. This is a lost-update on persisted state, and it can drop the very `step_runs` records that recovery and `read_issue` rely on."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/runner.py `_remember_research`: reads `store.issue(item_id)`, mutates `item[\"metadata\"][\"sofa\"][\"research_carry\"] = digest`, then `store.update(item_id, metadata=item[\"metadata\"])` in try/except that swallows failures. Reporter's read-then-clobber mechanism confirmed by store code: src/sofa/storage.py `Store.update` forwards metadata to ottoman `Tracker.update` (src/ottoman/store.py:279), which does `state[\"metadata\"] = merge_metadata(state.get(\"metadata\") or {}, metadata)` under a `threading.RLock`. src/ottoman/model.py `merge_metadata` is RFC 7386: objects merge, arrays replace, patch keys overwrite base. Stale full-metadata patch therefore reverts concurrently changed keys, notably `step_runs` (array replace) written by src/sofa/storage.py project() append and src/sofa/planning.py:1318; newly added keys added by others survive. Exceptions from store.update are swallowed, so loss invisible. Runner holds no flock around the call (no writer/flock use in runner.py; planning.py `writer()` exists but unused there). Existing test tests/sofa/test_research.py `_Store` fake replaces metadata and only checks digest persistence, no concurrent-writer case. Behavior differs from expected contract (one-field write must not rewrite unrelated metadata), so defect, not refactoring; item metadata labeled refactoring but request asks for behavior change. Remaining unknown: no observed production data loss reproduced; race window is between issue() and update(), serialized per-call by RLock only.",
+      "step_runs": [
+        "a19d226d31b649d385561607c43c5ab5"
+      ],
+      "last_step_run": "ff606dcf7cd7460bacbc575b9674e123",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "b7140e8bdc3f3cb218e292bb15e4cd7d2ded2a9ab359ae7f192e4c345beb37b5",

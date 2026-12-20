@@ -1,15 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-nwoa4l7ib5d2xyew",
-  "rev": 4,
+  "rev": 10,
   "status": "open",
   "assignee": null,
-  "lease": null,
-  "priority": 2,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d87a407aedbcc719101dfb21",
+    "expires": 1797746969.3182695
+  },
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-20T04:24:18Z",
+  "updated": "2026-12-20T05:10:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +62,106 @@
         "command": "`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "result calls validate_report(value), which already loops REPORT_CONTRACT and applies _report_block, then repeats the identical loop. The same normalization rule has two owners and runs twice."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at rev f80fa52: src/sofa/runner.py `result` runs `validate_report(value)` then immediately `for name, fields in REPORT_CONTRACT.items(): value[name] = _report_block(value[name], fields)`; `validate_report` body already does `value[name] = _report_block(value.get(name), fields)` over the same REPORT_CONTRACT. `_report_block` is a total shape rule (returns dict, coerces enums, no refusal), so the second pass is idempotent over already-normalized blocks: no behavior change today, one rule with two owners. REPORT_CONTRACT also feeds schema building (`fields = {... for name, properties in REPORT_CONTRACT.items()}`), so normalization stays there. Tests calling validate_report exist in tests/sofa/test_output_contract.py and tests/sofa/test_reliability_redesign.py (`test_report_blocks_are_soft_normalized`). Internal structure only, no contract change: refactoring. Assessed, not clarification-needed: scope question is not open.",
+      "step_runs": [
+        "97df850b03f947ef9ee6e6930b10a48f",
+        "369af7403c4044e7b645418fcc8e4232",
+        "5f32e6fd149d4a2c819c4683d6a7b8d4"
+      ],
+      "last_step_run": "6d8598e410a345e8a22bb611219b2f81",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Source check rev f80fa52. src/sofa/runner.py `result`: `validate_report(value)` then `for name, fields in REPORT_CONTRACT.items(): value[name] = _report_block(value[name], fields)` (second loop). `validate_report` body line 66-67 already does `value[name] = _report_block(value.get(name), fields)` over same REPORT_CONTRACT. `_report_block` total shape rule (returns dict, coerces enums, no refusal). Candidates checked, each rejected: sofa-z2srvacy4ffd4lol centralizes step taxonomy/registry across HUMAN_FACING/EDIT_SURFACE/answer_schema; touches `result` only for per-step branches, not the duplicate normalize loop \u2014 different fix. sofa-22cvg2ywib5j5gbh duplicates final-answer validation between validate_step and dispatch inline block; not `_report_block`/REPORT_CONTRACT twice \u2014 related theme, different code and fix. sofa-jybknwkzdimz7k6n module split of all responsibilities \u2014 broader, not this line. sofa-6zviskxtkalxb4cq docstring only. sofa-325q3k45dnc37cr4 dispatch params \u2014 unrelated. sofa-gyjjmjqj7naxibmh tracker_for `_shown` \u2014 unrelated. sofa-d6yzecbteo3xdngq step-log supplier \u2014 unrelated. sofa-usvkxqkbfj6en7ny inspect.signature shim \u2014 unrelated. sofa-d4c4ohhb7vsr24ne bundle_for_step \u2014 unrelated. sofa-xgduwp66dfxbj64r worktree retry \u2014 unrelated. sofa-6vzkkzpovmtpamzd publish non-atomic \u2014 unrelated. sofa-nexezlhdk75wqi7f raw runs SQL \u2014 unrelated. sofa-yvns7sapbpjzy435 symlink test \u2014 unrelated. No candidate names removing the second REPORT_CONTRACT loop in `result`.",
+        "compared": [
+          "sofa-22cvg2ywib5j5gbh",
+          "sofa-2bziu5u3clcajqkx",
+          "sofa-325q3k45dnc37cr4",
+          "sofa-3hkeqgpie6afulid",
+          "sofa-3myw6zsxzpgq56zp",
+          "sofa-6hb6y7mfqkhnm4wq",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-dlr2g4hy4gusqyqs",
+          "sofa-fhenw7y652ek6pgs",
+          "sofa-fzdmhdxk374vjhmz",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-h22rbqp3fwbtsakk",
+          "sofa-hlieuqcvjqmzky5r",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-xgduwp66dfxbj64r",
+          "sofa-yvns7sapbpjzy435",
+          "sofa-z2srvacy4ffd4lol"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/runner.py:result",
+          "sensor": "`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.",
+          "expected": "One normalization entry point; result relies on validate_report and does not re-run _report_block.",
+          "observed": "Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "result calls validate_report(value), which already loops REPORT_CONTRACT and applies _report_block, then repeats the identical loop. The same normalization rule has two owners and runs twice."
+        }
+      },
+      "assessment": {
+        "basis": "- /source/src/sofa/runner.py:59 `validate_report` already loops REPORT_CONTRACT and calls `_report_block` (lines 66-67).\n- /source/src/sofa/runner.py:393-395 `result` calls `validate_report(value)` then repeats identical loop `for name, fields in REPORT_CONTRACT.items(): value[name] = _report_block(value[name], fields)`.\n- `_report_block` (runner.py:483) is total: returns dict, coerces enum, no Refused. Second pass idempotent. No behavior change today.\n- Two owners of one rule = drift risk only. No defect filed from it observed.\n- Component weight: runner.py is 1155 lines, core dispatch path. Heatmap score 0.0, coverage 0.0737, status provisional (item metadata) - unmeasured.\n- Existing pins: tests/sofa/test_output_contract.py imports `validate_report` (line 7, calls at 22/26/32/36/42); tests/sofa/test_reliability_redesign.py:90 `test_report_blocks_are_soft_normalized`.\n- Severity matched trivial: mechanical cleanup, one file, no behavior change, no observed downstream effect. Minor not matched: no evidence of recurring extra work.\n- Cost s: touchpoints = runner.py `result` (+ optional `validate_report` return), one test added to existing file. No test rewrite, no API change.\n- Priority low: cleanup with little cost of delay, low value, minimal effort. Refactoring default normal not applied - stronger match exists.\n- not-worth-it not applied: runner value_threshold median 0.056236 USD/item over 798 items; s-band cost is minimal, benefit small but real (single owner of report shape rule on dispatch path).\n- Threshold that named item: none. Item came from quality-review daily scan (perspective review-component-design, level component), not from a numeric statistic. Duplication-rate, dependency/cycle, kill-rate, defect/change-density measurements: unknown, not supplied.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Action: git revert of single commit touching src/sofa/runner.py. - Consumers: none external; `result` return shape unchanged (same keys, `_report_block` output). - Recovery evidence: `python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` and test_reliability_redesign.py::test_report_blocks_are_soft_normalized. - Residual: none; no data, format or migration.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "Low. One redundant idempotent pass, no observed downstream defect."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One normalization entry point; result relies on validate_report and does not re-run _report_block.\",\"location\":\"src/sofa/runner.py:result\",\"observed\":\"Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"result calls validate_report(value), which already loops REPORT_CONTRACT and applies _report_block, then repeats the identical loop. The same normalization rule has two owners and runs twice.\",\"sensor\":\"`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.",
+          "expected": "One normalization entry point; result relies on validate_report and does not re-run _report_block. (observed: Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.)",
+          "artifact": "`python"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Remove duplicate report-block normalization in result",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:result\nObserved: Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.\nExpected: One normalization entry point; result relies on validate_report and does not re-run _report_block.\nEvidence: `validate_report(value)` is followed immediately by `for name, fields in REPORT_CONTRACT.items(): value[name] = _report_block(value[name], fields)`, while validate_report's body already performs `value[name] = _report_block(value.get(name), fields)` for the same mapping.\nSuggested change: Delete the second REPORT_CONTRACT loop in result; if a normalized return value is needed, have validate_report return it.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: `python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.\nAffected paths: src/sofa/runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nresult calls validate_report(value), which already loops REPORT_CONTRACT and applies _report_block, then repeats the identical loop. The same normalization rule has two owners and runs twice.\nFinding key: runner-double-report-normalize\n\nPinned intake evidence: {\"expected\":\"One normalization entry point; result relies on validate_report and does not re-run _report_block.\",\"location\":\"src/sofa/runner.py:result\",\"observed\":\"Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"result calls validate_report(value), which already loops REPORT_CONTRACT and applies _report_block, then repeats the identical loop. The same normalization rule has two owners and runs twice.\",\"sensor\":\"`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/runner.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-6ca05cab5d1e2ab34e33732b927c5f46"
+      ]
     }
   },
   "master_sha256": "46c300990d9599bc630532156676673f2783f1c305e0bcf93c93fafc901cd560",

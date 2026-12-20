@@ -875,6 +875,19 @@ def _similar(a, b):
     return max(jaccard, coverage)
 
 
+def same_location(a, b):
+    """True when two cited locations name the same place.
+
+    Location text is not arbitrary prose: `src/sofa/runner.py:1`, `src/sofa/runner.py:result` and
+    `src/sofa/runner.py:dispatch` are different finding sites in one file. Token-similarity containment
+    treated the shorter `:1` location as a subset of every symbol in the file, collapsing a whole review
+    into the first issue filed for that component. Compare the normalized location verbatim instead.
+    """
+    x = " ".join(str(a or "").split()).strip().lower()
+    y = " ".join(str(b or "").split()).strip().lower()
+    return bool(x and y and x == y)
+
+
 def restates(text, recorded, threshold=0.6):
     """True when `text` repeats any of `recorded`: the same deciding question asked again."""
     return any(_similar(text, r) >= threshold for r in recorded)
@@ -901,7 +914,7 @@ def already_filed(store, title, description, *, location=None, threshold=0.6):
         if sofa.get("parent"):
             continue
         origin = sofa.get("origin") or {}
-        if location and origin.get("location") and _similar(location, origin["location"]) >= 0.9:
+        if location and origin.get("location") and same_location(location, origin["location"]):
             return r
         if (_similar(title, r.get("title") or "") >= threshold
                 and _similar(description, r.get("description") or "") >= threshold):

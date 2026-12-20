@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-xgduwp66dfxbj64r",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7bd531eb76acf96e49e58d01",
+    "expires": 1797745309.2877736
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-20T04:21:37Z",
+  "updated": "2026-12-20T04:43:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "f69559ea968b9cbd86eef5ab7e3aeb6b858fc2613aa8e26ac4ee06185dd332a9"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`worktree()` creates the worktree only when `tree.exists()` is false, then verifies HEAD, common dir, status, contents and symlink state, raising `Refused` on any mismatch. If verification fails, the tree is left in place. The next dispatch for the same item sees it exists, skips fetch/worktree-add/checkout entirely, and fails verification again. A revision change, extra file, dirty status or symlink makes the item permanently undispatchable without manual cleanup."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/runner.py worktree(): `if not tree.exists():` guards fetch/worktree-add/sparse-checkout/checkout; verification block compares `rev-parse HEAD`, `--git-common-dir`, `status --porcelain`, `{p.name for p in tree.iterdir()}` vs `expected`, then `raise Refused(\"unsafe or changed category-only worktree\")`. No rmtree/prune on raise path \u2014 grep for `rmtree|prune|worktree.*remove` in src/sofa/runner.py returns nothing. Existing tree therefore skips creation and re-raises forever; caller at runner.py dispatch path (`tree = worktree(state, checkout, pin[\"base\"], pin[\"workspace\"], bundle[\"source_file\"])`, pooled and non-pooled branches) holds only worktree.lock, no cleanup. tests/sofa/test_runner.py WorktreeTests covers only `test_empty_source_and_profile_source` (idempotent success on second call) and `test_symlinked_source_file_is_refused`; no poisoned-tree retry test exists. Reporter's scenario matches code: mismatch pins a permanently undispatchable item. Behavior differs from expected contract, so defect, not the sensor's `refactoring` label. Not run: no test executed; unknown whether any operator tool prunes such a tree outside runner.py.",
+      "step_runs": [
+        "75070e5a442440139ccd8ad211aede8a"
+      ],
+      "last_step_run": "73a63722a2514948b42a556ffea7b5a3",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "395409ad413f413c8594b0c659c0f1518daabc28d2d8c0e2f85bdf029195cfb8",
