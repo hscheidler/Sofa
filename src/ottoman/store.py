@@ -75,7 +75,27 @@ def _read_memory_note(path):
     if links is not None and not isinstance(links, list):
         # Worded as the health sweep words it, so the note and its defect read the same in both reports.
         return None, f"corrupt memory note {path.name}: {path.parent.name}/{path.name} has a non-list links value"
+    try:
+        _expires_value(front)
+    except IssueError as exc:
+        # memory_search compares expires against a string clock; a value it cannot compare is this note's
+        # defect and must cost the scan nothing beyond the note itself.
+        return None, f"corrupt memory note {path.name}: {exc}"
     return (front, text), None
+
+
+def _expires_value(front):
+    """The note's ``expires`` in the form the clock compare reads: a timestamp string, or None.
+
+    The compare against _now() is a string compare, so an expires that a hand edit left as an epoch number,
+    a mapping or a bool raises TypeError inside the scan and hides every note sorted behind it. The value is
+    named as the note's own defect here, once, for both readers: memory_search skips that note, and memory_get,
+    asked for that note by key, raises the same sentence.
+    """
+    expires = front.get("expires")
+    if expires is None or isinstance(expires, str):
+        return expires
+    raise IssueError(f"note carries a non-string expires: {expires!r}")
 
 
 def _dump_master(front, body):
@@ -462,6 +482,8 @@ class Tracker:
         if not path.is_file():
             raise IssueError(f"no such memory: {key}")
         front, text = _split_master(path.read_text(encoding="utf-8"))
+        # The caller asked for this one note, so a bad expires is named by raising here, not skipped.
+        _expires_value(front)
         return {"key": key, "text": text, **front}
 
     def memory_search(self, *, link=None, include_expired=False, problems=None):
