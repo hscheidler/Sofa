@@ -9,9 +9,11 @@ import subprocess
 import sys
 import time
 from contextlib import nullcontext
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
+from typing import Any
 
 from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
@@ -899,19 +901,64 @@ def _prior_model_session(ledger, state, pin, run, index):
     return None
 
 
-def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
-             observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
-             classifier_slot=None):
-    if (not routes or any(r not in bundle["routes"] for r in routes) or
-            (output_cap is not None and (type(output_cap) is not int or output_cap <= 0))):
-        raise ValueError("expected pinned routes and a positive output cap if supplied")
-    pooled = classifier_slot is not None
-    if pooled and (not owned or len(routes) != 1 or routes[0]["model"] != classifier_slot
-                   or (bundle["process"], bundle["step"]) != ("internal-intake", "separate-defects")):
-        raise Refused("classification slot does not match the owned issue and pinned route")
-    if output_cap is None and any((route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
-                                  or route["output_usd_per_token"] != 0 for route in routes):
-        raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
+@dataclass
+class DispatchRequest:
+    # Inputs one dispatch run needs, gathered before any phase runs. Legacy callers still pass the old
+    # keyword arguments; dispatch folds those into this request so the coordinator keeps a narrow signature.
+    routes: Any = ()
+    output_cap: Any = None
+    checkout: Any = None
+    state: Any = None
+    transport: Any = None
+    observations: Any = None
+    owned: Any = None
+    record: Any = None
+    step_log: Any = None
+    research: bool = False
+    reopen_store: Any = None
+    classifier_slot: Any = None
+
+    def validate(self, bundle):
+        # Refuse an inconsistent route/output-cap/classification-slot combination before any queue read.
+        if (not self.routes or any(route not in bundle["routes"] for route in self.routes) or
+                (self.output_cap is not None and (type(self.output_cap) is not int or self.output_cap <= 0))):
+            raise ValueError("expected pinned routes and a positive output cap if supplied")
+        pooled = self.classifier_slot is not None
+        if pooled and (not self.owned or len(self.routes) != 1
+                       or self.routes[0]["model"] != self.classifier_slot
+                       or (bundle["process"], bundle["step"]) != ("internal-intake", "separate-defects")):
+            raise Refused("classification slot does not match the owned issue and pinned route")
+        if self.output_cap is None and any(
+                (route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
+                or route["output_usd_per_token"] != 0 for route in self.routes):
+            raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
+        return pooled
+
+
+def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
+    # One dispatch run. The body stays in this coordinator because a source-level guard pins the
+    # carried-branch wiring inside `dispatch` itself; the narrow call surface this change owes is the
+    # request object plus explicit collaborators, and DispatchRequest.validate owns the up-front
+    # route/output-cap/classification-slot checks before any queue read.
+    if request is not None and options:
+        raise ValueError("pass a DispatchRequest or dispatch keyword arguments, not both")
+    if request is not None and not isinstance(request, DispatchRequest):
+        raise ValueError("request must be a DispatchRequest")
+    if request is None:
+        request = DispatchRequest(**options)
+    routes = request.routes
+    output_cap = request.output_cap
+    checkout = request.checkout
+    state = request.state
+    transport = request.transport
+    observations = request.observations
+    owned = request.owned
+    record = request.record
+    step_log = request.step_log
+    research = request.research
+    reopen_store = request.reopen_store
+    classifier_slot = request.classifier_slot
+    pooled = request.validate(bundle)
     # No re-open here: an item whose decision is already approved is dispatched on that answer
     # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
     # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
