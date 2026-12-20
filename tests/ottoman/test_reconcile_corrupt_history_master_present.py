@@ -64,12 +64,21 @@ class ReconcileCorruptHistoryMasterPresent(unittest.TestCase):
         self.assertNotIn('"event": "imported"', history_path.read_text(encoding="utf-8"))
 
     def test_history_itself_keeps_raising_on_a_corrupt_log(self):
-        # C6: the guard lives in reconcile, not in history(): a direct history() call on a
-        # damaged log still raises, so planning.py and storage.py keep their failure mode.
+        # C6: the guard lives in reconcile, not in history(): reconcile() must first survive
+        # the damaged log and name it, and then a direct history() call on that same damaged
+        # log must still raise, so planning.py and storage.py keep their failure mode. If the
+        # try/except moves inside history(), the direct call stops raising and this fails.
         issue = self.tracker.create(title="t")
-        (self.tracker.history_dir / f"{issue['id']}.jsonl").write_text("{not json\n", encoding="utf-8")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text("{not json\n", encoding="utf-8")
+        before = history_path.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and issue["id"] in problem for problem in problems),
+            problems)
         with self.assertRaises(ValueError):
             self.tracker.history(issue["id"])
+        self.assertEqual(history_path.read_bytes(), before)
 
 
 if __name__ == "__main__":
