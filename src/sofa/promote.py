@@ -382,15 +382,16 @@ class Promoter(Worker):
             return False
         # Read the demanded path at the revision the caller named, so the at-head claim is anchored by
         # the `head` argument itself instead of resting entirely on the caller handing over the right
-        # worktree. A worker with no repository (a helper-only double) or a refused read falls back to
-        # the working tree; both are unreadable evidence, never an addressed finding.
+        # worktree. A refused head read is unreadable at-head evidence, never a licence to decide the
+        # claim from another revision's bytes: only a worker with no repository (a helper-only double)
+        # falls back to the working tree it was handed.
         content = None
-        if head and getattr(self, "repo", None):
+        if head and getattr(self, "repo", None) is not None:
             try:
                 content = self.git(tree, "show", "%s:%s" % (head, path))
             except Refused:
-                content = None
-        if content is None:
+                return False
+        else:
             target = Path(tree) / path
             try:
                 content = (target.read_text(encoding="utf-8")

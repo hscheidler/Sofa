@@ -14,7 +14,9 @@ class carries one done criterion:
   signatures and stay open.
 """
 
+import tempfile
 import unittest
+from pathlib import Path
 
 from sofa import review
 from sofa.delivery import review_result
@@ -119,6 +121,75 @@ class TestDistinctDefects(unittest.TestCase):
         self.assertEqual(verdict, "reject")
         self.assertEqual(len(findings), 3)
         self.assertTrue(all(finding_status(item) == "open" for item in findings.values()))
+
+
+class TestDemandProbeBranches(unittest.TestCase):
+    """c2 hardening: every fail-safe branch of demanded_guard_at_head, reached with a live criterion.
+
+    A demanded {path, old} without its declared live criterion returns at the earlier gate, so the
+    missing/symlinked/traversal/absolute-target branch and the head-read branch stay unexecuted
+    without these cases.
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        (root / "src" / "sofa").mkdir(parents=True)
+        (root / "src" / "sofa" / "a.py").write_text("APPLIED\n", encoding="utf-8")
+        (root / "src" / "sofa" / "link.py").symlink_to(root / "src" / "sofa" / "a.py")
+        self.worker = Promoter.__new__(Promoter)
+        self.guards = [{"criterion": "c5", "case": "test_provided_signature_beats_a_64_hex_cause",
+                        "path": "tests/sofa/test_delivery.py",
+                        "mutation": {"path": "src/sofa/a.py", "old": "APPLIED", "new": "x"}}]
+
+    def marked(self, found):
+        return self.worker.mark_addressed_at_head(found, self.guards, self.tmp.name, "HEAD0")
+
+    def test_every_unsafe_or_missing_demanded_target_stays_open(self):
+        for path in ("src/sofa/gone.py", "src/sofa/link.py", "../escape.py", "/etc/hostname"):
+            with self.subTest(path=path):
+                found = finding(demands_guard="c5", status="none", location="src/sofa/a.py:1",
+                                mutation={"path": path, "old": "NOT-PRESENT", "new": "x"})
+                self.assertEqual(finding_status(self.marked(found)), "open")
+
+    def test_a_consumed_preimage_read_at_the_named_head_marks_addressed(self):
+        reads = []
+
+        def git(tree, *args):
+            reads.append(args)
+            return "APPLIED\n"
+
+        self.worker.repo = "/repo"
+        self.worker.git = git
+        found = finding(demands_guard="c5", status="none", location="src/sofa/a.py:1",
+                        mutation={"path": "src/sofa/a.py", "old": "NOT-PRESENT", "new": "x"})
+        self.assertEqual(finding_status(self.marked(found)), "addressed")
+        self.assertEqual(reads, [("show", "HEAD0:src/sofa/a.py")])
+
+    def test_a_refused_head_read_is_unreadable_evidence_and_stays_open(self):
+        from diwan import Refused
+
+        def git(tree, *args):
+            raise Refused("show refused")
+
+        self.worker.repo = "/repo"
+        self.worker.git = git
+        found = finding(demands_guard="c5", status="none", location="src/sofa/a.py:1",
+                        mutation={"path": "src/sofa/a.py", "old": "NOT-PRESENT", "new": "x"})
+        self.assertEqual(finding_status(self.marked(found)), "open")
+
+
+class TestDemandContractClause(unittest.TestCase):
+    """The demands_guard / guard-or-mutation clause is the feature's only teacher for reviewers."""
+
+    def test_the_contract_declares_the_machine_readable_demand(self):
+        from sofa.delivery import DELIVERY_CONTRACTS
+
+        contract = DELIVERY_CONTRACTS["adversarial-review"]
+        self.assertIn("demands_guard", contract)
+        self.assertIn("`guard` (or `mutation`)", contract)
+        self.assertIn("exact {path, old, new} edit", contract)
 
 
 if __name__ == "__main__":
