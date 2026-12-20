@@ -65,10 +65,15 @@ class PriorSessionSeamTests(TestCase):
             _prior_run("run-prev", "interrupted", "ses_good"),
         ])
         state = self._state_with_home("run-prev")
+        # Give the non-resumable row a home directory of its own. Without it the home.is_dir() check alone
+        # rejects run-blocked, so the error-class filter could be deleted and this case still pass
+        # (finding seam-guard-error-class-filter-masked). With it, only the filter keeps ses_blocked out.
+        (state / ("home-run-blocked" + "-" + str(0))).mkdir()
         resumed = _prior_model_session(ledger, state, {"item": "item-1", "step": "implement"},
                                        "run-current", 0)
         self.assertIsNotNone(resumed)
         self.assertEqual(resumed[0], "ses_good")
+        self.assertEqual(resumed[2], "run-prev")
         self.assertEqual(resumed[2], "run-prev")
 
     def test_lookup_fault_still_returns_none(self):
