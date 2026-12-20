@@ -1,23 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-25e6533ee4c9a5d66c02fc08062463ab",
-  "rev": 84,
-  "status": "open",
-  "assignee": null,
+  "rev": 95,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6ed1d2899ea5dd7e6c252576",
-    "expires": 1797729517.541808
+    "token": "1a5c968e90adc5c2b5f38fa0",
+    "expires": 1797731487.981715
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-25e6533ee4c9a5d66c02fc08062463ab",
     "sofa:deferred:validate-and-merge.merge:1",
     "sofa:deferred:implement.implement:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:deferred:implement.verify-quality:1",
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review"
   ],
-  "updated": "2026-12-20T00:23:53Z",
+  "updated": "2026-12-20T00:51:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,7 +76,7 @@
         "src/sofa/promote.py:355-372",
         "tests/sofa/test_promote.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "adversarial-review",
       "released_by": "4cdbe704c520483db9b1d2f4e658c6fe",
       "approval_required": true,
       "decision": {
@@ -2777,58 +2778,98 @@
             {
               "id": "c7",
               "verdict": "pass",
-              "evidence": "- new case ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request present in tests/sofa/test_promote.py diff\n- case seeds impl.pull_request.abandoned, asserts PATCH state=open payload on /pulls/9, marker popped from impl.pull_request, no comment re-post, park comment list unchanged\n- case in runner inventory at revision 638095f6 (= head): tests.sofa.test_promote.ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request\n- full unfiltered suite green at head: 2260/2260, exit 0; baseline 2256/2256; delta = exactly four added ResumeOnEntryTests cases\n- guard proof pass (mutation): dropping `self.resume_at_entry(task, m)` from Promoter.review (src/sofa/promote.py) fails this guard case, per proof detail 'the guard case failed under the mutation' \u2192 live sensor, not vacuous\n- source confirms wiring: src/sofa/promote.py review() and merge() open with resume_at_entry \u2192 Worker.resume_pull_request (state=open PATCH, marker pop on success; marker kept + implement.resume_refused log on Refused)\n- lint + mypy clean at head; no new diagnostic vs baseline"
+              "evidence": "Criterion names a unittest case, so scored by inventory + full-suite rule. Case tests.sofa.test_promote.ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request is present in runner test_inventory, test_inventory_revision 32f4f7384e6c25a5ad2a073709e49c5c97171f20 == head. Full unfiltered suite green at head: 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' 2330/2330, exit 0. Guard proof pass (mutation): deleting 'self.resume_at_entry(task, m)' from Promoter.review (src/sofa/promote.py) turns the case red; differential red on revert to base c5bf0132, green at head. Diff matches expected: Promoter.review and Promoter.merge each call resume_at_entry at entry -> Worker.resume_pull_request; case asserts PATCH {'state': 'open'} on /pulls/9 and 'abandoned' popped from impl.pull_request. Criterion record 'not-run' (check string is prose, no shell command) superseded by inventory+suite evidence; not unverifiable because executed evidence exists. Sibling cases test_merge_reopens..., test_a_refused_reopen_at_review_entry..., test_a_refused_reopen_at_merge_entry_... also in inventory, each with pass mutation proof, covering the remaining description promises."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One criterion, two-file diff, one sitting.",
-            "missing": "tests/sofa/test_promote.py source truncated in inputs past RefreshMainTests; full line-level composition check not possible.",
-            "wanted": "Untruncated test file text paired with that truncation, for direct composition read.",
-            "cost": "Effort went to cross-checking diff vs guard proofs vs inventory vs counts. Low.",
-            "friction": "none",
-            "cheaper": "unsure",
-            "notes": "Baseline 2256 \u2192 head 2260 delta matches four added cases exactly; strengthens suite-delta read. All four guard proofs fail-under-mutation."
+            "fit": "Right-sized; one criterion, evidence supplied.",
+            "missing": "c7 check string is prose, not a runnable command; runner recorded it not-run.",
+            "wanted": "Executable check string naming the case, e.g. 'python -m unittest tests.sofa.test_promote.ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request'.",
+            "cost": "Reading diff, cross-checking inventory membership and guard proofs; low.",
+            "friction": "Prose check string forced the indirect inventory route instead of a direct command record.",
+            "cheaper": "yes",
+            "notes": "Suite count 2256 -> 2330 exceeds the 4 cases in the diff; guard evidence places an earlier head of this rework chain at 2260, so delta spans rework rounds and merged work; judged additive-only, no composition loss visible."
           },
           "handover": {
-            "done": "c7 verified pass. resume_at_entry wired at Promoter.review + Promoter.merge entry (src/sofa/promote.py). Four ResumeOnEntryTests cases added to tests/sofa/test_promote.py. Checks green at head 638095f6: ruff, mypy, 2260/2260.",
-            "remains": "None for verify-done on task sofa-25e6533ee4c9a5d66c02fc08062463ab. Runner owns next step.",
-            "next": "Runner proceeds to review/merge of head 638095f6; no rework needed.",
-            "decided": "integrity sensors-intact: implement diff to tests/sofa/test_promote.py adds only new class lines, edits/deletes no existing case; file addition covered by recorded scope_expansions. Rejected alternative: sensors-touched \u2014 no protected line changed in diff. c7 pass on inventory membership + green suite + fail-under-mutation proof.",
-            "invariants": "Existing acceptance tests unedited. resume_at_entry keeps try/except Refused \u2192 log implement.resume_refused. Marker pops only after successful reopen. Park reason comment never re-posted or edited.",
-            "verified": "Runner-executed evidence only (verifier has no shell): full suite 2260/2260 exit 0 at head 638095f6; four mutation proofs, each 'guard case failed under the mutation'; inventory at head lists all four new cases.",
-            "assumed": "Tail of supplied tests/sofa/test_promote.py text truncated (RefreshMainTests region); suite composition judged from runner inventory + counts, not full file text."
+            "done": "c7 verified pass at head 32f4f7384e6c25a5ad2a073709e49c5c97171f20; integrity sensors-intact; four ResumeOnEntryTests guards proven.",
+            "remains": "Runner consumes this verdict; review step still owes its scope call; no open criterion work.",
+            "next": "Review step judges scope/touchpoints for src/sofa/promote.py and tests/sofa/test_promote.py against the declared touchpoints and scope_expansions.",
+            "decided": "c7 scored pass via inventory+full-suite rule despite criterion record 'not-run'; rejected unverifiable because executed evidence (inventory at head, suite 2330/2330, mutation proof) exists.",
+            "invariants": "Acceptance tests in tests/sofa/test_promote.py unedited relative to protection; resume_at_entry call sites stay at entry of Promoter.review and Promoter.merge; PATCH payload stays {'state': 'open'}.",
+            "verified": "Inventory membership at head revision; suite exit 0, 2330/2330; four mutation proofs pass; diff additive-only on the test file.",
+            "assumed": "Check blocks ran at candidate head (inventory revision matches head); suite delta 2256->2330 reflects work beyond this diff, not removals."
+          },
+          "coverage": {
+            "read": "Implement diff (src/sofa/promote.py, tests/sofa/test_promote.py); supplied head sources for both; guards + guard_proofs; criterion_records; baseline and head check blocks; test_inventory at head; scope_expansions.",
+            "checks_executed": "lint ruff exit 0, no diagnostics; mypy exit 0, no diagnostics; full unfiltered suite 2330/2330 exit 0; four guard mutation proofs pass at head 32f4f7384e6c.",
+            "diagnostics": "Baseline 2256/2256 clean -> head 2330/2330 clean; no new lint or mypy diagnostic; suite passes unfiltered.",
+            "promises": "review entry resume: resume_at_entry is first call of Promoter.review; merge entry resume: first call of Promoter.merge; PATCH state=open: case asserts payload {'state': 'open'} on /pulls/9; pop marker: assertNotIn 'abandoned'; reason comment kept: forger comment list stays ['parked: waiting for a human'], no comment POST during reopen; reopen test added: ResumeOnEntryTests.",
+            "not_reached": "Worker.resume_pull_request body in src/sofa/implement.py not in supplied sources; judged via forged-adapter cases in tests/sofa/test_promote.py (AbandonIdempotencyTests, ResumeOnEntryTests). Per-criterion command not run by runner (prose check string). I ran nothing myself; no shell.",
+            "scope_note": "Final scope call is the review's, not this step. Both changed files appear in the declared touchpoints; tests/sofa/test_promote.py also declared via scope_expansions (new cases only, diff purely additive)."
           }
         },
         "prediction": {
           "checklist": {
-            "review-behavior": "diff src/sofa/promote.py: new Promoter.resume_at_entry wraps Worker.resume_pull_request(m); wired at top of review and merge. Abandoned PR PATCHed state=open at entry, marker popped on success. Refused -> marker kept, event implement.resume_refused, step continues. Base: no reopen; forge kept PR closed until later merge refused. Matches description and c7. Park reason comment untouched (tests pin zero /comments calls).",
-            "review-test-evidence": "tests/sofa/test_promote.py: new ResumeOnEntryTests, four cases: reopen at review, reopen at merge, refused reopen at each entry. Pin /pulls/9 payload {state: open}, marker pop, marker persistence plus implement.resume_refused event, comments list stays ['parked: waiting for a human']. Criterion c7 case present in head. Not run here: no execution in this step; runner must execute tests/sofa/test_promote.py.",
-            "review-readability": "diff src/sofa/promote.py resume_at_entry docstring: 'Reopen a pull request a park closed' \u2014 grammar slip, missing 'that'. Trivial only. Test helpers forger/staged/abandoned_task carry explanatory docstrings. Rest clear.",
-            "review-error-handling": "resume_at_entry catches only Refused; other exceptions propagate, marker untouched, retry preserved. Refusal logged truncated str(exc)[:200]. Merge after refused reopen proceeds; closed-PR merge refusal handled by existing merge error path (not visible in diff \u2014 assumption). Diff removes no controls or tests."
+            "review-behavior": "src/sofa/promote.py::resume_at_entry inserted at review() and merge() entry. Happy path pinned: PATCH {'state':'open'} to /pulls/9 + abandoned marker popped (tests/sofa/test_promote.py::ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request, test_merge_reopens_an_abandoned_pull_request). Refused path pinned by two refuse cases. Unpinned: non-abandoned PR at entry -> finding R1.",
+            "review-test-evidence": "New class ResumeOnEntryTests, 4 cases, all additions, no existing assertion touched (scope expansion note consistent). Real Worker.resume_pull_request exercised via patch.object(forge_module,'local_json'); not stubbed. Comment-survival asserted via comments list growth. No runner test-run output supplied for c7 yet.",
+            "review-readability": "resume_at_entry docstring states park/reopen/refusal contract; test docstrings tie cases to c7; log event implement.resume_refused matches test assertion; only nit: magic 200-char error truncation.",
+            "review-error-handling": "except Refused logs and continues step (docstring: refusal must not kill step before work); other exceptions intentionally propagate; marker kept on refusal per Worker contract, pinned by both refuse cases."
           },
           "retrospective": {
-            "fit": "Right-sized; small diff, one sitting.",
-            "missing": "Worker.resume_pull_request source; forge.local_json signature; test-module import block.",
-            "wanted": "src/sofa/worker.py snapshot to confirm PATCH payload and no-op guards.",
-            "cost": "Reading diff; inferring unshown Worker contract; re-deriving merge refusal path.",
-            "friction": "Skill demands finding-contract records but output has no slot; folded into checklist and handover.",
+            "fit": "Right-sized. One diff, one test file, static read only.",
+            "missing": "Runner test-run output for ResumeOnEntryTests. Full sources of Worker.resume_pull_request and forge.local_json. Import blocks of src/sofa/promote.py and tests/sofa/test_promote.py.",
+            "wanted": "Attach tests/sofa/test_promote.py run log plus src/sofa/worker.py::resume_pull_request body to review input; closes Refused-import and marker-gate questions without hypotheses.",
+            "cost": "Reading diff hunks twice. Re-deriving forge.local_json call arity from forger args. Re-checking all hunks for deletions.",
+            "friction": "No execution tool at a review step despite executable criterion c7; forces hypothesis language instead of a grep or test run.",
             "cheaper": "unsure",
-            "notes": "Docstring grammar nit noted. scope_expansions head equals base revision \u2014 stale metadata, ignored. Touchpoint line hints stale; located by symbol."
+            "notes": "Test design strong: comments-list growth assertion catches any re-post or edit of the park comment. Class docstring documents scope choice: pin entry-point call sites, not reopen body."
           },
           "handover": {
-            "done": "Reviewed base c5bf0132 -> head 638095f6. Behavior, test, readability, error-handling perspectives mapped. Criterion c7 test located in head tests/sofa/test_promote.py ResumeOnEntryTests.",
-            "remains": "Runner executes ResumeOnEntryTests plus full suite; gate step issues verdict from this prediction.",
-            "next": "Run tests/sofa/test_promote.py -k ResumeOnEntryTests; confirm four green.",
-            "decided": "Predict LGTM: no open finding above trivial. Rejected reject-for-unverified-path: new path executed by four new executable cases.",
-            "invariants": "Park reason comment stays on forge untouched. Abandoned marker: kept on Refused, popped on success.",
-            "verified": "Static diff reading only. Nothing executed here.",
-            "assumed": "Worker.resume_pull_request PATCHes exactly {state: open}; no-ops without remote or token; Refused already imported by test module; existing merge path handles closed-PR refusal."
+            "done": "Reviewed base c5bf0132..head 32f4f738 for task sofa-25e6533ee4c9a5d66c02fc08062463ab 'Reopen abandoned PR on review or merge'. Four perspectives applied. One finding R1, minor, open. Verdict LGTM.",
+            "remains": "Verify round: run tests/sofa/test_promote.py::ResumeOnEntryTests plus full suite. Confirm Refused resolves in src/sofa/promote.py and tests/sofa/test_promote.py. Optional polish: R1 negative case.",
+            "next": "Run: pytest tests/sofa/test_promote.py -k ResumeOnEntryTests -v; compare against criterion c7.",
+            "decided": "LGTM not reject: only open finding is minor (R1); Refused-import concern is an unverified hypothesis, separated per skill step 5. Rejected blocked: all four perspectives had evidence.",
+            "invariants": "Refusal contract: Refused at entry logs implement.resume_refused, step continues, abandoned marker survives. Successful reopen PATCHes {'state':'open'} to /pulls/<number>, pops abandoned, leaves park reason comment untouched on forge.",
+            "verified": "Nothing run this step; no runner results supplied. Static diff read: all hunks pure insertions, no deleted lines or weakened assertions.",
+            "assumed": "Worker.resume_pull_request exists with refuse-keeps-marker behavior as documented. forge.local_json signature is (url, method, payload). Refused already imported in both modules; if not, refuse tests NameError at verify \u2014 caught there."
           },
-          "probability": 0.9
+          "probability": 0.8,
+          "verdict": "LGTM",
+          "findings": [
+            {
+              "id": "R1",
+              "signature": "review-test-evidence :: src/sofa/promote.py::resume_at_entry :: non-abandoned pull request at review/merge entry",
+              "cause": "reopen-entry-unconditional",
+              "location": "src/sofa/promote.py::resume_at_entry; tests/sofa/test_promote.py::ResumeOnEntryTests",
+              "attribution": "review-test-evidence",
+              "scenario": "resume a task whose impl.pull_request lacks the abandoned marker; enter review or merge",
+              "expected": "no forge write at entry when marker absent (marker-gated reopen per Worker.resume_pull_request contract)",
+              "observed": "no case pins the non-abandoned entry; entry-point calls resume_at_entry unconditionally, so marker-gating lives only in unshown worker code",
+              "evidence": "diff hunks: both entry sites call resume_at_entry unconditionally; ResumeOnEntryTests.abandoned_task always sets abandoned=True; no negative case",
+              "impact": "degraded",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "add one staged case: impl.pull_request without abandoned -> assert no /pulls PATCH issued at review entry"
+            }
+          ],
+          "perspectives_reviewed": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-readability",
+            "review-error-handling"
+          ],
+          "checks_run": "None executed this step; no execution tools at review. No runner test output supplied. Static diff read only.",
+          "missing_evidence": "Test-run result for ResumeOnEntryTests and full suite (criterion c7 executable, not yet shown executed). Import blocks of src/sofa/promote.py and tests/sofa/test_promote.py: Refused is referenced by resume_at_entry and by ResumeOnEntryTests.forger with no import line in the diff; if either module lacks it, both refuse tests NameError at verify. Body of Worker.resume_pull_request: refuse-keeps-marker and marker-gating asserted only via docstrings and test expectations. forge.local_json signature (url, method, payload) inferred from forger arity, not confirmed.",
+          "unreviewed_areas": "Full bodies of review() and merge() beyond the hunks; Worker.resume_pull_request; park flow that sets abandoned and posts reason comment; rest of forge adapter; remainder of test_promote.py."
         },
         "review": {
           "base": "c5bf0132a4ba431a535e49d8cfbd2afcdffc4a74",
-          "head": "638095f692b96fba094ee329d3decbb0073184d7",
+          "head": "32f4f7384e6c25a5ad2a073709e49c5c97171f20",
           "stat": "src/sofa/promote.py        |  15 ++++++\n tests/sofa/test_promote.py | 115 +++++++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 130 insertions(+)",
           "checks": {
             "checks": [
@@ -2856,8 +2897,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 2260,
-                  "passed": 2260
+                  "total": 2330,
+                  "passed": 2330
                 },
                 "failures": [],
                 "passed": true
@@ -2871,54 +2912,94 @@
               {
                 "id": "c7",
                 "verdict": "pass",
-                "evidence": "- new case ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request present in tests/sofa/test_promote.py diff\n- case seeds impl.pull_request.abandoned, asserts PATCH state=open payload on /pulls/9, marker popped from impl.pull_request, no comment re-post, park comment list unchanged\n- case in runner inventory at revision 638095f6 (= head): tests.sofa.test_promote.ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request\n- full unfiltered suite green at head: 2260/2260, exit 0; baseline 2256/2256; delta = exactly four added ResumeOnEntryTests cases\n- guard proof pass (mutation): dropping `self.resume_at_entry(task, m)` from Promoter.review (src/sofa/promote.py) fails this guard case, per proof detail 'the guard case failed under the mutation' \u2192 live sensor, not vacuous\n- source confirms wiring: src/sofa/promote.py review() and merge() open with resume_at_entry \u2192 Worker.resume_pull_request (state=open PATCH, marker pop on success; marker kept + implement.resume_refused log on Refused)\n- lint + mypy clean at head; no new diagnostic vs baseline"
+                "evidence": "Criterion names a unittest case, so scored by inventory + full-suite rule. Case tests.sofa.test_promote.ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request is present in runner test_inventory, test_inventory_revision 32f4f7384e6c25a5ad2a073709e49c5c97171f20 == head. Full unfiltered suite green at head: 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' 2330/2330, exit 0. Guard proof pass (mutation): deleting 'self.resume_at_entry(task, m)' from Promoter.review (src/sofa/promote.py) turns the case red; differential red on revert to base c5bf0132, green at head. Diff matches expected: Promoter.review and Promoter.merge each call resume_at_entry at entry -> Worker.resume_pull_request; case asserts PATCH {'state': 'open'} on /pulls/9 and 'abandoned' popped from impl.pull_request. Criterion record 'not-run' (check string is prose, no shell command) superseded by inventory+suite evidence; not unverifiable because executed evidence exists. Sibling cases test_merge_reopens..., test_a_refused_reopen_at_review_entry..., test_a_refused_reopen_at_merge_entry_... also in inventory, each with pass mutation proof, covering the remaining description promises."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. One criterion, two-file diff, one sitting.",
-              "missing": "tests/sofa/test_promote.py source truncated in inputs past RefreshMainTests; full line-level composition check not possible.",
-              "wanted": "Untruncated test file text paired with that truncation, for direct composition read.",
-              "cost": "Effort went to cross-checking diff vs guard proofs vs inventory vs counts. Low.",
-              "friction": "none",
-              "cheaper": "unsure",
-              "notes": "Baseline 2256 \u2192 head 2260 delta matches four added cases exactly; strengthens suite-delta read. All four guard proofs fail-under-mutation."
+              "fit": "Right-sized; one criterion, evidence supplied.",
+              "missing": "c7 check string is prose, not a runnable command; runner recorded it not-run.",
+              "wanted": "Executable check string naming the case, e.g. 'python -m unittest tests.sofa.test_promote.ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request'.",
+              "cost": "Reading diff, cross-checking inventory membership and guard proofs; low.",
+              "friction": "Prose check string forced the indirect inventory route instead of a direct command record.",
+              "cheaper": "yes",
+              "notes": "Suite count 2256 -> 2330 exceeds the 4 cases in the diff; guard evidence places an earlier head of this rework chain at 2260, so delta spans rework rounds and merged work; judged additive-only, no composition loss visible."
             },
             "handover": {
-              "done": "c7 verified pass. resume_at_entry wired at Promoter.review + Promoter.merge entry (src/sofa/promote.py). Four ResumeOnEntryTests cases added to tests/sofa/test_promote.py. Checks green at head 638095f6: ruff, mypy, 2260/2260.",
-              "remains": "None for verify-done on task sofa-25e6533ee4c9a5d66c02fc08062463ab. Runner owns next step.",
-              "next": "Runner proceeds to review/merge of head 638095f6; no rework needed.",
-              "decided": "integrity sensors-intact: implement diff to tests/sofa/test_promote.py adds only new class lines, edits/deletes no existing case; file addition covered by recorded scope_expansions. Rejected alternative: sensors-touched \u2014 no protected line changed in diff. c7 pass on inventory membership + green suite + fail-under-mutation proof.",
-              "invariants": "Existing acceptance tests unedited. resume_at_entry keeps try/except Refused \u2192 log implement.resume_refused. Marker pops only after successful reopen. Park reason comment never re-posted or edited.",
-              "verified": "Runner-executed evidence only (verifier has no shell): full suite 2260/2260 exit 0 at head 638095f6; four mutation proofs, each 'guard case failed under the mutation'; inventory at head lists all four new cases.",
-              "assumed": "Tail of supplied tests/sofa/test_promote.py text truncated (RefreshMainTests region); suite composition judged from runner inventory + counts, not full file text."
+              "done": "c7 verified pass at head 32f4f7384e6c25a5ad2a073709e49c5c97171f20; integrity sensors-intact; four ResumeOnEntryTests guards proven.",
+              "remains": "Runner consumes this verdict; review step still owes its scope call; no open criterion work.",
+              "next": "Review step judges scope/touchpoints for src/sofa/promote.py and tests/sofa/test_promote.py against the declared touchpoints and scope_expansions.",
+              "decided": "c7 scored pass via inventory+full-suite rule despite criterion record 'not-run'; rejected unverifiable because executed evidence (inventory at head, suite 2330/2330, mutation proof) exists.",
+              "invariants": "Acceptance tests in tests/sofa/test_promote.py unedited relative to protection; resume_at_entry call sites stay at entry of Promoter.review and Promoter.merge; PATCH payload stays {'state': 'open'}.",
+              "verified": "Inventory membership at head revision; suite exit 0, 2330/2330; four mutation proofs pass; diff additive-only on the test file.",
+              "assumed": "Check blocks ran at candidate head (inventory revision matches head); suite delta 2256->2330 reflects work beyond this diff, not removals."
+            },
+            "coverage": {
+              "read": "Implement diff (src/sofa/promote.py, tests/sofa/test_promote.py); supplied head sources for both; guards + guard_proofs; criterion_records; baseline and head check blocks; test_inventory at head; scope_expansions.",
+              "checks_executed": "lint ruff exit 0, no diagnostics; mypy exit 0, no diagnostics; full unfiltered suite 2330/2330 exit 0; four guard mutation proofs pass at head 32f4f7384e6c.",
+              "diagnostics": "Baseline 2256/2256 clean -> head 2330/2330 clean; no new lint or mypy diagnostic; suite passes unfiltered.",
+              "promises": "review entry resume: resume_at_entry is first call of Promoter.review; merge entry resume: first call of Promoter.merge; PATCH state=open: case asserts payload {'state': 'open'} on /pulls/9; pop marker: assertNotIn 'abandoned'; reason comment kept: forger comment list stays ['parked: waiting for a human'], no comment POST during reopen; reopen test added: ResumeOnEntryTests.",
+              "not_reached": "Worker.resume_pull_request body in src/sofa/implement.py not in supplied sources; judged via forged-adapter cases in tests/sofa/test_promote.py (AbandonIdempotencyTests, ResumeOnEntryTests). Per-criterion command not run by runner (prose check string). I ran nothing myself; no shell.",
+              "scope_note": "Final scope call is the review's, not this step. Both changed files appear in the declared touchpoints; tests/sofa/test_promote.py also declared via scope_expansions (new cases only, diff purely additive)."
             }
           },
           "prediction": {
             "checklist": {
-              "review-behavior": "diff src/sofa/promote.py: new Promoter.resume_at_entry wraps Worker.resume_pull_request(m); wired at top of review and merge. Abandoned PR PATCHed state=open at entry, marker popped on success. Refused -> marker kept, event implement.resume_refused, step continues. Base: no reopen; forge kept PR closed until later merge refused. Matches description and c7. Park reason comment untouched (tests pin zero /comments calls).",
-              "review-test-evidence": "tests/sofa/test_promote.py: new ResumeOnEntryTests, four cases: reopen at review, reopen at merge, refused reopen at each entry. Pin /pulls/9 payload {state: open}, marker pop, marker persistence plus implement.resume_refused event, comments list stays ['parked: waiting for a human']. Criterion c7 case present in head. Not run here: no execution in this step; runner must execute tests/sofa/test_promote.py.",
-              "review-readability": "diff src/sofa/promote.py resume_at_entry docstring: 'Reopen a pull request a park closed' \u2014 grammar slip, missing 'that'. Trivial only. Test helpers forger/staged/abandoned_task carry explanatory docstrings. Rest clear.",
-              "review-error-handling": "resume_at_entry catches only Refused; other exceptions propagate, marker untouched, retry preserved. Refusal logged truncated str(exc)[:200]. Merge after refused reopen proceeds; closed-PR merge refusal handled by existing merge error path (not visible in diff \u2014 assumption). Diff removes no controls or tests."
+              "review-behavior": "src/sofa/promote.py::resume_at_entry inserted at review() and merge() entry. Happy path pinned: PATCH {'state':'open'} to /pulls/9 + abandoned marker popped (tests/sofa/test_promote.py::ResumeOnEntryTests.test_review_reopens_an_abandoned_pull_request, test_merge_reopens_an_abandoned_pull_request). Refused path pinned by two refuse cases. Unpinned: non-abandoned PR at entry -> finding R1.",
+              "review-test-evidence": "New class ResumeOnEntryTests, 4 cases, all additions, no existing assertion touched (scope expansion note consistent). Real Worker.resume_pull_request exercised via patch.object(forge_module,'local_json'); not stubbed. Comment-survival asserted via comments list growth. No runner test-run output supplied for c7 yet.",
+              "review-readability": "resume_at_entry docstring states park/reopen/refusal contract; test docstrings tie cases to c7; log event implement.resume_refused matches test assertion; only nit: magic 200-char error truncation.",
+              "review-error-handling": "except Refused logs and continues step (docstring: refusal must not kill step before work); other exceptions intentionally propagate; marker kept on refusal per Worker contract, pinned by both refuse cases."
             },
             "retrospective": {
-              "fit": "Right-sized; small diff, one sitting.",
-              "missing": "Worker.resume_pull_request source; forge.local_json signature; test-module import block.",
-              "wanted": "src/sofa/worker.py snapshot to confirm PATCH payload and no-op guards.",
-              "cost": "Reading diff; inferring unshown Worker contract; re-deriving merge refusal path.",
-              "friction": "Skill demands finding-contract records but output has no slot; folded into checklist and handover.",
+              "fit": "Right-sized. One diff, one test file, static read only.",
+              "missing": "Runner test-run output for ResumeOnEntryTests. Full sources of Worker.resume_pull_request and forge.local_json. Import blocks of src/sofa/promote.py and tests/sofa/test_promote.py.",
+              "wanted": "Attach tests/sofa/test_promote.py run log plus src/sofa/worker.py::resume_pull_request body to review input; closes Refused-import and marker-gate questions without hypotheses.",
+              "cost": "Reading diff hunks twice. Re-deriving forge.local_json call arity from forger args. Re-checking all hunks for deletions.",
+              "friction": "No execution tool at a review step despite executable criterion c7; forces hypothesis language instead of a grep or test run.",
               "cheaper": "unsure",
-              "notes": "Docstring grammar nit noted. scope_expansions head equals base revision \u2014 stale metadata, ignored. Touchpoint line hints stale; located by symbol."
+              "notes": "Test design strong: comments-list growth assertion catches any re-post or edit of the park comment. Class docstring documents scope choice: pin entry-point call sites, not reopen body."
             },
             "handover": {
-              "done": "Reviewed base c5bf0132 -> head 638095f6. Behavior, test, readability, error-handling perspectives mapped. Criterion c7 test located in head tests/sofa/test_promote.py ResumeOnEntryTests.",
-              "remains": "Runner executes ResumeOnEntryTests plus full suite; gate step issues verdict from this prediction.",
-              "next": "Run tests/sofa/test_promote.py -k ResumeOnEntryTests; confirm four green.",
-              "decided": "Predict LGTM: no open finding above trivial. Rejected reject-for-unverified-path: new path executed by four new executable cases.",
-              "invariants": "Park reason comment stays on forge untouched. Abandoned marker: kept on Refused, popped on success.",
-              "verified": "Static diff reading only. Nothing executed here.",
-              "assumed": "Worker.resume_pull_request PATCHes exactly {state: open}; no-ops without remote or token; Refused already imported by test module; existing merge path handles closed-PR refusal."
+              "done": "Reviewed base c5bf0132..head 32f4f738 for task sofa-25e6533ee4c9a5d66c02fc08062463ab 'Reopen abandoned PR on review or merge'. Four perspectives applied. One finding R1, minor, open. Verdict LGTM.",
+              "remains": "Verify round: run tests/sofa/test_promote.py::ResumeOnEntryTests plus full suite. Confirm Refused resolves in src/sofa/promote.py and tests/sofa/test_promote.py. Optional polish: R1 negative case.",
+              "next": "Run: pytest tests/sofa/test_promote.py -k ResumeOnEntryTests -v; compare against criterion c7.",
+              "decided": "LGTM not reject: only open finding is minor (R1); Refused-import concern is an unverified hypothesis, separated per skill step 5. Rejected blocked: all four perspectives had evidence.",
+              "invariants": "Refusal contract: Refused at entry logs implement.resume_refused, step continues, abandoned marker survives. Successful reopen PATCHes {'state':'open'} to /pulls/<number>, pops abandoned, leaves park reason comment untouched on forge.",
+              "verified": "Nothing run this step; no runner results supplied. Static diff read: all hunks pure insertions, no deleted lines or weakened assertions.",
+              "assumed": "Worker.resume_pull_request exists with refuse-keeps-marker behavior as documented. forge.local_json signature is (url, method, payload). Refused already imported in both modules; if not, refuse tests NameError at verify \u2014 caught there."
             },
-            "probability": 0.9
+            "probability": 0.8,
+            "verdict": "LGTM",
+            "findings": [
+              {
+                "id": "R1",
+                "signature": "review-test-evidence :: src/sofa/promote.py::resume_at_entry :: non-abandoned pull request at review/merge entry",
+                "cause": "reopen-entry-unconditional",
+                "location": "src/sofa/promote.py::resume_at_entry; tests/sofa/test_promote.py::ResumeOnEntryTests",
+                "attribution": "review-test-evidence",
+                "scenario": "resume a task whose impl.pull_request lacks the abandoned marker; enter review or merge",
+                "expected": "no forge write at entry when marker absent (marker-gated reopen per Worker.resume_pull_request contract)",
+                "observed": "no case pins the non-abandoned entry; entry-point calls resume_at_entry unconditionally, so marker-gating lives only in unshown worker code",
+                "evidence": "diff hunks: both entry sites call resume_at_entry unconditionally; ResumeOnEntryTests.abandoned_task always sets abandoned=True; no negative case",
+                "impact": "degraded",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "add one staged case: impl.pull_request without abandoned -> assert no /pulls PATCH issued at review entry"
+              }
+            ],
+            "perspectives_reviewed": [
+              "review-behavior",
+              "review-test-evidence",
+              "review-readability",
+              "review-error-handling"
+            ],
+            "checks_run": "None executed this step; no execution tools at review. No runner test output supplied. Static diff read only.",
+            "missing_evidence": "Test-run result for ResumeOnEntryTests and full suite (criterion c7 executable, not yet shown executed). Import blocks of src/sofa/promote.py and tests/sofa/test_promote.py: Refused is referenced by resume_at_entry and by ResumeOnEntryTests.forger with no import line in the diff; if either module lacks it, both refuse tests NameError at verify. Body of Worker.resume_pull_request: refuse-keeps-marker and marker-gating asserted only via docstrings and test expectations. forge.local_json signature (url, method, payload) inferred from forger arity, not confirmed.",
+            "unreviewed_areas": "Full bodies of review() and merge() beyond the hunks; Worker.resume_pull_request; park flow that sets abandoned and posts reason comment; rest of forge adapter; remainder of test_promote.py."
           },
           "criteria": [
             {
@@ -2932,14 +3013,11 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-25e6533ee4c9a5d66c02fc08062463ab",
-          "head": "638095f692b96fba094ee329d3decbb0073184d7",
+          "head": "32f4f7384e6c25a5ad2a073709e49c5c97171f20",
           "base": "c5bf0132a4ba431a535e49d8cfbd2afcdffc4a74",
           "opened": true,
-          "number": 383,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/383",
-          "note": "pull request already open",
-          "park_comment": "referee: \\- 3 unit failures, all README guards.\n\\- Files: tests/sofa/test\\_process\\_definition\\_runbook\\_guard.py (test\\_c6\\_the\\_runbook\\_move\\_breaks\\_no\\_prior\\_document\\_guard, test\\_root\\_readme\\_keeps\\_the\\_runbook\\_until\\_the\\_later\\_readme\\_cleanup), tests/sofa/test\\_readme\\_visitor\\_guards.py (test\\_c2\\_five\\_visitor\\_headings\\_lead\\_the\\_readme).\n\\- Guards pin README.md content: 'including 240 seconds for the final answer', '\\#\\# Use it in Chufu', five\\-visitor heading rule.\n\\- Current README lacks both strings; README links runbook to docs/design/process\\-definition.md\\#8\\-operations\\-runbook \u2014 runbook content already moved.\n\\- Task diff touches only src/sofa/promote.py \\+ tests/sofa/test\\_promote.py. No README edit. Verification record: suite green 2260/2260 at head 638095f6, lint\\+mypy clean.\n\\- Failures therefore enter via another change to README.md or a stale guard preimage: cross\\-task conflict, not a task defect.\n\\- Fix outside task scope: guard update unrelated to reopen\\-PR criteria; editing those guards here would weaken protected regression tests. \\| Operator: find the change that moved runbook content out of README.md and either restore the pinned README content or deliberately re\\-pin the three stale guards in tests/sofa/test\\_process\\_definition\\_runbook\\_guard.py and tests/sofa/test\\_readme\\_visitor\\_guards.py as a guarded behavior change before resuming task sofa\\-25e6533ee4c9a5d66c02fc08062463ab; this task's diff is complete and unrelated.",
-          "abandoned": true
+          "number": 394,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/394"
         },
         "risk_audit": {
           "classified_risk": "high",
@@ -2951,9 +3029,9 @@
             "review-error-handling"
           ],
           "reviewers": 2,
-          "rationale": "Classified high. Kept high.\nNo downgrade below classified risk.\nRollback coordinated: reopen needs second forge PATCH.\nCoordinated floor is high.\nForge write surface, thin pre-change coverage.\nChange small: two call sites, promote.py.\nNot extreme: no format change, no boundary move.\nSubset chosen: behavior, test-evidence, error-handling.\nError-handling covers PATCH failure before marker pop.\nFull high set oversized for two-entry fix.\nReviewers 2, within cap 3.",
-          "evidence": "Diff empty; base==head c5bf0132a4ba431a535e49d8cfbd2afcdffc4a74.\nActual changed code not inspectable; audit rests on declared change.\nInspected assessment basis, task sofa-25e6533ee4c9a5d66c02fc08062463ab.\nTouchpoint hints: src/sofa/promote.py:108-115, src/sofa/promote.py:355-372, tests/sofa/test_promote.py.\nCriteria c7: test_review_reopens_an_abandoned_pull_request, expected now absent.\nOperator answer: reversible, coordinated.\nAssessment reversibility coordinated, matches high floor.\nRisk effects high: reviewers_max 3, human_gate required, acceptance_tests_pre_implementation true.\nSeverity minor: sensors default, no extra reviewer cap.",
-          "head": "c5bf0132a4ba431a535e49d8cfbd2afcdffc4a74"
+          "rationale": "Classified change_risk high. Actual matches high.\nDiff PATCHes forge at review and merge entry. External write surface. Not behavior-preserving.\nRollback coordinated per operator answer. Coordinated floor is at least high.\nNo b-tree format change. No layer-boundary move. Reopen reversible. Not extreme.\nTest protection strong: four cases, both entries, happy and refused paths.\nGap: only Refused failure pinned. Other forge failures unpinned.\nSubset behavior, test-evidence, error-handling. Error-handling covers refusal, retry, non-Refused surfacing.\nTwo reviewers: independent pass on external write. Within cap three.",
+          "evidence": "Diff hunk src/sofa/promote.py: new Promoter.resume_at_entry wraps Worker.resume_pull_request, catches Refused, logs implement.resume_refused.\nHooks added at top of Promoter.review and Promoter.merge.\nDiff hunk tests/sofa/test_promote.py: ResumeOnEntryTests, four cases; forged adapter via forge_module.local_json; asserts PATCH {\"state\":\"open\"} on /pulls/9, marker pop, park comment unchanged.\nCriterion c7 names test_review_reopens_an_abandoned_pull_request. Delivered in diff.\nOperator answer: reversible, coordinated; state recovery via open_decision, storage.py:190.\nAssessment: reopen API shape A1 unverified. No network call made.\nTouchpoint promote.py:108-115 in no hunk. Treated as stale hint for resume_pull_request location.",
+          "head": "32f4f7384e6c25a5ad2a073709e49c5c97171f20"
         },
         "adversarial_review": {
           "head": "c5bf0132a4ba431a535e49d8cfbd2afcdffc4a74",
@@ -3216,5 +3294,5 @@
   },
   "acceptance_criteria": "new test test_review_reopens_an_abandoned_pull_request -> now absent -> after change: entering review on an abandoned item PATCHes state=open and pops marker",
   "master_sha256": "36f9bcc55a6ac09bf7905a8f2afa94934193021dac48c043dc33788c586304ff",
-  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 2; no retry charged"
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

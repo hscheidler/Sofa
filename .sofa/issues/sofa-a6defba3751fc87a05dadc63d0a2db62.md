@@ -18,6 +18,8 @@ links:
   target: sofa-kpg3265r43tqxdsb
 - type: blocks
   target: sofa-kergigdmkhsqzppg
+- type: blocks
+  target: sofa-g7d6t4aygkgevp6q
 attachments: []
 ---
 

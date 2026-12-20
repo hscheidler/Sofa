@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-5ddd4eb277066a10c72dcce183894b6c",
-  "rev": 80,
+  "rev": 86,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4b6d3627cd76310bcd9e30f6",
-    "expires": 1797729298.458917
+    "token": "9e7b5803c52766785c2d68c6",
+    "expires": 1797731248.7713726
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-5ddd4eb277066a10c72dcce183894b6c",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-verify-quality",
-    "sofa:deferred:implement.verify-quality:1"
+    "sofa:deferred:implement.verify-quality:1",
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review"
   ],
-  "updated": "2026-12-20T00:25:24Z",
+  "updated": "2026-12-20T00:50:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -116,7 +116,7 @@
         "src/sofa/review.py",
         "tests/sofa/test_review_finding_identity.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "adversarial-review",
       "released_by": "b9e185ab5939436eae0ddf14514121d3",
       "approval_required": true,
       "decision": {
@@ -2614,36 +2614,36 @@
           }
         },
         "prediction": {
-          "probability": 0.15,
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "MAJOR FINDING, open. cause=guard-path-auto-address. location=src/sofa/promote.py:318-362, applied to every report finding at promote.py:454-457. expected: only a finding whose demanded guard/behaviour is live at head gets status=addressed. observed: any finding located in a file covered by a live guard is auto-marked addressed+deduped \u2014 finding_text (promote.py:318-320) embeds the finding's own location, so guard mutation.path is a substring of it (promote.py:348-349), and `path in locations` (promote.py:350-351) matches on file alone without any guard reference in the finding. effect: route_review sees no open severity, rework loop silenced, gate emits accept on changes with open major findings. evidence: static diff read; tests/sofa/test_review_finding_identity.py:78-95 passes through the over-broad location branch (fixture scenario names no guard key, own-guard probe branch skipped), so the acceptance suite cannot catch it. impact=wrong-result on review gate, likelihood=regular (guards exist exactly when review runs). fix: mark addressed only via the finding's own guard/mutation probe or an explicit guard reference token, never bare path/file match; add negative test (unrelated finding in a guarded file stays open). Second, unverified surface: reviewer verdicts stay 'reject' after findings are auto-addressed \u2014 decide/route_review verdict handling (promote.py:736-750) is not in supplied content.",
-            "review-test-evidence": "c1-c3 present in tests/sofa/test_review_finding_identity.py, red at pinned revision ec605d1e, pin restatement collapse, addressed marking, distinct-defect control. c5 guards in tests/sofa/test_review_signature_precedence_guards.py:41-62 pin signature > 64-hex cause > digest precedence. c4, c6, c7 protected files untouched by diff. Nothing executed \u2014 no checkout or runner given; all green claims are implementer-declared. Gap: no negative test that an unrelated finding in a guarded file stays open \u2014 the exact hole behind cause=guard-path-auto-address.",
-            "review-readability": "MINOR FINDING, open. cause=synthetic-review-module. Task description says new file in src/sofa; diff instead registers a ModuleType into sys.modules from __init__.py:43-49, with eager hashlib/json/re/sys imports at __init__.py:3-7. No src/sofa/review.py to grep, cover, or type-check; module claims __init__.py as __file__. Comment documents the choice. Workaround exists (documentation) \u2014 severity minor. Fix: real src/sofa/review.py, same import surface, cheaper than the hack.",
-            "review-error-handling": "Defensiveness present: non-dict finding guarded (promote.py:328-329), missing/unreadable probe target never read as addressed (promote.py:337-338), finding_signature tolerates non-dict and empty fields (__init__.py:29-35). Unverified hypotheses, evidence-strength hypothesis: stale_guards_at_head return contract at promote.py:269; exceptions from it propagate through mark_addressed_at_head into review() uncaught; empty-string cause now falls back to scenario where the old digest used it raw (delivery.py:357); legacy stored finding signatures churn under the renormalized digest unless the runner hands back the prior signature for byte-exact echo (cause=digest-renormalization-churn, minor, transitional, likelihood once)."
+            "review-behavior": "- `src/sofa/review.py` `finding_signature`: 64-hex `signature` > 64-hex `cause` > sha256 over canonical (attribution, location, cause|scenario); lowercase, whitespace collapse, `:n`/`:n-m` suffix drop. Collapse verified by hand on c1 wordings: three locations/wordings \u2192 one digest.\n- `src/sofa/delivery.py` `review_result`: occurrences keyed via `finding_signature`, one key per restatement; trail = collapsed prior cause/signature strings, attached only when >1 items; kept = most severe open else most severe; return tuple unchanged.\n- `src/sofa/promote.py` `mark_addressed_at_head`: addressed only on the finding's own demand \u2014 exact `demands_guard` == live guard `case`/`criterion`, or own guard/mutation with preimage consumed (`old not in content`); stale guards filtered; still-applying preimage, bare preimage without declared guard, missing/unreadable/symlink target, absolute and `..` paths all stay open; explicit reviewer `open` never overwritten. Path/case proximity never marks.\n- Operator answer's corrected polarity implemented; `review_convergence` (promote.py:472-508), positional call promote.py:148, cause-copy contract delivery.py:88, `_ADDRESSED_MARKERS` untouched.\n- Residual: loop `cause` binding above the delivery hunk not visible; if it is not `f.get('cause')`, keys shift beyond normalization. Empty-string cause now digests `scenario` (old code used the raw empty string) \u2014 malformed-input-only delta.",
+            "review-test-evidence": "- c1 `TestRestatedFindings` (collapse + trail len 3), c2 `TestAlreadyAddressed` (addressed + deduped + route_review accept), c3 `TestDistinctDefects` control in `tests/sofa/test_review_finding_identity.py`; red-at-pinned-revision ec605d1e reused from reproduce step (reported result, not re-run).\n- c5 `tests/sofa/test_review_signature_precedence_guards.py`: provided signature beats 64-hex cause; byte-exact echo; 64-hex cause keys alone.\n- Branch sensors `tests/sofa/test_promote.py` `DemandTiedAlreadyAddressedTests`: negative sensor unrelated open finding in guarded file stays open + route_review rework; prose mention stays open; explicit-open veto; consumed preimage marks addressed; bare preimage open; still-applying demanded preimage open; missing/`../absolute` target open; criterion live-only; stale guard ignored.\n- Echo pin `StoredSignatureEchoContractTests`: two contract phrases + echoed `b`*64 key survives canonical digest.\n- c4/c6/c7 existing suites untouched, expected green unedited. No checks executed in this step \u2014 no execution authorization; green-at-head unverified here.",
+            "review-readability": "- Docstrings on `finding_signature` and all new `Promoter` probes; both new test modules carry criteria-naming docstrings.\n- `head` param of `demanded_guard_at_head` unused \u2014 interface symmetry only; trivial nit.\n- `__all__` added to `src/sofa/__init__.py` narrows star-import surface; no observed consumer.",
+            "review-error-handling": "- Fail-safe direction throughout: every probe failure \u2192 not addressed \u2192 finding stays open. Read errors caught (OSError, UnicodeDecodeError, ValueError); binary file \u2192 open; symlink, absolute, `..` rejected before read; non-dict finding/guard tolerated; empty guards list \u2192 nothing marked.\n- Marking loop lacks the try/except the carry loop has; residual raise paths: `touchpoint_path` (semantics not visible in diff) and missing `Path` import (assumed pre-existing). Re-key risk of old raw-text digest keys mitigated by the echo contract pin."
           },
           "retrospective": {
-            "fit": "Right-sized. Diff-only static review fit one sitting.",
-            "missing": "No checkout, no test runner. Bodies of route_review, stale_guards_at_head, finding_path absent.",
-            "wanted": "Head checkout plus ability to execute c1-c7 unittest criteria.",
-            "cost": "Effort went to diff reading, hunk line-number reconstruction, tracing guard substring branches.",
-            "friction": "Diff hunks omit full context for pre-existing helpers the change calls.",
+            "fit": "Right-sized. One diff, four review angles, one pass.",
+            "missing": "Runner-executed results at head absent. Full sources absent \u2014 bindings outside hunks (`cause`, `head`, `Path`, `touchpoint_path`) unreadable.",
+            "wanted": "Complete `delivery.py` `review_result`, `promote.py` imports and `Promoter.review` body. Would have settled every residual binding.",
+            "cost": "Reading hunks; re-deriving `cause` binding; guessing `touchpoint_path` semantics.",
+            "friction": "Hunk-only review inputs force static guesses outside hunk context.",
             "cheaper": "unsure",
-            "notes": "Findings deduped by cause token: guard-path-auto-address (major, open), digest-renormalization-churn (minor, open), synthetic-review-module (minor, open). Restatement collapse and precedence wiring read correct; addressed-matching breadth is the decider."
+            "notes": "Operator-mandated polarity implemented 1:1; each demanded branch has a matching sensor. Residual risk is verification, not design."
           },
           "handover": {
-            "done": "Static review of sofa-5ddd4eb2, base 0c61aa8..head 34b8dc4. Three findings filed by cause. No files edited. Predicted verdict: reject \u2014 one open major.",
-            "remains": "1) Run c1-c7 on a checkout. 2) Read route_review (promote.py:736-750), stale_guards_at_head (promote.py:269), finding_path bodies to close unverified hypotheses. 3) Rework: narrow mark_addressed_at_head matching, add negative guarded-file test. 4) Choose synthetic module vs real src/sofa/review.py.",
-            "next": "Check out 34b8dc4; run PYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity tests.sofa.test_review_signature_precedence_guards -v; read promote.py:318-362 against cause=guard-path-auto-address.",
-            "decided": "cause=guard-path-auto-address, major, open, promote.py:346-351 \u2014 location/file self-match auto-addresses any guarded-file finding; treating the broad match as intended was rejected, it suppresses real rework. cause=digest-renormalization-churn, minor, open \u2014 old digest was un-normalized, legacy non-echoed keys move. cause=synthetic-review-module, minor, open \u2014 ModuleType in __init__.py instead of the described new file.",
-            "invariants": "Keying precedence signature > 64-hex cause > digest (delivery.py:357, guards test lines 44-62). review_convergence promote.py:472-508 untouched. tests/sofa/test_review_convergence_guards.py:68, cause-copy contract delivery.py:88, _ADDRESSED_MARKERS text path untouched.",
-            "verified": "Nothing executed. Static diff reading only, evidence cited by file:line.",
-            "assumed": "finding_path exists in promote.py. stale_guards_at_head returns probe dicts carrying a stale flag; stale means demanded old text still present. route_review derives from finding status, not raw verdict string. impl.guards is populated when review runs. Reviewer findings usually locate in guarded files."
+            "done": "Rework covers all five operator demands: real `src/sofa/review.py` `finding_signature` (single canonical import surface); precedence kept in `delivery.py` `review_result` with reviewed-responses trail; demand-tied `mark_addressed_at_head` with corrected polarity in `src/sofa/promote.py`; negative guarded-file sensor plus demanded-probe branch tests in `tests/sofa/test_promote.py`; echo-stored-key requirement pinned via contract test.",
+            "remains": "Confirm green runs for c1-c7 at head 21ce65c8. Verify `DELIVERY_CONTRACTS['adversarial-review']` contains the two pinned phrases verbatim. Verify `cause` binding in the `review_result` loop, `Path` import, `touchpoint_path` semantics, and `head` binding in `Promoter.review` \u2014 none visible in hunks.",
+            "next": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity tests.sofa.test_review_signature_precedence_guards tests.sofa.test_promote -v` at head 21ce65c8.",
+            "decided": "Echo-stored-key pin chosen over re-keying prior stored findings \u2014 rejected re-keying: old raw-text digests not recomputable from canonical payload. Demand-tied probe chosen over reusing stale_guards_at_head reading \u2014 rejected old inverted polarity where a still-applying preimage read addressed. Explicit-open veto honored over proximity marking.",
+            "invariants": "delivery.py keying precedence order (signature > cause > digest); `review_convergence` promote.py:472-508 untouched; positional (reason, survived) call promote.py:148 kept; cause-copy contract delivery.py:88 kept; `_ADDRESSED_MARKERS` text path untouched; explicit reviewer `open` status never overwritten.",
+            "verified": "Diff-only static reading. Signature collapse and trail length 3 for the c1 wordings checked by hand against `finding_signature` and the trail loop. No command executed in this step.",
+            "assumed": "promote.py already imports `pathlib.Path`; `touchpoint_path` returns a repo-relative string; `head` is bound earlier in `Promoter.review`; the adversarial-review contract already contains both pinned phrases; full suite green at head."
           }
         },
         "review": {
           "base": "0c61aa81df41187f4022dcc79a789b64ff5a86b3",
-          "head": "34b8dc437cd59e4aab6d01bd4dda9db7568d7caf",
-          "stat": "src/sofa/__init__.py                               |  48 ++++++++++\n src/sofa/delivery.py                               |  21 +++--\n src/sofa/promote.py                                |  54 +++++++++++\n tests/sofa/test_review_finding_identity.py         | 105 +++++++++++++++++++++\n .../test_review_signature_precedence_guards.py     |  62 ++++++++++++\n 5 files changed, 281 insertions(+), 9 deletions(-)",
+          "head": "21ce65c8622b3e2790cb9a6821c27e1fbdb61037",
+          "stat": "src/sofa/__init__.py                               |   4 +\n src/sofa/delivery.py                               |  21 ++--\n src/sofa/promote.py                                |  85 ++++++++++++++++\n src/sofa/review.py                                 |  40 ++++++++\n tests/sofa/test_promote.py                         | 107 ++++++++++++++++++++\n tests/sofa/test_review_finding_identity.py         | 109 +++++++++++++++++++++\n .../test_review_signature_precedence_guards.py     |  62 ++++++++++++\n 7 files changed, 419 insertions(+), 9 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -2670,8 +2670,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 1861,
-                  "passed": 1861
+                  "total": 1871,
+                  "passed": 1871
                 },
                 "failures": [],
                 "passed": true
@@ -2685,83 +2685,129 @@
               {
                 "id": "c1",
                 "verdict": "pass",
-                "evidence": "Case tests.sofa.test_review_finding_identity.TestRestatedFindings.test_three_cause_wordings_collapse_to_one_open_finding_with_trail in collected inventory (rev 34b8dc43). Full suite 1861/1861, exit 0, unfiltered, at head. Guard mutation (`_canonical_text` returns raw value, src/sofa/__init__.py) failed this exact case; proof pass. Red at pinned rev ec605d1 per criterion record; green at head executed."
+                "evidence": "Executed at head 21ce65c8: PYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity.TestRestatedFindings -v exit 0 (1 test OK). Diff src/sofa/review.py finding_signature normalizes cause/location (lowercase, whitespace collapse, line-range strip), and src/sofa/delivery.py review_result keys occurrences by finding_signature(f) and attaches reviewed_responses trail (cause/signature values differing from key, sorted+deduped). Case asserts one signature, one collapsed open finding, trail length 3. Guard proof: mutation in src/sofa/review.py returning raw value from _canonical_text made this case fail; proof pass. Task: sofa-5ddd4eb2."
               },
               {
                 "id": "c2",
                 "verdict": "pass",
-                "evidence": "Case TestAlreadyAddressed.test_a_finding_whose_demanded_guard_is_live_at_head_is_marked_addressed in inventory; suite green. Guard mutation drops the open-status filter in src/sofa/promote.py route_review; case went red; proof pass. addressed+deduped marking and accept route verified."
+                "evidence": "Executed at head 21ce65c8: TestAlreadyAddressed -v exit 0 (1 test OK). Diff src/sofa/promote.py adds demanded_guard/demanded_reference/demanded_guard_at_head/mark_addressed_at_head; demanded preimage consumed at head reads addressed+deduped, route_review then accept. Fixture edited during implement per scope_expansions (status open\u2192none so the mark can stamp): assertions unchanged and strengthened, negative sensors untouched - coverage preserved, not a weakening. Guard proof: mutation dropping the finding_status open filter in route_review made this case fail; proof pass. Explicit-open veto pinned by new test_promote.py DemandTiedAlreadyAddressedTests. Task: sofa-5ddd4eb2."
               },
               {
                 "id": "c3",
                 "verdict": "pass",
-                "evidence": "Control case TestDistinctDefects in inventory; suite green; 3 distinct signatures, all open. Guard mutation empties the location component of the digest (src/sofa/__init__.py); case red; proof pass."
+                "evidence": "Executed at head 21ce65c8: module run exit 0, 3 tests OK including test_unrelated_defects_keep_distinct_signatures_and_stay_open (three findings, three keys, all open). Location stays a canonical-digest component (review.py _canonical_location). Guard proof: mutation blanking the location component collapsed the same-cause/different-file pair and the case went red; proof pass. Task: sofa-5ddd4eb2."
               },
               {
                 "id": "c4",
                 "verdict": "pass",
-                "evidence": "tests/sofa/test_review_convergence_guards.py not in implement diff: unedited. All its cases in inventory; suite green; c14 passes literal keys a,b and expects {a:1,b:1}. Guard mutation drops survived increment in src/sofa/promote.py; case red; proof pass. review_convergence accounting preserved."
+                "evidence": "Executed at head 21ce65c8: test_review_convergence_guards -v exit 0, 8 tests OK including test_each_open_finding_keeps_its_own_survived_signature passing literal a,b expecting survived {a:1,b:1}. Guard file absent from the diff (unedited). Diff confirms src/sofa/promote.py review_convergence untouched - implement additions are demanded_guard/demanded_reference/demanded_guard_at_head/mark_addressed_at_head plus the report marking loop only. Guard proof: mutation dropping the +1 increment made c14 fail; proof pass. Task: sofa-5ddd4eb2."
               },
               {
                 "id": "c5",
                 "verdict": "pass",
-                "evidence": "Precedence kept in src/sofa/__init__.py finding_signature: provided 64-hex signature, then 64-hex cause, else canonical digest. tests/sofa/test_review_signature_precedence_guards.py in inventory, all green. Guard mutation swaps precedence field order; test_provided_signature_beats_a_64_hex_cause red; proof pass. tests.sofa.test_delivery green: divergent cause not collapsed; reviewed_responses trail kept on surviving finding."
+                "evidence": "Bound-check record is not-run (elided/prose python -c one-liner, runner reason: no shell command to run); pass rests on other executed evidence at head 21ce65c8, not on that record. Clause by clause: (1) precedence kept - ProvidedSignaturePrecedence cases green in the full suite (1871/1871, inventory at head lists all three) plus executed mutation proof pass (field-order swap in src/sofa/review.py displaced the echoed a*64 key and the registered case went red); (2) three-cause restatement returns exactly one key - c1 record exit 0 runs review_result on exactly that scenario; (3) divergent cause not collapsed - test_delivery.ReviewRoundSignatureContract.test_divergent_cause_is_not_collapsed in inventory at head and green in the full suite; (4) reviewed_responses trail kept - asserted by the executed c1 case. delivery.py diff replaces only the inline keying with finding_signature(f). Task: sofa-5ddd4eb2."
               },
               {
                 "id": "c6",
                 "verdict": "pass",
-                "evidence": "review_convergence (src/sofa/promote.py) untouched by diff. tests.sofa.test_review_convergence_growth and tests.sofa.test_review_convergence_guards in inventory; suite green. First review returns (None, {}); non-rework previous returns (None, {}); positional call site promote.py:148 kept. Guard mutation returns a reason on the non-rework arm; test_a_first_review_never_escalates red; proof pass."
+                "evidence": "Executed at head 21ce65c8: test_review_convergence_growth + test_review_convergence_guards -v exit 0, 10 tests OK: newcomers over prior open set, first review (None, {}), non-rework previous (None, {}), positional (reason, survived) shape, per-signature survived. Guard proof: mutation returning a reason string from the non-rework arm made test_a_first_review_never_escalates fail; proof pass. Diff leaves review_convergence body unchanged; report marking loop sits upstream in review() and does not alter convergence accounting. Task: sofa-5ddd4eb2."
               },
               {
                 "id": "c7",
                 "verdict": "pass",
-                "evidence": "tests/sofa/test_review_verdict_contract.py and tests/sofa/test_review_cause_contract.py unedited (absent from diff); both in inventory; suite green. Cause-copy clause intact in DELIVERY_CONTRACTS, src/sofa/delivery.py. Guard mutation deletes the clause; contract case red; proof pass."
+                "evidence": "Executed at head 21ce65c8: test_review_verdict_contract + test_review_cause_contract -v exit 0, 5 tests OK. Neither file appears in the diff (no edits). Contract clauses (records-with-cause list, Copy the `cause` from previous_findings, three-surface agreement) still asserted by the untouched cases and green. Guard proof: mutation deleting the contract clause from DELIVERY_CONTRACTS in src/sofa/delivery.py made the registered contract case fail; proof pass. Task: sofa-5ddd4eb2."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized: seven criteria, seven proofs, one suite comparison.",
-              "missing": "No executed red-run record at pinned rev ec605d1 in inputs; red state only on criterion text.",
-              "wanted": "Attach the reproduce step's red run output per criterion.",
-              "cost": "Effort went to reading the implement diff and matching proofs to cases; no retries.",
-              "friction": "Citation gaps flag bare filenames delivery.py, promote.py as absent at base; real paths are src/sofa/*. Cost one re-read.",
-              "cheaper": "unsure",
-              "notes": "Head adds 6 cases over baseline (1855 to 1861). sofa.review is a synthetic module object registered in sys.modules by src/sofa/__init__.py, not a separate file; behavior criteria met \u2014 review may judge that design."
+              "fit": "Right-sized: one diff, seven criteria, executed records supplied; single sitting sufficed.",
+              "missing": "An executed standalone run of the c5 bound command (the record is not-run with an elided python -c), and the protection-commit snapshot of tests/sofa/test_review_finding_identity.py to diff the fixture edit against directly instead of trusting the scope_expansions prose.",
+              "wanted": "Runner to split compound bound checks (python -c + unittest) into separately executable records, so no criterion record is left not-run for want of a parseable command.",
+              "cost": "Most effort went into reconciling the c5 not-run record against the executed full-suite/inventory/guard-proof evidence, and into reconstructing the protection-vs-implement boundary for the edited acceptance fixture from scope_expansions.",
+              "friction": "The elided '...' inside the c5 check string made a partly-concrete command unrunnable; a two-line check would have executed.",
+              "cheaper": "yes",
+              "notes": "None."
             },
             "handover": {
-              "done": "verify-done run for sofa-5ddd4eb2 at head 34b8dc43: criteria c1-c7 all pass; integrity sensors-intact.",
-              "remains": "Nothing for this step. Runner advances to verify-quality, then adversarial-review.",
-              "next": "Runner advances cursor on head 34b8dc43 using this result.",
-              "decided": "All verdicts scored from executed evidence: inventory, full suite 1861/1861 exit 0, seven mutation proofs each failing its own case. Standalone c5 `python -c` snippet not separately executed; registered tests cover it \u2014 rejected a fail on that gap.",
-              "invariants": "tests/sofa/test_review_convergence_guards.py c14 pin intact; review_convergence in src/sofa/promote.py unchanged; DELIVERY_CONTRACTS cause clause in src/sofa/delivery.py intact; full unfiltered suite must stay green.",
-              "verified": "Suite 1861/1861 exit 0 at head 34b8dc43 vs baseline 1855/1855 at 0c61aa81; lint and types clean, no new diagnostics, same build config. All seven guard cases present in inventory.",
-              "assumed": "Red-before state at pinned rev ec605d1 taken from criterion records, not re-executed here. Citation gaps on bare filenames treated as path-resolution noise, not missing artifacts."
+              "done": "Verified task sofa-5ddd4eb2 at head 21ce65c8: integrity sensors-intact; c1-c4 and c6-c7 pass on their own executed records; c5 pass on equivalent executed evidence (full suite 1871/1871 green, inventory at head, c1 record, c5 mutation proof).",
+              "remains": "Runner computes integrity from the implement diff; then verify-quality and adversarial-review per the delivery loop. Review should see the scope note on tests/sofa/test_review_signature_precedence_guards.py.",
+              "next": "Runner: run check_verification on this result (all pass, no contradicted records) and advance to verify-quality with d['verification'] = this output at head 21ce65c8.",
+              "decided": "c5 scored pass despite its not-run record: every clause is covered by executed evidence at the same head (c1 record exit 0, precedence guards + mutation proof pass, test_delivery divergence case in the green inventory); rejected returning unverifiable, which would stop the task for a person with no actual evidence gap.",
+              "invariants": "Protected sensor set unchanged at final head; guard proofs keyed to head 21ce65c8; full unfiltered suite command and lint/types commands unchanged; review_convergence body, _ADDRESSED_MARKERS, DELIVERY_CONTRACTS cause clause untouched.",
+              "verified": "By reading the runner's executed outputs only: baseline 1855/1855 vs head 1871/1871 (delta exactly equals the 16 added cases), six criterion records exit 0, seven mutation proofs pass, no edited or deleted existing test case found in the diff.",
+              "assumed": "That the recorded red-at-ec605d1 (ImportError) for the reproduction module reflects the pre-change run, and that the scope_expansions prose ('assertions unchanged and strengthened only') accurately describes the fixture edit - neither re-executed nor independently diffed here."
+            },
+            "reproduction": {
+              "before": "red - recorded at pinned revision ec605d1ebd397ae01a70dbe160280c94e6d79767: ImportError: cannot import name 'review' from 'sofa' (tests/sofa/test_review_finding_identity.py imports `from sofa import review`, and src/sofa/review.py is a new file absent at base 0c61aa8, so the recorded red is also structurally forced)",
+              "after": "green - executed at head 21ce65c8 (c1/c2/c3 records exit 0; module 3/3 OK; full suite 1871/1871)"
+            },
+            "diagnostics": {
+              "before": "baseline 0c61aa8: ruff check exit 0 no diagnostics; mypy src/sofa src/ottoman src/diwan exit 0; unfiltered unit suite 1855/1855 exit 0",
+              "after": "head 21ce65c8: identical commands (no flag/suppression change), ruff exit 0, mypy exit 0, unfiltered suite 1871/1871 exit 0; +16 cases exactly matches the new cases in the diff (3 identity + 3 precedence guards + 8 DemandTied + 2 StoredSignatureEcho), no deletions, no new diagnostic",
+              "build_configuration": "python -m ruff check . | python -m mypy src/sofa src/ottoman src/diwan | PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (unfiltered, same strings at both revisions)"
+            },
+            "design_promises": [
+              {
+                "promise": "keying precedence: provided 64-hex signature, then 64-hex cause, then canonical digest",
+                "kept_by": "src/sofa/review.py finding_signature field loop ('signature','cause') over _SHA256.fullmatch(value.strip()), else digest; pinned green by precedence guards + mutation proof"
+              },
+              {
+                "promise": "review_convergence accounting untouched",
+                "kept_by": "diff touches no line of review_convergence in src/sofa/promote.py; all 8 convergence guard cases green; c6 mutation proof live"
+              },
+              {
+                "promise": "cause-copy contract at delivery.py DELIVERY_CONTRACTS unchanged",
+                "kept_by": "delivery.py diff alters only the review_result keying/trail; contract clause intact and pinned by executed c7 case"
+              },
+              {
+                "promise": "_ADDRESSED_MARKERS text path untouched",
+                "kept_by": "no diff hunk touches _ADDRESSED_MARKERS/_RESOLVED_FORMS/finding_status in src/sofa/promote.py; FindingStatusTests green in suite"
+              },
+              {
+                "promise": "positional (reason, survived) call shape kept",
+                "kept_by": "test_positional_call_returns_a_reason_survived_pair green; review_convergence signature unchanged"
+              },
+              {
+                "promise": "pre-existing delivery/promote public surfaces (correct, accept, review_result signature, Promoter.review flow)",
+                "kept_by": "diff only replaces the inline key expression, adds trail enrichment, adds new methods and one marking loop; full suite green with no new diagnostic"
+              }
+            ],
+            "unverifiable": [],
+            "notes": [
+              "Scope note (review decides, not this step): tests/sofa/test_review_signature_precedence_guards.py is in the diff and carries the c5 guard but is in neither touchpoints nor scope_expansions; it is a new guard file within the protection new-test allowance, so flagging for review, not failing.",
+              "citation_gaps input records delivery.py/promote.py 'cited but absent at base revision'; not chased further - verdicts rest on the diff and executed checks, not on citations.",
+              "c2 acceptance-fixture edit during implement is documented in scope_expansions (status open\u2192none); judged preserved-coverage, and the never-overwrite-explicit-open veto gained its own pin in test_promote.py."
+            ],
+            "coverage": {
+              "read": "diff (7 files); src/sofa/review.py full; src/sofa/delivery.py review_result/DELIVERY_CONTRACTS/check_verification; src/sofa/promote.py demanded_guard/demanded_guard_at_head/mark_addressed_at_head/review loop/review_convergence/finding_status; new test files full; test_promote.py added classes",
+              "runner_checks": "lint, types, full unfiltered unit suite (baseline 1855 and head 1871, both exit 0), 7 criterion records (6 executed exit 0, c5 not-run), 7 mutation guard proofs all pass at head 21ce65c8, inventory collected at head 21ce65c8",
+              "not_reached": "no shell: did not re-run anything myself; did not read the elided c5 one-liner as a command; did not inspect config/skills/review/review-change-coordinator/SKILL.md or docs/design/process-definition.md bodies beyond what the green executed c7 case asserts; citation-gap resolution mechanism not audited"
             }
           },
           "prediction": {
-            "probability": 0.15,
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "MAJOR FINDING, open. cause=guard-path-auto-address. location=src/sofa/promote.py:318-362, applied to every report finding at promote.py:454-457. expected: only a finding whose demanded guard/behaviour is live at head gets status=addressed. observed: any finding located in a file covered by a live guard is auto-marked addressed+deduped \u2014 finding_text (promote.py:318-320) embeds the finding's own location, so guard mutation.path is a substring of it (promote.py:348-349), and `path in locations` (promote.py:350-351) matches on file alone without any guard reference in the finding. effect: route_review sees no open severity, rework loop silenced, gate emits accept on changes with open major findings. evidence: static diff read; tests/sofa/test_review_finding_identity.py:78-95 passes through the over-broad location branch (fixture scenario names no guard key, own-guard probe branch skipped), so the acceptance suite cannot catch it. impact=wrong-result on review gate, likelihood=regular (guards exist exactly when review runs). fix: mark addressed only via the finding's own guard/mutation probe or an explicit guard reference token, never bare path/file match; add negative test (unrelated finding in a guarded file stays open). Second, unverified surface: reviewer verdicts stay 'reject' after findings are auto-addressed \u2014 decide/route_review verdict handling (promote.py:736-750) is not in supplied content.",
-              "review-test-evidence": "c1-c3 present in tests/sofa/test_review_finding_identity.py, red at pinned revision ec605d1e, pin restatement collapse, addressed marking, distinct-defect control. c5 guards in tests/sofa/test_review_signature_precedence_guards.py:41-62 pin signature > 64-hex cause > digest precedence. c4, c6, c7 protected files untouched by diff. Nothing executed \u2014 no checkout or runner given; all green claims are implementer-declared. Gap: no negative test that an unrelated finding in a guarded file stays open \u2014 the exact hole behind cause=guard-path-auto-address.",
-              "review-readability": "MINOR FINDING, open. cause=synthetic-review-module. Task description says new file in src/sofa; diff instead registers a ModuleType into sys.modules from __init__.py:43-49, with eager hashlib/json/re/sys imports at __init__.py:3-7. No src/sofa/review.py to grep, cover, or type-check; module claims __init__.py as __file__. Comment documents the choice. Workaround exists (documentation) \u2014 severity minor. Fix: real src/sofa/review.py, same import surface, cheaper than the hack.",
-              "review-error-handling": "Defensiveness present: non-dict finding guarded (promote.py:328-329), missing/unreadable probe target never read as addressed (promote.py:337-338), finding_signature tolerates non-dict and empty fields (__init__.py:29-35). Unverified hypotheses, evidence-strength hypothesis: stale_guards_at_head return contract at promote.py:269; exceptions from it propagate through mark_addressed_at_head into review() uncaught; empty-string cause now falls back to scenario where the old digest used it raw (delivery.py:357); legacy stored finding signatures churn under the renormalized digest unless the runner hands back the prior signature for byte-exact echo (cause=digest-renormalization-churn, minor, transitional, likelihood once)."
+              "review-behavior": "- `src/sofa/review.py` `finding_signature`: 64-hex `signature` > 64-hex `cause` > sha256 over canonical (attribution, location, cause|scenario); lowercase, whitespace collapse, `:n`/`:n-m` suffix drop. Collapse verified by hand on c1 wordings: three locations/wordings \u2192 one digest.\n- `src/sofa/delivery.py` `review_result`: occurrences keyed via `finding_signature`, one key per restatement; trail = collapsed prior cause/signature strings, attached only when >1 items; kept = most severe open else most severe; return tuple unchanged.\n- `src/sofa/promote.py` `mark_addressed_at_head`: addressed only on the finding's own demand \u2014 exact `demands_guard` == live guard `case`/`criterion`, or own guard/mutation with preimage consumed (`old not in content`); stale guards filtered; still-applying preimage, bare preimage without declared guard, missing/unreadable/symlink target, absolute and `..` paths all stay open; explicit reviewer `open` never overwritten. Path/case proximity never marks.\n- Operator answer's corrected polarity implemented; `review_convergence` (promote.py:472-508), positional call promote.py:148, cause-copy contract delivery.py:88, `_ADDRESSED_MARKERS` untouched.\n- Residual: loop `cause` binding above the delivery hunk not visible; if it is not `f.get('cause')`, keys shift beyond normalization. Empty-string cause now digests `scenario` (old code used the raw empty string) \u2014 malformed-input-only delta.",
+              "review-test-evidence": "- c1 `TestRestatedFindings` (collapse + trail len 3), c2 `TestAlreadyAddressed` (addressed + deduped + route_review accept), c3 `TestDistinctDefects` control in `tests/sofa/test_review_finding_identity.py`; red-at-pinned-revision ec605d1e reused from reproduce step (reported result, not re-run).\n- c5 `tests/sofa/test_review_signature_precedence_guards.py`: provided signature beats 64-hex cause; byte-exact echo; 64-hex cause keys alone.\n- Branch sensors `tests/sofa/test_promote.py` `DemandTiedAlreadyAddressedTests`: negative sensor unrelated open finding in guarded file stays open + route_review rework; prose mention stays open; explicit-open veto; consumed preimage marks addressed; bare preimage open; still-applying demanded preimage open; missing/`../absolute` target open; criterion live-only; stale guard ignored.\n- Echo pin `StoredSignatureEchoContractTests`: two contract phrases + echoed `b`*64 key survives canonical digest.\n- c4/c6/c7 existing suites untouched, expected green unedited. No checks executed in this step \u2014 no execution authorization; green-at-head unverified here.",
+              "review-readability": "- Docstrings on `finding_signature` and all new `Promoter` probes; both new test modules carry criteria-naming docstrings.\n- `head` param of `demanded_guard_at_head` unused \u2014 interface symmetry only; trivial nit.\n- `__all__` added to `src/sofa/__init__.py` narrows star-import surface; no observed consumer.",
+              "review-error-handling": "- Fail-safe direction throughout: every probe failure \u2192 not addressed \u2192 finding stays open. Read errors caught (OSError, UnicodeDecodeError, ValueError); binary file \u2192 open; symlink, absolute, `..` rejected before read; non-dict finding/guard tolerated; empty guards list \u2192 nothing marked.\n- Marking loop lacks the try/except the carry loop has; residual raise paths: `touchpoint_path` (semantics not visible in diff) and missing `Path` import (assumed pre-existing). Re-key risk of old raw-text digest keys mitigated by the echo contract pin."
             },
             "retrospective": {
-              "fit": "Right-sized. Diff-only static review fit one sitting.",
-              "missing": "No checkout, no test runner. Bodies of route_review, stale_guards_at_head, finding_path absent.",
-              "wanted": "Head checkout plus ability to execute c1-c7 unittest criteria.",
-              "cost": "Effort went to diff reading, hunk line-number reconstruction, tracing guard substring branches.",
-              "friction": "Diff hunks omit full context for pre-existing helpers the change calls.",
+              "fit": "Right-sized. One diff, four review angles, one pass.",
+              "missing": "Runner-executed results at head absent. Full sources absent \u2014 bindings outside hunks (`cause`, `head`, `Path`, `touchpoint_path`) unreadable.",
+              "wanted": "Complete `delivery.py` `review_result`, `promote.py` imports and `Promoter.review` body. Would have settled every residual binding.",
+              "cost": "Reading hunks; re-deriving `cause` binding; guessing `touchpoint_path` semantics.",
+              "friction": "Hunk-only review inputs force static guesses outside hunk context.",
               "cheaper": "unsure",
-              "notes": "Findings deduped by cause token: guard-path-auto-address (major, open), digest-renormalization-churn (minor, open), synthetic-review-module (minor, open). Restatement collapse and precedence wiring read correct; addressed-matching breadth is the decider."
+              "notes": "Operator-mandated polarity implemented 1:1; each demanded branch has a matching sensor. Residual risk is verification, not design."
             },
             "handover": {
-              "done": "Static review of sofa-5ddd4eb2, base 0c61aa8..head 34b8dc4. Three findings filed by cause. No files edited. Predicted verdict: reject \u2014 one open major.",
-              "remains": "1) Run c1-c7 on a checkout. 2) Read route_review (promote.py:736-750), stale_guards_at_head (promote.py:269), finding_path bodies to close unverified hypotheses. 3) Rework: narrow mark_addressed_at_head matching, add negative guarded-file test. 4) Choose synthetic module vs real src/sofa/review.py.",
-              "next": "Check out 34b8dc4; run PYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity tests.sofa.test_review_signature_precedence_guards -v; read promote.py:318-362 against cause=guard-path-auto-address.",
-              "decided": "cause=guard-path-auto-address, major, open, promote.py:346-351 \u2014 location/file self-match auto-addresses any guarded-file finding; treating the broad match as intended was rejected, it suppresses real rework. cause=digest-renormalization-churn, minor, open \u2014 old digest was un-normalized, legacy non-echoed keys move. cause=synthetic-review-module, minor, open \u2014 ModuleType in __init__.py instead of the described new file.",
-              "invariants": "Keying precedence signature > 64-hex cause > digest (delivery.py:357, guards test lines 44-62). review_convergence promote.py:472-508 untouched. tests/sofa/test_review_convergence_guards.py:68, cause-copy contract delivery.py:88, _ADDRESSED_MARKERS text path untouched.",
-              "verified": "Nothing executed. Static diff reading only, evidence cited by file:line.",
-              "assumed": "finding_path exists in promote.py. stale_guards_at_head returns probe dicts carrying a stale flag; stale means demanded old text still present. route_review derives from finding status, not raw verdict string. impl.guards is populated when review runs. Reviewer findings usually locate in guarded files."
+              "done": "Rework covers all five operator demands: real `src/sofa/review.py` `finding_signature` (single canonical import surface); precedence kept in `delivery.py` `review_result` with reviewed-responses trail; demand-tied `mark_addressed_at_head` with corrected polarity in `src/sofa/promote.py`; negative guarded-file sensor plus demanded-probe branch tests in `tests/sofa/test_promote.py`; echo-stored-key requirement pinned via contract test.",
+              "remains": "Confirm green runs for c1-c7 at head 21ce65c8. Verify `DELIVERY_CONTRACTS['adversarial-review']` contains the two pinned phrases verbatim. Verify `cause` binding in the `review_result` loop, `Path` import, `touchpoint_path` semantics, and `head` binding in `Promoter.review` \u2014 none visible in hunks.",
+              "next": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_review_finding_identity tests.sofa.test_review_signature_precedence_guards tests.sofa.test_promote -v` at head 21ce65c8.",
+              "decided": "Echo-stored-key pin chosen over re-keying prior stored findings \u2014 rejected re-keying: old raw-text digests not recomputable from canonical payload. Demand-tied probe chosen over reusing stale_guards_at_head reading \u2014 rejected old inverted polarity where a still-applying preimage read addressed. Explicit-open veto honored over proximity marking.",
+              "invariants": "delivery.py keying precedence order (signature > cause > digest); `review_convergence` promote.py:472-508 untouched; positional (reason, survived) call promote.py:148 kept; cause-copy contract delivery.py:88 kept; `_ADDRESSED_MARKERS` text path untouched; explicit reviewer `open` status never overwritten.",
+              "verified": "Diff-only static reading. Signature collapse and trail length 3 for the c1 wordings checked by hand against `finding_signature` and the trail loop. No command executed in this step.",
+              "assumed": "promote.py already imports `pathlib.Path`; `touchpoint_path` returns a repo-relative string; `head` is bound earlier in `Promoter.review`; the adversarial-review contract already contains both pinned phrases; full suite green at head."
             }
           },
           "criteria": [
@@ -2821,11 +2867,12 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-5ddd4eb277066a10c72dcce183894b6c",
-          "head": "34b8dc437cd59e4aab6d01bd4dda9db7568d7caf",
+          "head": "21ce65c8622b3e2790cb9a6821c27e1fbdb61037",
           "base": "0c61aa81df41187f4022dcc79a789b64ff5a86b3",
           "opened": true,
           "number": 367,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/367"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/367",
+          "note": "pull request already open"
         },
         "risk_audit": {
           "classified_risk": "high",
@@ -2835,13 +2882,12 @@
             "review-behavior",
             "review-test-evidence",
             "review-error-handling",
-            "review-component-design",
-            "review-state-resources"
+            "review-component-design"
           ],
-          "reviewers": 3,
-          "rationale": "Classified high. Actual risk stays high. No downgrade below classified level. Several components touched: src/sofa/__init__.py, delivery.py, promote.py. Behavior change: finding keying and addressed marking. Contract shift: raw-cause digest keys replaced by canonical keys, delivery.py:329-337. Pin contradiction live: tests/sofa/test_review_convergence_guards.py:68 pins per-signature counts; plan question unresolved. Prior-round key read path unverified per item rollback note. Not extreme: no on-disk format change, no layer-boundary change, rollback is git revert plus pin restore. Perspectives: behavior covers collapse and precedence at delivery.py:329-337. Test evidence covers two new sensor files and the pinned convergence test. Error handling covers false-addressed risk in promote.py demanded_guard_at_head string matching; failure must never read as addressed. Component design covers ModuleType fake module registered in __init__.py; sensor import failed at impl head per assessment. State resources covers cross-round identity; promote.py:97-122 stores no signature field, so old keys and canonical keys may not merge. Reviewers 3, within high cap of 3. No defect verdict issued here.",
-          "evidence": "Inspected full revision-bound diff at head 34b8dc43. src/sofa/__init__.py: finding_signature helper plus review module registration via ModuleType. src/sofa/delivery.py:329-337 keying swap; reviewed-responses trail block :364-375. src/sofa/promote.py:314-369 finding_text, demanded_guard_at_head, mark_addressed_at_head; hook loop :401-455. New test files tests/sofa/test_review_finding_identity.py and tests/sofa/test_review_signature_precedence_guards.py. Assessment basis citations cross-checked: promote.py:97-122, promote.py:472-508, delivery.py:330-340, test_review_convergence_guards.py:68. Touchpoint reconciliation: declared tests/sofa/test_delivery.py and tests/sofa/test_promote.py absent from diff; src/sofa/__init__.py changed though undeclared. Vocabulary effect table for high read: reviewers_max 3, eight allowed perspectives, chosen five all inside list.",
-          "head": "34b8dc437cd59e4aab6d01bd4dda9db7568d7caf"
+          "reviewers": 2,
+          "rationale": "Classified change_risk high. Actual risk matches; no downgrade below classification.\nDiff touches src/sofa/delivery.py review_result, src/sofa/promote.py review flow, src/sofa/__init__.py, plus new src/sofa/review.py and three test files: several files, two components plus new module \u2014 high criteria met, not low or medium.\nPublic API addition: finding_signature re-exported in src/sofa/__init__.py __all__.\nCaller-visible behavior change: restatement collapse in review_result plus new reviewed_responses trail field.\nNew test surface broad, not thin: identity tests, precedence guards, demand-tied promote tests, echo-contract pins.\nNot extreme: no layer-boundary change, no on-disk b-tree format change, no irreversible effect; rollback is git revert of keying plus restoring tests/sofa/test_review_convergence_guards.py pin \u2014 readily-reversible per assessment rollback field.\nExtreme 'new dependencies between components' not met: src/sofa/review.py is a leaf helper with no own imports; boundary note says touching several components without changing their boundaries is not extreme.\nPerspective subset: review-behavior and review-test-evidence mandatory; review-error-handling for unreadable-target and malformed-finding paths in promote.py demanded_guard_at_head and mark_addressed_at_head; review-component-design for single canonical import surface and demand-tied marking placement on Promoter.\nDeclined lenses: review-architecture (no boundary change, re-export additive), review-data-durability (stored-key compatibility pinned by echo-contract tests), review-readability, review-state-resources (one guarded file read per finding, exceptions caught).\nreviewers 2 of high cap 3: minimum that covers four perspectives while change crosses two components and answers an operator rework.",
+          "evidence": "Inspected supplied revision-bound diff at head 21ce65c8 only; no commands run in this step.\nsrc/sofa/review.py finding_signature: precedence provided 64-hex signature, then 64-hex cause, else sha256 over normalized (attribution, location, cause or scenario); lowercase, whitespace collapse, line-suffix drop.\nsrc/sofa/delivery.py review_result: inline keying block replaced by finding_signature call; occurrences merged per key; reviewed_responses trail attached when len(items) > 1 and trail nonempty.\nsrc/sofa/promote.py demanded_guard_at_head: traversal rejected via path.startswith('/') and '..' in path.split('/'); missing, unreadable or symlink target returns False; explicit reviewer open status never overwritten in mark_addressed_at_head.\nsrc/sofa/__init__.py: from .review import finding_signature plus __all__ export.\ntests/sofa/test_review_finding_identity.py: c1 three-cause collapse with trail of 3, c2 addressed plus deduped, c3 distinct-defect control.\ntests/sofa/test_review_signature_precedence_guards.py: c5 precedence kept byte-exact, three guards.\ntests/sofa/test_promote.py: DemandTiedAlreadyAddressedTests includes negative sensor test_an_unrelated_open_finding_in_a_guarded_file_stays_open; StoredSignatureEchoContractTests pins echo-stored-key contract.\nOperator-answer demands all present in diff: real src/sofa/review.py, negative sensor, demanded-probe branch tests, echo pin, explicit-open veto.\npromote.py review_convergence and tests/sofa/test_review_convergence_guards.py absent from diff; matches criterion c4 unedited expectation.\nDeclared touchpoint tests/sofa/test_delivery.py absent from diff; treated as stale hint per step rules.",
+          "head": "21ce65c8622b3e2790cb9a6821c27e1fbdb61037"
         },
         "adversarial_review": {
           "head": "34b8dc437cd59e4aab6d01bd4dda9db7568d7caf",
