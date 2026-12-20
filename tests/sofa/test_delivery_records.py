@@ -75,17 +75,18 @@ class VerifyDoneWiring(unittest.TestCase):
         block = source[start:source.index('step == "verify-quality"', start)]
         self.assertIn('records = (d.get("criterion_records") or {}).get("records")', block,
                       "verify-done must read the records check-build stored for this revision")
-        self.assertIn("check_verification(out, defined, records=records)", block,
+        self.assertIn("check_verification(out, defined, records=records, executions=executions)", block,
                       "the gate must judge each verdict against the run behind it")
         self.assertIn("verification_unverifiable(out)", block,
                       "nothing failed but evidence was missing: park for a person, no corrective round")
         self.assertIn("self.correct(task, step", block,
                       "a contradicted or failed reply routes to correct, never straight to verify-quality")
-        # The gate call must carry the records as its own argument and never match by accident inside
-        # ``criterion_records=records``; and verify-quality is reached only after that gate answers True.
-        self.assertEqual(len(re.findall(r"check_verification\(out, defined, records=records\)", block)), 1,
-                         "the gate judges each verdict against the stored run, in one three-argument call")
-        self.assertLess(block.index("check_verification(out, defined, records=records)"),
+        # The gate call must carry both the records and the run behind them as its own arguments, never match by
+        # accident inside ``criterion_records=records``; verify-quality is reached only after the gate answers True.
+        self.assertEqual(len(re.findall(
+            r"check_verification\(out, defined, records=records, executions=executions\)", block)), 1,
+                         "the gate judges each verdict against the stored run, in one four-argument call")
+        self.assertLess(block.index("check_verification(out, defined, records=records, executions=executions)"),
                         block.index('nxt = "verify-quality"'),
                         "verify-quality is reached only after the records-carrying gate passes")
 

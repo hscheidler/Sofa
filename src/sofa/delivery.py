@@ -252,7 +252,10 @@ def check_verification(output, defined, records=None, *, executions=None):
     ``None`` means the caller holds no run records at all. A ``pass`` on an ``executable`` criterion then needs a
     record with ``status == "executed"`` and ``exit == 0``: a missing mapping, a missing record and a ``not-run``
     record are all refused, so a folded verdict cannot stand in for a run nobody made. The positional ``records``
-    slot predates that rule and keeps its contradiction check, so a stored check-build caller still works.
+    slot keeps its contradiction check; only a definition that is a bare id set cannot express a kind, so that
+    shape keeps the shape-only check. The strict execution requirement is carried by the keyword ``executions``
+    (or by a call that supplied no record at all), so an older positional caller still sees a contradiction as
+    ``False`` instead of a raised refusal.
     """
     # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
     # KeyError, if it ever reaches this projection without being re-asked first.
@@ -269,9 +272,17 @@ def check_verification(output, defined, records=None, *, executions=None):
     # The durable record is re-read at acceptance, so a corrupted mapping (a list or a string where an
     # id-to-record map belongs) must refuse cleanly here instead of raising AttributeError out of `.get` and
     # crashing the merge with no named reason.
-    legacy = executions is None and isinstance(records, dict)
+    # A definition that is a bare id set cannot express a criterion kind, so that shape keeps the shape-only check.
+    # Once the definition maps each id to its criterion, the strict rule applies whichever slot the run arrived
+    # through: the delivery verify-done gate passes the stored run positionally and must refuse an unexecuted pass
+    # here, not one round later at acceptance with a generic missing-evidence message.
+    legacy = not isinstance(defined, dict)
     supplied = executions if isinstance(executions, dict) else (records if isinstance(records, dict) else {})
-    strict = not legacy
+    # The keyword ``executions`` map is the runner's own run: a pass needs an executed zero exit, so a missing,
+    # not-run or nonzero record is refused by name. The positional ``records`` slot keeps its contradiction check
+    # and returns False instead of raising, which is what its stored callers and pins expect.
+    required = executions if isinstance(executions, dict) else ({} if records is None else None)
+    strict = not legacy and required is not None
     contradicted = set()
     for r in rows:
         # A verdict row citing an id the done criteria do not carry is a corrupted reply or record. Name it as a
@@ -285,7 +296,7 @@ def check_verification(output, defined, records=None, *, executions=None):
         if (strict and isinstance(criterion, dict) and criterion.get("kind") == "executable"
                 and r["verdict"] == "pass"):
             need(rec.get("status") == "executed" and rec.get("exit") == 0,
-                 "criterion passed without an executed check")
+                 "criterion passed without an executed check: " + str(r["id"]))
         if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
             contradicted.add(r["id"])
     return (output["integrity"] == "sensors-intact"
@@ -1020,8 +1031,22 @@ class Delivery:
             d["verification"] = dict(d.get("verification") or {}, head=head, executions=executions)
             out = invoke(step)
             d["verification"] = dict(out, head=head, executions=executions)
-            if not check_verification(out, defined, records=records):
-                reason = criterion_failures(out, executions)
+            # The gate raises when a pass cites no executed run; keep that refusal as the correction's opening
+            # cause instead of failing the step, so the round names the row it refused.
+            refusal = ""
+            passed_gate = True
+            try:
+                passed_gate = check_verification(out, defined, records=records, executions=executions)
+            except Refused as exc:
+                passed_gate, refusal = False, str(exc)
+            if not passed_gate:
+                # The durable reason names the refused row, every non-pass or contradicted verdict, and why each
+                # criterion did not run: a not-run cause that reached no correction or park message was invisible
+                # to the implementer and the operator alike.
+                failures = criterion_failures(out, executions)
+                reason = " | ".join(part for part in (
+                    refusal, failures if failures != "no criterion verdict" else "",
+                    execution_gaps(executions)) if part)[:1400]
                 if verification_unverifiable(out):
                     # Nothing failed; the verifier could not obtain evidence. That is not a change the
                     # implementer can make, so it parks for a person instead of a blind corrective round.
