@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .baseline import ANSI, APPLICATION, CHECKS, CRC_CASE, CRC_PATH, allowed_crc_skip, evidence, save
+from .git_guard import forbid_destructive_git
 from .planning import need
 
 
@@ -21,6 +22,7 @@ SHA = re.compile("[a-f0-9]{40}")
 
 
 def git(directory, *args, data=None):
+    forbid_destructive_git(args)
     return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
                                     "-C", directory, *args], input=data).decode().rstrip("\n")
 

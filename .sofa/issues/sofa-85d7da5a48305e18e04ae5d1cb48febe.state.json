@@ -1,14 +1,10 @@
 {
   "schema": 1,
   "id": "sofa-85d7da5a48305e18e04ae5d1cb48febe",
-  "rev": 300,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "a2ca58241d43cbca24f836f5",
-    "expires": 1797432674.729739
-  },
+  "rev": 314,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-85d7da5a48305e18e04ae5d1cb48febe",
@@ -16,11 +12,14 @@
     "sofa:retry:implement.review-prepare:2",
     "sofa:deferred:implement.verify-done:1",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:deferred:implement.verify-quality:1",
+    "sofa:deferred:implement.review-prepare:2"
   ],
-  "updated": "2026-12-16T13:51:14Z",
-  "closed": null,
+  "updated": "2026-12-17T02:21:11Z",
+  "closed": {
+    "at": "2026-12-16T14:27:37Z",
+    "reason": "Merged pull request #175: Manual and event trigger path"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -63,10 +62,6 @@
           "parent-child"
         ],
         [
-          "sofa-f384a3a6718bb2c1e4b45a46e2291006",
-          "validates"
-        ],
-        [
           "sofa-2c55ec4f517d38a194012b928cee76a3",
           "blocks"
         ]
@@ -76,7 +71,7 @@
         "src/sofa/triggers.py",
         "tests/sofa/test_triggers.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "closed-successful",
       "released_by": "4784a9b856364dceb5dcd382cb833ba6",
       "approval_required": true,
       "decision": {
@@ -132,7 +127,7 @@
       "impl": {
         "base": "d501819cbdfaa84691d5cf8f03f2571cd05f9c13",
         "branch": "sofa/task-sofa-85d7da5a48305e18e04ae5d1cb48febe",
-        "head": "a25e049eccb83a44985db9d64599954b689cc4c6",
+        "head": "a394ad72fa8b8daabf2c667e84a2ba1f1134ca8e",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1866,36 +1861,36 @@
           }
         },
         "prediction": {
-          "probability": 0.55,
+          "probability": 0.85,
           "checklist": {
-            "review-behavior": "diff src/sofa/controller.py serve_clients trigger branch: normalizes via triggers.trigger_request, records durably before accepted reply, queues under c.lock; advance() drains before ledger gate (controller.py:1311-1321); drain swaps queue under lock, enqueue_fire then forget per request, Refused=drop, ERRORS/BaseException=requeue from index (controller.py:1014-1065); race from operator answer addressed on head: triggers.py _SAVE_LOCK RLock serializes record/forget/mark_fired saves, record_request re-reads disk under lock and rebuilds _pending from disk authority filtered by _forgotten (triggers.py:453-478), _save_locked merges disk pending and pops tombstones after merge (triggers.py:527-556); lost-update closed within one process; residual: stale instance saving an unrelated change resurrects a forgotten key (its _pending snapshot holds the key, its _forgotten does not, tombstone pop misses it) \u2014 benign, replayed fire is idempotent, cost one replay, minor not major; same-key-same-body retry after fire is refused at accept with misleading 'conflicting trigger request body' reason (record_request fired.values() check) while same-body replay in-queue is accepted \u2014 semantics/diagnostics, minor; trigger branch skips the pid staleness check other dict requests take \u2014 live listener accepting the trigger is intended behavior, no wrong result found",
-            "review-test-evidence": "tests/sofa/test_triggers.py adds 10 classes, ~1258 lines; c6 test test_manual_and_event_requests_use_same_trigger_path executes serve_clients over a real socketpair then drain against a duck store: accepted reply, creates==0 on responder, one item with fire_key id, replay adds no second item, event path, queue empty; executed wiring case AdvanceTriggerWiringTests.test_advance_drains_requests_and_ticks_decisions calls Controller.advance() end to end with patched pull_ready_edge/ledger_gate/decisions tick \u2014 closes the unexecuted-seam finding 8fcdde99; refusal whitelist, corrupt-file start, replay-after-restart with real TriggersState and XDG_STATE_HOME sandbox, conflicting replay drop, pending-map compat/conflict/bound/oversize/malformed, 12-thread concurrent records, stale-instance no-resurrect, unexpected-fault requeue for both enqueue and forget branches, record-failure refused reply, failed forget replay \u2014 every previously flagged branch has an executed case; check run: static reading of the full diff only, no commands available in this step, so red/green of c6 on head is asserted from the code path, not observed",
-            "review-readability": "single definition of the accepted request shape in triggers.trigger_request reused by transport gate, drain and persistence gate (triggers.py:294-303, controller.py:1437-1447); pending constants PENDING_LIMIT/PENDING_TEXT_LIMIT named with rationale comments (triggers.py:276-289); drain fault branches each carry a why-comment and requeue_trigger_requests gives one definition for both fault halves (controller.py:1046-1065); _save_locked split from save to make the lock contract explicit (triggers.py:521-556); docstrings state the durability invariant (record before accepted, forget after fire) \u2014 reads consistent, no dead code found in the diff",
-            "review-error-handling": "drain: ERRORS keeps faulting plus unprocessed requests (requeue, trigger.drain_failed), BaseException requeues and re-raises (trigger.drain_unexpected), Refused drops as caller error with trigger.fire_failed; forget errors only cost an idempotent replay (trigger.request_forget_failed); serve_clients record failure answers refused not accepted (fail-closed), so no acknowledgment without a durable record; maybe_tick_decisions wraps _store and tick in except ERRORS as a tolerated skip with pace already advanced (controller.py:945-956); pending_trigger_requests swallows unreadable state as named loss trigger.state_unreadable and starts empty (controller.py:1463-1477) \u2014 deliberate, tested; _read refuses a file with a malformed pending entry wholesale, which also refuses valid fired/paused/edges in the same file (triggers.py:382-391) \u2014 a single bad pending entry bricks the whole trigger state including pauses until repaired, severity minor-to-major boundary, argued minor because Refused surfaces loudly and repair is file-level; no path found where an acknowledged trigger is silently lost: worst cases are named loss on corrupt state and one idempotent replay after a failed forget or stale-instance resurrection"
+            "review-behavior": "- c6 contract traced head vs base. serve_clients trigger branch: validate, record durably, queue under c.lock, reply accepted, no store write on responder thread (src/sofa/controller.py serve_clients hunk +1497; TriggerRequestPathTests asserts store.creates=0).\n- drain fires through shared enqueue_fire with fire_key(str(repo),kind,0.0,key): one item per caller key, replay refused-dropped, no second item (src/sofa/controller.py drain hunk +1011; criterion names controller.py:952-995).\n- restart replay: pending loaded in __init__ (+704 hunk), record written before reply, test_accepted_request_is_replayed_after_a_restart fires exactly once after fresh Controller.\n- decisions tick: transient store failure tolerated skip, pace kept (+942 hunk; DecisionsTickTests pins pacing + skip, no raised fault).\n- advance wiring: drains before ledger/provider pause, accepted request never withheld (+1296 hunk; AdvanceTriggerWiringTests executes drain+tick from advance).\n- compat: state file without 'pending' loads (triggers.py _read default {}); conflict and kind-change keep first body; spent caller key refused at accept from fired map (record_request; PendingRequestStateTests).\n- residual minor: trigger branch bypasses pid 'stopped' gate that other dict actions take; no loss scenario found (same process still advances, restart replays durable record). Flagged, not open.",
+            "review-test-evidence": "- criterion c6 executable and red at base: base serve_clients had no trigger branch, dict request hit pid gate and answered 'stopped', so test_manual_and_event_requests_use_same_trigger_path was red; now pins accepted reply, queue shape, drain fire id, replay no second item, event path.\n- every prior finding cause id now has an executed guard in tests/sofa/test_triggers.py: 38fc09e refusal whitelist + drain skip; 203fe46f restart replay; 066d4d3f conflict drop not requeue; 82a96512 compat load; 0f264fcd/259880a5 conflict+kind keeps first; 49f821a1 PENDING_LIMIT cap; 511981ea unreadable named; 8c7b4275/97ac329c/22365f51 _SAVE_LOCK + test_concurrent_records_all_survive (12 threads); e550ad73 fired-key refused at accept; 73c2e234/ad57353d PENDING_TEXT_LIMIT payload bound; 842b264a/f6dea98e per-entry read validation; 719f2878/dbcd9830 record fail refused, failed forget costs one idempotent replay; 2e2aea28 tombstone no-resurrect; 8fcdde99 advance wiring; 9ca7401b/df3e5641 unexpected-fault requeue; 0bc33c4b/e379d401 refused replies with distinct spent-key reason.\n- operator's demanded race fix present in head: _SAVE_LOCK serialization, disk-authority refresh in record_request, tombstone lifecycle.\n- limits: no runner in this step, suite not executed, evidence static. Verdict step must run pytest tests/sofa/test_triggers.py -q at a25e049 to convert to confirmed-by-check before LGTM.",
+            "review-readability": "- one accepted request shape: triggers.trigger_request shared by transport gate, drain and persistence gate; controller.trigger_request delegates. No second validator to drift.\n- invariants documented at site: tombstone reason, _SAVE_LOCK scope, swap-then-drain, fail-closed record, Refused-vs-ERRORS branch intent.\n- deferred imports and error comments match codebase style.\n- minor wording: drain docstring says serve_clients 'only queues', branch also records durably; branch comment covers it, docstring could say 'records and queues'. Not open.",
+            "review-error-handling": "- drain three-way split pinned by tests: Refused = caller-key conflict, drop + forget; ERRORS = requeue suffix + return; BaseException = requeue + raise (TriggerDrainUnexpectedFaultTests, ForgetFaultRequeueTests, test_conflicting_replay_is_dropped_not_requeued).\n- forget faults swallowed inside forget_trigger_request (Refused+ERRORS), replay idempotent, never second item (test_failed_forget_costs_one_idempotent_replay).\n- record failure answers refused, never accepted, queue untouched (test_record_failure_is_refused_and_not_queued). Fail closed.\n- corrupt/unreadable state at startup: trigger.state_unreadable named, replay dropped loudly, startup completes (test_unreadable_state_names_the_lost_replay, test_corrupt_state_starts_with_empty_replay_queue).\n- save race closed: _SAVE_LOCK (RLock) around record/forget/mark_fired saves; _save_locked merges disk inside lock; record_request refreshes from disk authority; tombstones block resurrection, cleared after write (triggers.py save/_save_locked/record_request/forgetRequest).\n- no c.lock-inside-_SAVE_LOCK or reverse nesting; requeue runs after unwind, no deadlock path found.\n- residual: _SAVE_LOCK is per-process. Overlapping controller processes on one repo during restart overlap are not serialized; pre-existing exposure for fired/paused/edges, now also covers pending. Window rare, documented as single-process assumption. Minor, flag not open major."
           },
           "retrospective": {
-            "fit": "right-sized; one diff, three files, one pass of reading plus one focused concurrency trace",
-            "missing": "no execution tools in this step: c6 red/green on head asserted from reading, not run",
-            "wanted": "ability to run the two new test classes once; would have turned static claims into confirmed-by-check",
-            "cost": "most effort on the thread interleaving trace around _SAVE_LOCK, _forgotten and record_request rebuild; rest cheap",
-            "friction": "none beyond having to re-derive enqueue_fire idempotency from comments instead of its source, which was not in the diff",
+            "fit": "one sitting OK. one diff, one lock to trace.",
+            "missing": "no checkout, no test runner, no CI result. diff text only.",
+            "wanted": "pytest run on head a25e049. would turn static evidence confirmed-by-check.",
+            "cost": "effort on _SAVE_LOCK concurrency trace and drain exception paths. rest fast read.",
+            "friction": "skill step 6 demands verdict text. step prompt says prediction only, no LGTM. wrote probability instead.",
             "cheaper": "unsure",
-            "notes": "operator_answer flags the save race as still major; head a310e44 contains the lock, the disk-authority rebuild and tombstones plus executed race tests, so the flagged race reads addressed on this head, not open; verdict-relevant residuals found are minor (stale-instance resurrection costs one idempotent replay; same-body retry-after-fire refused with misleading reason; malformed pending entry refuses whole state file); no open major or unknown-severity finding seen; probability reflects LGTM-likely but unverified by execution and c6 criterion expects the test red at base, which holds since the seam did not exist at base"
+            "notes": "residuals for deciding step: cross-process triggers.json writes unserialized; trigger branch skips pid gate; stale pending entry survives until restart after failed forget; corrupt state file drops acknowledged-unfired work, named loudly. none open-major in static read."
           },
           "handover": {
-            "done": "review round of task sofa-85d7da5a48305e18e04ae5d1cb48febe head a310e44 vs base d501819 finished as prediction step; diff read in full across src/sofa/controller.py, src/sofa/triggers.py, tests/sofa/test_triggers.py; four perspectives mapped to evidence; no LGTM issued per step contract",
-            "remains": "gate decision on this change; if the runner wants confirmation, run tests/sofa/test_triggers.py::TriggerRequestPathTests and ::AdvanceTriggerWiringTests on head a310e44 to convert static claims into confirmed-by-check",
-            "next": "runner applies this probability in the gate; first concrete action for a human: run the two named test classes",
-            "decided": "treat the operator-flagged TriggersState.save race as addressed on head because _SAVE_LOCK serializes all writers, record_request rebuilds from disk authority under the lock and tombstones survive the merge, with executed tests test_concurrent_records_all_survive, test_stale_instance_cannot_overwrite_a_recorded_body and PendingRequestForgetRaceTests; rejected alternative: reporting the race still open, which the head code contradicts",
-            "invariants": "do not issue LGTM from this step; finding cause tokens are reviewer-stable ids, dedupe by cause not wording; finding contract fields per Process Definition.md \u00a72; verdict only from the actual review step",
-            "verified": "static only: read the full base-to-head diff and traced responder-thread record, controller-thread drain and forget interleavings against _SAVE_LOCK, _forgotten tombstones and the disk-authority rebuild; no command was executable here",
-            "assumed": "ERRORS is a tuple covering OSError and StoreError-family failures; enqueue_fire derives the same item id per caller key and returns the existing item on an already-exists refusal with matching body, per comments in triggers.py and the ConflictStore test; existing suite outside test_triggers.py still passes; c6 expected red at base because the trigger-request seam did not exist there"
+            "done": "static review head a25e049 vs base d501819 done. c6 contract traced. all ~24 prior finding cause ids mapped to guards/tests in diff. probability emitted.",
+            "remains": "run suite at head. deciding step issues verdict from checklist. confirm residuals stay minor.",
+            "next": "run pytest tests/sofa/test_triggers.py -q at a25e049, then apply verdict rule: no open major found statically.",
+            "decided": "probability = P(this round LGTM/converges) = 0.85. _SAVE_LOCK race treated addressed: serialization + disk refresh + tombstones + tests. pid-bypass, cross-process lock scope, corrupt-file loss recorded minor, not open.",
+            "invariants": "cause tokens (38fc09e,203fe46f,066d4d3f,82a96512,0f264fcd,49f821a1,511981ea,8c7b4275,97ac329c,22365f51,e550ad73,259880a5,73c2e234,ad57353d,842b264a,f6dea98e,719f2878,dbcd9830,2e2aea28,8fcdde99,9ca7401b,df3e5641,0bc33c4b,e379d401) keep mapping to their tests. record-before-reply order. PENDING_LIMIT 256, PENDING_TEXT_LIMIT 8192. c6 test name fixed by criterion.",
+            "verified": "static only. traced drain/requeue/forget exception paths, lock nesting, tombstone lifecycle, hunk line ranges. nothing executed.",
+            "assumed": "ERRORS includes Refused and StoreError per code comments. write_json atomic. serve_clients accept-OSError ends loop per suite convention. suite green at head, not run."
           }
         },
         "review": {
           "base": "d501819cbdfaa84691d5cf8f03f2571cd05f9c13",
-          "head": "a310e4462953259ed27ada2b5b10542e1920005e",
-          "stat": "src/sofa/controller.py      |  148 ++++-\n src/sofa/triggers.py        |  172 +++++-\n tests/sofa/test_triggers.py | 1255 +++++++++++++++++++++++++++++++++++++++++++\n 3 files changed, 1565 insertions(+), 10 deletions(-)",
+          "head": "a25e049eccb83a44985db9d64599954b689cc4c6",
+          "stat": "src/sofa/controller.py      |  161 ++++-\n src/sofa/triggers.py        |  175 +++++-\n tests/sofa/test_triggers.py | 1353 +++++++++++++++++++++++++++++++++++++++++++\n 3 files changed, 1679 insertions(+), 10 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -1922,8 +1917,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 1339,
-                  "passed": 1339
+                  "total": 1341,
+                  "passed": 1341
                 },
                 "failures": [],
                 "passed": true
@@ -1936,61 +1931,146 @@
             "criteria": [
               {
                 "id": "c6",
+                "task": "sofa-85d7da5a48305e18e04ae5d1cb48febe",
+                "check": "tests/sofa/test_triggers.py::test_manual_and_event_requests_use_same_trigger_path",
                 "verdict": "pass",
-                "evidence": "criterion names unittest case -> scored from runner inventory + full-suite result + guard proof.\n- inventory: tests.sofa.test_triggers.TriggerRequestPathTests.test_manual_and_event_requests_use_same_trigger_path present at head a310e446 (test_inventory_revision = head).\n- suite: unit-tests exit 0, 1339/1339 passed, unfiltered discover command.\n- guard proof pass: mutation src/sofa/controller.py `c.trigger_requests.append(request)` -> `pass  # mutated: accepted request dropped, never queued`; case fails at assertEqual(len(queued),1) and `first, = store.items` -> guard catches accepted-but-dropped and bypassed shared fire path.\n- diff matches criterion:\n  - serve_clients trigger branch: trigger_request() gate -> record_trigger_request() durable -> append under c.lock -> reply {state: accepted}; no Store create on responder thread (test asserts store.creates==0).\n  - drained in advance(): drain_trigger_requests(store) before pull_ready_edge + ledger_gate.\n  - same idempotent fire path: drain -> triggers.enqueue_fire keyed fire_key(str(repo), kind, 0.0, caller key); replayed key asserts creates stays 1, no second item.\n- no new diagnostics in executed checks: ruff exit 0, mypy exit 0.\n- changed files = the 3 task touchpoints; test-file hunk additions-only, no existing test touched."
+                "severity": "not-applicable",
+                "evidence": "case in collected inventory at head a25e049e. full unfiltered suite green: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py', 1341/1341 passed, exit 0. guard mutation proof pass: mutation src/sofa/controller.py 'c.trigger_requests.append(request)' -> 'pass  # mutated: accepted request dropped, never queued' made the guard case fail (assertEqual(len(queued), 1), then 'first, = store.items') - sensor proven. diff keeps pinned contract: serve_clients trigger branch validates, records durably, appends under c.lock, answers accepted, no Store write on responder thread (controller.py:1500-1530, test asserts store.creates == 0); drain calls enqueue_fire(store, str(self.repo), Trigger(kind=...), 0.0, body, key=request['key']) through the shared fire path (controller.py:1014-1071, call ~1027-1031); replayed caller key returns existing item, creates stays 1; queue empty after drain. advance() drains when queue non-empty, before ledger gate (controller.py:1299-1306), pinned by new AdvanceTriggerWiringTests. 'red now' holds by construction: seam absent at base d501819 (cited controller.py:952-995 'cited but absent at base revision'); no executed pre-change run supplied - red state recorded as constructed, not executed."
               }
             ],
             "retrospective": {
-              "fit": "right-sized; one criterion, all evidence in inputs, no shell needed.",
-              "missing": "no baseline record attached (baseline null) -> before/after diagnostic compare impossible; no recorded pre-change run of the new guard case.",
-              "wanted": "baseline check result + pre-implementation guard run attached to verify inputs; both named lacks would remove the two assumptions.",
-              "cost": "effort went to reading the ~2.5k-line diff to confirm criterion behavior; little guessing or retrying.",
-              "friction": "criterion cites bare 'controller.py:952-995': line range drifted from head, citation resolver flagged a false absence; function-name citations would avoid both.",
+              "fit": "Right-sized. One criterion. One diff, one verdict. Reading dominated, nothing blocked.",
+              "missing": "Pre-change baseline run absent in inputs (baseline null). Needed for diagnostics comparison. Executed red run of guard at base also absent.",
+              "wanted": "Runner record baseline checks in every verify context. Guard proofs re-taken at supplied head a25e049e, not earlier head 1ec51b2c.",
+              "cost": "Reading ~1800-line diff and test file. Reconciling guard-proof head vs supplied head. Re-deriving drain contract against test assertions.",
+              "friction": "Touchpoint cited as line range controller.py:952-995 while change spans whole file; scope deferred to review, so reporting it cost a decision I re-derived.",
               "cheaper": "unsure",
-              "notes": "operator_answer on record says keep reworking over TriggersState.save() race; this diff already carries _SAVE_LOCK + tombstones + race tests. Review owns that call; not folded into c6 score."
+              "notes": "Operator_answer demands rework for TriggersState race. Head already carries _SAVE_LOCK and green concurrency cases. Left to review; not a criterion here."
             },
             "handover": {
-              "done": "c6 scored pass at head a310e446. Manual/event trigger path live: serve_clients accepts {trigger,key,body}, records durably in triggers.json before reply, queues under c.lock, replies accepted; advance() drains via drain_trigger_requests -> enqueue_fire/fire_key, one item per caller key. Suite 1339/1339 green, ruff+mypy exit 0, guard mutation proof pass. Changed files = src/sofa/controller.py, src/sofa/triggers.py, tests/sofa/test_triggers.py (the 3 touchpoints).",
-              "remains": "merge blocked by operator answer (keep reworking): review findings \u2014 read-merge-write race in TriggersState.save() and durability/test gaps \u2014 must be confirmed fixed and re-reviewed. Diff adds _SAVE_LOCK RLock, disk-authority refresh in record_request, _forgotten tombstones, durability/race tests.",
-              "next": "run review on head a310e446; reviewer starts at src/sofa/triggers.py save/_save_locked/record_request/forget_request and tests/sofa/test_triggers.py PendingRequestStateTests + TriggerRequestRecordFailureTests.",
-              "decided": "c6 pass from executed evidence only: inventory membership + 1339/1339 unfiltered suite + mutation proof; declarative claims not used. Integrity sensors-intact: test-file hunk additions-only, no existing acceptance test edited or deleted. Rejected alternative: fail/unverifiable for missing baseline \u2014 the criterion's bound check ran green at head; baseline absence affects only the diagnostics comparison, recorded in gaps.",
-              "invariants": "protected set: tests/sofa/test_triggers.py existing classes must not be edited or deleted. Pinned checks unchanged: python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Request whitelist stays one definition in triggers.trigger_request (controller, drain, persistence must not drift).",
-              "verified": "read full diff and head sources of the 3 changed files; runner-executed: lint exit 0, types exit 0, unit-tests 1339/1339 exit 0 at revision a310e446; guard proof pass for c6 (mutation applied, case failed).",
-              "assumed": "no baseline supplied, so 'no new diagnostic' rests on clean head-side checks, not a diff against a prior run; guard evidence field cites preimage verified against head 1ec51b2c while task head is a310e446 \u2014 mutated line exists verbatim at head, so proof treated as carrying."
+              "done": "Verified task sofa-85d7da5a48305e18e04ae5d1cb48febe, change base d501819 -> head a25e049e. Criterion c6 scored pass on executed evidence. Integrity sensors-intact. No criterion unverifiable.",
+              "remains": "Review/rework loop continues per operator_answer (major read-merge-write race finding in TriggersState). Runner owns retry, rework and parking.",
+              "next": "Run the review step against head a25e049e: re-check the TriggersState.save race finding. Current head carries _SAVE_LOCK (src/sofa/triggers.py:291), disk-authority refresh in record_request, and tombstone handling, with tests PendingRequestStateTests.test_concurrent_records_all_survive and PendingRequestForgetRaceTests green in the 1341/1341 suite.",
+              "decided": "c6 scored pass from executed evidence only: case present in head inventory, full suite 1341/1341 exit 0, guard mutation proof pass. Sensors-intact because the test-file diff adds lines only (blob d35ee50d..d88129d0, one all-additions hunk); no existing acceptance test edited or deleted. Line-range precision of the controller.py touchpoint left to the review, per scope rules.",
+              "invariants": "Protected guard set: never edit or delete an existing acceptance test relative to the protection commit. Check commands fixed: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Full unfiltered suite must pass with no new diagnostic.",
+              "verified": "Guard case tests.sofa.test_triggers.TriggerRequestPathTests.test_manual_and_event_requests_use_same_trigger_path failed under the declared mutation (append -> pass), so the sensor is proven. Suite green at head a25e049e with the case collected.",
+              "assumed": "The supplied guard proof, whose detail cites head 1ec51b2c, still stands at a25e049e; the runner supplied it as the current proof set. No baseline run was supplied, so pre-change diagnostics are unknown, not clean. The operator's race finding is assumed review-owned; I did not re-derive the race analysis."
             },
-            "gaps": [
-              "baseline null: no before/after diagnostic comparison possible; head-side executed checks (lint, types, 1339/1339 suite) are the only diagnostic evidence, both clean.",
-              "no recorded pre-implementation red run of the guard case in inputs; executed mutation proof (case failed under mutation) is the sensor-liveness evidence.",
-              "criterion line range controller.py:952-995 drifted: seam lives elsewhere at head (serve_clients branch ~1495); file-level touchpoint matches.",
-              "citation_gaps 'controller.py absent at base' = resolver artifact: citation written unprefixed ('controller.py:952-995'); file exists at base (diff modifies it, index 00c6dc89).",
-              "read: full diff + supplied head sources of the 3 changed files; rest of tree unread, unchanged per diff."
-            ]
+            "integrity_note": "test-file diff d35ee50d..d88129d0: single all-additions hunk at file end (@@ -572,3 +572,1356 @@), no '-' lines. Guard case for c6 is new, not an edit. Pre-existing cases (TriggerParserTests, FireKeyContractTests, FireStatePersistenceTests, TriggersStateBoundsTests, PullIntakeEdgeTests, PullEdgeRestartTests, PullReadyLatchTests) all present in head inventory a25e049e; suite 1341/1341. No existing acceptance test edited or deleted.",
+            "scope": {
+              "files_outside_touchpoints": [],
+              "note": "all three changed files declared touchpoints. controller.py change spans more than cited lines 952-995: __init__ ~704-708, maybe_tick_decisions ~942-952, drain block ~1011-1080, advance ~1296-1306, module helpers ~1439-1476, serve_clients ~1497-1530. same declared file; line-range precision is review's call, not scored here."
+            },
+            "reproduction": {
+              "case": "tests.sofa.test_triggers.TriggerRequestPathTests.test_manual_and_event_requests_use_same_trigger_path",
+              "before": "red by construction: trigger branch, trigger_requests and drain_trigger_requests absent at base d501819; no executed pre-change run in inputs",
+              "after": "green: case in inventory at a25e049e; suite 1341/1341, exit 0",
+              "specificity": "guard proof shows case fails under the queue-drop mutation only - fails for this defect, not broadly"
+            },
+            "diagnostics": {
+              "before": "no baseline recorded (baseline null) - pre-change diagnostic comparison not possible",
+              "after": "lint: python -m ruff check . exit 0, 0 diagnostics; types: python -m mypy src/sofa src/ottoman src/diwan exit 0, 0 diagnostics; unit-tests: exit 0, 1341/1341 passed",
+              "config_compared": "configured lint + types + full unfiltered suite; diff touches no lint/mypy config or suppression (mypy config guard cases green in inventory), so no hidden flag change"
+            },
+            "promises": [
+              {
+                "promise": "request dict appended under c.lock",
+                "kept_by": "controller.py:1525-1526 'with c.lock: c.trigger_requests.append(request)'"
+              },
+              {
+                "promise": "drained in advance",
+                "kept_by": "controller.py:1299-1306 advance() drains when trigger_requests non-empty, before ledger gate"
+              },
+              {
+                "promise": "same evaluation and idempotent fire path",
+                "kept_by": "controller.py:1027-1031 drain calls triggers.enqueue_fire keyed by caller key, parent str(repo); same path as scheduled kinds"
+              },
+              {
+                "promise": "reply accepted, not fired",
+                "kept_by": "responder sends accepted after durable record; test asserts store.creates == 0 at reply"
+              },
+              {
+                "promise": "one item per caller key; replay accepted without second item",
+                "kept_by": "fire_key keyed by caller key; test asserts creates == 1 after replay drain"
+              },
+              {
+                "promise": "queue empty after a drain",
+                "kept_by": "test asserts controller.trigger_requests == [] under lock"
+              },
+              {
+                "promise": "no Store write on responder thread",
+                "kept_by": "responder writes triggers.json state file only, not the Store; test asserts creates == 0"
+              }
+            ],
+            "unverifiable": [],
+            "coverage": {
+              "read": [
+                "diff d501819 -> a25e049e",
+                "src/sofa/controller.py (full)",
+                "src/sofa/triggers.py (full)",
+                "tests/sofa/test_triggers.py (full)",
+                "guard entry + guard_proofs",
+                "runner checks",
+                "test inventory at a25e049e"
+              ],
+              "runner_checks_executed": [
+                {
+                  "name": "lint",
+                  "command": "python -m ruff check .",
+                  "exit": 0,
+                  "produced": "0 diagnostics"
+                },
+                {
+                  "name": "types",
+                  "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                  "exit": 0,
+                  "produced": "0 diagnostics"
+                },
+                {
+                  "name": "unit-tests",
+                  "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                  "exit": 0,
+                  "produced": "1341/1341 passed"
+                },
+                {
+                  "name": "guard proof c6",
+                  "produced": "case failed under declared mutation, proof pass"
+                }
+              ],
+              "not_reached": [
+                "no shell: no run of my own",
+                "baseline null: no pre-change diagnostics to compare",
+                "guard proof detail cites earlier head 1ec51b2c, supplied head a25e049e - proof taken as runner-supplied",
+                "modules outside touchpoints unread (storage, planning, project_config)",
+                "operator_answer names major TriggersState.save read-merge-write race; head a25e049e carries _SAVE_LOCK (triggers.py:291), disk-authority refresh in record_request, tombstone handling, with test_concurrent_records_all_survive and PendingRequestForgetRaceTests green - race re-derivation is the review's job, not scored here"
+              ]
+            }
           },
           "prediction": {
-            "probability": 0.55,
+            "probability": 0.85,
             "checklist": {
-              "review-behavior": "diff src/sofa/controller.py serve_clients trigger branch: normalizes via triggers.trigger_request, records durably before accepted reply, queues under c.lock; advance() drains before ledger gate (controller.py:1311-1321); drain swaps queue under lock, enqueue_fire then forget per request, Refused=drop, ERRORS/BaseException=requeue from index (controller.py:1014-1065); race from operator answer addressed on head: triggers.py _SAVE_LOCK RLock serializes record/forget/mark_fired saves, record_request re-reads disk under lock and rebuilds _pending from disk authority filtered by _forgotten (triggers.py:453-478), _save_locked merges disk pending and pops tombstones after merge (triggers.py:527-556); lost-update closed within one process; residual: stale instance saving an unrelated change resurrects a forgotten key (its _pending snapshot holds the key, its _forgotten does not, tombstone pop misses it) \u2014 benign, replayed fire is idempotent, cost one replay, minor not major; same-key-same-body retry after fire is refused at accept with misleading 'conflicting trigger request body' reason (record_request fired.values() check) while same-body replay in-queue is accepted \u2014 semantics/diagnostics, minor; trigger branch skips the pid staleness check other dict requests take \u2014 live listener accepting the trigger is intended behavior, no wrong result found",
-              "review-test-evidence": "tests/sofa/test_triggers.py adds 10 classes, ~1258 lines; c6 test test_manual_and_event_requests_use_same_trigger_path executes serve_clients over a real socketpair then drain against a duck store: accepted reply, creates==0 on responder, one item with fire_key id, replay adds no second item, event path, queue empty; executed wiring case AdvanceTriggerWiringTests.test_advance_drains_requests_and_ticks_decisions calls Controller.advance() end to end with patched pull_ready_edge/ledger_gate/decisions tick \u2014 closes the unexecuted-seam finding 8fcdde99; refusal whitelist, corrupt-file start, replay-after-restart with real TriggersState and XDG_STATE_HOME sandbox, conflicting replay drop, pending-map compat/conflict/bound/oversize/malformed, 12-thread concurrent records, stale-instance no-resurrect, unexpected-fault requeue for both enqueue and forget branches, record-failure refused reply, failed forget replay \u2014 every previously flagged branch has an executed case; check run: static reading of the full diff only, no commands available in this step, so red/green of c6 on head is asserted from the code path, not observed",
-              "review-readability": "single definition of the accepted request shape in triggers.trigger_request reused by transport gate, drain and persistence gate (triggers.py:294-303, controller.py:1437-1447); pending constants PENDING_LIMIT/PENDING_TEXT_LIMIT named with rationale comments (triggers.py:276-289); drain fault branches each carry a why-comment and requeue_trigger_requests gives one definition for both fault halves (controller.py:1046-1065); _save_locked split from save to make the lock contract explicit (triggers.py:521-556); docstrings state the durability invariant (record before accepted, forget after fire) \u2014 reads consistent, no dead code found in the diff",
-              "review-error-handling": "drain: ERRORS keeps faulting plus unprocessed requests (requeue, trigger.drain_failed), BaseException requeues and re-raises (trigger.drain_unexpected), Refused drops as caller error with trigger.fire_failed; forget errors only cost an idempotent replay (trigger.request_forget_failed); serve_clients record failure answers refused not accepted (fail-closed), so no acknowledgment without a durable record; maybe_tick_decisions wraps _store and tick in except ERRORS as a tolerated skip with pace already advanced (controller.py:945-956); pending_trigger_requests swallows unreadable state as named loss trigger.state_unreadable and starts empty (controller.py:1463-1477) \u2014 deliberate, tested; _read refuses a file with a malformed pending entry wholesale, which also refuses valid fired/paused/edges in the same file (triggers.py:382-391) \u2014 a single bad pending entry bricks the whole trigger state including pauses until repaired, severity minor-to-major boundary, argued minor because Refused surfaces loudly and repair is file-level; no path found where an acknowledged trigger is silently lost: worst cases are named loss on corrupt state and one idempotent replay after a failed forget or stale-instance resurrection"
+              "review-behavior": "- c6 contract traced head vs base. serve_clients trigger branch: validate, record durably, queue under c.lock, reply accepted, no store write on responder thread (src/sofa/controller.py serve_clients hunk +1497; TriggerRequestPathTests asserts store.creates=0).\n- drain fires through shared enqueue_fire with fire_key(str(repo),kind,0.0,key): one item per caller key, replay refused-dropped, no second item (src/sofa/controller.py drain hunk +1011; criterion names controller.py:952-995).\n- restart replay: pending loaded in __init__ (+704 hunk), record written before reply, test_accepted_request_is_replayed_after_a_restart fires exactly once after fresh Controller.\n- decisions tick: transient store failure tolerated skip, pace kept (+942 hunk; DecisionsTickTests pins pacing + skip, no raised fault).\n- advance wiring: drains before ledger/provider pause, accepted request never withheld (+1296 hunk; AdvanceTriggerWiringTests executes drain+tick from advance).\n- compat: state file without 'pending' loads (triggers.py _read default {}); conflict and kind-change keep first body; spent caller key refused at accept from fired map (record_request; PendingRequestStateTests).\n- residual minor: trigger branch bypasses pid 'stopped' gate that other dict actions take; no loss scenario found (same process still advances, restart replays durable record). Flagged, not open.",
+              "review-test-evidence": "- criterion c6 executable and red at base: base serve_clients had no trigger branch, dict request hit pid gate and answered 'stopped', so test_manual_and_event_requests_use_same_trigger_path was red; now pins accepted reply, queue shape, drain fire id, replay no second item, event path.\n- every prior finding cause id now has an executed guard in tests/sofa/test_triggers.py: 38fc09e refusal whitelist + drain skip; 203fe46f restart replay; 066d4d3f conflict drop not requeue; 82a96512 compat load; 0f264fcd/259880a5 conflict+kind keeps first; 49f821a1 PENDING_LIMIT cap; 511981ea unreadable named; 8c7b4275/97ac329c/22365f51 _SAVE_LOCK + test_concurrent_records_all_survive (12 threads); e550ad73 fired-key refused at accept; 73c2e234/ad57353d PENDING_TEXT_LIMIT payload bound; 842b264a/f6dea98e per-entry read validation; 719f2878/dbcd9830 record fail refused, failed forget costs one idempotent replay; 2e2aea28 tombstone no-resurrect; 8fcdde99 advance wiring; 9ca7401b/df3e5641 unexpected-fault requeue; 0bc33c4b/e379d401 refused replies with distinct spent-key reason.\n- operator's demanded race fix present in head: _SAVE_LOCK serialization, disk-authority refresh in record_request, tombstone lifecycle.\n- limits: no runner in this step, suite not executed, evidence static. Verdict step must run pytest tests/sofa/test_triggers.py -q at a25e049 to convert to confirmed-by-check before LGTM.",
+              "review-readability": "- one accepted request shape: triggers.trigger_request shared by transport gate, drain and persistence gate; controller.trigger_request delegates. No second validator to drift.\n- invariants documented at site: tombstone reason, _SAVE_LOCK scope, swap-then-drain, fail-closed record, Refused-vs-ERRORS branch intent.\n- deferred imports and error comments match codebase style.\n- minor wording: drain docstring says serve_clients 'only queues', branch also records durably; branch comment covers it, docstring could say 'records and queues'. Not open.",
+              "review-error-handling": "- drain three-way split pinned by tests: Refused = caller-key conflict, drop + forget; ERRORS = requeue suffix + return; BaseException = requeue + raise (TriggerDrainUnexpectedFaultTests, ForgetFaultRequeueTests, test_conflicting_replay_is_dropped_not_requeued).\n- forget faults swallowed inside forget_trigger_request (Refused+ERRORS), replay idempotent, never second item (test_failed_forget_costs_one_idempotent_replay).\n- record failure answers refused, never accepted, queue untouched (test_record_failure_is_refused_and_not_queued). Fail closed.\n- corrupt/unreadable state at startup: trigger.state_unreadable named, replay dropped loudly, startup completes (test_unreadable_state_names_the_lost_replay, test_corrupt_state_starts_with_empty_replay_queue).\n- save race closed: _SAVE_LOCK (RLock) around record/forget/mark_fired saves; _save_locked merges disk inside lock; record_request refreshes from disk authority; tombstones block resurrection, cleared after write (triggers.py save/_save_locked/record_request/forgetRequest).\n- no c.lock-inside-_SAVE_LOCK or reverse nesting; requeue runs after unwind, no deadlock path found.\n- residual: _SAVE_LOCK is per-process. Overlapping controller processes on one repo during restart overlap are not serialized; pre-existing exposure for fired/paused/edges, now also covers pending. Window rare, documented as single-process assumption. Minor, flag not open major."
             },
             "retrospective": {
-              "fit": "right-sized; one diff, three files, one pass of reading plus one focused concurrency trace",
-              "missing": "no execution tools in this step: c6 red/green on head asserted from reading, not run",
-              "wanted": "ability to run the two new test classes once; would have turned static claims into confirmed-by-check",
-              "cost": "most effort on the thread interleaving trace around _SAVE_LOCK, _forgotten and record_request rebuild; rest cheap",
-              "friction": "none beyond having to re-derive enqueue_fire idempotency from comments instead of its source, which was not in the diff",
+              "fit": "one sitting OK. one diff, one lock to trace.",
+              "missing": "no checkout, no test runner, no CI result. diff text only.",
+              "wanted": "pytest run on head a25e049. would turn static evidence confirmed-by-check.",
+              "cost": "effort on _SAVE_LOCK concurrency trace and drain exception paths. rest fast read.",
+              "friction": "skill step 6 demands verdict text. step prompt says prediction only, no LGTM. wrote probability instead.",
               "cheaper": "unsure",
-              "notes": "operator_answer flags the save race as still major; head a310e44 contains the lock, the disk-authority rebuild and tombstones plus executed race tests, so the flagged race reads addressed on this head, not open; verdict-relevant residuals found are minor (stale-instance resurrection costs one idempotent replay; same-body retry-after-fire refused with misleading reason; malformed pending entry refuses whole state file); no open major or unknown-severity finding seen; probability reflects LGTM-likely but unverified by execution and c6 criterion expects the test red at base, which holds since the seam did not exist at base"
+              "notes": "residuals for deciding step: cross-process triggers.json writes unserialized; trigger branch skips pid gate; stale pending entry survives until restart after failed forget; corrupt state file drops acknowledged-unfired work, named loudly. none open-major in static read."
             },
             "handover": {
-              "done": "review round of task sofa-85d7da5a48305e18e04ae5d1cb48febe head a310e44 vs base d501819 finished as prediction step; diff read in full across src/sofa/controller.py, src/sofa/triggers.py, tests/sofa/test_triggers.py; four perspectives mapped to evidence; no LGTM issued per step contract",
-              "remains": "gate decision on this change; if the runner wants confirmation, run tests/sofa/test_triggers.py::TriggerRequestPathTests and ::AdvanceTriggerWiringTests on head a310e44 to convert static claims into confirmed-by-check",
-              "next": "runner applies this probability in the gate; first concrete action for a human: run the two named test classes",
-              "decided": "treat the operator-flagged TriggersState.save race as addressed on head because _SAVE_LOCK serializes all writers, record_request rebuilds from disk authority under the lock and tombstones survive the merge, with executed tests test_concurrent_records_all_survive, test_stale_instance_cannot_overwrite_a_recorded_body and PendingRequestForgetRaceTests; rejected alternative: reporting the race still open, which the head code contradicts",
-              "invariants": "do not issue LGTM from this step; finding cause tokens are reviewer-stable ids, dedupe by cause not wording; finding contract fields per Process Definition.md \u00a72; verdict only from the actual review step",
-              "verified": "static only: read the full base-to-head diff and traced responder-thread record, controller-thread drain and forget interleavings against _SAVE_LOCK, _forgotten tombstones and the disk-authority rebuild; no command was executable here",
-              "assumed": "ERRORS is a tuple covering OSError and StoreError-family failures; enqueue_fire derives the same item id per caller key and returns the existing item on an already-exists refusal with matching body, per comments in triggers.py and the ConflictStore test; existing suite outside test_triggers.py still passes; c6 expected red at base because the trigger-request seam did not exist there"
+              "done": "static review head a25e049 vs base d501819 done. c6 contract traced. all ~24 prior finding cause ids mapped to guards/tests in diff. probability emitted.",
+              "remains": "run suite at head. deciding step issues verdict from checklist. confirm residuals stay minor.",
+              "next": "run pytest tests/sofa/test_triggers.py -q at a25e049, then apply verdict rule: no open major found statically.",
+              "decided": "probability = P(this round LGTM/converges) = 0.85. _SAVE_LOCK race treated addressed: serialization + disk refresh + tombstones + tests. pid-bypass, cross-process lock scope, corrupt-file loss recorded minor, not open.",
+              "invariants": "cause tokens (38fc09e,203fe46f,066d4d3f,82a96512,0f264fcd,49f821a1,511981ea,8c7b4275,97ac329c,22365f51,e550ad73,259880a5,73c2e234,ad57353d,842b264a,f6dea98e,719f2878,dbcd9830,2e2aea28,8fcdde99,9ca7401b,df3e5641,0bc33c4b,e379d401) keep mapping to their tests. record-before-reply order. PENDING_LIMIT 256, PENDING_TEXT_LIMIT 8192. c6 test name fixed by criterion.",
+              "verified": "static only. traced drain/requeue/forget exception paths, lock nesting, tombstone lifecycle, hunk line ranges. nothing executed.",
+              "assumed": "ERRORS includes Refused and StoreError per code comments. write_json atomic. serve_clients accept-OSError ends loop per suite convention. suite green at head, not run."
             }
           },
           "criteria": [
@@ -2005,7 +2085,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-85d7da5a48305e18e04ae5d1cb48febe",
-          "head": "a310e4462953259ed27ada2b5b10542e1920005e",
+          "head": "a25e049eccb83a44985db9d64599954b689cc4c6",
           "base": "d501819cbdfaa84691d5cf8f03f2571cd05f9c13",
           "opened": true,
           "note": "pull request already open",
@@ -2849,28 +2929,19 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_advance_drains_requests_and_ticks_decisions (tests.sofa.test_triggers.AdvanceTriggerWiringTests.test_advance_drains_requests_and_ticks_decisions)",
-                "AttributeError: 'Controller' object has no attribute 'store_at'",
-                "FAILED (errors=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
-                "total": 1335,
-                "passed": 1334,
-                "failed": 1
+                "total": 1376,
+                "passed": 1376
               },
-              "failures": [
-                "test_advance_drains_requests_and_ticks_decisions"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "referee_rounds": 1,
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-85d7da5a48305e18e04ae5d1cb48febe",
         "referee_history": [
           {
             "round": 1,
@@ -2882,184 +2953,11 @@
             "request": "Correction limit 4: review rejected: minor src/sofa/controller.py drain_trigger_requests \u2014 the self.forget_trigger_request(request[\"key\"]) call after the per-request try/except: In drain_trigger_requests, extend the out-of-contract guard to the whole per-request iteration: wrap the forget call (or the loop body) so a non-ERRORS exception re-queues pending[index:] + self.trigger_requests under self.lock, logs trigger.drain_unexpected and re-raises; add an executed case that  | minor src/sofa/controller.py drain_trigger_requests \u2014 the `except ERRORS` and `except BaseException` branches: Extract the re-queue into one local helper (or a single shared exit path) used by both fault branches, keeping the Refused drop branch untouched; both existing fault tests keep executing their branches unchanged. | minor src/sofa/triggers.py TriggersState.record_request \u2014 the disk-refresh line inside _SAVE_LOCK: In record_request, unpack the disk tuple (or at least `disk_pending = on_disk[3]` under a name) so the pending refresh reads by name, matching _save_locked. | major src/sofa/controller.py serve_clients trigger record branch (`except ERRORS` after record_trigger_request); reachable from TriggersState.record_request raises in src/sofa/triggers.py (conflicting-body refusal, PENDING_LIMIT cap, shape-corrupt _read) and from pending_trigger_requests in src/sofa/controller.py whose degrade path has the same ERRORS-only catch: In serve_clients, catch Refused alongside ERRORS around record_trigge",
             "at": "2026-12-16T11:48:34Z"
           }
-        ],
-        "polish": {
-          "e56637617b778e32b9a3a5e30340c3136137d9c0af26b91ee666600f53c8a2ef": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_triggers.py TriggerRequestPathTests and ForgetFaultRequeueTests \u2014 setUp-less classes whose drains persist TriggersState",
-            "scenario": "A developer or CI runner executes the full suite: TriggerRequestPathTests drains three times with the real enqueue_fire (mark_fired persistence) and the real forget_request, and ForgetFaultRequeueTests fires k1 through the real enqueue_fire before its patched forget raises, so TriggersState saves create and rewrite triggers.json under state_dir('/tmp/sofa-trigger-request-guard') and state_dir('/tmp/sofa-forget-fault') beneath the machine's real XDG_STATE_HOME, outside any sandbox.",
-            "expected": "Per the sandbox rule the change itself states in TriggerRequestRefusalTests.setUp ('Sandbox the state root so no case writes triggers.json into the machine's real state directory'), every new class whose drain persists TriggersState writes only inside a per-test temporary XDG_STATE_HOME; the suite writes nothing outside it.",
-            "observed": "Both classes carry no setUp/tearDown override: the real TriggersState.save calls run against the real state root for fake repo paths. Not flaky (a failed write is swallowed by forget_trigger_request's ERRORS handler and TriggerDrainUnexpectedFaultTests avoids the write entirely), but it pollutes the machine, couples the cases to a writable XDG_STATE_HOME, and breaks the isolation rule seven sibling new classes document and apply.",
-            "evidence": "Head diff read directly: TriggerRequestPathTests performs three real drains (fire plus forget each) with no XDG_STATE_HOME override, while TriggerRequestDurabilityTests, TriggerRequestRefusalTests, TriggerRequestRecordFailureTests, PendingRequestStateTests, TriggerDrainUnexpectedFaultTests and AdvanceTriggerWiringTests each sandbox it in setUp with the stated reason; ForgetFaultRequeueTests patches only TriggersState.forget_request, leaving the real mark_fired persistence inside enqueue_fire; the state root routes through XDG_STATE_HOME per the sandboxed siblings' behavior. Judged statically from the diff's own code and comments; not executed by this perspective.",
-            "impact": "indirect \u2014 every suite run writes triggers.json into the developer or CI machine's real state directory for two fake repo paths: pollution, cross-run coupling for the same paths, and a hidden dependence on a writable XDG_STATE_HOME; no wrong results and no product behavior effect",
-            "likelihood": "always",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add the same setUp/tearDown XDG_STATE_HOME sandbox the sibling classes use (TemporaryDirectory root, restore the prior value in tearDown) to TriggerRequestPathTests and ForgetFaultRequeueTests so every new trigger-path case writes only inside the sandbox; the c6 guard proof re-proves automatically at the polish head.",
-            "cause": "trigger-path-tests-write-real-state-directory",
-            "signature": "e56637617b778e32b9a3a5e30340c3136137d9c0af26b91ee666600f53c8a2ef"
-          },
-          "56b106785ac69d55e04c8103fd6dda5a99d50324fea495b836a095b9c18ef298": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_triggers.py - five nested OneShotListener definitions (TriggerRequestPathTests, TriggerRequestRefusalTests.test_malformed_request_is_refused_and_not_queued, test_accepted_request_is_replayed_after_a_restart, TriggerRequestRecordFailureTests.test_record_failure_is_refused_and_not_queued, RefusedRecordReplyTests.test_conflicting_pending_body_is_refused_and_not_queued), four nested Recorder duck stores, and the XDG_STATE_HOME sandbox boilerplate in five setUp/tearDown pairs plus two inline finally-restore copies",
-            "scenario": "A maintainer changes the listener contract, the duck store, or the state sandbox (for example the listener must serve a second client, or the sandbox must cover another variable) and edits one copy; the other copies keep the old behavior, so only some refusal/durability cases exercise the new contract while the suite stays green.",
-            "expected": "Each shared fixture is stated once - a module-level listener factory, a shared duck store, and one env-sandbox helper or base class - with every case using it.",
-            "observed": "The whole test block is new in this change and repeats its fixtures: the five listener copies already diverge (two annotate accept with '-> tuple[socket.socket, None]', three are untyped, and the socket-buffering comment appears in one copy only), and the sandbox block recurs seven times with tearDown-restore versus finally-restore variants.",
-            "evidence": "Head diff of tests/sofa/test_triggers.py (hunk @@ -572,3 +572,1258 @@) read directly; copy counts and the annotation drift verified against the supplied head source text.",
-            "impact": "degraded - navigation and edit multiplication on every fixture change; no behavior effect today",
-            "likelihood": "regular",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Extract the fixtures once in the test module: one shared OneShotListener factory, one module-level Recorder, and one state-sandbox helper or base class replacing the seven env blocks; keep each case's assertions unchanged. Existing base classes from base (for example PullReadyLatchTests) stay untouched.",
-            "cause": "trigger-test-fixture-copies-drift",
-            "signature": "56b106785ac69d55e04c8103fd6dda5a99d50324fea495b836a095b9c18ef298"
-          },
-          "9aeef87a3480a7e0470500217ac6807a15ff02093e485a8576d5184f1c1bcee6": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_triggers.py TriggerRequestPathTests class docstring - cites serve_clients at src/sofa/controller.py:952-995 (the task criterion artifact carries the same drifted range; verify gaps already record it)",
-            "scenario": "A maintainer follows the docstring citation to controller.py:952-995 at head a310e446 and lands in the maybe_tick_decisions/ledger_gate region instead of the serve_clients trigger branch, spending a navigation cycle re-deriving where the pinned seam actually lives.",
-            "expected": "The docstring cites the seam by stable name (the serve_clients trigger branch) or carries head-accurate lines.",
-            "observed": "At head the trigger seam sits in serve_clients (~1492 per the hunk '@@ -1369,6 +1492,27 @@') with the new module helpers at ~1434; lines 952-995 name a different region. The citation was written against the pre-implementation plan ('Added before the seam exists') and was never updated when the seam landed elsewhere.",
-            "evidence": "Supplied head diff hunk headers for controller.py against the docstring text in the new test block; verify handover gaps record the same drift for the criterion.",
-            "impact": "indirect - misdirected navigation for maintainers; no meaning change to the pinned contract",
-            "likelihood": "regular",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Replace the line-range citation in the TriggerRequestPathTests docstring with the function-name form ('the serve_clients trigger branch in src/sofa/controller.py') so it survives line drift; the criterion artifact's range is owned by the runner.",
-            "cause": "trigger-guard-doc-cites-drifted-line-range",
-            "signature": "9aeef87a3480a7e0470500217ac6807a15ff02093e485a8576d5184f1c1bcee6"
-          },
-          "2c3f4fb1e7d106b96c6da87ac6db6785dd8df9fe8a6304d4c7ceaa4822c8fae6": {
-            "attribution": "introduced",
-            "location": "src/sofa/controller.py drain_trigger_requests \u2014 the except Refused branch (unguarded self.forget_trigger_request after activity) whose try body also contains the success-path forget; reachable whenever TriggersState._read raises Refused for a shape-corrupt triggers.json between the record and the forget",
-            "scenario": "Operator's accepted trigger is queued; advance drains it, enqueue_fire succeeds, then forget_trigger_request constructs TriggersState and _read refuses the (now shape-corrupt) state file with Refused; that Refused is caught by the except Refused branch \u2014 whose contract is a genuine caller-key fire conflict \u2014 logging trigger.fire_failed for a fire that actually landed; the branch's own forget raises Refused again, the second exception propagates out of the except handler and out of drain_trigger_requests, advance's wrapper catches ERRORS only so the Refused reaches the controller loop, and the in-memory queue (this request plus the unprocessed suffix) is left empty while their durable records persist until a restart replays them",
-            "expected": "The code's own invariant in the try block \u2014 'a fault here must keep this request and every unprocessed one queued exactly like a fire fault, or an acknowledged trigger waits for a restart' \u2014 holds for any fault at the forget: a non-caller-error Refused from the forget is requeued under c.lock, named with trigger.drain_unexpected, and only then surfaced, exactly as the BaseException branch does for the fire path",
-            "observed": "The Refused branch conflates a forget refusal with a fire conflict (misleading trigger.fire_failed event naming a successful fire) and its unguarded forget lets the second Refused escape without requeue_trigger_requests, so acknowledged work waits for a restart instead of the next tick, and advance's ERRORS-only wrapper cannot hold it",
-            "evidence": "Head sources of drain_trigger_requests and forget_trigger_request (catches ERRORS only) plus TriggersState.forget_request/_read/_load (Refused('invalid trigger pending state') on shape corruption, proven reachable by tests.sofa.test_triggers.PendingRequestStateTests.test_malformed_pending_entry_refuses_the_file) and advance's except ERRORS wrapper; static reasoning on the supplied head bodies \u2014 no executed case drives a Refused through either forget call site, and the new forget-fault case injects a non-ERRORS Boom (covered) while the ERRORS case injects StoreError (swallowed), leaving the Refused classification gap unpinned",
-            "impact": "degraded \u2014 an acknowledged operator trigger is withheld until the next controller restart; the durable record keeps the workflow recoverable, nothing is corrupted and the idempotent fire path mints no second item",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Inside the except Refused branch, wrap the forget like the other fault handling \u2014 or catch Refused at forget_trigger_request and requeue under c.lock with trigger.drain_unexpected before re-raising \u2014 so a forget-refused keeps pending[index:] queued and surfaces with the correct event name; pin it with an executed case that makes TriggersState.forget_request raise Refused and asserts the queue is requeued and the event is drain_unexpected, not fire_failed",
-            "cause": "drain-refused-handler-forget-refused-escapes-requeue",
-            "signature": "2c3f4fb1e7d106b96c6da87ac6db6785dd8df9fe8a6304d4c7ceaa4822c8fae6"
-          },
-          "26970a851f2bbb272c5024bbf72d8fe3b9b9912f7574382d251da0f8d3c057fe": {
-            "attribution": "introduced",
-            "location": "src/sofa/controller.py drain_trigger_requests - the self.forget_trigger_request call inside the `except Refused` branch, together with forget_trigger_request's `except ERRORS`-only swallow and the Refused that TriggersState state reads raise through it",
-            "scenario": "Mid-drain, triggers.json is unreadable or shape-corrupt (damaged file, or a pending entry _read refuses). At a conflicting replay the drop path's forget calls TriggersState - its constructor or _save_locked's _read raises Refused('invalid trigger pending state'), which forget_trigger_request does not catch (Refused is not a member of ERRORS, established last round), so it escapes the `except Refused` branch with no requeue of the unprocessed suffix. On the success path the same state-read Refused raised by the forget is caught by the drain's `except Refused` - misattributing the already-landed fire as trigger.fire_failed - and the handler's own re-forget raises Refused again, escaping the drain; advance()'s only handler is `except ERRORS`, so the fault surfaces at the controller loop instead of the drain's activity contract.",
-            "expected": "Per the drain's own guard comment ('a fault here must keep this request and every unprocessed one queued exactly like a fire fault') and the previous round's demanded invariant, any exception escaping after the swap re-queues pending[index:] under c.lock before propagating; and per forget_request's own contract ('a failed delete only costs a replay'), a failed delete costs exactly one idempotent replay and never drops the in-memory suffix, and a successful fire is never logged as trigger.fire_failed.",
-            "observed": "The implementer closed the reported success-path site (forget inside the guard, executed by ForgetFaultRequeueTests), but the guard covers only the try block: the conflict-drop forget sits in the `except Refused` handler outside every guard, and Refused raised by a state read is not swallowed by forget_trigger_request, so both paths above lose pending[index+1:] from memory without trigger.drain_unexpected. The durable records persist, so a restart replays them - the withholding window, not data loss. Static reasoning on the supplied head sources; no executed case drives a Refused through either forget site (test_failed_forget_costs_one_idempotent_replay injects StoreError, an ERRORS member; test_conflicting_replay_is_dropped_not_requeued forgets successfully).",
-            "evidence": "Head sources read directly: forget_trigger_request catches `except ERRORS as exc` only; TriggersState._read raises Refused('invalid trigger pending state') on invalid pending state, executed by PendingRequestStateTests.test_malformed_pending_entry_refuses_the_file, and the same _read runs inside _save_locked on every save; the drain's except chain orders Refused before ERRORS.",
-            "impact": "degraded - an acknowledged trigger and the unprocessed suffix wait for a controller restart in a rare corruption window; the durable records keep the workflow recoverable, nothing is corrupted further and no second item is minted",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Swallow Refused alongside ERRORS in Controller.forget_trigger_request (`except (Refused, *ERRORS)`), so any failed delete - a state refusal included - costs exactly the documented one idempotent replay and can never escape the drain; the fire result is preserved and the conflict-drop path cannot lose the suffix. Add an executed case in the sandboxed state root that patches TriggersState to raise Refused at the forget and asserts the drain completes, the remaining requests stay handled, and no trigger.fire_failed is emitted for a fire that landed.",
-            "cause": "drain-refusal-path-forget-escapes-requeue",
-            "signature": "26970a851f2bbb272c5024bbf72d8fe3b9b9912f7574382d251da0f8d3c057fe"
-          },
-          "e379d401d3ca237d5f0c27aaf1db54cd59df40227e91f27c7c08dfac24837eae": {
-            "attribution": "introduced",
-            "location": "src/sofa/triggers.py TriggersState.record_request \u2014 the fired-map refusal branch, with the reply text in src/sofa/controller.py serve_clients record branch",
-            "scenario": "An operator's accepted manual trigger fires; the accepted reply is lost on the wire (or the operator re-sends to confirm), so the operator re-sends the identical {trigger: manual, key: k1, body: b}. record_request finds the caller key's fire id in the merged fired map and raises Refused('conflicting trigger request body: k1') even though the body matches what fired, and serve_clients answers {\"state\": \"refused\", \"reason\": \"could not record trigger request\"}.",
-            "expected": "An idempotent replay of an already-executed caller key tells the caller the key is spent because the trigger already fired, with a refusal reason distinct from a body conflict and from a state-write failure, so the caller stops retrying instead of concluding the trigger never ran.",
-            "observed": "The same-body replay of a fired key is refused with the body-conflict message behind the generic transport reason; the caller cannot distinguish already-fired from conflicting-body or from a record-write failure, and a retry loop on an executed trigger looks identical to a failed one. No second item is ever minted either way \u2014 the drain-side same-key replay stays idempotent (executed), so this is caller-visible semantics only.",
-            "evidence": "Head diff read directly: the fired map maps fire id to item id and record_request holds no store handle, so equal bodies cannot be distinguished at that site, and no branch separates the fired-key case from the pending-conflict case; the fired-map refusal was introduced by the e550ad73 fix. The executed inventory covers pending-conflict, cap, bound and race cases but no retry-after-fire case drives serve_clients, so the asymmetry is reachable and unpinned.",
-            "impact": "degraded \u2014 an operator whose reply was lost may re-send under a fresh key and mint a second item for the same intent; no data loss, no corruption",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "In record_request, raise a distinct refusal for the fired-map branch (for example Refused('trigger key already fired: ' + key), keeping the body-conflict message for pending conflicts) and surface that reason in the serve_clients refusal reply; add an executed case that fires a key through the drain, then re-sends the identical request through serve_clients and asserts the already-fired reason.",
-            "cause": "already-fired-key-replay-refused-opaquely",
-            "signature": "e379d401d3ca237d5f0c27aaf1db54cd59df40227e91f27c7c08dfac24837eae"
-          },
-          "259880a529954221264b8811ea9799b07daa4a1beba734e40841de054a838c14": {
-            "attribution": "introduced",
-            "location": "src/sofa/triggers.py TriggersState.record_request \u2014 the known-entry conflict/overwrite block (the known.get('body') comparison followed by self._pending[key] = entry)",
-            "scenario": "An event source records {trigger: event, key: k1, body: \"run suite\"} and is answered accepted; before the drain fires it, an operator sends {trigger: manual, key: k1, body: \"run suite\"}. The accept-time fired check uses the incoming kind's fire id (the event never fired, so it is absent) and the pending conflict check compares only bodies, so the equal body passes and self._pending[key] = entry silently replaces the event record with the manual one; the drain then fires the manual trigger and forgets k1.",
-            "expected": "A caller key already bound to a pending request of another kind is refused at accept, consistent with the kind-scoped fire ids the fired-map backstop uses, so every acknowledged request keeps its durable record until its own fire lands.",
-            "observed": "The first acknowledged request's durable record is overwritten: its trigger never fires and, after the drain's forget, no trace of the accepted event request remains in triggers.json while its caller holds an accepted reply. With different bodies the second accept is refused with a misleading conflict reason instead (first record intact). No second item, no corruption; recovery only by the caller re-sending under a fresh key.",
-            "evidence": "Head diff read directly: the pending map is keyed by the bare caller key while fire ids embed the kind, and no clause compares known.get('trigger'); the executed inventory has same-kind conflict, cap, bound and concurrency cases but no cross-kind accept under one key, so the overwrite path is unpinned.",
-            "impact": "degraded \u2014 an acknowledged trigger silently never fires while its caller believes it did; recoverable only by a re-send under a fresh key",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "In record_request, treat a kind change under an existing pending key as a refusal \u2014 compare known.get('trigger') alongside the body in the conflict clause (or key the pending map by kind+key and adapt forget_request accordingly) \u2014 and add an executed case recording {event, k1, body} then {manual, k1, body} and asserting the second accept is refused and the event record survives.",
-            "cause": "pending-record-key-ignores-trigger-kind",
-            "signature": "259880a529954221264b8811ea9799b07daa4a1beba734e40841de054a838c14"
-          },
-          "a73ecc7cd034b72a0cf927fcb4548fbaa13369209bb646692bf791fc899b8e7a": {
-            "attribution": "introduced",
-            "location": "src/sofa/controller.py drain_trigger_requests except Refused branch and forget_trigger_request catch list (except ERRORS only)",
-            "scenario": "triggers.json becomes shape-corrupt while the controller runs; a queued request's enqueue_fire, or the forget that follows a successful fire, raises Refused from _read/_load ('invalid trigger pending state'); forget_trigger_request's ERRORS-only catch lets that Refused escape into the drain's except Refused branch, which mislabels it trigger.fire_failed (the fire may already have landed) and calls forget a second time, whose Refused escapes drain_trigger_requests and advance's ERRORS-only wrapper into the controller tick latch with no requeue.",
-            "expected": "A state-file defect is not a caller-key conflict: only the fire's body-conflict refusal should reach the drain's drop branch; a Refused raised at the forget or inside the fire's state mark is named as a state failure and costs at most one idempotent replay, with the unprocessed suffix kept processing or replayed, and no exception escaping the drain uncaught.",
-            "observed": "forget_trigger_request catches only ERRORS, and prior round evidence established Refused \u2209 ERRORS, so a constructor/_read Refused for a corrupt file escapes it; the except Refused branch then logs trigger.fire_failed and its second forget raises again, bypassing the requeue helper and advance's `except ERRORS` wrapper, so the unprocessed suffix is dropped from memory while its durable records persist for the designed named-degraded replay at the next startup; no executed case drives a corrupt-state Refused through the forget (TriggerRequestRecordFailureTests injects StoreError, an ERRORS member, only).",
-            "evidence": "Head diff of src/sofa/controller.py: forget_trigger_request body is `except ERRORS as exc` only; the except Refused branch ends with self.forget_trigger_request(request['key']); advance wraps the drain call in `except ERRORS`; prior finding 0bc33c4b's implementer fix added `(Refused, *ERRORS)` tuples elsewhere, confirming Refused \u2209 ERRORS. Static reasoning on the supplied head sources; no executed case covers this fault class.",
-            "impact": "degraded \u2014 a rare mid-run state defect latches one controller fault and drops the unprocessed suffix from memory; acknowledged requests remain recoverable only as the designed named-degraded startup replay; no data corruption and no second item",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "In forget_trigger_request, catch Refused alongside ERRORS under the existing rationale (a failed delete costs one idempotent replay after the next restart, never a second item), so the drain's except Refused branch only ever means the fire's caller-key conflict; add an executed case that raises Refused from TriggersState construction during the forget and asserts the suffix keeps processing and no exception escapes the drain.",
-            "cause": "drain-refused-branch-conflates-state-refused-with-caller-conflict",
-            "signature": "a73ecc7cd034b72a0cf927fcb4548fbaa13369209bb646692bf791fc899b8e7a"
-          },
-          "9455c018fceb6f8a180ea195006e7597475788c55c775e956d02e31f0e416983": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_triggers.py TriggerRequestPathTests and ForgetFaultRequeueTests (no XDG_STATE_HOME sandbox in setUp/tearDown)",
-            "scenario": "TriggerRequestPathTests runs serve_clients with record_trigger_request unpatched and then a drain that fires and forgets, and ForgetFaultRequeueTests runs a real enqueue_fire whose per-fire state write runs before the patched forget raises; both use repo paths under /tmp, so TriggersState writes triggers.json into the machine's real state root on every suite run.",
-            "expected": "Every new class that reaches the real TriggersState write path sandboxes the state root, as the sibling classes in the same file already do.",
-            "observed": "TriggerRequestDurabilityTests, TriggerRequestRefusalTests, PendingRequestStateTests, TriggerRequestRecordFailureTests, AdvanceTriggerWiringTests and TriggerDrainUnexpectedFaultTests all set XDG_STATE_HOME to a TemporaryDirectory in setUp and restore it in tearDown; TriggerRequestPathTests (the c6 guard class) and ForgetFaultRequeueTests define no setUp/tearDown, so accepted-record, mark_fired and forget writes land in the operator's real state directory \u2014 exactly what TriggerRequestRefusalTests' own setUp comment names as the thing to prevent ('so no case writes triggers.json into the machine's real state directory').",
-            "evidence": "Head diff of tests/sofa/test_triggers.py read directly: six classes carry the sandbox pair, TriggerRequestPathTests and ForgetFaultRequeueTests do not; the rationale comment sits in TriggerRequestRefusalTests.setUp. Confirmed by reading the supplied test source.",
-            "impact": "degraded \u2014 the suite writes triggers.json files into the real user state root for bogus repo paths on every run; no effect on the assertions and no cross-test interference today because the repo paths are unique",
-            "likelihood": "always",
-            "evidence-strength": "confirmed-by-check",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add the same setUp/tearDown XDG_STATE_HOME TemporaryDirectory sandbox used by the sibling classes to TriggerRequestPathTests and ForgetFaultRequeueTests.",
-            "cause": "unsandboxed-state-writes-in-new-trigger-test-classes",
-            "signature": "9455c018fceb6f8a180ea195006e7597475788c55c775e956d02e31f0e416983"
-          }
-        }
+        ]
       }
     }
   },
   "acceptance_criteria": "new tests/sofa/test_triggers.py::test_manual_and_event_requests_use_same_trigger_path -> red now; both enqueue once per caller idempotency key; replay accepted without second item",
-  "master_sha256": "9a2a08f27a7f91cb462a76b2f794b7b46272778f073140e6fc8e9d5e4c559e05",
-  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nworker stopped before completion; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: adversarial-review: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 8; no retry charged\nSofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 2/3, queued for retry\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged"
+  "master_sha256": "2c0794e7a4e388375d87458c99a6edf5ae65b186aaa4470b4773e58257ef3d1a",
+  "notes": "Planning paused: unreconciled provider request; deferred 1; no retry charged\nworker stopped before completion; attempt 1/3, queued for retry\nPlanning paused: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: adversarial-review: criteria must be an array of id/verdict/evidence string objects. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: unreconciled provider request; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 503; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 3; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 4; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 5; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 6; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 7; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 8; no retry charged\nSofa step implement.review-prepare exited 1; attempt 1/3, queued for retry\nSofa step implement.review-prepare exited 1; attempt 2/3, queued for retry\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: TimeoutError: timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 1; no retry charged\nPlanning paused: TimeoutError: The read operation timed out; deferred 2; no retry charged"
 }
