@@ -257,8 +257,186 @@ class ScannerReuseCase(unittest.TestCase):
             self.assertIn(needle, source, needle)
 
 
+class ContextCase(unittest.TestCase):
+    """Done criterion c6: Worker.context for verify-done sets ctx['criterion_staleness']
+    with notes for a stale criterion and notes == [] for a clean one.
+
+    Red until the implement turn calls staleness() on the worktree head inside
+    Worker.context; differential proof reverts that assignment and expects failure.
+    The fixture is deliberately criterion-shaped, not implementation-shaped.
+    """
+
+    def _worker(self):
+        import sofa.implement as implement_module
+
+        worker = implement_module.Worker.__new__(implement_module.Worker)
+        worker.git = lambda *a, **k: "head"
+        worker.sources = lambda tree, m: {}
+        worker.citation_gaps = lambda tree, m: {}
+        worker.test_inventory = lambda tree: []
+        worker.test_inventory_revision = lambda tree: "head"
+        # The protect-tests leg drives the shared context leg, which also calls test_files(tree);
+        # a str fixture tree cannot take tree / "tests", so that supplier is stubbed like the rest.
+        worker.test_files = lambda tree: []
+        return worker
+
+    def _sofa_meta(self, criteria, last_check):
+        return {
+            "done_criteria": criteria,
+            "touchpoints": ["mod.py"],
+            "impl": {"base": "head", "last_check": last_check, "guards": []},
+        }
+
+    def test_stale_criterion_yields_nonempty_notes(self):
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c6s", "mod.py:1 keeps FLOOR = 3 per token; expect 1127 passed at head"),
+        ]
+        last_check = {"passed": True, "checks": [
+            {"name": "unit-tests", "exit": 0, "counts": {"passed": 3, "total": 3}},
+        ]}
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        ctx = self._worker().context(task, self._sofa_meta(criteria, last_check), "verify-done", tree)
+        block = ctx["criterion_staleness"]
+        self.assertIn("notes", block)
+        self.assertTrue(block["notes"], "stale criterion must produce at least one note")
+
+    def test_clean_criterion_yields_no_notes(self):
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c6c", "mod.py:1 keeps FLOOR = 2 per token"),
+        ]
+        last_check = {"passed": True, "checks": [
+            {"name": "unit-tests", "exit": 0, "counts": {"passed": 3, "total": 3}},
+        ]}
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        ctx = self._worker().context(task, self._sofa_meta(criteria, last_check), "verify-done", tree)
+        block = ctx["criterion_staleness"]
+        self.assertEqual(block["notes"], [])
+        for key in ("head", "notes", "checked", "skipped"):
+            self.assertIn(key, block)
+
+    def test_protect_tests_leg_also_gets_the_staleness_block(self):
+        """Review finding ctx-protect-tests-leg-unpinned: the shared protect-tests/verify-done branch
+        sets ctx['criterion_staleness'] for both steps, so the protect-tests leg needs its own sensor."""
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c6t", "mod.py:1 keeps FLOOR = 2 per token")]
+        last_check = {"passed": True, "checks": [
+            {"name": "unit-tests", "exit": 0, "counts": {"passed": 3, "total": 3}},
+        ]}
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        ctx = self._worker().context(task, self._sofa_meta(criteria, last_check), "protect-tests", tree)
+        block = ctx["criterion_staleness"]
+        for key in ("head", "notes", "checked", "skipped"):
+            self.assertIn(key, block)
+        self.assertEqual(block["notes"], [])
+
+    def test_count_only_drift_reaches_the_context_pass(self):
+        """Review finding ctx-staleness-wiring-underpinned: the criterion literal matches head, so the
+        runner's own check counts are the only note source; dropping the records= wiring leaves notes empty.
+
+        Red at base via the missing ctx key, and red on a head that calls staleness() without records=,
+        because the literal and range legs both stay silent for this criterion.
+        """
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c6n", "mod.py:1 keeps FLOOR = 2 per token; expect 1127 passed at head"),
+        ]
+        last_check = {"passed": True, "checks": [
+            {"name": "unit-tests", "exit": 0, "counts": {"passed": 3, "total": 3}},
+        ]}
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        ctx = self._worker().context(task, self._sofa_meta(criteria, last_check), "verify-done", tree)
+        kinds = [note["kind"] for note in ctx["criterion_staleness"]["notes"]]
+        self.assertIn("count", kinds)
+
+    def test_guard_paths_reach_the_context_pass(self):
+        """Review finding ctx-staleness-wiring-underpinned: impl guards are inspected at context level, so a
+        declared guard path adds a checked file; dropping the guards= wiring leaves checked at 1.
+
+        Red at base via the missing ctx key, and red on a head that calls staleness() without guards=.
+        """
+        tree = _make_tree({"mod.py": "value = 1\n", "guard.py": "g = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c6g", "mod.py:1 owns the value")]
+        meta = self._sofa_meta(criteria, {"passed": True, "checks": []})
+        meta["impl"]["guards"] = [{"criterion": "c6g", "path": "guard.py", "case": "GuardCase.test_value"}]
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        block = self._worker().context(task, meta, "verify-done", tree)["criterion_staleness"]
+        self.assertEqual(block["checked"], 2)
+        self.assertEqual(block["notes"], [])
+
+
+class VerificationPersistenceCase(unittest.TestCase):
+    """Review finding verification-persistence-unpinned: a verify-done turn stores the staleness block
+    in impl['verification'] beside the verdicts it already persists.
+
+    Red if the `verification.setdefault("criterion_staleness", ...)` line at the verify-done accept site
+    is dropped or renamed: the stored record then carries no block and the lookup raises, so the
+    persisted verification keeps this sensor.
+    """
+
+    def _worker(self):
+        import sofa.implement as implement_module
+
+        worker = implement_module.Worker.__new__(implement_module.Worker)
+        worker.git = lambda *a, **k: "head"
+        worker.integrity_boundary = lambda *a, **k: "head^"
+        worker.test_integrity = lambda *a, **k: "sensors-intact"
+        return worker
+
+    def test_verify_done_turn_persists_the_staleness_block(self):
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [_criterion("c6p", "mod.py:1 keeps FLOOR = 2 per token")]
+        m = {
+            "done_criteria": criteria,
+            "touchpoints": ["mod.py"],
+            "impl": {
+                "base": "head",
+                "head": "head",
+                "implement_head": "head",
+                "guards": [{"criterion": "c6p", "path": "mod.py", "case": "GuardCase.test_floor"}],
+                "guard_proofs": [{"criterion": "c6p", "case": "GuardCase.test_floor", "proof": "pass"}],
+            },
+        }
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        out = {
+            "integrity": "sensors-intact",
+            "criteria": [{"id": "c6p", "verdict": "pass", "evidence": "mod.py:1 keeps FLOOR = 2"}],
+        }
+        with mock.patch("sofa.implement.check_verification", return_value=True):
+            nxt = self._worker().apply_model_step(task, m, "verify-done", out, tree)
+        self.assertEqual(nxt, "verify-quality")
+        block = m["impl"]["verification"]["criterion_staleness"]
+        for key in ("head", "notes", "checked", "skipped"):
+            self.assertIn(key, block)
+        self.assertEqual(block["notes"], [])
+
+
+class GitSelfNoneRefusalCase(unittest.TestCase):
+    """Review finding git-self-none-refusal-unpinned: Worker.git reaches the force-push guard through the
+    class, so an unbuilt worker still gets the named refusal instead of an AttributeError naming the
+    wrong defect. Red if the call site goes back to `self._forbid_force_push(args)`."""
+
+    def test_force_push_is_refused_without_a_built_worker(self):
+        import sofa.implement as implement_module
+        from diwan import Refused
+
+        tree = _make_tree({"mod.py": "value = 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        with self.assertRaises(Refused) as caught:
+            implement_module.Worker.git(None, tree, "push", "--force", "origin", "x")
+        self.assertIn("force push is forbidden", str(caught.exception))
+
+
 class CapCase(unittest.TestCase):
     """Design boundary: cited paths cap at CITATION_MAX and 200KB per file."""
+
 
     def test_paths_past_the_cap_and_oversized_files_skip_not_checked(self):
         tree = _make_tree({"mod.py": "value = 1\n"})
