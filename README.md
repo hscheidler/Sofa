@@ -26,7 +26,7 @@ Note: This project is pre-alpha. It works for me, your mileage will vary.
 
 ## What this project does
 
--Sofa is a software factory for agentic programming. It carries a work item from
+Sofa is a software factory for agentic programming. It carries a work item from
 an issue tracker through classification, deduplication, design, definition of
 done and task planning, then implements and verifies each task and merges the
 result. Models make the inferential decisions; a thin process runner makes the
@@ -62,7 +62,7 @@ demand with `sofa quality report --format=html`.
   new work item linked to its origin, and every refusal, pause and metered
   request leaves a record.
 - **Self-improving.** The system inspects itself to identify friction and cost
-  and automatically improve itself. Our latest [code quality report](.sofa/quality/report.html).
+  and automatically improve itself. Our latest [code quality report](https://hscheidler.codeberg.page/Sofa/.sofa/quality/report.html).
 
 ## Getting started
 
