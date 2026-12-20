@@ -207,6 +207,19 @@ class DamageCallerSurvivalTest(unittest.TestCase):
             self.assertEqual(master_path.read_bytes(), b"\xff\xfe\x00broken master")
             self.assertEqual(state_path.read_bytes(), b"{")
 
+    def test_the_listing_hold_record_shape_is_pinned(self):
+        """The held row carries exactly the hold posture: id, PARK and an empty body."""
+        with tempfile.TemporaryDirectory() as root:
+            tracker = Tracker(root)
+            iid = tracker.create(title="a")["id"]
+            path = Path(root) / "issues" / f"{iid}.md"
+            path.write_bytes(b"\xff\xfe\x00broken master")
+            row = next(r for r in tracker.list() if r["id"] == iid)
+            self.assertEqual(sorted(row.keys()), ["body", "id", "labels"])
+            self.assertEqual(row["labels"], [PARK])
+            self.assertEqual(row["body"], "")
+            self.assertEqual(row["id"], iid)
+
     def test_reconcile_still_names_the_master_the_listing_holds(self):
         """reconcile remains the single namer of the damaged master; the listing hold writes nothing."""
         with tempfile.TemporaryDirectory() as root:
