@@ -575,6 +575,72 @@ class TrackerTests(unittest.TestCase):
         for reader in readers:
             self.assertIn(reader, source, reader)
 
+    def test_a_copied_in_pair_with_an_invalid_rev_or_status_is_refused_and_parked(self):
+        # Refusal surface demanded by findings 263fe533/7d286fd6/629943dd: a copied-in pair whose
+        # state carries a rev that is not a positive int or a status the store does not know is
+        # refused adoption, parked with a note naming the original value, and never given an
+        # 'imported' history line; both files stay and the report stays a list of strings.
+        for field, value, was in (("rev", "x", "'x'"), ("rev", True, "True"),
+                                  ("rev", 0, "0"), ("status", "bogus", "'bogus'")):
+            with self.subTest(field=field, value=value):
+                root = Path(self.tmp.name) / f"refused-{field}-{value}"
+                tracker = Tracker(root, prefix="sofa")
+                issue = tracker.create(title="t", type="chore")
+                (tracker.history_dir / f"{issue['id']}.jsonl").unlink()
+                state_path = tracker.issues / f"{issue['id']}.state.json"
+                state = json.loads(state_path.read_text(encoding="utf-8"))
+                state[field] = value
+                state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+                duplicate = tracker.issues / "aaa-dupe.md"
+                duplicate.write_bytes((tracker.issues / f"{issue['id']}.md").read_bytes())
+                problems = tracker.reconcile()
+                self.assertIsInstance(problems, list)
+                self.assertTrue(all(isinstance(problem, str) for problem in problems))
+                self.assertIn(
+                    f"cannot adopt {issue['id']}: {state_path.name} has an invalid {field}",
+                    problems)
+                parked = tracker.get(issue["id"])
+                self.assertIn("sofa:needs-inspection", parked["labels"])
+                self.assertIn(f"invalid {field} (was {was})", parked["notes"])
+                self.assertFalse(
+                    any(row["event"] == "imported" for row in tracker.history(issue["id"])))
+                self.assertTrue(duplicate.is_file())
+                self.assertTrue((tracker.issues / f"{issue['id']}.md").is_file())
+                # The refusal is on disk, not only in the returned record: a person opening the pair sees the
+                # park label on the surviving state half and a rev _park_state can add one to, so the state
+                # stays readable after the rev normalisation the refusal may have performed.
+                on_disk = json.loads(state_path.read_text(encoding="utf-8"))
+                self.assertIn("sofa:needs-inspection", on_disk["labels"])
+                self.assertIsInstance(on_disk["rev"], int)
+                self.assertGreater(on_disk["rev"], 0)
+                # A second sweep neither re-imports the refused pair nor stacks a second copy of its note.
+                again = tracker.reconcile()
+                self.assertIsInstance(again, list)
+                self.assertLessEqual(
+                    len([row for row in tracker.history(issue["id"])
+                         if row["event"] == "imported"]), 1)
+                self.assertEqual(tracker.get(issue["id"])["notes"].count(f"invalid {field}"), 1)
+
+    def test_the_store_module_declares_no_new_dependency(self):
+        # c1: hashlib at store.py:13 is stdlib, so the hash comparison the change
+        # adds needs no dependency: every module the store imports stays stdlib or
+        # the declared pyyaml, and the declared dependency set gains no entry. The
+        # imports are read from the parsed tree, not line by line, so an import nested
+        # inside a function body cannot slip past the check (finding e4bc7ea3).
+        import ast
+        import ottoman.store
+
+        declared = {"hashlib", "json", "logging", "os", "pathlib", "tempfile",
+                    "threading", "time", "yaml"}
+        tree = ast.parse(Path(ottoman.store.__file__).read_text(encoding="utf-8"))
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                imported.add(node.module.split(".")[0])
+        self.assertEqual(sorted(imported - declared), [])
+
 
 if __name__ == "__main__":
     unittest.main()
