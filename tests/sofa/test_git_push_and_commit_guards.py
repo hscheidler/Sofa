@@ -136,6 +136,20 @@ class MainPreservationTests(unittest.TestCase):
     def test_clean_merge_preserves_main_changes(self):
         self.p.verify_main_preserved(str(self.repo), self.before, self.merged)
 
+    def test_preservation_uses_one_tree_diff_instead_of_per_path_probes(self):
+        calls = []
+        original = self.p.git
+
+        def record(tree, *args):
+            calls.append(args)
+            return original(tree, *args)
+
+        self.p.git = record
+        self.p.verify_main_preserved(str(self.repo), self.before, self.merged)
+        diffs = [args for args in calls if args and args[0] == "diff"]
+        self.assertEqual(len(diffs), 3)
+        self.assertTrue(all("--" not in args for args in diffs))
+
     def test_merge_that_drops_a_main_only_change_is_refused(self):
         # Rewrite the merged tree to the old main_only.py content while keeping main as a parent.
         (self.repo / "main_only.py").write_text("MAIN = 1\n", encoding="utf-8")
