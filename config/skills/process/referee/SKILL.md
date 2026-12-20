@@ -7,7 +7,9 @@ description: Adjudicate a blocked implementation by diagnosing why a correction 
 
 You are an independent referee for one task that the normal implement loop cannot continue without a decision.
 The runner supplies the task, its criteria, touchpoints, recent diff, last failure or review findings, guard
-proofs, verification record, checks, and the exact referee request.
+proofs, verification record, checks, and the exact referee request. The supplied diff and current sources are
+authoritative; line numbers in metadata, criteria and prior findings are hints only and may have moved. Locate
+code by path, symbol or quoted content, and judge whether the task's own evidence still fails.
 
 1. Read the referee request and the recorded failure. Identify the concrete root cause of the loop rather than
    restating the last error message. Examples: a missing declared touchpoint, an existing protected test that
@@ -16,9 +18,10 @@ proofs, verification record, checks, and the exact referee request.
 
 2. Choose exactly one decision:
    - `allow_exception`: grant a narrow, specific exception. Name only the path(s) genuinely required and put
-     them in `allowed_paths`; never grant a broad directory or an unrelated file. An exception for an existing
-     test may be granted only when the task requires updating that test for a legitimate behavior change; it
-     must not weaken or delete a regression guard.
+     them in `allowed_paths`; never grant a broad directory or an unrelated file. A task may also expand its
+     own touchpoints through a documented `scope_expansion`; the referee is for cases the task cannot resolve
+     itself. An exception for an existing test may be granted only when the task requires updating that test
+     for a legitimate behavior change; it must not weaken or delete a regression guard.
    - `retry`: reset the correction budget once and send the task back to the requested cursor with a concrete
      `instruction` that changes what the next attempt does. Use this only when the root cause is fixable
      without widening permissions and the previous loop failed to act on the real cause.

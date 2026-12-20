@@ -18,7 +18,8 @@ from diwan import Refused, encode
 # collects, in each collected module.
 # Coverage below the top level is out of scope there, stated in that file's docstring.
 PLANNING_PROCESSES = {"internal-intake", "internal-defect", "unreproducible", "enhancement",
-                      "imported-refactoring", "imported-ktlo", "improvement-review"}
+                      "imported-refactoring", "imported-ktlo", "improvement-review",
+                      "self-improvement"}
 CLASSIFY = ("Return assessment with keys impact, likelihood, severity, change_risk, reversibility, "
             "cost_band, priority, source_trust, evidence_strength, disposition (project vocabulary keys), "
             "value, basis, rollback (evidence strings), performance_only (boolean), measurement "
@@ -27,6 +28,10 @@ CLASSIFY = ("Return assessment with keys impact, likelihood, severity, change_ri
             "measure or report performance is a capability, not a claim that the workload will get faster. "
             "Distinguish the two before applying the backlog override. Cite supplied observations in basis. "
             "If unclear, add question.")
+# The finding shape shared by the self-improvement steps: one array the projection turns into one item per
+# distinct finding (keyed by kind and key), so neither step invents its own vocabulary.
+FINDING_SHAPE = ("Return findings: array, possibly empty; each has kind, step, key, title, body, evidence and "
+                 "count (how many times the run saw it). The key is stable for the same finding across runs. ")
 CONTRACTS = {
     "dedupe": "Return decision unique, duplicate or unresolved; evidence. The candidates are the closest "
               "matches by wording, not every issue: unique is right when none of them is the same work. For "
@@ -53,9 +58,10 @@ CONTRACTS = {
     "select-review-skill": "Return skill (one review perspective from review_skills), the area it is chosen for, "
                            "and the evidence that picks it over the other perspectives. A perspective name that "
                            "the profile does not bind is a gap to report.",
-    "review-quality-area": "Return findings: array; each names the issue, its location (file:line), the evidence "
-                           "that shows it, its severity and the check that would decide whether it is real. A "
-                           "finding with no deciding check is not reported.",
+    "review-quality-area": "Return findings: array; each names the issue, its location (path plus symbol or "
+                           "content; file:line is a hint only), the evidence that shows it, its severity and the "
+                           "check that would decide whether it is real. A finding with no deciding check is not "
+                           "reported.",
     "monthly-cross-cutting-review": "Return findings: array; each names one quality issue spanning areas (a "
                                    "duplicated rule, a drifting contract), the areas it touches, the evidence and "
                                    "the check that would decide it. An issue confined to one area belongs to the "
@@ -86,10 +92,12 @@ CONTRACTS = {
                    "that subcommand; a checklist or --help-only criterion does not run it. "
                    "A criterion may carry an optional revision (a 40-hex sha) recording the revision its "
                    "check was pinned to; the pin is recorded with the criterion but not yet enforced by "
-                   "run_criteria, which still runs the check in the candidate tree. An executable criterion's "
-                   "expected states the pass condition - exit 0, the full unfiltered suite, zero failures, no "
-                   "new diagnostic - and never an absolute suite count, which drifts with every added test; quote a "
-                   "count only as a counter-example, never as the expected result. The runner records the counts, so the "
+                   "run_criteria, which still runs the check in the candidate tree. Name each criterion's "
+                   "artifact by path plus symbol, content or section; line numbers are hints only because "
+                   "parallel changes move them. An executable criterion's expected states the pass condition "
+                   "- exit 0, the full unfiltered suite, zero failures, no new diagnostic - and never an "
+                   "absolute suite count, which drifts with every added test; quote a count only as a "
+                   "counter-example, never as the expected result. The runner records the counts, so the "
                    "prose never pins one.",
     "plan-tasks": "Return tasks in dependency order: each has key, title, description, criteria "
                   "(nonempty list of issue criterion IDs), touchpoints (list), depends_on (earlier task keys). "
@@ -98,7 +106,9 @@ CONTRACTS = {
                           "title, description and observations: nonempty list of supplied observation IDs), "
                           "stale (array of observation IDs that are stale, duplicate, already fixed or not worth "
                           "doing), and evidence (nonempty text naming what was checked at this revision). Every "
-                          "supplied observation ID appears at most once across promotions and stale; promotion "
+                          "supplied observation ID appears at most once across promotions and stale; omit "
+                          "observations that are neither promoted nor stale so they remain in memory for a later "
+                          "review, and do not list them merely because they were not selected. Promotion "
                           "description carries the evidence and affected paths. Use runner value_threshold as "
                           "the measured overhead floor; no promotion is a valid answer.",
     "review-low-value-candidates": "Return groups (array, possibly empty, of complete work-order groups: each "
@@ -112,6 +122,13 @@ CONTRACTS = {
                    "change to ask the product owner; an external one closes with an explanation to the reporter.",
     "design": "Return design (text): the chosen approach, the alternatives considered with why each was rejected, "
               "and the risks and trade-offs it accepts.",
+    "scan-retrospectives": FINDING_SHAPE + "Scan the published retrospectives: one finding per observed "
+                           "inefficiency or model-usability signal, keyed so a later run over the same "
+                           "retrospective is the same finding. A retrospective field answered none carries no "
+                           "finding.",
+    "compare-actual-to-estimate": FINDING_SHAPE + "Compare what a run cost against the cost band it was "
+                                  "estimated at: one finding per band missed, with the observed cost as "
+                                  "evidence.",
 }
 
 
@@ -366,6 +383,14 @@ def step_context(store, item, pin, observation):
             {k: entry.get(k) for k in ("id", "path", "location", "scenario", "expected", "observed",
                                       "evidence", "severity", "source", "revision", "created", "memory_key")}
             for entry in file_observations(store)]
+    if pin["step"] in ("rank-quality-areas", "file-quality-issue"):
+        from .quality import QualityError, statistics_for_review
+        try:
+            repo = getattr(store, "repo", None)
+            ctx["statistics"] = statistics_for_review(repo) if repo is not None else {
+                "source": None, "areas": [], "heatmap": None}
+        except QualityError:
+            ctx["statistics"] = {"source": None, "areas": [], "heatmap": None}
     if pin["step"] == "review-low-value-candidates":
         ctx["low_value_candidates"] = [
             {"id": row["id"], "title": row["title"], "description": (row.get("description") or "")[:2000],
@@ -741,6 +766,30 @@ def checked_output(pin, item, output, ctx, *, tree=None):
         need(len(set(used)) == len(used), "candidate appears in more than one group")
         output["groups"] = groups
         output["evidence"] = text(output.get("evidence"), "candidate review evidence")
+    elif step in ("scan-retrospectives", "compare-actual-to-estimate"):
+        # Both self-improvement steps share one finding shape, so it is validated here instead of by each
+        # projection. An empty list is a real answer (the run saw nothing worth filing); a malformed entry is
+        # refused by name. The list is bounded, and the free text is bounded, because a retrospective field is
+        # model output that reaches a tracker title and body.
+        findings = seq(output.get("findings") or [], "findings", empty=True)
+        # An explicit 0 is a configuration ("file nothing"), not an absent key: `or 50` would widen it back to
+        # the default bound. Only a missing key takes the default, and a configured value that is not a
+        # non-negative integer (a bool, a numeric string, a float) is refused by name, never coerced.
+        configured = policy.get("finding_limit")
+        limit = 50 if configured is None else configured
+        need(type(limit) is int and limit >= 0, "invalid finding limit")
+        need(len(findings) <= limit, "finding limit")
+        for f in findings:
+            need(isinstance(f, dict), "finding must be an object")
+            for key in ("kind", "step", "key", "title", "body", "evidence"):
+                text(f.get(key), "finding " + key)
+            count = f.get("count", 1)
+            need(isinstance(count, int) and not isinstance(count, bool) and count >= 1,
+                 "invalid finding count")
+            f["count"] = count
+            f["title"] = " ".join(str(f["title"]).split())[:120]
+            f["body"] = str(f["body"])[:1000]
+        output["findings"] = findings
     elif step.startswith("classify"):
         raw = output.get("assessment")
         if not isinstance(raw, dict):
@@ -1109,6 +1158,50 @@ def project(store, iid, run, actor, trace, pin, out):
                     for candidate in group.get("candidates") or []:
                         store.close(candidate, "grouped into " + aid)
                 m["candidate_review"] = {"groups": len(out.get("groups") or []), "run": run}
+            elif step in ("scan-retrospectives", "compare-actual-to-estimate"):
+                # One item per distinct finding, in internal-enhancements. The id derives from the finding's kind
+                # and key, so a later run over the same finding lands on the same item and only moves the
+                # watermark and bumps seen_count instead of filing a duplicate. A replay never reaches this
+                # branch: the step_runs check above skips it, so replaying a trace files nothing new.
+                filed = set()
+                for f in out.get("findings") or []:
+                    fid = derived("sofa-self-improvement", "finding", [f["kind"], f["key"]])
+                    if fid in filed:
+                        continue
+                    filed.add(fid)
+                    # The watermark is this run's ordinal: the item records which run last saw the finding
+                    # without a timestamp a replay could not reproduce.
+                    watermark = len(m.get("step_runs", [])) + 1
+                    # Create first, and read the record only on the store's "already exists" answer (the same
+                    # contract ensure() reads). Reading first would fold a failed read into the StoreError
+                    # channel a missing id answers on, so a finding whose record could not be read would be
+                    # bumped as if it were a repeat. Any other create error is a fault: it fails the step
+                    # instead of being read as a never-filed finding.
+                    try:
+                        store.create(id=fid, title=f["title"], description=f["body"], issue_type="chore",
+                                     external_ref="sofa:finding:" + fid,
+                                     labels=["sofa:q-internal-enhancements"],
+                                     metadata={"sofa": {
+                                         "schema_version": 1, "origin_run": run,
+                                         "producer": "sofa-self-improvement",
+                                         "finding_kind": f["kind"], "step": f["step"],
+                                         "finding_key": f["key"],
+                                         # The evidence grounds the finding, so the filed item carries it. Bounded
+                                         # like the body: it is model output that reaches the tracker record. The
+                                         # repeat arm below never rewrites it.
+                                         "finding_evidence": str(f["evidence"])[:1000],
+                                         "first_run": run, "last_run": run, "watermark": watermark,
+                                         "seen_count": 1}})
+                    except StoreError as exc:
+                        if "already exists" not in str(exc):
+                            raise
+                        prior = store.issue(fid)
+                        # The body is the item's digested source, so a repeat must not rewrite it; the repeat is
+                        # recorded in the metadata the runner owns instead.
+                        seen = prior["metadata"]["sofa"]
+                        seen.update(last_run=run, watermark=watermark,
+                                    seen_count=int(seen.get("seen_count") or 0) + 1)
+                        persist(store, prior)
             elif step.startswith("classify"):
                 a = m["assessment"] = out["assessment"]
                 m["disposition"] = a["disposition"]
