@@ -942,30 +942,33 @@ def _prior_model_session(ledger, state, pin, run, index):
     OpenCode keeps its conversation under the per-session home directory and resumes it by `--session`;
     reusing both lets a timeout/retry continue from the logged context instead of starting blind. Only a
     prior attempt that failed for a model/provider-class reason (not a work-contract correction) is reused.
+
+    The prior-run lookup belongs to the ledger: `diwan.prior_runs_of` asks `ledger.prior_runs(item, step, run)`
+    for already-decoded records newest first (`id`, `error_class`, decoded `pin`), and falls back to the
+    ledger's public transaction only when the handed-in ledger carries no such method.
     """
     from .failure import NON_WORK_CLASSES
+    from diwan import prior_runs_of
+    # The lookup runs inside the ledger package, which owns the runs table, its state literals and the pin
+    # serialization: this coordinator then names none of them, so a schema or state-vocabulary change there
+    # cannot stop a resume without a test noticing.
     try:
-        with ledger.transaction() as db:
-            rows = db.execute(
-                "SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? "
-                "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8",
-                (pin.get("item"), pin.get("step"), run)).fetchall()
+        rows = prior_runs_of(ledger, pin.get("item"), pin.get("step"), run)
     except Exception:  # noqa: BLE001 - a resumed-session lookup is an optimisation, never a dispatch failure
         return None
     resumable = {None, "transient", "interrupted", *NON_WORK_CLASSES}
-    for row in rows:
-        if row["error_class"] not in resumable:
+    for row in rows or ():
+        # A record the ledger could not decode carries no pin and names no resumable session.
+        if not isinstance(row, dict) or row.get("error_class") not in resumable:
             continue
-        try:
-            old = json.loads(row["pin"])
-        except (TypeError, ValueError):
-            continue
+        old = row.get("pin")
         session = old.get("session") if isinstance(old, dict) else None
         if not isinstance(session, str) or not re.fullmatch(r"ses_[A-Za-z0-9_-]+", session):
             continue
-        home = Path(state) / ("home-" + str(row["id"]) + "-" + str(index))
+        prior = row.get("id")
+        home = Path(state) / ("home-" + str(prior) + "-" + str(index))
         if home.is_dir():
-            return session, home, str(row["id"])
+            return session, home, str(prior)
     return None
 
 
