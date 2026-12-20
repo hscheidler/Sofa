@@ -471,7 +471,7 @@ class Store:
         return self.tracker.memory_put(key, text, source=source, links=links)
 
     def forget_memory(self, key):
-        """Remove one memory note (for example an empty file-observation note)."""
+        """Remove one memory note explicitly; file-observation cleanup keeps its note file."""
         return self.tracker.memory_delete(key)
 
     # --- step projection -----------------------------------------------------------------
