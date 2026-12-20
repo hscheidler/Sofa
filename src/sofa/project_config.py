@@ -97,10 +97,10 @@ def route_parallel_caps():
     """
     try:
         rows = gateway_rows()
-        # A wrong-shaped payload is raised here on purpose so it takes the same degrade path as a
-        # raised read error; the loop below stays inside this same boundary.
+        # A payload that parses but is not a list of rows degrades here, before the loop can index
+        # it: the caller's caps.get(alias, 1) fallback needs the empty map, never a TypeError.
         if not isinstance(rows, list):
-            raise ValueError("catalog model_list is not a list of rows")
+            return {}
         caps: dict[str, int] = {}
         # The iteration stays inside the read boundary: a row shape that raises while being
         # unwrapped returns {} like every other unusable catalog state, so the caller's
