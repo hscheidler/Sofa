@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-55680c43020c501544c7089178260c5f",
-  "rev": 71,
+  "rev": 78,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,10 +9,9 @@
   "labels": [
     "sofa:task-sofa-55680c43020c501544c7089178260c5f",
     "sofa:retry:implement.check-build:2",
-    "sofa:deferred:implement.protect-tests:1",
-    "sofa:waiting"
+    "sofa:deferred:implement.protect-tests:1"
   ],
-  "updated": "2026-12-20T02:02:37Z",
+  "updated": "2026-12-20T03:55:52Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -95,7 +94,7 @@
         "tests/sofa/test_process_readme_planning_order_guard.py:1-40",
         "README.md:1-302"
       ],
-      "next_step": "human-gate",
+      "next_step": "referee",
       "released_by": "369f908654554db9ab9a1a5494816d4c",
       "approval_required": false,
       "impl": {
@@ -253,26 +252,30 @@
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 1,
               "diagnostics": [
-                "FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup)",
-                "AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurable for multiple teams and projects. It fixes defects and builds features through Specification driven development. Its input comes from other systems (e.g. issue trackers, requirement databases). Other systems (CI, deployment, operations, customer service, etc.) take over once a code change is merged into the production code base.\\n\\nNote: This project is pre-alpha. It works for me, your mileage will vary.\\n\\n## Difference to other software factories\\n\\nHuman review gates are optional, configure the workflow according to the risk profile of your project. Spec-driven development depending on reviews of design documents and PRs is just as easy as full automation.\\nThe system classifies all work items to prioritize for a balance of customer value and code quality.\\nCost and budget awareness picks the most cost-efficient model for each task.\\nSelf-inspection identifies friction and automatically fixes itself.\\n\\n## What this project does\\n\\nSofa is a software factory for agentic programming. It carries a work item from\\nan issue tracker through classification, deduplication, design, definition of\\ndone and task planning, then implements and verifies each task and merges the\\nresult. Models make the inferential decisions; a thin process runner makes the\\ndeterministic ones - claims, worktrees, checks, gates, budgets and the ledger.\\n\\n[![Sofa workflow overview](docs/design/workflow-overview.svg)](docs/design/workflow-overview.svg)\\n\\nThe [requirements](docs/design/requirements.md) state what the factory must do,\\nand the [process definition](docs/design/process-definition.md) gives the\\nconcrete form: the queues, the step registry, the graphs, the gates and the\\nbudgets. \\n\\n## Why it is useful\\n\\n- **One loop from issue to merged change.** Intake, triage, planning,\\n  implementation, verification and review are configured steps, so an operator\\n  does not drive each one by hand. \\n- **Verification is not optional.** The project\\'s own checks, a per-criterion\\n  verification and an adversarial review run under a different model than the\\n  implementer, and a test that encodes \"done\" cannot be edited by the agent it\\n  verifies.\\n- **Effort follows risk.** A trivial change skips reviewers and gates; a risky\\n  one waits for a human gate, and the budget is spent on the most valuable work\\n  first.\\n- **Nothing is silently dropped.** Work discovered during a step is filed as a\\n  new work item linked to its origin, and every refusal, pause and metered\\n  request leaves a record.\\n- **Self-improving.** The system inspects itself to identify friction and cost\\n  and automatically improve itself.\\n\\n## Getting started\\n\\nSofa installs from a source checkout on Linux, with Python 3.10+ and PyYAML.\\nThe controller needs Git, `unshare` with user/PID namespaces, and OpenCode for\\nmodel workflows; offline source inspection additionally needs Bubblewrap with\\n`--disable-userns`, `prlimit`, `sed` and `awk`.\\n\\n```bash\\npython3 src/install/install.py --prefix \"$HOME/devtools\"\\n```\\n\\nPut the prefix\\'s `bin` on `PATH`, then, in the project to run:\\n\\n```bash\\nsofa init .\\nsofa launch .\\nsofa status .\\n```\\n\\n`sofa init .` proposes a workflow, confirms the local OpenAI-compatible API\\nbase, picks a model from its `/models` inventory and records the decision owner\\nand the step timeout, including 240 seconds for the final answer. `sofa launch .`\\nauthorises processing with that saved\\nbinding, and `sofa status .` reports the workflow, the eligible count, the\\nactive steps, the log path and health. The first-run walkthrough, the log and\\ntranscript locations, the file layout and the classifier pool models are kept in\\nthe [operations runbook](docs/design/process-definition.md#8-operations-runbook).\\n\\n## Contributing\\n\\nEvery change reaches the code base the same way, whoever writes it:\\n\\n- File the work as a work item in `.sofa/issues/`; the pipeline classifies,\\n  deduplicates, designs and plans it, and the plan\\'s tasks carry their own done\\n  criteria as executable checks where possible.\\n- Tests are sensors, not the thing to change: never edit an assertion, delete a\\n  test, add a skip or widen a tolerance to make a check pass - fix the code, and\\n  report a check that cannot pass without weakening it.\\n- Run the project\\'s checks before proposing a change: `python -m ruff check .`,\\n  `python -m mypy src/sofa src/ottoman src/diwan`, and\\n  `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.\\n- Delivery - push, pull request, merge - belongs to the merge step, not to the\\n  change that implements the work.\\n\\nThe [project structure](docs/design/project-structure.md) document says where\\ncode, tests and configuration live.\\n\\n## Support\\n\\n- **A step failed.** Start with `sofa status .`, which names the health, the log\\n  and any active step, then read the controller log and that step\\'s transcript.\\n- **Pause and inspect.** `sofa shutdown .` stops taking new work and names the\\n  active steps; Ctrl-C while waiting (or `--force`) cancels the remaining worker\\n  trees and holds interrupted issues for inspection.\\n- **File what you found.** A defect, an improvement or a diagnostic gap found\\n  while working is filed as a new work item linked to the task and step run it\\n  came from, never fixed silently and never dropped.\\n- **Open questions.** Design gaps are listed under \"Gaps exposed by writing this\\n  down\" in the [process definition](docs/design/process-definition.md).\\n\\n## Who maintains Sofa\\n\\nSofa is maintaining itself. It gives itself feedback about friction and generates tasks for itself.\\nSince that is not yet trustworthy, I\\'m guiding the design of major features.\\n\\n## Install from source\\n\\nOn Linux, run `python3 src/install/install.py --prefix \"$HOME/devtools\"` from the Sofa\\nsource tree using Python 3.10+ with [PyYAML](requirements.txt). Put the\\nprefix\\'s `bin` on `PATH`. The controller requires Git, `unshare`\\nwith user/PID namespaces, and OpenCode for model workflows. Offline source\\ninspection requires Bubblewrap (`bwrap`, with `--disable-userns` support),\\n`prlimit`, `sed`, and an `awk` implementation inside the Linux devcontainer\\n(Debian packages: `bubblewrap`, `util-linux`, `sed`, `git`, and `gawk` or `mawk`).\\nLaunch checks that the isolated shell can run `sed`, `awk` and `git` and redirect to `/dev/null`.\\nIf isolation is unavailable, launch reports the failed check;\\nSofa never falls back to running a command in the live checkout.\\n\\n[Requirements](docs/design/requirements.md) \u00b7 [Process definition](docs/design/process-definition.md) \u00b7\\n[Project structure](docs/design/project-structure.md)\\n'",
+                "ERROR: test_nonempty_args_keep_the_git_argv_and_rc_refusal_format (tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format)",
+                "AttributeError: 'NoneType' object has no attribute '_forbid_force_push'",
+                "ERROR: test_file_not_found_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_file_not_found_error_becomes_refused)",
+                "AttributeError: 'NoneType' object has no attribute '_forbid_force_push'",
+                "ERROR: test_subprocess_error_becomes_refused (tests.sofa.test_worker_git_spawn_failure.SpawnFailureRefusal.test_subprocess_error_becomes_refused)",
+                "AttributeError: 'NoneType' object has no attribute '_forbid_force_push'",
                 "FAIL: test_every_operator_heading_stays_below_the_visitor_block (tests.sofa.test_readme_root_content_guard.RootReadmeVisitorContent.test_every_operator_heading_stays_below_the_visitor_block)",
                 "AssertionError: -1 == -1 : operator heading missing: ## Use it in Chufu",
-                "FAIL: test_c2_five_visitor_headings_lead_the_readme (tests.sofa.test_readme_visitor_guards.ReadmeVisitorGuards.test_c2_five_visitor_headings_lead_the_readme)",
-                "AssertionError: 5 not less than 0 : no section may lead before the five visitor topics",
-                "FAILED (failures=3)",
+                "FAILED (failures=1, errors=3)",
+                "Traceback (most recent call last):",
                 "Traceback (most recent call last):",
                 "Traceback (most recent call last):",
                 "Traceback (most recent call last):"
               ],
               "counts": {
-                "total": 2325,
-                "passed": 2322,
-                "failed": 3
+                "total": 2404,
+                "passed": 2400,
+                "failed": 4
               },
               "failures": [
-                "test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup",
-                "test_every_operator_heading_stays_below_the_visitor_block",
-                "test_c2_five_visitor_headings_lead_the_readme"
+                "test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
+                "test_file_not_found_error_becomes_refused",
+                "test_subprocess_error_becomes_refused",
+                "test_every_operator_heading_stays_below_the_visitor_block"
               ],
               "passed": false
             }
@@ -3241,7 +3244,17 @@
           "32008a09092dc3e2a6c999776a22f00ea2186e720f71f304cf8735025ea953ad"
         ],
         "scope_expansions": [],
-        "guard_failure": "unit-tests: FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup) | AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurab"
+        "guard_failure": "unit-tests: FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup) | AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for lights-out agentic programming, configurab",
+        "referee_rounds": 1,
+        "referee_questions": [
+          "guard_repair_stalled | protect-tests | the guard edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_readme_root_content_guard.py"
+        ],
+        "referee_request": {
+          "kind": "guard_repair_stalled",
+          "reason": "the guard edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_readme_root_content_guard.py",
+          "resume": "protect-tests",
+          "round": 1
+        }
       },
       "step_carry": {
         "adversarial-review": {
@@ -3257,12 +3270,44 @@
         "id": "sofa-2rhdfsv5xxzoknmb",
         "run": "sofa-55680c43020c501544c7089178260c5f",
         "owner": "vscode",
-        "question": "Guard/test repair made no progress for sofa-55680c43020c501544c7089178260c5f; a human must decide. Resume cursor: protect-tests. Last failure: the added guard test failed the checks: unit-tests: FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup) | AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for li",
+        "question": "Guard/test repair made no progress for sofa-55680c43020c501544c7089178260c5f; a human must decide. Resume cursor: protect-tests. Last failure: the guard edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_readme_root_content_guard.py",
         "deadline": "2026-12-27T01:09:44+00:00",
-        "state": "waiting",
+        "state": "superseded",
         "queue": "ready-for-implementation",
-        "resume": "protect-tests"
-      }
+        "resume": "protect-tests",
+        "actor": "sofa-close",
+        "at": "2026-12-20T03:55:52.096948+00:00",
+        "answer": "forwarded to referee"
+      },
+      "decisions": [
+        {
+          "id": "sofa-2rhdfsv5xxzoknmb",
+          "run": "sofa-55680c43020c501544c7089178260c5f",
+          "owner": "vscode",
+          "question": "Guard/test repair made no progress for sofa-55680c43020c501544c7089178260c5f; a human must decide. Resume cursor: protect-tests. Last failure: the added guard test failed the checks: unit-tests: FAIL: test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup (tests.sofa.test_process_definition_runbook_guard.ProcessDefinitionRunbookGuard.test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup) | AssertionError: '## Use it in Chufu' not found in '# Sofa\\n\\nSofa is the Lights-out Software Factory: a software factory for li",
+          "deadline": "2026-12-27T01:09:44+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "protect-tests",
+          "actor": "vscode",
+          "answer": "Approved: origin/main has been merged into the branch. Keep the root README visitor guard, drop any redundant README text edit, and rerun protect-tests.",
+          "at": "2026-12-20T02:39:35.362985+00:00"
+        },
+        {
+          "id": "sofa-2rhdfsv5xxzoknmb",
+          "run": "sofa-55680c43020c501544c7089178260c5f",
+          "owner": "vscode",
+          "question": "Guard/test repair made no progress for sofa-55680c43020c501544c7089178260c5f; a human must decide. Resume cursor: protect-tests. Last failure: the guard edit did not apply: edit preimage is missing or ambiguous: tests/sofa/test_readme_root_content_guard.py",
+          "deadline": "2026-12-27T01:09:44+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "protect-tests",
+          "actor": "sofa-close",
+          "at": "2026-12-20T03:55:52.096948+00:00",
+          "answer": "forwarded to referee"
+        }
+      ],
+      "operator_answer": "Approved: origin/main has been merged into the branch. Keep the root README visitor guard, drop any redundant README text edit, and rerun protect-tests."
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_readme_root_content_guard -v -> RootReadmeVisitorContent: 5 visitor headings present, agent-facing sections absent\nrg -n '^#{1,3} (Getting started|Contributing|Support|What this project does|Why)' README.md and assert ordering visitor topics first -> five visitor topics as markdown headings at top of README.md\nPYTHONPATH=src python -m unittest tests.sofa.test_process_readme_planning_order_guard -v -> green before and after; guards config/process/README.md, not root README\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 1600 tests pass, 0 failures; only C1 changes from red to green\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> exit 0 both, no new diagnostic",

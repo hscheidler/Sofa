@@ -1,16 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-88d7a110d2ee1983d2a98e1f811502ca",
-  "rev": 59,
+  "rev": 70,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-88d7a110d2ee1983d2a98e1f811502ca",
-    "sofa:waiting"
+    "sofa:task-sofa-88d7a110d2ee1983d2a98e1f811502ca"
   ],
-  "updated": "2026-12-20T02:28:06Z",
+  "updated": "2026-12-20T03:55:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -43,36 +42,36 @@
       "done_criteria": [
         {
           "artifact": "notes in this step; recheck with `ls .sofa/memory` + unicodedata over names",
-          "check": "checklist: recount .sofa/memory keys and flag non-NFC forms",
+          "check": "python -c \"import pathlib,unicodedata,sys; bad=[p.stem for p in pathlib.Path('.sofa/memory').glob('*.md') if p.stem != unicodedata.normalize('NFC', p.stem)]; print(bad); sys.exit(1 if bad else 0)\"",
           "expected": "every existing key already NFC; no rename migration needed",
           "id": "c1-no-memory-key-migration",
-          "kind": "checklist",
+          "kind": "executable",
           "revision": "62ffdcc650d94d7f4b94a2e41f0bdae5a6139648"
         },
         {
           "artifact": "tests/ottoman/test_store.py",
-          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip",
           "expected": "exit 0; create/get/list/update return NFC title and body byte-equal to NFC input; decomposed cafe+U+0301 input stores as cafe+U+00E9",
           "id": "c2-issue-round-trip",
           "kind": "executable"
         },
         {
           "artifact": "tests/ottoman/test_store.py",
-          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_memory_round_trip_and_key_normalisation",
           "expected": "exit 0; memory_put/memory_get return non-ASCII text byte-equal; decomposed key resolves to same note as NFC key; one file memory/<NFC>.md",
           "id": "c3-memory-round-trip",
           "kind": "executable"
         },
         {
           "artifact": "tests/ottoman/test_store.py",
-          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_key_cannot_escape_memory_dir",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_memory_key_cannot_escape_memory_dir",
           "expected": "exit 0; memory_put('../escape'), 'a/b', '' and '..' raise IssueError and write nothing outside .sofa/memory",
           "id": "c4-memory-key-contained",
           "kind": "executable"
         },
         {
           "artifact": "tests/ottoman/test_store.py, tests/sofa/test_storage.py",
-          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store TrackerTests.test_memory tests.sofa.test_storage MemoryTests",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_memory tests.sofa.test_storage.MemoryTests.test_a_note_reports_its_links_and_the_reverse",
           "expected": "exit 0; ASCII memory keys, memory_search ordering and links unchanged",
           "id": "c9-existing-memory-guard",
           "kind": "executable"
@@ -91,7 +90,7 @@
         "src/ottoman/store.py:356-361 memory_get",
         "tests/ottoman/test_store.py"
       ],
-      "next_step": "human-gate",
+      "next_step": "referee",
       "released_by": "98f5777df5e04949ad9343f147a99831",
       "approval_required": false,
       "impl": {
@@ -2537,39 +2536,47 @@
           "records": {
             "c2-issue-round-trip": {
               "id": "c2-issue-round-trip",
-              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip",
-              "exit": 1,
-              "output": ".......................................................................E\n======================================================================\nERROR: UnicodeTests (unittest.loader._FailedTest.UnicodeTests)\n----------------------------------------------------------------------\nImportError: Failed to import test module: UnicodeTests\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\nModuleNotFoundError: No module named 'UnicodeTests'\n\n\n----------------------------------------------------------------------\nRan 72 tests in 2.679s\n\nFAILED (errors=1)\n",
+              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.006s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
             },
             "c3-memory-round-trip": {
               "id": "c3-memory-round-trip",
-              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation",
-              "exit": 1,
-              "output": ".......................................................................E\n======================================================================\nERROR: UnicodeTests (unittest.loader._FailedTest.UnicodeTests)\n----------------------------------------------------------------------\nImportError: Failed to import test module: UnicodeTests\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\nModuleNotFoundError: No module named 'UnicodeTests'\n\n\n----------------------------------------------------------------------\nRan 72 tests in 2.799s\n\nFAILED (errors=1)\n",
+              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_memory_round_trip_and_key_normalisation",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.002s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
             },
             "c4-memory-key-contained": {
               "id": "c4-memory-key-contained",
-              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_key_cannot_escape_memory_dir",
-              "exit": 1,
-              "output": ".......................................................................E\n======================================================================\nERROR: UnicodeTests (unittest.loader._FailedTest.UnicodeTests)\n----------------------------------------------------------------------\nImportError: Failed to import test module: UnicodeTests\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\nModuleNotFoundError: No module named 'UnicodeTests'\n\n\n----------------------------------------------------------------------\nRan 72 tests in 2.741s\n\nFAILED (errors=1)\n",
+              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_memory_key_cannot_escape_memory_dir",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
             },
             "c9-existing-memory-guard": {
               "id": "c9-existing-memory-guard",
-              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store TrackerTests.test_memory tests.sofa.test_storage MemoryTests",
-              "exit": 1,
-              "output": ".......................................................................E.............E\n======================================================================\nERROR: TrackerTests (unittest.loader._FailedTest.TrackerTests)\n----------------------------------------------------------------------\nImportError: Failed to import test module: TrackerTests\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\nModuleNotFoundError: No module named 'TrackerTests'\n\n\n======================================================================\nERROR: MemoryTests (unittest.loader._FailedTest.MemoryTests)\n----------------------------------------------------------------------\nImportError: Failed to import test module: MemoryTests\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\nModuleNotFoundError: No module named 'MemoryTests'\n\n\n----------------------------------------------------------------------\nRan 86 tests in 2.722s\n\nFAILED (errors=2)\n",
+              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_memory tests.sofa.test_storage.MemoryTests.test_a_note_reports_its_links_and_the_reverse",
+              "exit": 0,
+              "output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.004s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
+            },
+            "c1-no-memory-key-migration": {
+              "id": "c1-no-memory-key-migration",
+              "command": "python -c \"import pathlib,unicodedata,sys; bad=[p.stem for p in pathlib.Path('.sofa/memory').glob('*.md') if p.stem != unicodedata.normalize('NFC', p.stem)]; print(bad); sys.exit(1 if bad else 0)\"",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
             }
           }
         },
@@ -2734,52 +2741,50 @@
             {
               "id": "c1-no-memory-key-migration",
               "verdict": "unverifiable",
-              "evidence": "kind=checklist; artifact='notes in this step; recheck with `ls .sofa/memory` + unicodedata over names'; runner executed no recount and supplied no .sofa/memory listing, so the data-side promise 'every existing key already NFC; no rename migration needed' has no executed evidence. Missing evidence: an executed listing of existing memory keys at the workspace with each name classified by unicodedata NFC round-trip. Code-side half only is proven: guard differential proof pass for tests.ottoman.test_store.UnicodeTests.test_memory_keys_on_disk_are_all_nfc_no_migration (red at base 7b8e40d, green at head fe8e7024). Fix to make verifiable: rebind c1 with an executable check (enumerate .sofa/memory/*.md stems, assert each == unicodedata.normalize('NFC', stem)) and execute it."
+              "evidence": "Bound check not executed: criterion record status 'not-run', reason 'no shell command to run: check is empty or prose, a human must confirm it'. No executed evidence for the data-side claim 'every existing .sofa/memory key already NFC; no rename migration needed'. Guard case tests.ottoman.test_store.UnicodeTests.test_memory_keys_on_disk_are_all_nfc_no_migration is a proven sensor (differential proof pass: case failed with implementation reverted to base 7b8e40d) but pins only the write-path invariant \u2014 every key the write path lands on disk is NFC, reads resolve without renaming; guards block itself states the data-side half (actual .sofa/memory contents) stays the checklist's own ls+unicodedata recount. Missing evidence: executed recount over workspace .sofa/memory at verified head fe8e7024. Exact change to pass: runner executes the bound recount command (unicodedata.normalize('NFC', p.stem) over .sofa/memory) and records exit 0 with empty bad list, or a person confirms the recount. Criterion not verified as met, so not met: round fails; rewrite c1 with a bound check the runner executes."
             },
             {
               "id": "c2-issue-round-trip",
-              "verdict": "fail",
-              "evidence": "Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip` exited 1 at head fe8e7024, so the expected 'exit 0' is not met and pass is refused against the nonzero record. Record output names the sole error: unittest.loader._FailedTest UnicodeTests, ModuleNotFoundError: No module named 'UnicodeTests' \u2014 the check passes the case name as a second positional token, which unittest treats as a module to import; the bound case is never selected by its own name. The record's own module-load arm ran tests.ottoman.test_store green (71 passed, single E = the placeholder; output 'Ran 72 tests ... FAILED (errors=1)'), the case is in the runner inventory at head, and the full suite is green (2190/2190), so the store behavior is corroborated and the differential guard proof (red at base 7b8e40d) stands. Exact change that makes it pass: rebind the check to the fully qualified dotted name `PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip` and re-execute to exit 0."
+              "verdict": "pass",
+              "evidence": "Executed record exit 0, output 'Ran 1 test ... OK', bound at head fe8e7024. Case tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip in collected inventory; full unfiltered suite 2190/2190 green. Guard differential proof pass: case failed with implementation reverted to base 7b8e40d, green at head. Diff matches criterion: create() uses _nfc((title or '').strip()) after strip; update() MASTER_KEYS set loop applies _nfc to str title/body (src/ottoman/store.py). Red before change, green after, fails for this defect per guard."
             },
             {
               "id": "c3-memory-round-trip",
-              "verdict": "fail",
-              "evidence": "Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation` exited 1 at head; sole error is the loader placeholder 'No module named UnicodeTests' from the space-separated second token, so the expected 'exit 0' is not met and pass is refused against the nonzero record. The record's module-load arm ran the case green (71 passed, errors=1 placeholder only), the case is in the inventory at head, full suite 2190/2190, differential guard proof red at base 7b8e40d. Exact change that makes it pass: rebind to `tests.ottoman.test_store.UnicodeTests.test_memory_round_trip_and_key_normalisation` (single dotted name) and re-execute to exit 0."
+              "verdict": "pass",
+              "evidence": "Executed record exit 0, 'Ran 1 test ... OK', head fe8e7024. Case tests.ottoman.test_store.UnicodeTests.test_memory_round_trip_and_key_normalisation in inventory; suite 2190/2190 green. Guard differential proof pass (red at base: decomposed key wrote second file with decomposed front key/text; green at head). Diff matches: memory_put computes key = _memory_key(key), front['key'] stores NFC name, text normalized (src/ottoman/store.py)."
             },
             {
               "id": "c4-memory-key-contained",
-              "verdict": "fail",
-              "evidence": "Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_key_cannot_escape_memory_dir` exited 1 at head; sole error is the loader placeholder 'No module named UnicodeTests' \u2014 the bound case is never selected, so the expected 'exit 0' is not met and pass is refused against the nonzero record. Record's module-load arm green (71 passed, placeholder only), case in inventory at head, full suite 2190/2190, differential guard proof red at base 7b8e40d (memory_dir/../escape.md written at base, refused at head). Exact change that makes it pass: rebind to `tests.ottoman.test_store.UnicodeTests.test_memory_key_cannot_escape_memory_dir` (single dotted name) and re-execute to exit 0."
+              "verdict": "pass",
+              "evidence": "Executed record exit 0, 'Ran 1 test ... OK', head fe8e7024. Case tests.ottoman.test_store.UnicodeTests.test_memory_key_cannot_escape_memory_dir in inventory; suite green. Guard differential proof pass (red at base: '../escape' resolved and wrote memory_dir/../escape.md; green at head). Diff matches: _memory_key rejects '', '.', '..', separators, traversal, backslash, NUL, controls, len>128, Path(name).name != name; gates memory_put, memory_get, memory_delete."
             },
             {
               "id": "c9-existing-memory-guard",
-              "verdict": "fail",
-              "evidence": "Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store TrackerTests.test_memory tests.sofa.test_storage MemoryTests` exited 1 at head, so the expected 'exit 0' is not met and pass is refused against the nonzero record. Record output: two loader placeholders \u2014 'No module named TrackerTests' and 'No module named MemoryTests' ('Ran 86 tests ... FAILED (errors=2)') \u2014 both from bare class tokens treated as module names; the real bound cases ran green inside the module-load arms (TrackerTests.test_memory within tests.ottoman.test_store, MemoryTests.test_a_note_reports_its_links_and_the_reverse within tests.sofa.test_storage). Mutation proof for the guard passed (key='mangled-'+_memory_key(key) at src/ottoman/store.py makes TrackerTests.test_memory fail on its own assertion), so the guard is a sensor. Exact change that makes it pass: rebind to fully qualified dotted names `tests.ottoman.test_store.TrackerTests.test_memory tests.sofa.test_storage.MemoryTests.test_a_note_reports_its_links_and_the_reverse` and re-execute to exit 0."
+              "verdict": "pass",
+              "evidence": "Executed record exit 0, 'Ran 2 tests ... OK', binding tests.ottoman.test_store.TrackerTests.test_memory and tests.sofa.test_storage.MemoryTests.test_a_note_reports_its_links_and_the_reverse; both cases in inventory; suite green. Guard proof method mutation, proof pass: mutation memory_put key='mangled-'+_memory_key(key) at head made TrackerTests.test_memory fail on its own assertion. Diff leaves TrackerTests.test_memory and the MemoryTests case untouched; ASCII keys, memory_search ordering and links unchanged."
             }
           ],
           "retrospective": {
-            "fit": "right-sized; five criteria, records readable in one pass",
-            "missing": "no executed record for c1 checklist; no way to run the corrected dotted-name command myself",
-            "wanted": "bound checks pre-validated for unittest CLI grammar (dotted names only) before execution",
-            "cost": "reading; re-deriving that the nonzero exits are loader placeholders, not case failures",
-            "friction": "none beyond the malformed check strings themselves",
+            "fit": "Right-sized: five criteria, one diff, records and guards read in one sitting.",
+            "missing": "No executed record for c1's bound recount; runner classified a populated python -c command as prose, so the data-side claim carries no evidence.",
+            "wanted": "Runner executes c1's bound python -c recount over .sofa/memory at the verified head and records the result.",
+            "cost": "Effort went to reading src/ottoman/store.py diff, UnicodeTests guards, criterion records, inventory membership; no re-runs possible (no shell).",
+            "friction": "c1 record reason ('check is empty or prose') contradicts its populated command field; treated the not-run reason as final word.",
             "cheaper": "unsure",
-            "notes": "Every bound check shared one defect: space-separated unittest names. Diff otherwise matches the promised design; suite delta is exactly the four new guards."
+            "notes": "Diagnostics compared on identical commands: lint and types exit 0, empty diagnostics at baseline and head; unfiltered suite 2186/2186 baseline -> 2190/2190 head (+4 new UnicodeTests cases); no new diagnostic. Design promise 'no format change' held: _dump_master allow_unicode=True, master/memory I/O utf-8 untouched by diff."
           },
           "handover": {
-            "done": "integrity sensors-intact: only existing-test edit is the declared-import set in TrackerTests.test_the_store_module_declares_no_new_dependency (+unicodedata), covered by recorded scope_expansions with reason, assertion unchanged; diff otherwise src/ottoman/store.py (_nfc, _memory_key, create/update/memory_put/memory_get/memory_delete gates) plus new UnicodeTests class. Diagnostics: lint 0, mypy 0, 2190/2190 at head vs 2186/2186 at base, no new diagnostic. Guard proofs pass: differential red-at-base for c1/c2/c3/c4 guards, mutation proof for TrackerTests.test_memory.",
-            "remains": "c1 unverifiable \u2014 needs an executed recount of existing .sofa/memory keys (no runner record, no shell here). c2/c3/c4/c9 fail on their bound checks only: every recorded command exits 1 because the case name is passed as a second unittest token, yielding ModuleNotFoundError placeholders ('No module named UnicodeTests'/'TrackerTests'/'MemoryTests'); the named cases themselves are in the head inventory and ran green inside the records' module-load arms and in the full suite. Store code shows no failing behavior.",
-            "next": "rebind each failed criterion's check to fully qualified dotted names \u2014 e.g. PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip \u2014 execute to exit 0, and give c1 an executable recount of .sofa/memory stems against unicodedata.normalize('NFC', stem).",
-            "decided": "fail (not pass) for c2/c3/c4/c9: a pass contradicting a recorded nonzero exit is refused, even though the record's own output shows the failure is the check grammar, not the store; fail (not unverifiable) because the missing exit-0 evidence is producible by re-running a corrected command. unverifiable (not pass) for c1: no executed record and no workspace listing supplied; per skill, an unexecuted checklist criterion is unverifiable and the round fails. integrity sensors-intact: the protected-guard edit is a documented scope expansion with preserved coverage (guard still rejects every import outside the set), not a silent weakening.",
-            "invariants": "do not weaken or delete TrackerTests.test_memory, MemoryTests.test_a_note_reports_its_links_and_the_reverse, or the declared-import guard; keep unittest check strings as single dotted names; _dump_master allow_unicode and utf-8 I/O unchanged; full suite command stays unfiltered.",
-            "verified": "criteria c2/c3/c4/c9 judged from executed records (exit 1 each, loader placeholder named in output); inventory at head fe8e7024 lists all four UnicodeTests cases; full-suite and lint/mypy results compared against baseline.",
-            "assumed": "that no UnicodeTests case fails for its own assertion \u2014 inferred from errors counts (single E = placeholder in c2/c3/c4 records; two Es = placeholders in c9 record) plus the 2190/2190 full-suite result, not from a per-case green record"
-          },
-          "scope": "both diff files are touchpoints: src/ottoman/store.py and tests/ottoman/test_store.py; cited ranges are hints \u2014 actual edits sit at import block, _nfc/_memory_key helpers, create title, update set loop, memory_put, memory_get, plus memory_delete gated with the same _memory_key (same file/component, same memory-key concern). tests/ottoman/test_store.py covered by recorded scope_expansions at protect-tests.",
-          "diagnostics": "baseline 7b8e40d: lint 0, mypy 0, 2186/2186 passed. head fe8e7024: lint 0, mypy 0, 2190/2190 passed (+4 = the four new UnicodeTests guards); same three commands, no new diagnostic, suite green unfiltered."
+            "done": "Verify-done run for sofa-88d7a110d2ee1983d2a98e1f811502ca at head fe8e7024. c2-issue-round-trip, c3-memory-round-trip, c4-memory-key-contained, c9-existing-memory-guard: pass on executed records. Integrity sensors-intact.",
+            "remains": "c1-no-memory-key-migration unverifiable: round fails. Criterion needs an executed recount of .sofa/memory or human confirmation; then rewrite c1 with a bound check the runner executes.",
+            "next": "Run c1's bound check over .sofa/memory (unicodedata NFC comparison of stems) at verified head fe8e7024; record exit 0 with empty bad list.",
+            "decided": "c1 unverifiable, not pass: criterion record not-run ('a human must confirm it') is the only evidence for the data-side claim; guard case covers write-path invariant only. Rejected: counting the green guard case as c1 proof. c2-c4/c9 pass only on executed records; rejected: declarative claims as evidence.",
+            "invariants": "Protected path tests/ottoman/test_store.py edits limited to scope_expansions declared-set line (+unicodedata) and new UnicodeTests class; TrackerTests.test_memory unchanged; full suite unfiltered: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; lint python -m ruff check .; types python -m mypy src/sofa src/ottoman src/diwan.",
+            "verified": "Read executed records: c2/c3/c4 exit 0 one test each, c9 exit 0 two tests, all at head fe8e7024; suite 2190/2190, lint/types exit 0, no new diagnostic vs baseline 2186/2186; guard proofs bound to fe8e7024.",
+            "assumed": "c1 data-side claim (existing .sofa/memory keys all NFC) unverified; no repo state read beyond supplied sources, diff, records, inventory."
+          }
         },
         "corrections": 4,
-        "referee_rounds": 2,
+        "referee_rounds": 3,
         "referee_history": [
           {
             "round": 1,
@@ -2802,20 +2807,61 @@
             "at": "2026-12-20T01:27:01Z"
           }
         ],
-        "last_correction": "verify-done failed: c1-no-memory-key-migration unverifiable: kind=checklist; artifact='notes in this step; recheck with `ls .sofa/memory` + unicodedata over names'; runner executed no recount and supplied no .sofa/memory listing, so the data-side promise 'every existing key already NFC; no rename migration needed' has no executed evidence. Missing evidence: an executed listing of existing memory keys at the workspace with each name classified by unicodedata NFC round-trip. Code-side half only is proven: guard differential proof pass for tests.ottoman.test | c2-issue-round-trip fail: Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip` exited 1 at head fe8e7024, so the expected 'exit 0' is not met and pass is refused against the nonzero record. Record output names the sole error: unittest.loader._FailedTest UnicodeTests, ModuleNotFoundError: No module named 'UnicodeTests' \u2014 the check passes the case name as a second positional token, which unittest treats as a module to import; the bound case is never s | c3-memory-round-trip fail: Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation` exited 1 at head; sole error is the loader placeholder 'No module named UnicodeTests' from the space-separated second token, so the expected 'exit 0' is not met and pass is refused against the nonzero record. The record's module-load arm ran the "
+        "last_correction": "verify-done failed: c1-no-memory-key-migration unverifiable: kind=checklist; artifact='notes in this step; recheck with `ls .sofa/memory` + unicodedata over names'; runner executed no recount and supplied no .sofa/memory listing, so the data-side promise 'every existing key already NFC; no rename migration needed' has no executed evidence. Missing evidence: an executed listing of existing memory keys at the workspace with each name classified by unicodedata NFC round-trip. Code-side half only is proven: guard differential proof pass for tests.ottoman.test | c2-issue-round-trip fail: Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip` exited 1 at head fe8e7024, so the expected 'exit 0' is not met and pass is refused against the nonzero record. Record output names the sole error: unittest.loader._FailedTest UnicodeTests, ModuleNotFoundError: No module named 'UnicodeTests' \u2014 the check passes the case name as a second positional token, which unittest treats as a module to import; the bound case is never s | c3-memory-round-trip fail: Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation` exited 1 at head; sole error is the loader placeholder 'No module named UnicodeTests' from the space-separated second token, so the expected 'exit 0' is not met and pass is refused against the nonzero record. The record's module-load arm ran the ",
+        "referee_questions": [
+          "unverifiable_criteria | verify-done | verify-done failed: c1-no-memory-key-migration unverifiable: kind=checklist; artifact='notes in this step; recheck with `ls .sofa/memory` + unicodedata over names'; runner executed no recount and supplied no .sofa/memory listing, so the data-side promise 'every existing key already nfc; no rename migration needed' has no executed evidence. missing evidence: an executed listing of existing memory keys at the workspace with each name classified by unicodedata nfc round-trip. code-side half only is proven: guard differential proof pass for tests.ottoman.test | c2-issue-round-trip fail: recorded check `pythonpath=src python -m unittest tests.ottoman.test_store unicodetests.test_issue_title_body_nfc_round_trip` exited 1 at head fe8e7024, so the expected 'exit 0' is not met and pass is refused against the nonzero record. record output names the sole error: unittest.loader._failedtest unicodetests, modulenotfounderror: no module named 'unicodetests' \u2014 the check passes the case name as a second positional token, which unittest treats as a module to import; the bound case is never s | c3-memory-round-trip fail: recorded check `pythonpath=src python -m unittest tests.ottoman.test_store unicodetests.test_memory_round_trip_and_key_normalisation` exited 1 at head; sole error is the loader placeholder 'no module named unicodetests' from the space-separated second token, so the expected 'exit 0' is not met and pass is refused against the nonzero record. the record's module-load arm ran the"
+        ],
+        "referee_request": {
+          "kind": "unverifiable_criteria",
+          "reason": "verify-done failed: c1-no-memory-key-migration unverifiable: kind=checklist; artifact='notes in this step; recheck with `ls .sofa/memory` + unicodedata over names'; runner executed no recount and supplied no .sofa/memory listing, so the data-side promise 'every existing key already NFC; no rename migration needed' has no executed evidence. Missing evidence: an executed listing of existing memory keys at the workspace with each name classified by unicodedata NFC round-trip. Code-side half only is proven: guard differential proof pass for tests.ottoman.test | c2-issue-round-trip fail: Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip` exited 1 at head fe8e7024, so the expected 'exit 0' is not met and pass is refused against the nonzero record. Record output names the sole error: unittest.loader._FailedTest UnicodeTests, ModuleNotFoundError: No module named 'UnicodeTests' \u2014 the check passes the case name as a second positional token, which unittest treats as a module to import; the bound case is never s | c3-memory-round-trip fail: Recorded check `PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation` exited 1 at head; sole error is the loader placeholder 'No module named UnicodeTests' from the space-separated second token, so the expected 'exit 0' is not met and pass is refused against the nonzero record. The record's module-load arm ran the ",
+          "resume": "verify-done",
+          "round": 3
+        }
       },
       "decision": {
-        "id": "sofa-w5eaf36jmdfaaw3y",
+        "id": "sofa-4zcxceykdc64s2qg",
         "run": "sofa-88d7a110d2ee1983d2a98e1f811502ca",
         "owner": "vscode",
-        "question": "Referee requests an operator decision for sofa-88d7a110d2ee1983d2a98e1f811502ca. Needed input: Repair the task's own criteria before re-verification: rebind c2/c3/c4 to single dotted unittest selectors (PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip, tests.ottoman.test_store.UnicodeTests.test_memory_round_trip_and_key_normalisation, tests.ottoman.test_store.UnicodeTests.test_memory_key_cannot_escape_memory_dir), c9 to 'PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_memory tests.sofa.test_storage.MemoryTests.test_a_note_reports_its_links_and_the_reverse', and re-author c1 as an executable check listing .sofa/memory/*.md stems and exiting nonzero unless each equals unicodedata.normalize('NFC', stem); then re-run verify-done \u2014 source at head fe8e7024 is already green and needs no change.. Root cause: Criteria authoring defect, not code. c2/c3/c4/c9 check strings split unittest selector at space ('tests.ottoman.test_store UnicodeTests.test_...'), so unittest imports top-level module 'UnicodeTests'/'TrackerTests'/'MemoryTests' -> ModuleNotFoundError placeholder -> exit 1 -> pass refused against nonzero record. Behavior green: head fe8e7024 lint 0, mypy 0, full suite 2190/2190 unfiltered; guard proofs pass (differential c1-c4, mutation c9 at src/ottoman/store.py memory_put). Round-1 referee retry ordered exact rebind to dotted selectors plus c1 executable recount; round-2 record shows criteria byte-unchanged, same malformed strings, same loader errors -> implement/verify loop cannot rebind . Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
-        "deadline": "2026-12-27T01:29:42+00:00",
-        "state": "waiting",
+        "question": "Criterion verification is unverifiable for sofa-88d7a110d2ee1983d2a98e1f811502ca: verify-done failed: c1-no-memory-key-migration unverifiable: Bound check not executed: criterion record status 'not-run', reason 'no shell command to run: check is empty or prose, a human must confirm it'. No executed evidence for the data-side claim 'every existing .sofa/memory key already NFC; no rename migration needed'. Guard case tests.ottoman.test_store.UnicodeTests.test_memory_keys_on_disk_are_all_nfc_no_migration is a proven sensor (differential proof pass: case failed with implementation reverted to base 7b8e40d) but pins only the write-path inva. Provide the missing evidence or operator direction, then approve to resume verify-done, or deny to park the task.",
+        "deadline": "2026-12-27T02:50:56+00:00",
+        "state": "superseded",
         "queue": "ready-for-implementation",
-        "resume": "implement"
-      }
+        "resume": "verify-done",
+        "actor": "sofa-close",
+        "at": "2026-12-20T03:55:53.728056+00:00",
+        "answer": "forwarded to referee"
+      },
+      "decisions": [
+        {
+          "id": "sofa-w5eaf36jmdfaaw3y",
+          "run": "sofa-88d7a110d2ee1983d2a98e1f811502ca",
+          "owner": "vscode",
+          "question": "Referee requests an operator decision for sofa-88d7a110d2ee1983d2a98e1f811502ca. Needed input: Repair the task's own criteria before re-verification: rebind c2/c3/c4 to single dotted unittest selectors (PYTHONPATH=src python -m unittest tests.ottoman.test_store.UnicodeTests.test_issue_title_body_nfc_round_trip, tests.ottoman.test_store.UnicodeTests.test_memory_round_trip_and_key_normalisation, tests.ottoman.test_store.UnicodeTests.test_memory_key_cannot_escape_memory_dir), c9 to 'PYTHONPATH=src python -m unittest tests.ottoman.test_store.TrackerTests.test_memory tests.sofa.test_storage.MemoryTests.test_a_note_reports_its_links_and_the_reverse', and re-author c1 as an executable check listing .sofa/memory/*.md stems and exiting nonzero unless each equals unicodedata.normalize('NFC', stem); then re-run verify-done \u2014 source at head fe8e7024 is already green and needs no change.. Root cause: Criteria authoring defect, not code. c2/c3/c4/c9 check strings split unittest selector at space ('tests.ottoman.test_store UnicodeTests.test_...'), so unittest imports top-level module 'UnicodeTests'/'TrackerTests'/'MemoryTests' -> ModuleNotFoundError placeholder -> exit 1 -> pass refused against nonzero record. Behavior green: head fe8e7024 lint 0, mypy 0, full suite 2190/2190 unfiltered; guard proofs pass (differential c1-c4, mutation c9 at src/ottoman/store.py memory_put). Round-1 referee retry ordered exact rebind to dotted selectors plus c1 executable recount; round-2 record shows criteria byte-unchanged, same malformed strings, same loader errors -> implement/verify loop cannot rebind . Resume cursor: implement. Approve with the needed input to resume this step, or deny to park the task.",
+          "deadline": "2026-12-27T01:29:42+00:00",
+          "state": "approved",
+          "queue": "ready-for-implementation",
+          "resume": "check-build",
+          "actor": "vscode",
+          "answer": "Approved: implement the criteria repair. Rebinds c2/c3/c4/c9 to dotted unittest selectors and re-authors c1 as an executable NFC memory-key recount; source is already green. Execute check-build and continue verification.",
+          "at": "2026-12-20T02:45:40.095629+00:00"
+        },
+        {
+          "id": "sofa-4zcxceykdc64s2qg",
+          "run": "sofa-88d7a110d2ee1983d2a98e1f811502ca",
+          "owner": "vscode",
+          "question": "Criterion verification is unverifiable for sofa-88d7a110d2ee1983d2a98e1f811502ca: verify-done failed: c1-no-memory-key-migration unverifiable: Bound check not executed: criterion record status 'not-run', reason 'no shell command to run: check is empty or prose, a human must confirm it'. No executed evidence for the data-side claim 'every existing .sofa/memory key already NFC; no rename migration needed'. Guard case tests.ottoman.test_store.UnicodeTests.test_memory_keys_on_disk_are_all_nfc_no_migration is a proven sensor (differential proof pass: case failed with implementation reverted to base 7b8e40d) but pins only the write-path inva. Provide the missing evidence or operator direction, then approve to resume verify-done, or deny to park the task.",
+          "deadline": "2026-12-27T02:50:56+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "verify-done",
+          "actor": "sofa-close",
+          "at": "2026-12-20T03:55:53.728056+00:00",
+          "answer": "forwarded to referee"
+        }
+      ],
+      "operator_answer": "Approved: implement the criteria repair. Rebinds c2/c3/c4/c9 to dotted unittest selectors and re-authors c1 as an executable NFC memory-key recount; source is already green. Execute check-build and continue verification."
     }
   },
   "acceptance_criteria": "checklist: recount .sofa/memory keys and flag non-NFC forms -> every existing key already NFC; no rename migration needed\nPYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip -> exit 0; create/get/list/update return NFC title and body byte-equal to NFC input; decomposed cafe+U+0301 input stores as cafe+U+00E9\nPYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation -> exit 0; memory_put/memory_get return non-ASCII text byte-equal; decomposed key resolves to same note as NFC key; one file memory/<NFC>.md\nPYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_key_cannot_escape_memory_dir -> exit 0; memory_put('../escape'), 'a/b', '' and '..' raise IssueError and write nothing outside .sofa/memory\nPYTHONPATH=src python -m unittest tests.ottoman.test_store TrackerTests.test_memory tests.sofa.test_storage MemoryTests -> exit 0; ASCII memory keys, memory_search ordering and links unchanged",
-  "master_sha256": "17bb27e21402b7aed46ea40b9aa95a3abc987a4005b7906ae532244e31ecb0a1"
+  "master_sha256": "ba55a1fd9d12ae5484b8c5604e36117214f19c6291b810338bba6af960433f14"
 }

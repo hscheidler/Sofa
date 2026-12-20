@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-e48fb9ad0b0543e3319b92dda7e6ffa8",
-  "rev": 48,
-  "status": "open",
-  "assignee": null,
+  "rev": 77,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "aa2abdd05a484c40479b4ad3",
-    "expires": 1797736619.8879783
+    "token": "1ab3cb31c977bf6fac258b7d",
+    "expires": 1797744213.0595644
   },
   "priority": 3,
   "labels": [
@@ -15,7 +15,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-20T02:19:07Z",
+  "updated": "2026-12-20T04:23:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1841,8 +1841,8 @@
             "criterion": "C6-rejected-head-recoverable",
             "path": "tests/sofa/test_promote.py",
             "case": "RejectedHeadSurvivabilityTests.test_a_failed_publish_after_the_reset_keeps_the_rejected_record",
-            "wrong_change": "merge()/finish_rejected_reset() consumes the reject record on re-entry: impl['merge_conflict'] cleared right after the pending reset completes, before the checks and a successful publish, so a checks-failed merge re-entry returns to implement with durable rejected_head gone; a later re-entry cannot recover",
-            "evidence": "Drives real Promoter.merge re-entry fixture (reject record outcome=rejected, rejected_head=OURS0, theirs=THEIRS0, paths). Reset completes via git fake; run_checks stubbed failing. Asserts return 'implement' AND outcome/rejected_head/theirs/paths intact. Passes at head c83c4346; runner mutation proof: fails under the premature clear (method=mutation, proof=pass).",
+            "wrong_change": "merge()/finish_rejected_reset() consumes the reject record on re-entry: impl['merge_conflict'] cleared right after the pending reset completes, before the checks and a successful publish, so a checks-failed re-entry returns to implement with durable rejected_head gone and a later re-entry cannot recover",
+            "evidence": "Drives the real Promoter.merge re-entry fixture (outcome=rejected, rejected_head=OURS0, theirs=THEIRS0, paths=[src/sofa/x.py], round=1); finish_rejected_reset completes via the git fake, run_checks stubbed failing. Asserts return 'implement' AND outcome/rejected_head/theirs/paths intact. Green at head c83c4346 (1460/1460 per supplied checks). Under the mutation the record is empty and mc.get('outcome') returns None, so the case fails on its own assertEqual. Write-ahead ordering of the reject record stays pinned by the existing inventory case MergeConflictTests.test_the_reject_record_is_persisted_before_the_worktree_reset.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "        self.log(\"implement.merge_conflict_reset_resumed\", head=head)",
@@ -1853,8 +1853,8 @@
             "criterion": "C6-rejected-head-recoverable",
             "path": "tests/sofa/test_promote.py",
             "case": "RejectedHeadSurvivabilityTests.test_a_refused_forge_merge_keeps_the_rejected_record",
-            "wrong_change": "same premature clear surfaced on the refusal exit: forge merge refuses with a clean local trial merge, so send_to_rework runs; a change clearing merge_conflict before this point drops rejected_head on the refused-merge rework instead of carrying it",
-            "evidence": "Same fixture; run_checks passes, merge_pull_request stubbed False, trial_merge_conflicts stubbed [] (clean trial, so the conflict route is deliberately avoided: conflict_cursor is the declared legitimate record writer per src/sofa/promote.py conflict_cursor). Passes at head; runner mutation proof: fails under the premature clear (method=mutation, proof=pass).",
+            "wrong_change": "same premature clear surfaced on the refusal exit: forge merge refuses with a clean local trial merge, so the generic rework route runs; a change clearing merge_conflict before that point drops rejected_head on the refused-merge rework instead of carrying it",
+            "evidence": "Same fixture on the refusal exit: run_checks passes, merge_pull_request stubbed False, trial_merge_conflicts stubbed [] (conflict_cursor stays the sole legitimate record writer). Green at head; under the mutation the reject record is empty and assertEqual(mc.get('rejected_head'), 'OURS0') fails on this case's own assertion.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "        self.log(\"implement.merge_conflict_reset_resumed\", head=head)",
@@ -1864,25 +1864,37 @@
           {
             "criterion": "C7-existing-promote-tests-green",
             "path": "tests/sofa/test_promote.py",
-            "case": "TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact",
-            "wrong_change": "a pinned push_branch stub is deleted or its recording body rewritten so MergeConflictTests publishing cases stop observing the push (recording stubs at the resolve/reject/plain-rework cases, plus six no-op peers)",
-            "evidence": "Reads own module source; asserts recording-stub count >=3 and no-op count >=6, thresholds equal to the head counts (3 and 6) after the 4\u21923 fix, so the case is green at head and fails when any pinned stub disappears. Runner mutation proof recorded weak: applying the stub-deletion mutation failed the suite on the stub's direct victim case before the pin case reported; the count-based pin assertion itself still breaks under the mutation, and the C7 command (unittest tests.sofa.test_promote) is pinned unfiltered by the C9 guard.",
+            "case": "MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
+            "wrong_change": "a pinned push_branch recording stub is deleted or its recording body rewritten so the resolved-conflict publishing case stops observing the push (the resolution is pushed but the case sees an empty pushed list)",
+            "evidence": "Existing inventory case, referenced not duplicated (it is the recording stub's direct victim). Under the declared mutation push_branch is unstubbed, the real publish runs silently through the git fake, pushed stays empty and the case fails on its own assertEqual(pushed, ['sofa/task-sofa-1']); at head it passes (1460/1460). Preimage verified exactly-once against the supplied source: the three-line old occurs only in this case \u2014 the other two recording stubs are each preceded by 'p.run_checks = lambda tree: {\"passed\": True}' and followed by a None close_item, so the longer old disambiguates. This replaces the previous attempt's ambiguous preimage, which matched all three recording sites and could not be applied deterministically (the failed C7 proof this revision fixes).",
             "mutation": {
               "path": "tests/sofa/test_promote.py",
-              "old": "        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])\n        p.close_item = lambda *a, **kw: closed.append(a)",
-              "new": "        p.close_item = lambda *a, **kw: closed.append(a)"
+              "old": "        p.test_inventory_revision = lambda tree: \"RESOLVED1\"\n        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])\n        p.close_item = lambda *a, **kw: closed.append(a)",
+              "new": "        p.test_inventory_revision = lambda tree: \"RESOLVED1\"\n        p.close_item = lambda *a, **kw: closed.append(a)"
+            }
+          },
+          {
+            "criterion": "C7-existing-promote-tests-green",
+            "path": "tests/sofa/test_promote.py",
+            "case": "TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact",
+            "wrong_change": "a pinned push_branch stub is deleted or the pin thresholds weakened so the promote suite loses its publish observation; the pin fails the moment a recording stub disappears even when no single live case observes that stub",
+            "evidence": "Content pin reading its own module source; asserts recording-stub count >= 3 and no-op count >= 6, equal to the head counts counted against the supplied source (3 recording stubs in MergeConflictTests cases, 6 no-op stubs). Under the same exact-once three-line deletion proven for the direct victim, the recording count drops to 2 and this case fails on its own assertGreaterEqual(count, 3); at head it passes. Mutation is the only possible proof: the pin reads tests/sofa/test_promote.py, so reverting src/sofa/promote.py to base e9d954cd cannot flip it \u2014 which is why the previous attempt's proof was rejected as weak.",
+            "mutation": {
+              "path": "tests/sofa/test_promote.py",
+              "old": "        p.test_inventory_revision = lambda tree: \"RESOLVED1\"\n        p.push_branch = lambda tree, im: pushed.append(im[\"impl\"][\"branch\"])\n        p.close_item = lambda *a, **kw: closed.append(a)",
+              "new": "        p.test_inventory_revision = lambda tree: \"RESOLVED1\"\n        p.close_item = lambda *a, **kw: closed.append(a)"
             }
           },
           {
             "criterion": "C8-build-clean",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "a source edit introduces a ruff diagnostic (undefined name F821) so the pinned 'python -m ruff check .' leg of C8-build-clean goes red on the candidate revision",
-            "evidence": "Existing inventory case, referenced not duplicated (inventory-duplicate rule). Executes the pinned ruff check over the whole repository inside the unfiltered suite. Runner mutation proof: F821 probe injected into src/sofa/promote.py refusal_body; ruff exits nonzero; case fails by assertion (method=mutation, proof=pass). Mypy leg pinned by sibling TestMypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check; suite leg by the C9 guard.",
+            "wrong_change": "a source edit introduces a ruff diagnostic (undefined name, F821) so the pinned 'python -m ruff check .' leg of C8-build-clean goes red on the candidate revision",
+            "evidence": "Existing inventory case, referenced not duplicated. Runs the pinned ruff check over the whole repository inside the unfiltered suite; prior runner proof: the F821 probe injected into src/sofa/promote.py refusal_body made ruff exit nonzero and the case failed by assertion (method=mutation, proof=pass). Preimage exactly-once: 'def refusal_body(exc):' is defined once in the supplied source. Mypy leg pinned by tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check; suite leg by the C9 guard.",
             "mutation": {
               "path": "src/sofa/promote.py",
               "old": "def refusal_body(exc):",
-              "new": "def refusal_body(exc):\n    _c8_guard_probe = _c8_undefined_symbol  # F821 probe\n"
+              "new": "def refusal_body(exc):\n    _c8_guard_probe = _c8_undefined_symbol  # F821 probe"
             }
           },
           {
@@ -1890,7 +1902,7 @@
             "path": "tests/sofa/test_promote.py",
             "case": "TestFileStubPins.test_the_full_suite_command_stays_the_unfiltered_project_check",
             "wrong_change": "narrowing the C8 unit-tests command in config/process/process.sofa.yaml (a -s module filter or narrower discovery target) so 'the full unfiltered suite' silently stops including tests.sofa.test_promote and C7 stops being part of C8",
-            "evidence": "Reads config/process/process.sofa.yaml; asserts the exact token \"discover -s tests -t . -p 'test_*.py'\" and \"name: unit-tests\" stay present. Passes at head; runner mutation proof: narrowing -s tests to -s tests/sofa breaks the token; case fails (method=mutation, proof=pass). Complements tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard and tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass.",
+            "evidence": "Reads config/process/process.sofa.yaml; asserts the exact token \"discover -s tests -t . -p 'test_*.py'\" and \"name: unit-tests\" stay present. Green at head; under the narrowing mutation the token breaks ('discover -s tests/sofa' lacks the substring) and the case fails on its own assertIn. Complements tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard and tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
@@ -1902,27 +1914,27 @@
           "noop": [
             {
               "id": "C6-rejected-head-recoverable",
-              "path": "tests/sofa/test_promote.py",
-              "excerpt": "mc = m[\"impl\"][\"merge_conflict\"]\n        self.assertEqual(mc.get(\"outcome\"), \"rejected\")\n        self.assertEqual(mc.get(\"rejected_head\"), \"OURS0\")"
+              "path": "src/sofa/promote.py",
+              "excerpt": "\"rejected_head\": rejected, \"round\": conflict.get(\"round\")}"
             },
             {
               "id": "C7-existing-promote-tests-green",
               "path": "tests/sofa/test_promote.py",
-              "excerpt": "def test_the_push_branch_stubs_of_the_promote_suite_stay_intact(self):"
+              "excerpt": "class TestFileStubPins(unittest.TestCase):"
             },
             {
               "id": "C8-build-clean",
               "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+              "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }\n      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
             },
             {
               "id": "C9-existing-promote-tests-green-repeat",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "discover -s tests -t . -p 'test_*.py'"
+              "path": "tests/sofa/test_promote.py",
+              "excerpt": "self.assertIn(\"discover -s tests -t . -p 'test_*.py'\", profile)"
             }
           ]
         },
-        "corrections": 2,
+        "corrections": 4,
         "implement_head": "33cd7c6ea1814d38e85c5572fa14dda7702322f8",
         "guard_proofs": [
           {
@@ -1938,6 +1950,15 @@
             "criterion": "C6-rejected-head-recoverable",
             "case": "RejectedHeadSurvivabilityTests.test_a_refused_forge_merge_keeps_the_rejected_record",
             "path": "src/sofa/promote.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "c83c4346c4a6a9aca5ccf0b70d3f3cb94ad9b95b"
+          },
+          {
+            "criterion": "C7-existing-promote-tests-green",
+            "case": "MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
+            "path": "tests/sofa/test_promote.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
@@ -1976,7 +1997,11 @@
           "ba5e6b031d2bd65f98ae605884c847fb120367463907d1a3bba99fa420a82454",
           "69971bfdb146d8fac2175cf50a1f36b225f2f95c582ee1c05e401e90df1727c6",
           "c8525ba55e9748cdb98265820f9ae01d03229ffb5fbad5bbd76238d5dac9b02c",
-          "415eb408def3d64142eeadfe407bb175cac80650e2bf653b9fb47d5de52a7f92"
+          "415eb408def3d64142eeadfe407bb175cac80650e2bf653b9fb47d5de52a7f92",
+          "1d4a4fa8a5133509e93091c7d3c4bc7c681708ed8899abf4b70a4448c42c961d",
+          "9f3127004517f6d1e6357dc3b5465774395b99c2065c74dbef46978083ee4411",
+          "9e9f92e130ad03c183342b140a9da99d677f6ded1be813e3373fff5ae53b9fff",
+          "8cf1d0cc1b94b52353da53156a4c60501067db7f7280ad184ae30fa7efb4c2c2"
         ],
         "criterion_records": {
           "head": "c83c4346c4a6a9aca5ccf0b70d3f3cb94ad9b95b",
@@ -1994,7 +2019,7 @@
               "id": "C8-build-clean",
               "command": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "All checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:104: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:342: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:275: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:241: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:242: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:327: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:336: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:578: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:133: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1133: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1141: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1145: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 56 source files\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmpz_wtprz6/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmps3lzazve/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmps3lzazve/prefix/lib/sofa/venvs/gateway/bin/litellm\n.................install: creating the LiteLLM gateway venv: /fast/tmprjk29icz/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmprjk29icz/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................implement.carry_discarded reason=no_entry key=k-new\n............................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x72654348b4c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x726542e766b0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.......................................................................................................................................................................................................................................................................................................................{\"time\":\"2026-12-20T02:17:49.201689+00:00\",\"event\":\"controller.started\",\"pid\":2019,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T02:17:49.201989+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-sbtk34m3/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T02:17:49.202430+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-sbtk34m3/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T02:17:49.205273+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-b9hwaq11/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T02:17:49.205534+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T02:17:49.358670+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-sbtk34m3/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T02:17:49.358757+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T02:17:49.560358+00:00\",\"event\":\"controller.stopped\",\"pid\":2019,\"error\":null}\n...........................................................................................{\"time\":\"2026-12-20T02:17:51.271306+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpa2bvmttq/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T02:17:51.271740+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp7aaqro1a/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T02:17:51.271933+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp7aaqro1a/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n......................................................................................................................................................................................................................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7265424bd990>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7265424bf3d0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7265424beb60>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7265424bf010>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7265424bf100>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7265424bef20>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7265424bf6a0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x726542560040>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7265424bec50>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..................................................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n............................................{\"time\":\"2026-12-20T02:18:11.007345+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request body: k1 (trigger key already fired)\"}\n.{\"time\":\"2026-12-20T02:18:11.008104+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request: k1\"}\n.........................\n----------------------------------------------------------------------\nRan 1460 tests in 34.584s\n\nOK\n",
+              "output": "All checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:104: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:342: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:275: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:241: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:242: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:327: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:336: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:578: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:133: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1133: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1141: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1145: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 56 source files\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.....install: gateway present: /fast/tmpvtbtsg9c/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp5e5udqqm/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp5e5udqqm/prefix/lib/sofa/venvs/gateway/bin/litellm\n.................install: creating the LiteLLM gateway venv: /fast/tmp3uugprxx/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp3uugprxx/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................implement.carry_discarded reason=no_entry key=k-new\n............................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb11af4c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb0bca6b0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.......................................................................................................................................................................................................................................................................................................................{\"time\":\"2026-12-20T03:58:56.751903+00:00\",\"event\":\"controller.started\",\"pid\":2019,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T03:58:56.753922+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-agy7knv0/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T03:58:56.754547+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-agy7knv0/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T03:58:56.755393+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-47ggdyeh/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T03:58:56.755708+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T03:58:56.904182+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-agy7knv0/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T03:58:56.904251+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T03:58:57.105062+00:00\",\"event\":\"controller.stopped\",\"pid\":2019,\"error\":null}\n...........................................................................................{\"time\":\"2026-12-20T03:58:59.065189+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmphp6tlg1t/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T03:58:59.065591+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpt_f58u3r/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T03:58:59.065779+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpt_f58u3r/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n......................................................................................................................................................................................................................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb01ed990>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................................................................................................../usr/lib/python3.13/functools.py:545: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb01ef2e0>\n  wrapper = _lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:545: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb01ef100>\n  wrapper = _lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:545: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb01ef010>\n  wrapper = _lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:545: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb01eec50>\n  wrapper = _lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:545: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb01eeb60>\n  wrapper = _lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:545: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb0248040>\n  wrapper = _lru_cache_wrapper(user_function, maxsize, typed, _CacheInfo)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................../usr/lib/python3.13/unittest/mock.py:496: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb01ef6a0>\n  __dict__['method_calls'] = _CallList()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:496: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb01eef20>\n  __dict__['method_calls'] = _CallList()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:496: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb01ef100>\n  __dict__['method_calls'] = _CallList()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x731bb0248130>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-e48fb9ad0b0543e3319b92dda7e6ffa8/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n............................................{\"time\":\"2026-12-20T03:59:15.413982+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request body: k1 (trigger key already fired)\"}\n.{\"time\":\"2026-12-20T03:59:15.414961+00:00\",\"event\":\"trigger.request_record_failed\",\"reason\":\"conflicting trigger request: k1\"}\n.........................\n----------------------------------------------------------------------\nRan 1460 tests in 31.527s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -2003,7 +2028,7 @@
         },
         "guard_proof_carry": {
           "head": "c83c4346c4a6a9aca5ccf0b70d3f3cb94ad9b95b",
-          "digest": "911a94ecf3a801284110971a4022253dd77c4d8f7b409baec0acebe67cee636d",
+          "digest": "747180e16ac3ec698c57a40c7b48ad37168e8fcee74d52e480eae9b4e9f5009a",
           "proofs": [
             {
               "criterion": "C6-rejected-head-recoverable",
@@ -2018,6 +2043,15 @@
               "criterion": "C6-rejected-head-recoverable",
               "case": "RejectedHeadSurvivabilityTests.test_a_refused_forge_merge_keeps_the_rejected_record",
               "path": "src/sofa/promote.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "c83c4346c4a6a9aca5ccf0b70d3f3cb94ad9b95b"
+            },
+            {
+              "criterion": "C7-existing-promote-tests-green",
+              "case": "MergeConflictTests.test_resolved_conflict_reenters_review_not_merge",
+              "path": "tests/sofa/test_promote.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
@@ -2048,23 +2082,23 @@
         "noop": [
           {
             "id": "C6-rejected-head-recoverable",
-            "path": "tests/sofa/test_promote.py",
-            "excerpt": "mc = m[\"impl\"][\"merge_conflict\"]\n        self.assertEqual(mc.get(\"outcome\"), \"rejected\")\n        self.assertEqual(mc.get(\"rejected_head\"), \"OURS0\")"
+            "path": "src/sofa/promote.py",
+            "excerpt": "\"rejected_head\": rejected, \"round\": conflict.get(\"round\")}"
           },
           {
             "id": "C7-existing-promote-tests-green",
             "path": "tests/sofa/test_promote.py",
-            "excerpt": "def test_the_push_branch_stubs_of_the_promote_suite_stay_intact(self):"
+            "excerpt": "class TestFileStubPins(unittest.TestCase):"
           },
           {
             "id": "C8-build-clean",
             "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }\n      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
           },
           {
             "id": "C9-existing-promote-tests-green-repeat",
-            "path": "config/process/process.sofa.yaml",
-            "excerpt": "discover -s tests -t . -p 'test_*.py'"
+            "path": "tests/sofa/test_promote.py",
+            "excerpt": "self.assertIn(\"discover -s tests -t . -p 'test_*.py'\", profile)"
           }
         ],
         "last_correction": "guard proof failed: C7-existing-promote-tests-green (TestFileStubPins.test_the_push_branch_stubs_of_the_promote_suite_stay_intact, tests/sofa/test_promote.py): the suite failed, but not on the guard's own case"

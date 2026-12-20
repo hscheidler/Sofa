@@ -153,9 +153,13 @@ def steps(repo, cfg, template):
             if mode == "heatmap":
                 command = quality_scan_command()
                 timeout = max(8 * op["timeout"], 1800)
-            else:
+            elif mode == "project":
                 command = quality_review_command(mode)
-                timeout = max(12 * op["timeout"], 3600) if mode == "project" else max(8 * op["timeout"], 1800)
+                timeout = max(12 * op["timeout"], 3600)
+            else:
+                # A daily review now runs every area perspective for one component in a single chore.
+                command = quality_review_command(mode)
+                timeout = max(16 * op["timeout"], 3600)
             quality_result[proc["name"] + "." + entry_step] = dict(
                 type="chore", timeout_seconds=timeout, process=proc["name"], stamp=stamp,
                 command=command, next=None)

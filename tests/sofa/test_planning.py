@@ -445,8 +445,8 @@ class PlanningRules(unittest.TestCase):
         # fragment runs from the rendered question through the guard condition, so mutating that condition
         # (if False, a dropped restates, a reworded ask) reds this case instead of passing it.
         self.assertIn('f"it revised.")\n'
-                      '                    answered = approved_questions(m)\n'
-                      '                    if answered and restates(question, answered):\n', planning_source)
+                      '            answered = approved_questions(m)\n'
+                      '            if answered and restates(question, answered):\n', planning_source)
 
     def test_a_repeated_question_is_detected(self):
         from sofa.planning import restates
