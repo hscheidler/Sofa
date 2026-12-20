@@ -2949,7 +2949,9 @@ class Worker:
             defined = criteria(m["done_criteria"])
             executions = run_criteria(tree, defined)
             out = dict(out, executions=executions)
-            impl["verification"] = out
+            # The candidate's staleness note was recorded before the criteria ran; storing the reply alone
+            # dropped it, so the persisted verification lost the block a later run and the review read.
+            impl["verification"] = dict(verification, **out)
             # The gate raises when a pass cites no executed run. Keep that refusal as the correction's opening
             # cause instead of letting the step die on it, so the round names the row it refused; a refusal that
             # escaped as an exception reached neither the implementer nor the operator.
