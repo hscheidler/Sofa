@@ -336,6 +336,40 @@ class ReviewHookupTests(unittest.TestCase):
             self.assertIn("Re-observed by quality project review", store.items[0]["notes"])
             self.assertIn("src/alpha/a.py:dispatch", store.items[0]["notes"])
 
+    def test_component_review_prompt_keeps_test_family_observations_after_many_others(self):
+        observations = [
+            {"family": "architecture", "category": "long-function",
+             "location": f"src/alpha/a.py:{index}", "evidence": f"architecture filler {index}",
+             "confidence": "high", "component_ids": ["alpha"]}
+            for index in range(80)]
+        observations.append({
+            "family": "test-structure", "category": "assertion roulette",
+            "location": "tests/test_a.py:test_a", "evidence": "TEST_STRUCTURE_MARKER evidence",
+            "confidence": "high", "component_ids": ["alpha"]})
+        observations.append({
+            "family": "test-reliability", "category": "flaky test",
+            "location": "tests/test_a.py:test_b", "evidence": "TEST_RELIABILITY_MARKER evidence",
+            "confidence": "high", "component_ids": ["alpha"]})
+        prompt = quality._component_review_prompt(
+            Path("."), {"id": "alpha", "name": "Alpha", "score": 0.0},
+            "component", "review-test-evidence", "skill", {"families": {}},
+            observations, ["src/alpha/a.py", "tests/test_a.py"], "bundle")
+        self.assertIn("TEST_STRUCTURE_MARKER", prompt)
+        self.assertIn("TEST_RELIABILITY_MARKER", prompt)
+
+    def test_review_bundle_fair_shares_budget_so_large_source_does_not_hide_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "src").mkdir()
+            (repo / "tests").mkdir()
+            (repo / "src" / "a.py").write_text("A" * 5000, encoding="utf-8")
+            (repo / "tests" / "test_a.py").write_text("TEST_FILE_MARKER " * 100, encoding="utf-8")
+            bundle, included, _omitted = quality._review_files_bundle(
+                repo, ["src/a.py", "tests/test_a.py"], max_chars=600)
+            self.assertIn("TEST_FILE_MARKER", bundle)
+            self.assertEqual(len(included), 2)
+            self.assertTrue(any(path.startswith("tests/test_a.py") for path in included))
+
     def test_quality_issue_dedupe_does_not_match_another_symbol_in_the_same_file(self):
         store = ReviewStore()
         store.create(title="Module docstring is stale", description="stale prose",
