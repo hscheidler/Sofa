@@ -1365,7 +1365,7 @@ class Worker:
     def git(self, cwd, *args):
         if not args:
             raise Refused("git: no command given")
-        self._forbid_force_push(args)
+        Worker._forbid_force_push(args)
         try:
             p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
                                 "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
