@@ -6,6 +6,8 @@ over, and nothing may be written to the damaged bytes. history() itself keeps ra
 guard lives in reconcile only (criterion C6).
 """
 
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,6 +81,47 @@ class ReconcileCorruptHistoryMasterPresent(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.tracker.history(issue["id"])
         self.assertEqual(history_path.read_bytes(), before)
+
+    def test_the_touched_files_stay_lint_and_type_clean(self):
+        # C7: the configured lint and types checks must still exit 0 on the candidate. The
+        # promise is judged only after the change's own contract holds, so a reverted
+        # implementation fails this case before the build-clean check is reached.
+        issue = self.tracker.create(title="t")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text("{not json\n", encoding="utf-8")
+        before = history_path.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and issue["id"] in problem for problem in problems),
+            problems)
+        self.assertEqual(history_path.read_bytes(), before)
+        repo_root = Path(__file__).resolve().parents[2]
+        touched = ["src/ottoman/store.py",
+                   "tests/ottoman/test_reconcile_corrupt_history_master_present.py"]
+        result = subprocess.run([sys.executable, "-m", "ruff", "check", *touched],
+                                cwd=repo_root, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        result = subprocess.run([sys.executable, "-m", "mypy", "src/ottoman"],
+                                cwd=repo_root, capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_the_protected_acceptance_file_keeps_its_reconcile_pins(self):
+        # C8: no edit may delete or weaken a protected pin in tests/ottoman/test_store.py to
+        # make a broken reconcile() pass. The promise is judged only after the change's own
+        # contract holds, so a reverted implementation fails before the pin check is reached.
+        issue = self.tracker.create(title="t")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text("{not json\n", encoding="utf-8")
+        before = history_path.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and issue["id"] in problem for problem in problems),
+            problems)
+        self.assertEqual(history_path.read_bytes(), before)
+        protected = (Path(__file__).parent / "test_store.py").read_text(encoding="utf-8")
+        self.assertIn("def test_reconcile_reports_a_foreign_master_edit(self):", protected)
+        self.assertIn("def test_reconcile_never_resurrects_an_unrecorded_deletion(self):", protected)
+        self.assertIn('self.assertEqual(self.tracker.history(issue["id"]), history_before)', protected)
 
 
 if __name__ == "__main__":
