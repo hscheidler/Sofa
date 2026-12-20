@@ -633,13 +633,16 @@ def main():
         if args.action == "dashboard":
             if args.json:
                 return dashboard_command(repo, env, True)
-            # Without --json the dashboard is served over loopback. The snapshot is built once
-            # through the same serving() seam the report reads, so the server never mutates the project.
+            # Without --json the dashboard is served over loopback. Pass a provider so each
+            # page/API request rebuilds the snapshot through the same read-only serving() seam.
             from . import dashboard as dashboard_module
             project_view, ledger, state = dashboard_context(repo)
-            with serving(repo, env) as store:
-                snapshot = dashboard_module.build(store, ledger, state, project_view, repo=repo)
-            dashboard_module.serve(snapshot, state, port=args.port)
+
+            def snapshot_provider():
+                with serving(repo, env) as store:
+                    return dashboard_module.build(store, ledger, state, project_view, repo=repo)
+
+            dashboard_module.serve(snapshot_provider, state, port=args.port)
             return 0
         if args.action == "list":
             # Read-only listing: initialize=False refuses a missing store instead of creating one,

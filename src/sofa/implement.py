@@ -1449,9 +1449,13 @@ class Worker:
         # Deliberate: the spawn below passes no timeout. A missing git is normalized to Refused by the except
         # clause, while a hung git blocks here instead of raising TimeoutExpired past the Refused-only callers.
         Worker._forbid_force_push(args)
+        from contextlib import nullcontext
+        from .git_guard import worktree_admin_lock
+        guard = worktree_admin_lock(self.repo) if str(args[0]) == "worktree" else nullcontext()
         try:
-            p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
-                                "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+            with guard:
+                p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                    "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
         except (OSError, subprocess.SubprocessError) as exc:
             # A spawn failure (no git binary, exhausted process table) is the same class of environment fault as
             # a nonzero exit, and every caller catches only Refused; normalize it here so a raw OSError cannot

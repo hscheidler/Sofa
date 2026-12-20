@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
-  "rev": 33,
+  "rev": 35,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1ae55f9152c19608fcdf06d1",
+    "expires": 1797750202.9794626
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-20T05:06:50Z",
+  "updated": "2026-12-20T06:05:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -91,7 +95,7 @@
         "tests/sofa/test_worker_git_guard.py (must stay green)",
         "src/diwan/__init__.py:14 Refused"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "ad122f9afcc644da849ba1f6925eb667",
       "approval_required": false,
       "impl": {
@@ -370,7 +374,7 @@
         "pending_guard_cases": [
           "test_null_byte_value_error_from_spawn_becomes_refused_naming_args0"
         ],
-        "protection_head": "423cf216f44cf93d608609865769a8a637d1ecb0",
+        "protection_head": "78579dafb37091f80997d0018de70ceec9d8dc60",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1564,64 +1568,34 @@
         "test_inventory_revision": "78579dafb37091f80997d0018de70ceec9d8dc60",
         "guards": [
           {
-            "case": "WorkerGitNullByteReproduction.test_null_byte_value_error_from_spawn_becomes_refused_naming_args0",
             "criterion": "C1",
-            "evidence": "Registered at head 423cf216 and green in the 1187/1187 baseline. At protection base e578481a implement.py:668 catches only (OSError, subprocess.SubprocessError), so the mocked ValueError escapes raw and this case fails; at head the ValueError clause re-raises Refused naming args[0] and the ValueError text and the case passes. Mutation deletes the clause as fast path.",
-            "mutation": {
-              "new": "",
-              "old": "        except ValueError as exc:\n            # A spawn-layer ValueError (subprocess refuses an argv element carrying a NUL byte before git runs)\n            # is the same environment fault as a nonzero exit, and every caller catches only Refused: normalize\n            # it here too, naming args[0] and the ValueError text, so a raw ValueError cannot escape.\n            raise Refused(\"git %s failed: %s\" % (args[0], exc)) from exc\n",
-              "path": "src/sofa/implement.py"
-            },
             "path": "tests/sofa/test_worker_git_null_byte.py",
-            "wrong_change": "a ValueError from the git spawn layer (NUL byte in an argv element) escapes Worker.git uncaught instead of Refused naming args[0] and the ValueError text"
+            "case": "WorkerGitNullByteReproduction.test_null_byte_value_error_from_spawn_becomes_refused_naming_args0",
+            "wrong_change": "the ValueError clause added at src/sofa/implement.py:672 is dropped, so a spawn-layer ValueError (NUL byte in an argv element) escapes Worker.git uncaught instead of Refused naming args[0] and the ValueError text"
           },
           {
-            "case": "WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess",
             "criterion": "C2",
-            "evidence": "Registered case, green in baseline; prior executed proof at this head passed (the guard case failed under the mutation). Mutation deletes the empty-argv refusal so zero-arg git reaches subprocess.run and args[0] raises IndexError in the rc branch; run.assert_not_called() then fails. Kept, not duplicated.",
-            "mutation": {
-              "new": "",
-              "old": "        if not args:\n            raise Refused(\"git: no command given\")\n",
-              "path": "src/sofa/implement.py"
-            },
             "path": "tests/sofa/test_worker_git_guard.py",
-            "wrong_change": "the empty-argv refusal moves below the spawn, so zero-arg git spawns a subprocess and args[0] raises IndexError inside the rc branch"
+            "case": "WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess",
+            "wrong_change": "the empty-argv refusal in Worker.git is dropped or moved below the spawn, so zero-arg git spawns a subprocess and args[0] raises IndexError inside the rc branch"
           },
           {
-            "case": "WorkerGitGuardTests.test_rc_refusal_names_the_git_subcommand_before_exited",
             "criterion": "C5",
-            "evidence": "Registered at head 423cf216 (added by the previous protection commit after the old C5 case stayed green under this exact mutation \u2014 see the recorded weak proof for test_nonempty_args_keep_the_git_argv_and_rc_refusal_format). Under the mutation the message starts 'git exited 128', so startswith('git rev-parse exited 128') fails; at head and at base the case passes, pinning the promised format.",
-            "mutation": {
-              "new": "            raise Refused(\"git exited %s: %s\" % (p.returncode, (p.stderr or p.stdout).strip()[:200]))",
-              "old": "            raise Refused(\"git %s exited %s: %s\" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))",
-              "path": "src/sofa/implement.py"
-            },
             "path": "tests/sofa/test_worker_git_guard.py",
+            "case": "WorkerGitGuardTests.test_rc_refusal_names_the_git_subcommand_before_exited",
             "wrong_change": "the rc!=0 refusal drops args[0] from its format ('git exited 128: ...' instead of 'git rev-parse exited 128: ...')"
           },
           {
-            "case": "WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
             "criterion": "C5",
-            "evidence": "Registered case; asserts the exact spawn argv list, capture_output/text flags, and that the refusal names the subcommand and 'exited 128'. Drift in the argv construction fails the assertEqual at head; the rc-format leg is backed by the startswith case above.",
-            "mutation": {
-              "new": "            raise Refused(\"git exited %s: %s\" % (p.returncode, (p.stderr or p.stdout).strip()[:200]))",
-              "old": "            raise Refused(\"git %s exited %s: %s\" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))",
-              "path": "src/sofa/implement.py"
-            },
             "path": "tests/sofa/test_worker_git_guard.py",
-            "wrong_change": "the documented git argv or capture flags drift while the spawn layer is touched"
+            "case": "WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
+            "wrong_change": "the documented git argv construction drifts while the spawn layer is touched (the -c core.hooksPath=/dev/null pair is dropped), breaking the pinned argv equality"
           },
           {
-            "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "criterion": "C4",
-            "evidence": "Registered case, green in baseline; prior executed proof at this head passed under this mutation (unused import triggers F401). Mypy leg is separately pinned by MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check.",
-            "mutation": {
-              "new": "import hashlib\nimport typing\n",
-              "old": "import hashlib\n",
-              "path": "src/sofa/implement.py"
-            },
-            "path": "tests/sofa/test_lint_rule_set_guard.py",
-            "wrong_change": "the touched production code drifts below the pinned lint rule set and an unused import survives review"
+            "criterion": "C3",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "an edit to the touched spawn-layer region in src/sofa/implement.py introduces a type error, so the full unfiltered suite turns red on this registered in-suite case instead of passing with zero failed or errored modules"
           }
         ],
         "implement_head": "78579dafb37091f80997d0018de70ceec9d8dc60",
@@ -1716,7 +1690,6 @@
         ],
         "guard_rejections": [],
         "corrections": 1,
-        "last_correction": "guard proof failed: C5 (WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format, src/sofa/implement.py): the suite failed, but not on the guard's own case | criterion C3 has no executed guard proof",
         "guard_repair_seen": [
           "379b676b55cd0c0864a899bb100374453b886ded57f4314672deba7807fae9bb",
           "de515a0f23a31d67e69b8d85f86f650f729c4ab9fd0a6f1fda62dcd3717a7f1c"

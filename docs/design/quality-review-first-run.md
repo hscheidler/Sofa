@@ -59,8 +59,8 @@ duplicate count (see the location-matcher bug below).
   wake fixed the root cause with `planning.same_location` (exact normalized location equality) in
   `already_filed`, and quality-review dedupe now requires agreeing title and body wording instead
   of reusing solely by location; regression tests cover both cases.
-- **`review-test-evidence` was a casualty of that matcher.** It filed 0 issues; its five reuse
-  events were misattributed to `sofa-6zvis…`: four distinct findings
+- **`review-test-evidence` was a casualty of both dedupe and prompt truncation.** It filed 0 issues;
+  its five reuse events were misattributed to `sofa-6zvis…`: four distinct findings
   (`delivery-gate-untested`, `tree-forward-double`, `dispatch-mock-fanout` and
   `step-log-tail-branches`) plus one duplicate symlink-test finding (`sofa-glwty…`). It did flag
   test-evidence gaps (untested delivery branches, a signature-adaptive double, ambient mock fan-out
@@ -68,6 +68,15 @@ duplicate count (see the location-matcher bug below).
   test coverage" issue was filed: the perspective skill explicitly says not to equate test count or
   coverage with correctness, and the heatmap's `coverage 0.0737` is smell-scan slice coverage, not
   test coverage.
+- **The zero-score test-structure family was invisible to the reviewer.** The component prompt
+  passed `observations[:60]` in snapshot order; for `runner` the 59 architecture/implementation/
+  object observations filled the slice, leaving only one of 12 `test-reliability` observations
+  (the symlink flaky test) and **zero of 17 `test-structure` observations**. The file bundle had a
+  second starvation bug: `MAX_REVIEW_CHARS = 60000` was consumed by truncated `runner.py` (69 KB)
+  first, omitting all test files from `Selected file contents`. `review-test-evidence` therefore
+  could not review the test-structure/test-reliability evidence that scored 0.0. Fixed with
+  round-robin family selection (up to 120 observations, test families prioritised for
+  `review-test-evidence`) and fair-share bundle allocation so every selected file gets budget.
 - **Intake dedupe also caught semantic duplicates.** Of the 21 quality-review issues, 4 were later
   closed as duplicates by the normal intake dedupe step (`sofa-of3lo5…` and `sofa-3xpdvjf…`
   duplicate of `sofa-z2srvacy…`, `sofa-nm7cz44…` duplicate of `sofa-usvkxqkbf…`, and
@@ -87,6 +96,17 @@ duplicate count (see the location-matcher bug below).
 
 ## Root causes found and fixed this wake
 
+- **Component review prompts dropped the test smell families and starved test files.** The fixed
+  first-60 observation slice hid all 17 `test-structure` and 11 of 12 `test-reliability` runner
+  observations, and the 60 KB file bundle was consumed by truncated `runner.py` before any test
+  file. Fixed by balanced observation selection (`_select_review_observations`, 120 max with
+  test-family priority for `review-test-evidence`) and fair-share budget allocation in
+  `_review_files_bundle`; tests assert the test-family observations and test file contents reach
+  the prompt. The swallowed test-evidence findings and the test-structure/reliability observations
+  were backfilled as refactoring issues for the runner component:
+  `sofa-rx4pykxm3rbxxcwo`, `sofa-x5xnitfhcyuuhhqe`, `sofa-lnrevn3caygpa3on`,
+  `sofa-slrafc7qssnp6mjr`, `sofa-525i6ktqmsumgq62`, `sofa-4xwfg5nurwsqs43i`,
+  `sofa-d72jcbgfdbwgpjhh`, `sofa-yqk67vgpnz34owrc`.
 - **Location-based dedupe collapsed distinct findings in the same file.** `planning._similar`
   treated any shorter location token set as contained in a longer one, so an origin at
   `src/sofa/runner.py:1` matched every symbol location in `runner.py`. Even after exact location
@@ -112,6 +132,7 @@ duplicate count (see the location-matcher bug below).
 Keep the grouped daily schedule. It produces one coherent evidence bundle per component and
 completes in under half an hour. The location-matcher fix removes the false reuse that obscured
 distinct findings in this first batch; future runs should file separate issues for distinct cited
-locations. The existing runner run's swallowed findings remain recorded in issue notes for
-follow-up/backfill if desired. Continue watching for concurrent intake-claim duplicates and
+locations and now receive balanced test-family observations and fair-shared file contents. The
+runner test-evidence findings and zero-score test-structure/test-reliability observations were
+backfilled as issues. Continue watching for concurrent intake-claim duplicates and
 same-perspective repeated reuse.
