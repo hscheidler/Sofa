@@ -570,7 +570,7 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             "its absence is not a question for a human, and asking one about it is wrong. "
             + ("The issue tracker is not in /source: use the search_issues function, which searches the dedupe "
                "pool: open issues plus issues closed within the pool window. Look there for other issues that "
-               "describe the same work. " if tracker else "")
+               "describe the same work. The pool is never open-only: a closed issue inside the pool window is searchable too. " if tracker else "")
             + ("A project memory graph is available: read one note with the read_memory function (key=), or the "
                "notes that link to a key (link=); follow each note's own `links`. Entry nodes: architecture "
                "(how the system is shaped), project (guidelines and conventions), process (steps and queues), "
