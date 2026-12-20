@@ -18,7 +18,8 @@ retrospective:
 Rules:
 
 - Report on the environment you were given, not on the quality of your work:
-  whether you had what it took to do this task efficiently.
+  whether you had what it took to do this task efficiently. Cite paths plus
+  symbols, content or sections; line numbers are hints only.
 - Search for the inefficiencies before claiming there are none. Name the
   thing: the file you had to read twice, the command that failed, the
   decision you had to re-derive. Otherwise the field is `none`.

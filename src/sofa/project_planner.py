@@ -54,6 +54,17 @@ def scan_command():
     return [sys.executable, "-I", str(Path(__file__).with_name("self_improvement.py")), "--scan"]
 
 
+def quality_scan_command():
+    '''The subprocess the monthly quality heatmap compute producer runs.'''
+    return [sys.executable, "-I", str(Path(__file__).with_name("quality_scan.py")), "--scan"]
+
+
+def quality_review_command(mode):
+    '''The subprocess a scheduled quality review producer runs (project-wide or daily component).'''
+    return [sys.executable, "-I", str(Path(__file__).with_name("quality_scan.py")),
+            "--review", mode]
+
+
 def declared_profile(declared):
     '''Refuse when SOFA_DECLARED_PROFILE and the workflow's declared profile disagree.
 
@@ -121,6 +132,7 @@ def steps(repo, cfg, template):
                                           skill_version=versions[key])
               for key, path in files.items() if key.endswith("/SKILL.md")}
     result = {}
+    quality_result = {}
     for proc in p["processes"]:
         # The project controller schedules single-queue, model-only planning steps. The implementation
         # process is built below; validate-and-merge and the scheduled producers are not scheduled here.
@@ -129,8 +141,24 @@ def steps(repo, cfg, template):
         # scanner module beside this file; the module itself reads SOFA_PROJECT_ROOT and the state dir at run time.
         compute_producer = (proc["name"] == "self-improvement"
                             and isinstance(proc.get("in"), list))
+        from .quality import QUALITY_PROCESS_ENTRY_STEPS, QUALITY_PROCESS_MODES
+        quality_producer = (proc["name"] in QUALITY_PROCESS_MODES
+                            and isinstance(proc.get("in"), list))
         if (proc["name"] not in template["processes"] or proc["name"] in ("implement", "validate-and-merge")
-                or not (isinstance(proc.get("in"), str) or compute_producer)):
+                or not (isinstance(proc.get("in"), str) or compute_producer or quality_producer)):
+            continue
+        if quality_producer:
+            mode = QUALITY_PROCESS_MODES[proc["name"]]
+            entry_step = QUALITY_PROCESS_ENTRY_STEPS[proc["name"]]
+            if mode == "heatmap":
+                command = quality_scan_command()
+                timeout = max(8 * op["timeout"], 1800)
+            else:
+                command = quality_review_command(mode)
+                timeout = max(12 * op["timeout"], 3600) if mode == "project" else max(8 * op["timeout"], 1800)
+            quality_result[proc["name"] + "." + entry_step] = dict(
+                type="chore", timeout_seconds=timeout, process=proc["name"], stamp=stamp,
+                command=command, next=None)
             continue
         for step in (s.strip() for s in proc["graph"].split("->")):
             spec = p["steps"].get(step)
@@ -138,22 +166,23 @@ def steps(repo, cfg, template):
                 # No queue or cursor: nothing serves this leg, a subprocess runs it.
                 if spec is None or spec.get("mechanism") != "compute":
                     continue
-                result[proc["name"] + "." + step] = dict(
-                    type="chore", timeout_seconds=max(4 * op["timeout"], 600), process=proc["name"], stamp=stamp,
-                    command=scan_command())
+                descriptor = dict(
+                    type="chore", timeout_seconds=max(4 * op["timeout"], 600), process=proc["name"],
+                    stamp=stamp, command=scan_command(), next=None)
+                result[proc["name"] + "." + step] = descriptor
                 continue
             if spec is None or spec.get("mechanism") != "model" or step == "reproduce":
                 # Reproduction requires revision-bound operator/sensor evidence and is not scheduled.
                 continue
+            slots = classification_slots(op, proc["name"], step)
+            extras = dict(slots)
+            if extras and daily:
+                extras["daily_requests"] = daily
             result[proc["name"] + "." + step] = dict(
                 type="chore", timeout_seconds=op["timeout"]+30, queue=proc["in"], cursor=step,
                 process=proc["name"], stamp=stamp, model=classifier_op(op, step)["model"],
                 **({"first": True} if step == "separate-defects" else {}),
-                **({"slots": [op["model"], *op["classifier_deployments"]],
-                    **({"daily_requests": daily} if daily else {})}
-                   if (op.get("classifier_deployments") and not op.get("classifier_model")
-                       and (proc["name"], step) == ("internal-intake", "separate-defects"))
-                   else {}),
+                **extras,
                 **skills[p["steps"][step]["skill"]])
     if "implement" in template["processes"]:
         from .implement import MODEL as IMPLEMENT_MODEL, VERIFY as IMPLEMENT_VERIFY
@@ -207,7 +236,12 @@ def steps(repo, cfg, template):
     # Only an absent (or explicitly null) key means "no declared order": a present but
     # empty or malformed list leaves every emitted step undeclared, which must be refused
     # loudly rather than served in graph emission order.
-    return result if planning_order is None else ordered(result, planning_order)
+    ordered_result = result if planning_order is None else ordered(result, planning_order)
+    for spec in quality_result.values():
+        spec["declared_profile"] = declared
+        spec["resolved_profile"] = resolved
+    ordered_result.update(quality_result)
+    return ordered_result
 
 
 def ordered(result, declared):
@@ -239,34 +273,115 @@ def ordered(result, declared):
     return dict(sorted(result.items(), key=lambda item: position[item[0]]))
 
 
+def pool_members(op):
+    """The ids of the operator's approved classification pool, in declared order; [] when none.
+
+    A pool is the approval of which models may route classification, so a member id outside it is not a
+    classification route and nothing here falls back to an alias the operator did not approve."""
+    pools = op.get("pools")
+    members = pools.get("classification") if isinstance(pools, dict) else None
+    if not isinstance(members, list):
+        return []
+    # A repeated member would emit the same slot twice, and the ledger admits one active run per
+    # classification slot, so the duplicate would be refused instead of run. Keep the first mention.
+    unique = []
+    for member in members:
+        if isinstance(member, str) and member and member not in unique:
+            unique.append(member)
+    return unique
+
+
+def classification_model(op, *, resolved=False):
+    """The classification-pool member a classification step resolves to, or None when none is approved.
+
+    The first member is the default. An explicit `classifier_model` must name a member, so a stale alias
+    that left the pool is refused by name instead of routed. `resolved` marks an op select_model already
+    resolved for this run; only then is the op's own model kept, because a raw planner model that happens
+    to be in the pool must not override the operator's explicit classifier_model."""
+    members = pool_members(op)
+    chosen = op.get("classifier_model")
+    if not members:
+        return chosen if isinstance(chosen, str) and chosen else None
+    if chosen and chosen not in members:
+        raise Refused(f"classifier_model {chosen!r} is not a member of pools.classification {members!r}")
+    if resolved:
+        return op["model"] if op.get("model") in members else None
+    return chosen or members[0]
+
+
+def classification_slots(op, process, step):
+    """The descriptor's `slots` when this step spreads classification over the approved pool, else {}.
+
+    Only the intake classifier fans out: several members classify one item's category at once, so the
+    emitted step offers every pool member and the worker records which slot it was given."""
+    if (process, step) != ("internal-intake", "separate-defects") or op.get("classifier_model"):
+        return {}
+    if members := pool_members(op):
+        return {"slots": members}
+    deployments = op.get("classifier_deployments") or {}
+    return {"slots": [op["model"], *deployments]} if deployments else {}
+
+
 def select_model(private, op, slot):
+    """The planner op re-based onto the classification route a worker's slot names, else `op` unchanged.
+
+    A slot names an approved pool member (`pools.classification`) or a catalog deployment
+    (`classifier_deployments`). Either way the planner's base is replaced, because the planner model is not
+    what the worker calls; a pooled member also keeps the pool's per-token rates, so a free classification
+    route reserves no budget the planner's metered rates would otherwise be charged for. A slot naming
+    neither is refused by name. A pooled member carries the operator's gateway base and nothing else, so
+    check_model refuses it by name when the operator approved no gateway, instead of sending a hosted model
+    name to the planner's local base."""
     if slot is None or slot == op["model"]:
         return op
-    if slot not in op.get("classifier_deployments", {}):
+    members = pool_members(op)
+    # The approved-deployments read is the two-argument form so the pinned shape holds, and the `or {}`
+    # still keeps an explicit null in operator.json from reaching the slot lookups below as None.
+    deployments = op.get("classifier_deployments", {}) or {}
+    gateway = op.get("classifier_gateway")
+    if slot in members:
+        route = {"base": gateway, "model": slot, "deployment": deployments.get(slot),
+                 "input_usd_per_token": op.get("classifier_input_usd_per_token", 0),
+                 "output_usd_per_token": op.get("classifier_output_usd_per_token", 0)}
+    elif slot in deployments:
+        route = {"base": gateway, "model": slot, "deployment": deployments[slot]}
+    else:
         raise Refused("classifier not in approved pool")
-    return {**op, "base": op["classifier_gateway"], "model": slot, "deployment": op["classifier_deployments"][slot],
-            "gateway_headers": classifier_headers(private)}
+    return {**op, **route, "gateway_headers": classifier_headers(private)}
 
 
-def classifier_op(op, step):
-    """The operator's local classifier model for a classification step, or the planner op unchanged.
+def classifier_op(op, step, *, resolved=False):
+    """The operator's classifier model for a classification step, or the planner op unchanged.
 
-    Classification is high-volume routing, so an operator may run it on a local flat-rate model (operator.json
-    ``classifier_model``, e.g. the gateway's ``strata`` alias for qwen3.8) while plans and implementations run
-    on a metered hosted model. The local route carries zero per-token rates, so no budget is reserved."""
+    Classification is high-volume routing, so the operator approves a classification pool
+    (`pools.classification`, the gateway's flat-rate ``strata`` alias first) and a classification step
+    resolves to that pool's member while plans and implementations run on the planner model. A free route
+    carries zero per-token rates, so no budget is reserved; the planner op is never relabelled with a model
+    name the pool does not contain."""
     from .research import CLASSIFIERS
-    if step in CLASSIFIERS and op.get("classifier_model"):
-        return {**op, "model": op["classifier_model"],
-                "input_usd_per_token": op.get("classifier_input_usd_per_token", 0),
-                "output_usd_per_token": op.get("classifier_output_usd_per_token", 0)}
-    return op
+    if step not in CLASSIFIERS:
+        return op
+    model = classification_model(op, resolved=resolved)
+    if model is None:
+        return op
+    # A classification route is not the planner route: a deployment the planner op carries names the planner's
+    # gateway deployment, so keeping it on a pool member made StaticModel.infer assert the planner's deployment
+    # ID against the classifier reply and refuse a correct classification. The member's own catalog deployment
+    # (classifier_deployments) is the one the gateway serves it under; a member without one carries none, and an
+    # op that already routes this very model keeps its deployment untouched.
+    route = {"model": model, "input_usd_per_token": op.get("classifier_input_usd_per_token", 0),
+             "output_usd_per_token": op.get("classifier_output_usd_per_token", 0)}
+    if model != op["model"]:
+        route["deployment"] = (op.get("classifier_deployments") or {}).get(model)
+    return {**op, **route}
 
 
 def health(repo, *, research=True, slot=None, step=None):
     private = state_dir(repo)
     # A classification step is served by the operator's local classifier (classifier_op), so report and health-check
     # the model that will actually run it, not the planner the step is otherwise labelled with.
-    op = classifier_op(select_model(private, read_json(local_file(private, "operator.json")), slot), step)
+    op = classifier_op(select_model(private, read_json(local_file(private, "operator.json")), slot), step,
+                       resolved=slot is not None)
     check_model(op)
     if research:
         check_research(op)
@@ -278,6 +393,11 @@ class InventoryUnavailable(Refused):
 
 
 def check_model(op):
+    if not isinstance(op.get("base"), str) or not op["base"]:
+        # A pooled classification slot carries no base of its own: without the operator's classifier_gateway
+        # the hosted model name would be sent to the local planner base, so refuse by name instead.
+        raise InventoryUnavailable(f"no approved gateway base for model {op['model']}; set classifier_gateway in "
+                                   "operator.json before dispatching it")
     try:
         models = model_inventory(op["base"], headers=op.get("gateway_headers"))
     except OSError as exc:
@@ -517,12 +637,12 @@ def plan(repo, private, log, path):
         raise Refused("project settings changed; drain and relaunch")
     process, step = os.environ["SOFA_STEP"].split(".")
     slot = os.environ.get("SOFA_CLASSIFIER_SLOT") or None
-    # A local flat-rate classifier replaces the parallel hosted-classifier slot pool for classification steps.
-    pooled = (not op.get("classifier_model") and bool(op.get("classifier_deployments"))
-              and (process, step) == ("internal-intake", "separate-defects"))
+    # The emitted descriptor's own slots decide whether this step is pooled: a rule derived separately
+    # would admit a slot the descriptor never offered, or refuse one it did.
+    pooled = bool(classification_slots(op, process, step))
     if pooled != bool(slot):
         raise Refused("worker classification slot does not match the approved workflow")
-    op = classifier_op(select_model(private, op, slot), step)
+    op = classifier_op(select_model(private, op, slot), step, resolved=slot is not None)
 
     def pinned(name):
         data = files[name].read_bytes()
