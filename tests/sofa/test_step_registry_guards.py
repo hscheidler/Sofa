@@ -29,9 +29,9 @@ def step_universe():
     registry that drops a step cannot agree with a universe that
     still ships its contract.
     """
-    return set(planning.CONTRACTS) | set(delivery.DELIVERY_CONTRACTS) | {
-        CATEGORY_ONLY_STEP,
-    }
+    return (set(planning.CONTRACTS) | set(delivery.DELIVERY_CONTRACTS)
+            | set(runner.HUMAN_FACING) | set(runner.EDIT_SURFACE)
+            | {CATEGORY_ONLY_STEP})
 
 
 def registry():
@@ -65,16 +65,24 @@ class StepRegistryAgreement(unittest.TestCase):
         specs = registry()
         for step in sorted(specs):
             spec = specs[step]
-            self.assertTrue(spec.contract.strip(), step)
             if step == CATEGORY_ONLY_STEP:
+                self.assertTrue(spec.contract.strip(), step)
                 self.assertFalse(spec.delivery, step)
             elif step in planning.CONTRACTS:
                 self.assertEqual(spec.contract, planning.CONTRACTS[step], step)
                 self.assertFalse(spec.delivery, step)
-            else:
+            elif step in delivery.DELIVERY_CONTRACTS:
                 self.assertEqual(
                     spec.contract, delivery.DELIVERY_CONTRACTS[step], step)
                 self.assertTrue(spec.delivery, step)
+            else:
+                # Surface-only row: named by HUMAN_FACING or EDIT_SURFACE, no
+                # contract table carries it, so it has no contract and
+                # bundle_for_step refuses it by name.
+                self.assertIn(
+                    step, set(runner.HUMAN_FACING) | set(runner.EDIT_SURFACE), step)
+                self.assertEqual(spec.contract, "", step)
+                self.assertFalse(spec.delivery, step)
 
     def test_registry_human_facing_flags_agree_with_prompt_style(self):
         specs = registry()

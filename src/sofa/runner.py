@@ -8,7 +8,9 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Iterator, Mapping
 from contextlib import nullcontext
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
@@ -142,18 +144,122 @@ INPUT_GUIDANCE = (
     "symbol or quoted content; do not reject work or spend time re-deriving a moved line.")
 
 
+_STEP_SCHEMA_KEYS: dict[str, tuple[str, ...]] = {
+    "separate-defects": ("work_class", "disposition", "evidence"),
+    "dedupe": ("decision", "evidence", "original", "question"),
+    "assess-finding": ("impact", "likelihood", "evidence-strength", "source-trust",
+                       "disposition", "check", "risk"),
+    "classify": ("assessment",),
+    "classify-indirect": ("assessment",),
+    "define-done": ("design", "criteria"),
+    "plan-tasks": ("tasks",),
+    "diagnostic-coverage": ("tasks",),
+    "review-file-memory": ("promotions", "stale", "evidence"),
+    "review-low-value-candidates": ("groups", "evidence"),
+    "risk-audit": ("change_risk", "perspectives", "reviewers", "rationale", "evidence"),
+    "bisect-blame": ("decision", "evidence"),
+    "understand-problem": ("problem",),
+    "scope-check": ("in_scope", "reason"),
+    "design": ("design",),
+}
+
+
+@dataclass(frozen=True)
+class StepSpec:
+    """One step's taxonomy: schema, contract, style and delivery surfaces read this row."""
+
+    name: str
+    contract: str = ""
+    human_facing: bool = False
+    edit_surface: bool = False
+    delivery: bool = False
+    category_only: bool = False
+    unrated: bool = False
+    review_verdict: bool = False
+    schema_keys: tuple[str, ...] = ()
+    criteria_fields: tuple[str, ...] = ("id", "verdict", "evidence")
+    extra_keys: tuple[str, ...] = ()
+
+
+def _step_spec_for(name: str, contract: str = "", delivery: bool = False) -> StepSpec:
+    """One row from the name literals, shared by registry rows and a step outside
+    both contract tables."""
+    return StepSpec(
+        name=name, contract=contract, delivery=delivery,
+        human_facing=name in HUMAN_FACING, edit_surface=name in EDIT_SURFACE,
+        category_only=name == "separate-defects",
+        unrated=name in ("dedupe", "scope-check"),
+        review_verdict=name == "adversarial-review",
+        schema_keys=_STEP_SCHEMA_KEYS.get(name, ()),
+        criteria_fields=("id", "evidence") if name == "implement"
+        else ("id", "verdict", "evidence"),
+        extra_keys=("drive_by",) if name == "implement" else ())
+
+
+def _build_step_registry() -> dict[str, StepSpec]:
+    from .delivery import DELIVERY_CONTRACTS
+    from .planning import CONTRACTS
+
+    table = {name: _step_spec_for(name, contract) for name, contract in CONTRACTS.items()}
+    for name, contract in DELIVERY_CONTRACTS.items():
+        table.setdefault(name, _step_spec_for(name, contract, True))
+    table["separate-defects"] = _step_spec_for(
+        "separate-defects", "Mode: category-only. Return work_class, disposition, evidence (nonempty text).")
+    # A name a surface constant lists keeps a row even when no contract table
+    # carries it, so the flag sets and the registry cannot disagree about which
+    # steps exist. Such a row carries no contract, and bundle_for_step refuses it
+    # instead of prompting a model with an empty contract.
+    for name in sorted(set(HUMAN_FACING) | set(EDIT_SURFACE)):
+        table.setdefault(name, _step_spec_for(name))
+    return table
+
+
+class _StepRegistry(Mapping[str, StepSpec]):
+    """Lazy mapping so importing runner does not import delivery or planning contracts at module load."""
+
+    def __init__(self) -> None:
+        self._table: dict[str, StepSpec] | None = None
+
+    def _load(self) -> dict[str, StepSpec]:
+        if self._table is None:
+            self._table = _build_step_registry()
+        return self._table
+
+    def __getitem__(self, key: str) -> StepSpec:
+        return self._load()[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._load())
+
+    def __len__(self) -> int:
+        return len(self._load())
+
+
+STEP_REGISTRY: Mapping[str, StepSpec] = _StepRegistry()
+
+
+def _step_spec(step: str) -> StepSpec:
+    spec = STEP_REGISTRY.get(step)
+    return spec if spec is not None else _step_spec_for(step)
+
+
 def internal_style(step):
-    return INTERNAL_STYLE if step not in HUMAN_FACING else ""
+    return INTERNAL_STYLE if not _step_spec(step).human_facing else ""
 
 
 def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):
     from .operator import duration
     from .profile import load_yaml
-    from .planning import CONTRACTS, PLANNING_PROCESSES
-    from .delivery import DELIVERY_CONTRACTS
+    from .planning import PLANNING_PROCESSES
     delivery = process in ("implement", "validate-and-merge") or (process, step) == ("internal-defect", "reproduce")
     if process not in PLANNING_PROCESSES and not delivery:
         raise Refused("unsupported process")
+    step_spec = STEP_REGISTRY[step]
+    if not step_spec.contract:
+        # A surface-only row: the step is named by HUMAN_FACING or EDIT_SURFACE but
+        # no contract table carries it. Refuse by name, as the contract-table
+        # lookup did, rather than prompting with an empty contract.
+        raise Refused("no step contract: " + step)
     proc, = (proc for proc in p["processes"] if proc["name"] == process)
     graph = [s.strip() for s in proc["graph"].split("->")]
     index = graph.index(step)
@@ -164,13 +270,11 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                                                                        "estimate-bands")}
     band, = (b for b in load_yaml(vocab["estimate-bands"])["bands"] if b["name"] == spec["cost"])
     budget = settings["budget_classes"][band["budget_class"]]
-    contract = ("Mode: category-only. Return work_class, disposition, evidence (nonempty text)."
-                if step == "separate-defects" else (DELIVERY_CONTRACTS if delivery else CONTRACTS)[step])
+    contract = step_spec.contract
     # dedupe compares wording and scope-check decides scope; neither assigns a class, rank or band, and neither
     # gets the classification vocabulary, whose ratings their step contracts forbid.
-    unrated = ("dedupe", "scope-check")
-    vocabulary = ([encode(p["classification"]["dispositions"])] if step == "separate-defects"
-                  else [] if step in unrated
+    vocabulary = ([encode(p["classification"]["dispositions"])] if step_spec.category_only
+                  else [] if step_spec.unrated
                   else [encode(p["classification"]), *vocab.values()])
     style = internal_style(step)
     prompt = "\n\n".join((pinned(skill), contract, INPUT_GUIDANCE, *((style,) if style else ()),
@@ -261,6 +365,7 @@ def answer_schema(bundle):
                     required=[k for k in properties if k not in optional], additionalProperties=False)
 
     string = {"type": "string"}
+    spec = _step_spec(bundle.get("step", "separate-defects"))
     policy = bundle.get("policy") or {}
     ranks = policy.get("ranks", {})
 
@@ -305,7 +410,7 @@ def answer_schema(bundle):
         }
         for name, properties in REPORT_CONTRACT.items()
     }
-    step_keys = {
+    all_step_keys = {
         "separate-defects": {"work_class": {"type": "string", "enum": bundle.get("classes")
                                             or list(ranks.get("work_class", []))},
                              "disposition": {"type": "string", "enum": bundle.get("dispositions")
@@ -340,13 +445,14 @@ def answer_schema(bundle):
         "understand-problem": {"problem": string},
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
-    }.get(bundle.get("step"), {})
+    }.get(spec.name, {})
+    step_keys = {key: all_step_keys[key] for key in spec.schema_keys}
     # The common report blocks are wanted but non-load-bearing, so they are properties rather than
     # required keys: a model that omits or malforms one is normalized, never re-asked into failure.
     reports = tuple(fields)
     schema = obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}},
                  optional=reports)
-    if bundle.get("step") == "implement":
+    if "drive_by" in spec.extra_keys:
         # Optional: drive-by file-memory observations fixed alongside the task's own edits, each bounded by
         # the runner before they count. Omit it when none are fixed.
         edit = obj({"path": string, "old": string, "new": string})
@@ -365,6 +471,7 @@ def classification_schema(bundle):  # backwards-compatible name
 
 def result(text, bundle):
     step = bundle.get("step", "separate-defects")
+    spec = _step_spec(step)
     # A reply that is exactly one Markdown-fenced block is still one JSON object; any text around it is not.
     fenced = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n[ \t]*```\s*", text, re.DOTALL)
     try:
@@ -384,7 +491,7 @@ def result(text, bundle):
         # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not
         # fail the step and waste a whole metered turn and its baseline checks.
         return _delivery_result(value, step)
-    if step == "separate-defects":
+    if spec.category_only:
         try:
             value["evidence"] = structured_text(value.get("evidence"), "category evidence")
         except Refused:
@@ -395,7 +502,7 @@ def result(text, bundle):
     validate_report(value)
     for name, fields in REPORT_CONTRACT.items():
         value[name] = _report_block(value[name], fields)
-    if (step == "separate-defects" and value["disposition"] == "clarification-needed"
+    if (spec.category_only and value["disposition"] == "clarification-needed"
             and value["handover"]["next"].strip().lower() == "none"):
         raise ValueError("clarification-needed requires a deciding question in handover.next")
     return value
@@ -462,7 +569,8 @@ def validate_step(pin, item, bundle, context, text, tree=None):
     the keyword. That single call shape is why no per-branch four-argument path exists here.
     """
     value = result(text, bundle)
-    if bundle["step"] != "separate-defects":
+    spec = _step_spec(bundle["step"])
+    if not spec.category_only:
         from .planning import checked_output
         # The runner owns the snapshot binding, so the gate is armed here as well: a step whose own
         # contract does not scan citations would otherwise settle a claim the base revision refutes.
@@ -471,7 +579,7 @@ def validate_step(pin, item, bundle, context, text, tree=None):
         # exemption keys on that surface, never on the bare presence of an `edits` key, because the generic
         # output contract accepts extra fields: a design reply carrying a stray `edits` field still claims a
         # base-revision fact and is scanned.
-        if not (bundle["step"] in EDIT_SURFACE and _edit_surface(value)):
+        if not (spec.edit_surface and _edit_surface(value)):
             refusal = citation_refusal(value, tree)
             if refusal:
                 raise ValueError(refusal)
@@ -514,6 +622,7 @@ def _delivery_result(value, step=""):
     AttributeError while applying edits instead of asking the model to fix its answer. Validate the nested
     shapes here so model_turn re-asks once in the same run.
     """
+    spec = _step_spec(step)
     edits = value.get("edits")
     if (isinstance(edits, str) and edits.strip().lower() in {"none", "not needed", "not-needed",
                                                               "n/a", "no edits needed"}):
@@ -541,7 +650,7 @@ def _delivery_result(value, step=""):
     criteria = value.get("criteria")
     # An implement acknowledgement names each criterion and its evidence; only verify-done's criterion
     # verdicts carry the extra verdict field.
-    criteria_keys = ("id", "evidence") if step == "implement" else ("id", "verdict", "evidence")
+    criteria_keys = spec.criteria_fields
     if criteria is not None and (not isinstance(criteria, list)
                                  or not all(isinstance(c, dict)
                                             and all(isinstance(c.get(k), str)
@@ -552,7 +661,7 @@ def _delivery_result(value, step=""):
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
-    if step == "adversarial-review":
+    if spec.review_verdict:
         findings = value.get("findings")
         if findings is not None and (not isinstance(findings, list)
                                      or not all(isinstance(f, dict) for f in findings)):
