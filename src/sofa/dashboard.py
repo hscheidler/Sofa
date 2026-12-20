@@ -2462,11 +2462,16 @@ def _transcript_path(name: str, state_dir: Path | str | None) -> Path | None:
 
 
 class SnapshotProvider:
-    """Zero-argument build callable carrying cheap header/path metadata for static tabs."""
+    """Zero-argument build callable carrying cheap header/path metadata for static tabs.
 
-    def __init__(self, build: Callable[[], Mapping[str, Any]], meta: Mapping[str, Any]):
+    ``meta`` is a mapping when the caller can answer header/path data without a rebuild, or a
+    zero-argument callable when the settings/experiments tabs need a fresh read projection.
+    """
+
+    def __init__(self, build: Callable[[], Mapping[str, Any]],
+                 meta: Mapping[str, Any] | Callable[[], Mapping[str, Any]]):
         self._build = build
-        self.meta = dict(meta)
+        self.meta = dict(meta) if isinstance(meta, Mapping) else meta
 
     def __call__(self) -> Mapping[str, Any]:
         return self._build()
@@ -2486,6 +2491,11 @@ def _server_meta(server: "_DashboardServer") -> Mapping[str, Any] | None:
     if isinstance(source, Mapping):
         return source
     meta = getattr(source, "meta", None)
+    if callable(meta):
+        try:
+            meta = meta()
+        except Exception:
+            return None
     return meta if isinstance(meta, Mapping) else None
 
 

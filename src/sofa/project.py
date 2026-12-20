@@ -640,7 +640,6 @@ def main():
             from . import dashboard_control as control_module
             from . import dashboard_runtime
             project_view, ledger, logs = dashboard_context(repo)
-            project_name = dashboard_module._project_name(project_view)
 
             def snapshot_provider():
                 with serving(repo, env) as store:
@@ -653,8 +652,7 @@ def main():
                     dashboard_module.serve(
                         dashboard_module.SnapshotProvider(
                             snapshot_provider,
-                            {"project": project_name, "ledger_path": str(ledger),
-                             "logs": str(logs), "repo": str(repo)},
+                            snapshot_provider,
                         ),
                         logs,
                         port=args.port,

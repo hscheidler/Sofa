@@ -1108,6 +1108,17 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("Model pools", html)
         self.assertIn("openrouter/deepseek/deepseek-v4.1-flash-1214", html)
         self.assertIn("deepseek/deepseek-v4.1-flash-1017", html)
+        provider = dashboard.SnapshotProvider(lambda: _snapshot(), lambda: _snapshot(
+            settings=snapshot_settings))
+        server, thread = _start_server(provider)
+        try:
+            port = server.server_address[1]
+            _status, _headers, body = _request(port, "GET", "/settings")
+            text = body.decode("utf-8")
+            self.assertIn("Model pools", text)
+            self.assertIn("openrouter/deepseek/deepseek-v4.1-flash-1214", text)
+        finally:
+            _stop_server(server, thread)
 
     def test_assistant_runner_uses_assistant_pool_and_openrouter_config(self):
         from sofa import dashboard_agent
