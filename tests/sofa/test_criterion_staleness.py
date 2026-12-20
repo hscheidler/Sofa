@@ -257,6 +257,65 @@ class ScannerReuseCase(unittest.TestCase):
             self.assertIn(needle, source, needle)
 
 
+class ContextCase(unittest.TestCase):
+    """Done criterion c6: Worker.context for verify-done sets ctx['criterion_staleness']
+    with notes for a stale criterion and notes == [] for a clean one.
+
+    Red until the implement turn calls staleness() on the worktree head inside
+    Worker.context; differential proof reverts that assignment and expects failure.
+    The fixture is deliberately criterion-shaped, not implementation-shaped.
+    """
+
+    def _worker(self):
+        import sofa.implement as implement_module
+
+        worker = implement_module.Worker.__new__(implement_module.Worker)
+        worker.git = lambda *a, **k: "head"
+        worker.sources = lambda tree, m: {}
+        worker.citation_gaps = lambda tree, m: {}
+        worker.test_inventory = lambda tree: []
+        worker.test_inventory_revision = lambda tree: "head"
+        return worker
+
+    def _sofa_meta(self, criteria, last_check):
+        return {
+            "done_criteria": criteria,
+            "touchpoints": ["mod.py"],
+            "impl": {"base": "head", "last_check": last_check, "guards": []},
+        }
+
+    def test_stale_criterion_yields_nonempty_notes(self):
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c6s", "mod.py:1 keeps FLOOR = 3 per token; expect 1127 passed at head"),
+        ]
+        last_check = {"passed": True, "checks": [
+            {"name": "unit-tests", "exit": 0, "counts": {"passed": 3, "total": 3}},
+        ]}
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        ctx = self._worker().context(task, self._sofa_meta(criteria, last_check), "verify-done", tree)
+        block = ctx["criterion_staleness"]
+        self.assertIn("notes", block)
+        self.assertTrue(block["notes"], "stale criterion must produce at least one note")
+
+    def test_clean_criterion_yields_no_notes(self):
+        tree = _make_tree({"mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n"})
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c6c", "mod.py:1 keeps FLOOR = 2 per token"),
+        ]
+        last_check = {"passed": True, "checks": [
+            {"name": "unit-tests", "exit": 0, "counts": {"passed": 3, "total": 3}},
+        ]}
+        task = {"id": "t1", "title": "t", "description": "", "metadata": {"sofa": {}}}
+        ctx = self._worker().context(task, self._sofa_meta(criteria, last_check), "verify-done", tree)
+        block = ctx["criterion_staleness"]
+        self.assertEqual(block["notes"], [])
+        for key in ("head", "notes", "checked", "skipped"):
+            self.assertIn(key, block)
+
+
 class CapCase(unittest.TestCase):
     """Design boundary: cited paths cap at CITATION_MAX and 200KB per file."""
 
