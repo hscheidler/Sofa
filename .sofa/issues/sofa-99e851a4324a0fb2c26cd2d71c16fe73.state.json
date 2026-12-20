@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-99e851a4324a0fb2c26cd2d71c16fe73",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-99e851a4324a0fb2c26cd2d71c16fe73",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-20T05:13:44Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "65a11cbba86a4ce98f42527a6402b1c4",
+      "parent": "sofa-usvkxqkbfj6en7ny",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Code check: src/sofa/runner.py:_tree_checked_output builds `parameters = dict(inspect.signature(checked).parameters)` and `forwards = \"tree\" in parameters or any(... VAR_KEYWORD ...)`. src/sofa/planning.py:660 declares `def checked_output(pin, item, output, ctx, *, tree=None)`; signature introspection confirms tree present, so probe is redundant at this revision. Reporter's TypeError scenario is hypothetical, not observed (item evidence agrees). Tests: tests/sofa/test_runner.py:1539 `test_checked_output_keeps_one_call_site_inside_validate_step` counts `_tree_checked_output(checked_output` == 1. tests/sofa/test_runner_tree_wiring.py carries C9/C10 sensors plus the fallback case. Ran `python -m unittest tests.sofa.test_runner_tree_wiring`: 7 tests, 3 errors, all `subprocess.CalledProcessError: Command '['git','init']'` - sandbox environment, not a behavior failure. Full suite not confirmed here. Dedupe pool (search_issues): no open issue covers this fix; sofa-75wh2z2upnf6yjbh (open, missing pin/ctx binding tests for checked_output) is adjacent; sofa-22cvg2ywib5j5gbh and sofa-mmei4pwrxkir22ea are closed and different root cause; sofa-nm7cz44luympytlc already recorded as duplicate. Severity: matched minor by boundary 'real defect that a workaround covers, with rare occurrence and localized blast radius' - latent non-retryable TypeError, confined to runner. Not major: no observed repeated defect, no blocked change. Not trivial: boundary 'anything behavior-changing is not trivial', since the fallback branch is deleted. Risk: medium per level criteria 'several files, one component; affected code has working tests that will pin the fix' - one test case must be replaced, so pinning is partial, not absent. Priority: refactoring class default is normal, but stronger match is low - 'localized optional improvements with little cost of delay'; no identified blocker, cost s, fix risk low. Runner value_threshold (median_cost_usd 0.056351, median_requests 24.0, median_runs 11.0, sample 798) is an s-band cost, so expected benefit is small but evidenced, not below the floor.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Delete the fallback guard outright, or keep it and add the boundary signature test alongside? Item expects deletion; tests/sofa/test_runner_tree_wiring.py:65 pins it deliberately (finding 95dafb01). Affects one test case, not the ratings above.",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of runner.py + tests/sofa/test_runner_tree_wiring.py restores shim; no data, no on-disk format, no consumer outside repo. Recovery evidence: tests/sofa/test_runner_tree_wiring.py C9/C10 sensors re-pass. Residual: none beyond the reverted commit.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: shim deleted, surface smaller. `inspect.signature` probe at src/sofa/runner.py:_tree_checked_output asks a question already answered: `python -c 'import inspect,sofa.planning; print(inspect.signature(sofa.planning.checked_output))'` -> `(pin, item, output, ctx, *, tree=None)`, `'tree' in parameters` True. Later work cheaper: one call site, src/sofa/runner.py:477 inside validate_step. Grep of src/sofa/*.py shows no checked_output user outside runner.py and planning.py. Component weight: runner component, validate_step is the corrective-loop path, but heatmap names component score 0.0 (provisional, coverage 0.0737) - not a load measurement. Unknown: caller/included-by counts, build cost per check, defect-per-change density. Confusion cost: real. Shim docstring says callee support 'not established here'; tests/sofa/test_runner_tree_wiring.py:65 pins the fallback branch (finding 95dafb01, double `four_named` with no tree keyword), so a future reader is told the fallback is intended. Spread: low. Grep `_tree_checked_output` -> runner.py:402, runner.py:477 only; probe not copied. Fix risk: low for the production path (callee declares tree, direct `tree=tree` identical). Not zero: removing the fallback branch changes behavior for a callee that declares neither tree nor **kwargs, and that pinned test must be replaced."
+      },
+      "pool": "chufu",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_planning`; add a test calling validate_step with tree set and a checked_output double that does not accept **kwargs.",
+          "expected": "A declared checked_output signature (or an explicit adapter) that accepts tree, with a test enforcing the contract at the module boundary. (observed: A runtime introspection shim hides an unpinned dependency contract and can fail research planning steps when a snapshot is mounted.)",
+          "artifact": "`python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-usvkxqkbfj6en7ny",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/runner.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "65a11cbba86a4ce98f42527a6402b1c4",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_planning`; add a test calling validate_step with tree set and a checked_output double that does not accept **kwargs. -> A declared checked_output signature (or an explicit adapter) that accepts tree, with a test enforcing the contract at the module boundary. (observed: A runtime introspection shim hides an unpinned dependency contract and can fail research planning steps when a snapshot is mounted.)",
+  "master_sha256": "dbf45b5a55a02c7ddbea735984e95b612d470461487d8524c01babf1ca5fb1f7"
+}

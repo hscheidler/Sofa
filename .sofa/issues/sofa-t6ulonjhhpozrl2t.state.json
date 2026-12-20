@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-t6ulonjhhpozrl2t",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "4d76972ba867c69986239cc1",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-20T04:53:02Z",
+  "updated": "2026-12-20T04:55:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "a8caa53265511551fc97b90d7dd056275493004db75fc4b4d313039d285c3f05"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -63,7 +65,15 @@
         "command": "Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "issue_detail_suppliers() is the read-only tool surface consumed by research.read_issue and the model. Its docstring promises that a fault raises so the read answers \"read failed\", but `steps()` catches any ledger.get exception and reports the row with `state: None`. Meanwhile `step_log_tail()` returns `{\"error\": \"log unavailable\"}` and `read()` raises. Consumers must handle three failure conventions and can misread a transient ledger fault as absent data. Expected: one result envelope (or consistent raising), with a ledger fault on an owned step reported as unavailable, not unknown."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/runner.py issue_detail_suppliers: docstring says \"A fault is not swallowed into a missing answer: the read raises\". steps() does `try: row = ledger.get(run_id) except Exception: row = None` (inline comment: \"A ledger fault degrades this one row to unknown step and state, never out of the supplier\") then appends {\"run\": run_id, \"step\": None, \"state\": None}. step_log_tail() returns {\"error\": \"log unavailable\"} on ledger.get fault, comment \"A ledger fault on a run this item owns is unavailability, never absence\". read() calls store.issue(issue_id) with no catch, so it raises. Consumer src/sofa/research.py read_issue docstring: \"A supplier that faults answers 'issue read failed'\"; it wraps issue/links/gates/steps in one try returning {\"error\": \"issue read failed\"}, has a separate step_log error envelope, and names a failed steps join as payload[\"steps_error\"] = \"step runs unavailable\". So a ledger fault inside steps() never reaches that handler: it surfaces as a real row with state None, i.e. absence where the contract says fault. Tests: tests/sofa/test_research_issue_detail.py holds fault tests test_store_fault_is_not_reported_as_a_missing_issue and test_step_log_fault_is_not_reported_as_absent (suppliers raising OSError), plus _served_error helper; grep found no test whose ledger.get raises for steps(). Item's affected path tests/sofa/test_research_search_filters.py is wrong: that file has no supplier/fault tests. Unknown: no test was run; whether steps() swallow was deliberate (its inline comment) or a docstring drift is a design intent question, but either way the served answer contradicts the read_issue contract, so class is defect not refactoring.",
+      "step_runs": [
+        "4cb6f74ea55b44f0b6ee7560f18f735c"
+      ],
+      "last_step_run": "9211dd51232d4098a1d405ac89eccbb3",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "569ee3d7781d36ebc66e683dd3d063679e8344a1ec5e0160f241ba8d6149b9cf"

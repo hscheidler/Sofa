@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-52ee7b71805f02da6c98c3e01dc27f40",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-52ee7b71805f02da6c98c3e01dc27f40",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-20T05:15:10Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "7baf9297d5f14aed98e24d9174f032f5",
+      "parent": "sofa-325q3k45dnc37cr4",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "- src/sofa/runner.py `def dispatch(...)` at 900: 17 params (AST count), body 900-1155 = 256 lines, file 1155 lines. Verified via grep + ast parse.\n- Body opens with validation raises 'expected pinned routes and a positive output cap if supplied', 'classification slot does not match...', 'only zero-cost local routes...'; then capacity probe, queue select, admission \u2014 phases interleaved as item claims.\n- tests/sofa/test_runner_tree_wiring.py patches five collaborators (sofa.planning.checked_output, sofa.planning.step_context, sofa.runner.planning_input, sofa.research.snapshot, sofa.runner.bridge) around one dispatch(...) call; 10 patch() sites in file. Test-burden claim confirmed.\n- tests/sofa/test_runner.py has 6 dispatch sites incl. test_dispatch_refuses_a_record_without_metadata_sofa_by_name, test_dispatch_completes_a_separate_defects_answer \u2014 behavior-pinning tests exist.\n- Production callers: src/sofa/decisions.py:789, src/sofa/project_planner.py:664; 23 test files import/reference dispatch.\n- Memory component-runner: dispatch is the one-step coordinator (admission, metered bridge, validation, projection).\n- Runner observation value_threshold: median_cost_usd 0.056351, median_runs 11, sample 798, window 2592000s (ledger-median-completed-item). This is a recurring-tax item on the coordinator, expected benefit above that floor; not-worth-it rejected.\n- Severity indirect_criteria matched: minor = 'recurring extra work confined to one component with a known workaround' (workaround = multi-patch test harness). Major NOT matched: no evidenced repeated defects or blocked change traced to dispatch. Critical/one-way no.\n- Risk high matched: 'existing test coverage around the change is thin or missing' \u2014 heatmap coverage 0.0737 provisional, score 0.0; side-effectful admission/worktree code, no failing test to reproduce. Medium rejected despite existing tests: coverage figure is thin and the change restructures ledger-admission sequencing.\n- Cost l matched: caller-signature change ripples through 2 production callers and 23 test files; test rewrites likely; one component, no public API or format change.\n- Priority normal: refactoring class default normal; high indirect value (local reasoning, later-work cost) balanced against l effort and high fix risk; no blocked workflow for high; boundary 'use normal for a useful improvement without a blocked workflow or high-impact dependency'.\n- Boundary: DispatchRequest changes dispatch's internal signature only; no public API, file format or caller-visible behavior change intended; stays refactoring path.\n- Statistics naming this item: quality-review review-component-design, daily mode, no numeric threshold fired (judgment-based perspective). Only numeric given: heatmap coverage 0.0737 (provisional), component score 0.0, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, generated 2026-12-20T02:57:34Z. Threshold-vs-measurement pair not applicable here; recorded as such per Tenet 4.\n- Not measured (unknown): defect-per-change density for runner component; test kill rate / survivors; how often other open items name dispatch as touchpoint; no test run performed.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "none \u2014 scope single and clear (runner.py dispatch + its tests)",
+        "reversibility": "readily-reversible",
+        "rollback": "- Action: git revert of extraction commit restores src/sofa/runner.py dispatch and test files to prior state. - Consumers affected: src/sofa/decisions.py, src/sofa/project_planner.py call sites must revert together; no data or ledger format touched by the refactor. - Recovery evidence: pure code change, no migration or restore; prior commit passes same sensor `python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_runner`. - Residual effects: none expected; in-flight worktrees unaffected (no persistent format change). - Rollback floor: readily-reversible; does not reduce change_risk (thin coverage drives high, not rollback).",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local_reasoning: high gain. src/sofa/runner.py `dispatch` is 256 lines (lines 900-1155 of 1155, AST-verified), 17 params, mixing validation, capacity probe, queue select, claim, admission, planning context, worktree, research suppliers. Phases interleaved; reader must hold whole body. later_work_cheaper: high gain. Every future dispatch change must locate its phase inside one body; extraction to DispatchRequest + phase methods narrows the surface per change. component_weight: high. dispatch is the one-step coordinator (memory note component-runner: 'dispatch() admits a candidate to the ledger... runs the model through the metered bridge'); 42 dispatch import/reference sites in src+tests, 23 test files; production callers src/sofa/decisions.py `run = dispatch(...)` and src/sofa/project_planner.py. confusion_cost: medium-high probability of misleading edits. Side-effectful phases (ledger.pause, Refused raises, subprocess CAPACITY_PROBE, worktree creation) share local scope; interleaving invites wrong-phase edits. Not yet evidenced as having caused a defect: defect-per-change density for runner component unknown. spread: low. Orchestration body is internal to runner.py; no evidence the 17-param pattern was copied. Fix risk: elevated. 256-line side-effectful extraction; no failing test to reproduce; guard is existing passing tests only. Value net: real recurring development-tax reduction on the project's highest-traffic component; not speculative."
+      },
+      "pool": "chufu",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_runner` after extraction; add a test constructing DispatchRequest without 17 positional/keyword arguments.",
+          "expected": "A typed DispatchRequest and separate phases (validate/select, claim, admit, provision workspace, build context) with narrow collaborators. (observed: The coordinator is hard to call and test, and each phase's preconditions are interleaved in one body.)",
+          "artifact": "`python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-325q3k45dnc37cr4",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/runner.py"
+      ],
+      "next_step": "human-gate",
+      "released_by": "7baf9297d5f14aed98e24d9174f032f5",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-sjvomshzt4l5grxd",
+        "run": "7baf9297d5f14aed98e24d9174f032f5",
+        "owner": "vscode",
+        "question": "Approve high risk for Decompose dispatch's 17-parameter orchestration into request/phases? Rollback: - Action: git revert of extraction commit restores src/sofa/runner.py dispatch and test files to prior state. - Consumers affected: src/sofa/decisions.py, src/sofa/project_planner.py call sites must revert together; no data or ledger format touched by the refactor. - Recovery evidence: pure code change, no migration or restore; prior commit passes same sensor `python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_runner`. - Residual effects: none expected; in-flight worktrees unaffected (no persistent format change). - Rollback floor: readily-reversible; does not reduce change_risk (thin coverage drives high, not rollback).",
+        "deadline": "2026-12-27T05:15:10+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_runner` after extraction; add a test constructing DispatchRequest without 17 positional/keyword arguments. -> A typed DispatchRequest and separate phases (validate/select, claim, admit, provision workspace, build context) with narrow collaborators. (observed: The coordinator is hard to call and test, and each phase's preconditions are interleaved in one body.)",
+  "master_sha256": "2fd53ebf2aa0c32cb75fbe2a83fab425ffffd4170766ab3ba4cc2ca03243c593"
+}

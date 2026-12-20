@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d007bba4266561870d7fe68191d88d7a",
-  "rev": 105,
-  "status": "open",
-  "assignee": null,
+  "rev": 114,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0536185886db3df0dd7cc738",
-    "expires": 1797745919.231999
+    "token": "8cc5e1536df7fae17c173946",
+    "expires": 1797747228.1876369
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-d007bba4266561870d7fe68191d88d7a",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T04:52:26Z",
+  "updated": "2026-12-20T05:13:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -125,14 +125,14 @@
         "tests/sofa/test_criterion_checks.py:54-75",
         "config/process/process.sofa.yaml:338-342"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "2cb8282cff7c4c949fa3b325d3a5b1e6",
       "approval_required": false,
       "impl": {
         "base": "114ef3a3928279e38379076bd1cf07f6de273d97",
         "branch": "sofa/task-sofa-d007bba4266561870d7fe68191d88d7a",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a",
-        "head": "361b880bca535f27af8baa36d0d9456ac8ea508b",
+        "head": "a4b920322a0608bee6b04b131200069884dc78d0",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -1398,8 +1398,8 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "corrections": 3,
-        "referee_rounds": 0,
+        "corrections": 2,
+        "referee_rounds": 1,
         "referee_history": [
           {
             "round": 1,
@@ -1420,9 +1420,20 @@
             "allowed_paths": [],
             "request": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_a_timeout_still_kills_the_group_and_re_raises (tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_timeout_still_kills_the_group_and_re_raises) | subprocess.TimeoutExpired: Command 'sleep 100' timed out after 5 seconds | TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union",
             "at": "2026-12-16T21:31:25Z"
+          },
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Not a permissions gap. Only the new sensor case fails (1031 pass, lint+types green, c2-c7 guards green). The sensor probe python -c fork/setsid/sleep-12 exits 1 before the 1.0s timeout in the check runner, so communicate() returns instead of raising TimeoutExpired and run() records exit 1 - the 1 != 124 failure. Root causes in tests/sofa/test_check_post_kill_drain.py: (a) cmd is '%s %s' % (sys.executable, 'escapee.py') run under shell=True in a TemporaryDirectory with only escapee.py, so any probe crash (fork OSError under runner pid limits, import/sys.executable quirks) silently becomes a quick exit-1 record instead of a timeout; (b) the case never asserts the timeout mechanism, it only asserts the final record, so a pre-timeout crash masquerades as a drain bug; (c) nothing pins that TimeoutExpired actually fired. src/sofa/checks.py at head 361b880 is not the culprit: on a real first communicate(timeout=timeout) expiry it killpg-guards, drains via select-bounded _read_bounded(DRAIN_GRACE), reaps, closes and re-raises, and run()/run_criteria keep mapping the exception to exit 124 (c2/c4 guards plus test_timeout_partial_output/test_check_subprocess_cleanup all pass). Repair is test-side and mechanical: make the probe timeout-driven instead of crash-sensitive.",
+            "instruction": "In tests/sofa/test_check_post_kill_drain.py rewrite the probe as a shell line that cannot exit early on probe failure - run 'exec python sensor.py' with the sensor as 'import subprocess,sys,time; time.sleep(60)' plus a separate setsid escapee spawned via subprocess with start_new_session=True that writes escapee-alive and sleeps 12 - assert exit 124, elapsed in [1.0, 5.0), passed False and escapee-alive in output unchanged, and print the check output into the failure messages (assertEqual/assertIn msg=) so a future mismatch shows the record text; keep protected assertions verbatim.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124) | AssertionError: 1 != 124 | FAILED (failures=1)",
+            "at": "2026-12-20T05:08:58Z"
           }
         ],
-        "implement_head": "361b880bca535f27af8baa36d0d9456ac8ea508b",
+        "implement_head": "a4b920322a0608bee6b04b131200069884dc78d0",
         "test_inventory_revision": "dee34240a6132dbd4c623d829f3320b4e9620c04",
         "guard_proofs": [
           {
@@ -1545,8 +1556,12 @@
             {
               "id": "c1",
               "path": "tests/sofa/test_check_post_kill_drain.py",
-              "excerpt": "\"expect\": \"exit-zero\"}], timeout=1.0)",
-              "line": 43
+              "excerpt": "report = checks.run(tree, [{\"name\": \"escapee\","
+            },
+            {
+              "id": "c1",
+              "path": "tests/sofa/test_check_post_kill_drain.py",
+              "excerpt": "self.assertLess(elapsed, 5.0)"
             },
             {
               "id": "c2",
@@ -1556,37 +1571,47 @@
             {
               "id": "c3",
               "path": "tests/sofa/test_checks.py",
-              "excerpt": "self.assertFalse(run(\".\", COMMANDS, execute=execute)[\"passed\"])"
+              "excerpt": "def test_a_filtered_or_empty_suite_is_not_a_pass(self):"
             },
             {
               "id": "c4",
               "path": "tests/sofa/test_criterion_checks.py",
-              "excerpt": "self.assertEqual(record[\"status\"], \"not-run\")"
+              "excerpt": "self.assertEqual(record[\"exit\"], 124)"
             },
             {
               "id": "c5",
               "path": "src/sofa/checks.py",
-              "excerpt": "import select"
+              "excerpt": "import re\nimport select\nimport signal"
             },
             {
               "id": "c6",
               "path": "src/sofa/checks.py",
-              "excerpt": "chunks: list[bytes] = []"
+              "excerpt": "def _first_out(result):"
             },
             {
               "id": "c7",
-              "path": "tests/sofa/test_check_post_kill_drain.py",
-              "excerpt": "class PostKillDrainTests(unittest.TestCase):"
+              "path": "tests/sofa/test_checks.py",
+              "excerpt": "def test_the_execute_seam_still_receives_tree_command_timeout(self):"
             },
             {
               "id": "c8",
               "path": "src/sofa/checks.py",
-              "excerpt": "The residual limit after the grace: an"
+              "excerpt": "a surviving writer cannot stall the caller past `timeout + DRAIN_GRACE`. The residual limit after the grace: an"
+            },
+            {
+              "id": "c8",
+              "path": "src/sofa/checks.py",
+              "excerpt": "DRAIN_GRACE = 2.0"
             },
             {
               "id": "c9",
               "path": "src/sofa/checks.py",
               "excerpt": "def run(tree, commands, *, timeout=1800, execute=_subprocess):"
+            },
+            {
+              "id": "c9",
+              "path": "src/sofa/checks.py",
+              "excerpt": "exit_code, output = execute(tree, c[\"cmd\"], timeout)"
             }
           ]
         },
@@ -1594,8 +1619,12 @@
           {
             "id": "c1",
             "path": "tests/sofa/test_check_post_kill_drain.py",
-            "excerpt": "\"expect\": \"exit-zero\"}], timeout=1.0)",
-            "line": 43
+            "excerpt": "report = checks.run(tree, [{\"name\": \"escapee\","
+          },
+          {
+            "id": "c1",
+            "path": "tests/sofa/test_check_post_kill_drain.py",
+            "excerpt": "self.assertLess(elapsed, 5.0)"
           },
           {
             "id": "c2",
@@ -1605,37 +1634,47 @@
           {
             "id": "c3",
             "path": "tests/sofa/test_checks.py",
-            "excerpt": "self.assertFalse(run(\".\", COMMANDS, execute=execute)[\"passed\"])"
+            "excerpt": "def test_a_filtered_or_empty_suite_is_not_a_pass(self):"
           },
           {
             "id": "c4",
             "path": "tests/sofa/test_criterion_checks.py",
-            "excerpt": "self.assertEqual(record[\"status\"], \"not-run\")"
+            "excerpt": "self.assertEqual(record[\"exit\"], 124)"
           },
           {
             "id": "c5",
             "path": "src/sofa/checks.py",
-            "excerpt": "import select"
+            "excerpt": "import re\nimport select\nimport signal"
           },
           {
             "id": "c6",
             "path": "src/sofa/checks.py",
-            "excerpt": "chunks: list[bytes] = []"
+            "excerpt": "def _first_out(result):"
           },
           {
             "id": "c7",
-            "path": "tests/sofa/test_check_post_kill_drain.py",
-            "excerpt": "class PostKillDrainTests(unittest.TestCase):"
+            "path": "tests/sofa/test_checks.py",
+            "excerpt": "def test_the_execute_seam_still_receives_tree_command_timeout(self):"
           },
           {
             "id": "c8",
             "path": "src/sofa/checks.py",
-            "excerpt": "The residual limit after the grace: an"
+            "excerpt": "a surviving writer cannot stall the caller past `timeout + DRAIN_GRACE`. The residual limit after the grace: an"
+          },
+          {
+            "id": "c8",
+            "path": "src/sofa/checks.py",
+            "excerpt": "DRAIN_GRACE = 2.0"
           },
           {
             "id": "c9",
             "path": "src/sofa/checks.py",
             "excerpt": "def run(tree, commands, *, timeout=1800, execute=_subprocess):"
+          },
+          {
+            "id": "c9",
+            "path": "src/sofa/checks.py",
+            "excerpt": "exit_code, output = execute(tree, c[\"cmd\"], timeout)"
           }
         ],
         "criterion_records": {
@@ -1764,13 +1803,23 @@
             "step": "implement",
             "head": "dee34240a6132dbd4c623d829f3320b4e9620c04",
             "at": "2026-12-20T04:38:42Z"
+          },
+          {
+            "path": "tests/sofa/test_check_post_kill_drain.py",
+            "reason": "declared touchpoint already recorded in scope_expansions; rewrites only the probe (SENSOR text, cmd line) per referee directive and adds msg= to the assertions. Protected assertions (exit 124, passed False, elapsed >= 1.0, elapsed < 5.0, 'escapee-alive' in output) kept verbatim in strength; none removed, none weakened.",
+            "step": "implement",
+            "head": "361b880bca535f27af8baa36d0d9456ac8ea508b",
+            "at": "2026-12-20T05:11:49Z"
           }
         ],
         "guard_pending": "unit-tests: ERROR: test_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124) | TypeError: run() got multiple values for argument 'commands' | FAILED (errors=1)",
         "pending_guard_cases": [
           "test_run_returns_bounded_past_timeout_and_records_124"
         ],
-        "last_correction": "check-build failed: unit-tests: FAIL: test_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124) | AssertionError: 1 != 124 | FAILED (failures=1)"
+        "last_correction": "check-build failed: unit-tests: FAIL: test_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124) | AssertionError: 1 != 124 | FAILED (failures=1)",
+        "referee_questions": [
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.postkilldraintests.test_run_returns_bounded_past_timeout_and_records_124) | assertionerror: 1 != 124 | failed (failures=1)"
+        ]
       },
       "remediation": {
         "actions": [

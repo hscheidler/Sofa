@@ -1,23 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-d4c4ohhb7vsr24ne",
-  "rev": 10,
+  "rev": 13,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "017bf087393587bf6f2f1c22",
-    "expires": 1797745724.1671963
+    "token": "f8fad66d74e40b5b15761d11",
+    "expires": 1797746192.2224233
   },
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect",
-    "sofa:deferred:imported-refactoring.classify-indirect:1"
+    "sofa:deferred:imported-refactoring.classify-indirect:1",
+    "sofa:waiting"
   ],
-  "updated": "2026-12-20T04:53:08Z",
+  "updated": "2026-12-20T04:59:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,15 +68,16 @@
         "scenario": "bundle_for_step combines process validation, graph resolution, skill selection, vocabulary loading, prompt assembly, budget/route construction, and conditional delivery facets. freeze passes a frozen profile split into four positional arguments."
       },
       "research_carry": "- `cd /source && grep -n \"def freeze\\|def bundle_for_step\\|bundle_for_step(\" src/sofa/runner.py | head -20\n</parameter>\n</function/>\n<function=read_memory>\n<parameter=key>\narchitecture` -> 108:def freeze(settings, capacity, *, process=\"internal-intake\", step=\"separate-defects\", gate_owner=None): 124: return bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner) 149:def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner): /bin/sh: 3: Syntax error: newline unexpected",
-      "disposition": "assessed",
+      "disposition": "clarification-needed",
       "evidence": "Verified in /source at f80fa52: src/sofa/runner.py `freeze` ends with `return bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner)` \u2014 8 positional args, with `p`,`versions`,`version`,`pinned` one profile clump (`load_profile()` + digest + local `pinned(name)` closure). Reporter's clump claim confirmed. `bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner)` in one body does process validation (`raise Refused(\"unsupported process\")`), graph resolution, skill selection, vocab load, prompt assembly (`prompt = \"\\n\\n\".join((pinned(skill), contract, INPUT_GUIDANCE, ...))`), budget/strata construction, then returns a single dict literal of ~25 keys including a conditional spread `**({...perspectives, stall_seconds, recovery_retries, checklist...} if delivery else {})`. Undeclared key set confirmed; readers rely on it ad hoc \u2014 src/sofa/runner.py uses `bundle[\"classes\"]`, `bundle[\"step\"]`, `bundle[\"routes\"]`, `bundle[\"process\"]`, and callers mutate the dict: src/sofa/implement.py assigns `bundle[\"routes\"]`, `bundle[\"delivery\"]` and does repeated `bundle[\"prompt\"] += ...`; src/sofa/project_planner.py sets `bundle[\"final_answer_reserve_seconds\"]`. So the dict is a mutable working value, not a read-only return. Reporter's own framing (data clump, multiple reasons to change, no declared key set) matches; no behavior defect claimed. Not defect/enhancement/ktlo: request is structure only, behavior preserved, sensor is `python -m unittest tests.sofa.test_runner tests.sofa.test_planning`. Unknown, not checked here: whether the frozen profile has other consumers in src/sofa/profile.py that would also need FrozenProfile, and the exact test count in tests/sofa/test_runner.py that pins bundle key names; neither changes the class.",
       "step_runs": [
         "7bd5322dad5a417eb826d0c1d1399220",
-        "70873b146d944d0593159e258c96c244"
+        "70873b146d944d0593159e258c96c244",
+        "8e11b3af113c4fa2bf4de66737902e44"
       ],
-      "last_step_run": "24f81f05ccd94bfbb575b953ec37a3bf",
+      "last_step_run": "717093da952e434592680cc022edbd0b",
       "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
-      "next_step": "classify-indirect",
+      "next_step": "human-gate",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool (7+8+6+8+8 query hits, 3 window days) for bundle_for_step/FrozenProfile/StepBundle terms. Closest, all rejected as different work: sofa-ecoucr4vma7avl7l \u2014 same function, different root: missing-settings/unknown-step error contract (Refused naming), not the dict shape or the 8-arg profile clump; its fix is a settings guard, no dataclasses. sofa-z2srvacy4ffd4lol \u2014 introduces StepSpec registry over per-step taxonomy shared by answer_schema/result/validate_step; overlaps the StepSpec idea but fix is step-name literals across six sites, wouldn't remove the bundle key set or the `p`/`versions`/`version`/`pinned` clump. sofa-jybknwkzdimz7k6n \u2014 module-level split of runner.py (xl effort, many clusters); broader container, not this signature. sofa-325q3k45dnc37cr4 \u2014 same shape of complaint (long parameter list) but on dispatch, different function and fix. sofa-jjgrdbhbtvr2pksh (closed) \u2014 test-side bundle helper dedupe, tests only. Verified in /source src/sofa/runner.py: `freeze` returns `bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner)`; `bundle_for_step` body does process check, `graph.index`, skill lookup, vocab load, prompt join, strata/budget, single dict literal with `**({...} if delivery else {})`; src/sofa/implement.py:1100-1118 and src/sofa/project_planner.py mutate keys (`routes`, `delivery`, `prompt`, `final_answer_reserve_seconds`), so a typed/mutable StepBundle must cover writers too. No candidate is the same root problem with one shared fix.",
@@ -120,9 +120,38 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "bundle_for_step combines process validation, graph resolution, skill selection, vocabulary loading, prompt assembly, budget/route construction, and conditional delivery facets. freeze passes a frozen profile split into four positional arguments."
         }
+      },
+      "assessment": {
+        "basis": "Confirmed in /source: `def freeze(...)` src/sofa/runner.py:108 returns `bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner)` (runner.py:124); 8 positional args, four are one profile clump. Dict literal return at runner.py ~192 with conditional delivery spread. Callers verified by grep: src/sofa/project_planner.py:654, src/sofa/implement.py:1098, src/sofa/delivery.py:127 (`freeze`), src/sofa/decisions.py:727 (`freeze` builds a bundle per process/step). Key-read density: runner.py 23, implement.py 19, project_planner.py 5. Item origin: quality-review daily, perspective review-component-design, finding_key runner-bundle-typed, no scheduled statistic behind it. Thresholds: none fired \u2014 no duplication rate, dependency/cycle count, test kill rate or defect/change density named this item; only runner observation available was value_threshold median_cost_usd 0.056414 (795 items, 30-day window), which is an overhead floor, not a naming statistic; expected benefit of an L refactoring over five modules sits far above that floor, so not-worth-it does not apply. Severity: no level's indirect_criteria is met by measured evidence \u2014 major needs repeated defects or blocked changes traced to this component (none filed), minor needs work confined to one component (bundle crosses runner/implement/project_planner/delivery/decisions), trivial needs no downstream effect (four consumer modules). indirect_boundary says record unknown rather than invent a match; severity unknown here would not change gates because change_risk high already sets human_gate required. Risk high: cross-module internal contract change plus unmeasured test protection around changed behavior; rollback floor not raised (plain git revert). Cost l counted from code, not report: runner.py, profile.py, implement.py, project_planner.py plus tests. Priority normal: value factors high on local reasoning and project weight, offset by l effort and unmeasured fix protection; refactoring class default normal applied, no blocked workflow to justify high.",
+        "change_risk": "high",
+        "cost_band": "unknown",
+        "disposition": "clarification-needed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "unknown",
+        "measurement": "value_threshold",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Does tests/sofa/test_runner.py pin the bundle key names tightly enough to be the preservation guard? If coverage is thin, cost stays l but risk evidence strengthens; if a TypedDict-only variant is accepted instead of dataclasses, cost band could drop to m.",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: revert the commit in src/sofa/runner.py, src/sofa/profile.py, src/sofa/implement.py, src/sofa/project_planner.py and tests; consumers are in-process Python callers (delivery.py, decisions.py, project_planner.py, implement.py), no persisted data or on-disk format touched. Recovery evidence: full unit-test suite must pass without new diagnostic after revert; residual effect none expected because no state migration. Unverified: no run of `python -m unittest tests.sofa.test_runner tests.sofa.test_planning` performed in this step.",
+        "scope_changes_cost": true,
+        "severity": "not-applicable",
+        "source_trust": "not-applicable",
+        "value": "local_reasoning=high: bundle_for_step(settings,p,versions,version,pinned,process,step,gate_owner) holds process check, graph.index, skill lookup, vocab load, prompt join, strata/budget, one ~25-key dict literal incl `**({...} if delivery else {})` (src/sofa/runner.py:149). Typed FrozenProfile+StepBundle shrinks that surface. | later_work_cheaper=high-but-unknown-count: bundle key reads/mutations counted in three modules: runner.py 23, implement.py 19, project_planner.py 5 `bundle[`/`bundle[` hits; writers mutate `routes`, `delivery`, `prompt`, `final_answer_reserve_seconds` (implement.py:1098, project_planner.py:654). Declared keys would cut reader guesswork per future item. | project_weight=high: four call sites consume the value: runner.py:124 freeze, delivery.py:127 freeze, decisions.py:727 freeze (fan-out per process/step), project_planner.py:654, implement.py:1098. | confusion_cost=unknown: no defect density, kill-rate or survivor number available; conditional spread `**({...} if delivery else {})` shows key set varies by input, but no measured confusion. | spread=medium: pattern is local to runner/profile, not copied elsewhere in measured evidence; unmeasured. | fix_risk=medium-high: behavior-preserving extraction across 4 modules, guard is existing tests; exact pin count in tests/sofa/test_runner.py not measured, so protection strength is unknown, which raises fix risk."
+      },
+      "decision": {
+        "id": "sofa-2gpzwymxiqtwut7x",
+        "run": "717093da952e434592680cc022edbd0b",
+        "owner": "vscode",
+        "question": "Does tests/sofa/test_runner.py pin the bundle key names tightly enough to be the preservation guard? If coverage is thin, cost stays l but risk evidence strengthens; if a TypedDict-only variant is accepted instead of dataclasses, cost band could drop to m.",
+        "deadline": "2026-12-27T04:59:22+00:00",
+        "state": "waiting",
+        "queue": "refactoring",
+        "resume": "classify-indirect"
       }
     }
   },
-  "master_sha256": "561c2f4ae731bc2031d73ad37c76ce191434d813a30678d0f6a62f3c0f7d2312",
+  "master_sha256": "dfa1ab7e3a84e1b8b54b05d64757ee981a0b84d34ff6836031d7bd74ff1cdaf3",
   "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

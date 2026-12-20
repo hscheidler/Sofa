@@ -1,19 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-gyjjmjqj7naxibmh",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0fa5d837506c53ee0e777c93",
-    "expires": 1797745860.6073096
+    "token": "fe8b9b9864f401fe889f1f60",
+    "expires": 1797746869.5750942
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-20T04:51:00Z",
+  "updated": "2026-12-20T05:09:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,8 +66,17 @@
         "command": "Add/extend tests/sofa/test_research_search_filters.py: tracker = tracker_for({\"_pool\": []}); tracker(\"x\") should either raise a defined argument error or return an empty SearchResults, not KeyError.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "A planning/research consumer builds a tracker via tracker_for(context) and calls the returned search function. The factory returns None only when `_pool` is absent, but every search branch mutates `context['_shown']` without creating or validating it. A caller that supplies `_pool` but not `_shown` gets a KeyError on the first search, not a clear contract failure. Expected: tracker_for either requires and validates `_shown` up front or initializes it with setdefault."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "- src/sofa/runner.py tracker_for: guard is `if \"_pool\" not in context: return None` only.\n- Two branches mutate unguarded: `context[\"_shown\"].update(r[\"id\"] for r in found)` and `... for r in rows`.\n- Docstring says results recorded in context[\"_shown\"] but never names `_shown` as required input key.\n- Reporter observation (KeyError on half-supplied context) is plausible code fact, not observed at runtime.\n- No in-repo caller half-supplies: src/sofa/planning.py sets `ctx[\"_shown\"] = set()` (and `{c[\"id\"] for c in candidates}` in dedupe).\n- Copy path documented: planning.py StepContext docstring cites `{**ctx, \"_shown\": set()}` used by tests/sofa/test_research_search_filters.py ClosedWindowSemanticsSurvive.\n- Tests always pass both keys: test_research_search_filters.py `context()` returns `{\"_pool\": pool, \"_shown\": set()}`; test_runner.py:1906 same.\n- So shipped paths never hit KeyError; request is contract clarity, no behavior change for real callers.\n- Not refuted reporter's alternative framing (hard ValueError) \u2014 that also changes nothing for current callers.\n- Missing check: no test calls tracker_for({\"_pool\": []})(\"x\"); sensor test named in item is unwritten, and I did not run pytest.",
+      "step_runs": [
+        "92d1f2ff50c4464baab349f694e6daac"
+      ],
+      "last_step_run": "f7fc95af1d0e4604a106ebebfe2b9cc1",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "11c5b39f9faacf8541a706c47ec950d4df9a27c6cbc135a14868e84dcbd254de"
+  "master_sha256": "11c5b39f9faacf8541a706c47ec950d4df9a27c6cbc135a14868e84dcbd254de",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

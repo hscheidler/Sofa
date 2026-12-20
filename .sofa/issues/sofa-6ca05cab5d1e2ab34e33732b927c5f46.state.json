@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-6ca05cab5d1e2ab34e33732b927c5f46",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-6ca05cab5d1e2ab34e33732b927c5f46",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-20T05:10:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6d8598e410a345e8a22bb611219b2f81",
+      "parent": "sofa-nwoa4l7ib5d2xyew",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "- /source/src/sofa/runner.py:59 `validate_report` already loops REPORT_CONTRACT and calls `_report_block` (lines 66-67).\n- /source/src/sofa/runner.py:393-395 `result` calls `validate_report(value)` then repeats identical loop `for name, fields in REPORT_CONTRACT.items(): value[name] = _report_block(value[name], fields)`.\n- `_report_block` (runner.py:483) is total: returns dict, coerces enum, no Refused. Second pass idempotent. No behavior change today.\n- Two owners of one rule = drift risk only. No defect filed from it observed.\n- Component weight: runner.py is 1155 lines, core dispatch path. Heatmap score 0.0, coverage 0.0737, status provisional (item metadata) - unmeasured.\n- Existing pins: tests/sofa/test_output_contract.py imports `validate_report` (line 7, calls at 22/26/32/36/42); tests/sofa/test_reliability_redesign.py:90 `test_report_blocks_are_soft_normalized`.\n- Severity matched trivial: mechanical cleanup, one file, no behavior change, no observed downstream effect. Minor not matched: no evidence of recurring extra work.\n- Cost s: touchpoints = runner.py `result` (+ optional `validate_report` return), one test added to existing file. No test rewrite, no API change.\n- Priority low: cleanup with little cost of delay, low value, minimal effort. Refactoring default normal not applied - stronger match exists.\n- not-worth-it not applied: runner value_threshold median 0.056236 USD/item over 798 items; s-band cost is minimal, benefit small but real (single owner of report shape rule on dispatch path).\n- Threshold that named item: none. Item came from quality-review daily scan (perspective review-component-design, level component), not from a numeric statistic. Duplication-rate, dependency/cycle, kill-rate, defect/change-density measurements: unknown, not supplied.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Action: git revert of single commit touching src/sofa/runner.py. - Consumers: none external; `result` return shape unchanged (same keys, `_report_block` output). - Recovery evidence: `python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` and test_reliability_redesign.py::test_report_blocks_are_soft_normalized. - Residual: none; no data, format or migration.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "Low. One redundant idempotent pass, no observed downstream defect."
+      },
+      "pool": "chufu",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.",
+          "expected": "One normalization entry point; result relies on validate_report and does not re-run _report_block. (observed: Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.)",
+          "artifact": "`python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-nwoa4l7ib5d2xyew",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/runner.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "6d8598e410a345e8a22bb611219b2f81",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once. -> One normalization entry point; result relies on validate_report and does not re-run _report_block. (observed: Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.)",
+  "master_sha256": "ce080b7bf4027147c484c204961d477f147ae62e31a8d3417e70d5099a562607"
+}
