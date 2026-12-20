@@ -13,6 +13,8 @@ survives - and rebuilt on the task branch, logging ``implement.worktree_quaranti
 Nothing here runs a command named by a work item or a model.
 """
 
+import difflib
+import fnmatch
 import hashlib
 import os
 import re
@@ -25,6 +27,7 @@ from urllib.error import HTTPError
 
 from . import forge
 from .delivery import check_verification, execution_gaps, run_criteria
+from .git_guard import forbid_destructive_git
 from .gateway import NotDispatched, answer_problem, local_json, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
@@ -2497,8 +2500,8 @@ class Worker:
             if gaps:
                 return self.repair_guard(task, m, "guard proof does not cover every done criterion: "
                                          + bounded_lines(gaps, GAP_TOTAL), nxt="protect-tests")
-            # The runner executes the criteria in its own worktree and stores the records, so a ``pass`` verdict
-            # rests on a run this process made, not on the verifier's word.
+            # The runner executes the criteria in its own worktree at the verified head and this step re-runs
+            # them in its tree, so a ``pass`` verdict rests on a real run, never on the verifier's word.
             defined = criteria(m["done_criteria"])
             executions = run_criteria(tree, defined)
             out = dict(out, executions=executions)
@@ -2515,13 +2518,11 @@ class Worker:
                 impl.pop("guard_repair_seen", None)
                 return "verify-quality"
             # One durable message: the verifier's own non-pass evidence, the refused row, and each criterion's
-            # recorded not-run cause (the delivery branch joins the same three parts). A not-run cause that
-            # reached no message was invisible to the implementer and the operator alike.
+            # recorded not-run cause. A not-run cause that reached no message stayed invisible to both.
             failures = self.verification_failures(out)
             reason = " | ".join(part for part in (failures, refusal, execution_gaps(executions)) if part)[:1400]
             if self.verification_unverifiable(out):
-                # The verifier found no failed criterion; it could not obtain evidence. That is not a change the
-                # implementer can make, so it needs a person, not another blind corrective round.
+                # The verifier found no failed criterion; it could not obtain evidence, so a person decides.
                 m["park_reason"] = reason
                 return None
             return self.correct(task, m, reason)
