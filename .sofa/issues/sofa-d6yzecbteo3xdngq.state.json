@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-d6yzecbteo3xdngq",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T04:24:01Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "847382569ea011f82e5fbb8a3b0ec6cdcc5431bc573855db90ac91728880c49a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:issue_detail_suppliers.step_log_tail",
+        "finding_key": "runner-step-log-policy"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:issue_detail_suppliers.step_log_tail",
+        "finding_key": "runner-step-log-policy",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "A read-only model tool supplier owns path-security policy and has deep nesting; the same policy cannot be tested or reused independently.",
+        "expected": "A StepLogReader component (or store/log port) owning root containment, symlink/regular-file checks, tail limits, and error mapping; runner supplies only ownership/run identity.",
+        "evidence": "The closure checks `path.is_symlink()`, `path.is_file()`, `path.resolve().is_relative_to(Path(root).resolve())`, reads `SOFA_STEP_LOG_DIR`, and applies `READ_STEP_LOG_TAIL`/`READ_STEP_LOG_CAP` while nested under ownership, ledger, and JSON parsing branches.",
+        "sensor": "Add unit tests for StepLogReader root escape, symlink, missing file, and tail truncation; run `python -m unittest tests.sofa.test_runner`.",
+        "suggested_change": "Extract a StepLogReader with read_tail(run_id, step_log) and inject it into issue_detail_suppliers.",
+        "affected_paths": [
+          "src/sofa/runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:issue_detail_suppliers.step_log_tail",
+        "expected": "A StepLogReader component (or store/log port) owning root containment, symlink/regular-file checks, tail limits, and error mapping; runner supplies only ownership/run identity.",
+        "observed": "A read-only model tool supplier owns path-security policy and has deep nesting; the same policy cannot be tested or reused independently.",
+        "command": "Add unit tests for StepLogReader root escape, symlink, missing file, and tail truncation; run `python -m unittest tests.sofa.test_runner`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "issue_detail_suppliers.step_log_tail implements filesystem safety policy (symlink refusal, root containment, SOFA_STEP_LOG_DIR, tail caps) inside a nested tool closure, coupling orchestration to host path layout."
+      }
+    }
+  },
+  "master_sha256": "7d18dbaf32fe2b757de75f84fb2afca1293531c7223948d7a920570b5cc46d9a",
+  "notes": "Re-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:issue_detail_suppliers.step_log_tail\nObserved: The same supplier returns text under two different keys for the same logical transcript, so callers cannot write one schema or one consumer branch.\nExpected: One documented success shape, e.g. always {step, log, truncated}, with any legacy compatibility handled at the consumer or in a versioned adapter; errors have one documented shape.\nEvidence: `if legacy: return {\"step\": pin.get(\"step\"), \"text\": text, \"truncated\": size > limit}` and immediately `return {\"step\": pin.get(\"step\"), \"log\": text, \"truncated\": size > limit}`; earlier paths return `{\"error\": \"...\"}`. The legacy branch is the attempt-log fallback.\nSuggested change: Return the same {step, log, truncated} shape in both branches; if the legacy test requires 'text', add a compatibility adapter in the research reader rather than changing the supplier contract by path.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a test that exercises the own-log and legacy fallback paths and asserts both return the same key set; run python -m unittest tests.sofa.test_runner.\nAffected paths: src/sofa/runner.py, src/sofa/research.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nissue_detail_suppliers.step_log_tail returns either a 'text' key or a 'log' key depending on whether the legacy fallback is used, plus a separate error shape. A consumer must handle two successful schemas for one tool.\nFinding key: step-log-shape"
+}

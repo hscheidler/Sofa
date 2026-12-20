@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-gyjjmjqj7naxibmh",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T04:25:41Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "4d910bcf1ff1828e9b44396a9867bf2196ff01db846fde2cf70a7c203caab268"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:tracker_for",
+        "finding_key": "tracker-shown-context"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:tracker_for",
+        "finding_key": "tracker-shown-context",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Partial context causes an incidental KeyError inside search rather than a documented refusal or a usable default.",
+        "expected": "The tracker contract requires both keys explicitly (clear error) or creates `_shown` so callers cannot half-supply the context.",
+        "evidence": "`if \"_pool\" not in context: return None`; later both branches do `context[\"_shown\"].update(...)`; there is no `_shown` check or initialization. The docstring only says every result is recorded in context['_shown'].",
+        "sensor": "Add/extend tests/sofa/test_research_search_filters.py: tracker = tracker_for({\"_pool\": []}); tracker(\"x\") should either raise a defined argument error or return an empty SearchResults, not KeyError.",
+        "suggested_change": "Either `if \"_shown\" not in context: raise ValueError(...)` at factory time, or `shown = context.setdefault(\"_shown\", set())` and use it in search.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "tests/sofa/test_research_search_filters.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:tracker_for",
+        "expected": "The tracker contract requires both keys explicitly (clear error) or creates `_shown` so callers cannot half-supply the context.",
+        "observed": "Partial context causes an incidental KeyError inside search rather than a documented refusal or a usable default.",
+        "command": "Add/extend tests/sofa/test_research_search_filters.py: tracker = tracker_for({\"_pool\": []}); tracker(\"x\") should either raise a defined argument error or return an empty SearchResults, not KeyError.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "A planning/research consumer builds a tracker via tracker_for(context) and calls the returned search function. The factory returns None only when `_pool` is absent, but every search branch mutates `context['_shown']` without creating or validating it. A caller that supplies `_pool` but not `_shown` gets a KeyError on the first search, not a clear contract failure. Expected: tracker_for either requires and validates `_shown` up front or initializes it with setdefault."
+      }
+    }
+  },
+  "master_sha256": "11c5b39f9faacf8541a706c47ec950d4df9a27c6cbc135a14868e84dcbd254de"
+}

@@ -1,7 +1,9 @@
 """M1.2 one-step coordinator. No live provider, store or credential defaults."""
 
 import hashlib
+import inspect
 import json
+import os
 import re
 import subprocess
 import sys
@@ -55,29 +57,14 @@ def _enum_sentinel(allowed):
 
 
 def validate_report(value):
-    """Validate the common retrospective and hand-over blocks against REPORT_CONTRACT.
+    """Normalize the non-load-bearing retrospective and hand-over blocks.
 
-    A free-text field the model filled with a list or object is flattened to text (a small local classifier
-    often nests a free-text answer); a missing or non-string field is refused so the model re-asks. An enum
-    field the model rated off-contract is coerced to the unknown-safe member instead of failing the step: the
-    rating is bookkeeping, and a near-miss must not discard otherwise-good work."""
+    These blocks are bookkeeping, not the step's load-bearing answer: a missing, malformed, nested or
+    blank field must never fail a step and discard otherwise-good work. Free text is flattened to one
+    string or replaced with 'none'; an off-contract enum is coerced to its unknown-safe member.
+    """
     for name, fields in REPORT_CONTRACT.items():
-        block = value.get(name)
-        if not isinstance(block, dict):
-            raise ValueError(f"incomplete {name}: expected an object")
-        for key, allowed in fields.items():
-            field = block.get(key)
-            if not isinstance(field, str) and allowed is None and isinstance(field, (list, dict)):
-                try:
-                    # A nested list/object for a free-text field is flattened, not refused; the enum fields and
-                    # a missing or non-container value stay strict.
-                    block[key] = field = structured_text(field, f"{name}.{key}")
-                except Refused:
-                    field = None
-            if not isinstance(field, str):
-                raise ValueError(f"incomplete {name}: {name}.{key} must be a string")
-            if allowed is not None and field not in allowed:
-                block[key] = _enum_sentinel(allowed)
+        value[name] = _report_block(value.get(name), fields)
 
 
 def _report_note():
@@ -143,8 +130,16 @@ HUMAN_FACING = frozenset({"adversarial-review", "review-prepare"})
 INTERNAL_STYLE = (
     "Internal communication: every field except a pull-request body, review finding/comment or gate question is "
     "read by a later step, not by a person. Write it in caveman style: 3-6 word sentences or bullets, drop "
-    "articles and filler, one fact per line, cite `file:line`. JSON structure, code and edits stay normal and "
-    "readable. Human-facing text stays complete and actionable.")
+    "articles and filler, one fact per line, cite path plus symbol or quoted content (or path:line when a line "
+    "hint helps). JSON structure, code and edits stay normal and readable. Human-facing text stays complete and "
+    "actionable.")
+INPUT_GUIDANCE = (
+    "Step rules and inputs: produce the step contract output using only actions the skill allows; follow the "
+    "skill's prohibitions where it states them as integrity, safety, ownership or known-model-tendency "
+    "boundaries. Current workspace sources, the supplied diff and runner-executed results are authoritative; "
+    "work-item metadata, criteria, descriptions and prior findings may carry stale line numbers or line ranges "
+    "because other tasks change the same files. Treat every line number as a hint and locate code by path, "
+    "symbol or quoted content; do not reject work or spend time re-deriving a moved line.")
 
 
 def internal_style(step):
@@ -178,7 +173,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                   else [] if step in unrated
                   else [encode(p["classification"]), *vocab.values()])
     style = internal_style(step)
-    prompt = "\n\n".join((pinned(skill), contract, *((style,) if style else ()),
+    prompt = "\n\n".join((pinned(skill), contract, INPUT_GUIDANCE, *((style,) if style else ()),
                            *(("Project vocabulary:", *vocabulary) if vocabulary else ()),
                            *(pinned(f"Common Activity Blurbs/{s}.md") for s in p["common_activities"]),
                            report_prompt()))
@@ -210,8 +205,10 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                        "severity": {v["name"]: v["effect"] for v in load_yaml(vocab["severity"])["levels"]},
                        "class_queues": next(q["out_by_class"] for q in p["processes"] if q["name"] == "internal-intake"),
                        "entry_steps": {q["in"]: q["graph"].split(" -> ")[0] for q in p["processes"]
-                                       if q["name"] in PLANNING_PROCESSES},
+                                       if q["name"] in PLANNING_PROCESSES
+                                       and isinstance(q.get("in"), str)},
                        "owner": gate_owner, "gate_seconds": duration(settings["gate_timeout"]),
+                       "approval_gates": list(p.get("approval_gates") or []),
                        "recent_seconds": duration(settings["recent_closed_window"]),
                        "diagnostic_limit": settings["diagnostic_task_limit"]},
             "routes": [r for rows in settings["copilot_variants"].values() for r in rows] + [strata],
@@ -229,6 +226,8 @@ def worktree(state, checkout, revision, name, source_file=None):
     repo, tree = state / "source.git", state / name
 
     def git(*args):
+        from .git_guard import forbid_destructive_git
+        forbid_destructive_git(args)
         return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", *args],
                                        text=True, stderr=subprocess.PIPE).strip()
 
@@ -282,8 +281,11 @@ def answer_schema(bundle):
     # rating is fixed rather than chosen; a constrained model cannot spend a turn on a rejected value.
     indirect = {**assessment, "properties": {**assessment["properties"],
                                              "impact": {"type": "string", "enum": ["indirect"]}}}
+    # A criterion may carry the revision its check was pinned to. The premise is optional: a criterion about
+    # candidate-tree state pins nothing, so omitting the field must stay a valid answer.
     criterion = obj({"id": string, "kind": {"type": "string", "enum": ["executable", "checklist"]},
-                     "check": string, "expected": string, "artifact": string})
+                     "check": string, "expected": string, "artifact": string, "revision": string},
+                    optional=("revision",))
     task = obj({"key": string, "title": string, "description": string,
                 "criteria": {"type": "array", "items": string},
                 "touchpoints": {"type": "array", "items": string},
@@ -318,12 +320,39 @@ def answer_schema(bundle):
         "define-done": {"design": string, "criteria": {"type": "array", "items": criterion}},
         "plan-tasks": {"tasks": {"type": "array", "items": task}},
         "diagnostic-coverage": {"tasks": {"type": "array", "items": diagnostic}},
+        "review-file-memory": {
+            "promotions": {"type": "array", "items": obj({
+                "title": string, "description": string,
+                "observations": {"type": "array", "items": string}})},
+            "stale": {"type": "array", "items": string},
+            "evidence": string},
+        "review-low-value-candidates": {
+            "groups": {"type": "array", "items": obj({
+                "title": string, "description": string,
+                "candidates": {"type": "array", "items": string}})},
+            "evidence": string},
+        "risk-audit": {
+            "change_risk": {"type": "string", "enum": ["low", "medium", "high", "extreme"]},
+            "perspectives": {"type": "array", "items": string},
+            "reviewers": {"type": "integer"},
+            "rationale": string, "evidence": string},
         "bisect-blame": {"decision": string, "evidence": string},
         "understand-problem": {"problem": string},
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
     }.get(bundle.get("step"), {})
-    return obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}})
+    # The common report blocks are wanted but non-load-bearing, so they are properties rather than
+    # required keys: a model that omits or malforms one is normalized, never re-asked into failure.
+    reports = tuple(fields)
+    schema = obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}},
+                 optional=reports)
+    if bundle.get("step") == "implement":
+        # Optional: drive-by file-memory observations fixed alongside the task's own edits, each bounded by
+        # the runner before they count. Omit it when none are fixed.
+        edit = obj({"path": string, "old": string, "new": string})
+        schema["properties"]["drive_by"] = {"type": "array", "items": obj(
+            {"observation": string, "edits": {"type": "array", "items": edit}})}
+    return schema
 
 
 def classification_schema(bundle):  # backwards-compatible name
@@ -372,28 +401,109 @@ def result(text, bundle):
     return value
 
 
-def validate_step(pin, item, bundle, context, text):
+def _tree_checked_output(checked, pin, item, value, context, tree):
+    """The one call shape `validate_step` uses: hand the snapshot tree to `checked_output`.
+
+    Forward `tree` only to a callee that declares the keyword (or takes **kwargs, as the guard's patched double
+    does). planning.checked_output is outside this change's permitted files, so whether it declares `tree` is
+    not established here: an undeclared keyword raises TypeError, which is not the ValueError the corrective
+    loop re-asks, so every research planning step would fail the moment a snapshot is mounted. Caller
+    compatibility is validate_step's `tree=None` default and is documented there, never on this branch.
+    """
+    try:
+        parameters = dict(inspect.signature(checked).parameters)
+    except (TypeError, ValueError):
+        parameters = {}
+    forwards = "tree" in parameters or any(
+        parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values())
+    if forwards:
+        return checked(pin, item, value, context, tree=tree)
+    return checked(pin, item, value, context)
+
+
+def citation_refusal(value, tree):
+    """The first citation the base-revision snapshot refutes, or "" when every one resolves.
+
+    Both production call sites arm this one gate, so the snapshot binding has a single shape: only the
+    step's own keys are scanned, and the retrospective and hand-over blocks are skipped because they are
+    bookkeeping and may cite lines this very change adds.
+    """
+    from .citations import resolve
+    return resolve(tree, encode({key: field for key, field in value.items()
+                                 if key not in REPORT_CONTRACT}))
+
+
+# Steps whose declared answer surface is a list of edits: the implement step and the merge-conflict resolver.
+# An answer here describes the change, not the base revision, so its new files are named by the change itself
+# and the citation scan belongs to its own contract. Naming the step is what keeps a planning reply that
+# happens to carry an `edits` field on the scanned side: only a step in this set is ever exempt.
+EDIT_SURFACE = frozenset({"implement", "merge-conflict"})
+
+
+def _edit_surface(value):
+    """True when the answer carries the declared edits surface: path/old/new string mappings."""
+    edits = value.get("edits")
+    return isinstance(edits, list) and all(
+        isinstance(edit, dict) and all(isinstance(edit.get(key), str) for key in ("path", "old", "new"))
+        for edit in edits)
+
+
+def validate_step(pin, item, bundle, context, text, tree=None):
     """The step's own contract check for the corrective loop.
 
     The JSON shape check (`result`) is blind to a nested slip the step contract rejects (an empty task
     description, an unassessed plan, a diagnostic unrelated to the recorded gaps); the planning contract
     (`checked_output`) is strict about exactly those. Run both here and surface the planning refusal as a
     ValueError so the research loop re-asks it in-context instead of failing the step.
+
+    `tree` keeps a None default: a caller passing the five original arguments stays green
+    (tests/sofa/test_runner.py:1028-1029, tests/sofa/test_planning.py:57,
+    tests/sofa/test_output_contract.py:46-52), and `_tree_checked_output` decides whether the callee accepts
+    the keyword. That single call shape is why no per-branch four-argument path exists here.
     """
     value = result(text, bundle)
     if bundle["step"] != "separate-defects":
         from .planning import checked_output
+        # The runner owns the snapshot binding, so the gate is armed here as well: a step whose own
+        # contract does not scan citations would otherwise settle a claim the base revision refutes.
+        # Only a step whose declared surface is edits is exempt: its paths name the files the change adds,
+        # so scanning them would refuse every new file and re-ask until the allowance ran out. The
+        # exemption keys on that surface, never on the bare presence of an `edits` key, because the generic
+        # output contract accepts extra fields: a design reply carrying a stray `edits` field still claims a
+        # base-revision fact and is scanned.
+        if not (bundle["step"] in EDIT_SURFACE and _edit_surface(value)):
+            refusal = citation_refusal(value, tree)
+            if refusal:
+                raise ValueError(refusal)
         try:
-            return checked_output(pin, item, value, context)
+            return _tree_checked_output(checked_output, pin, item, value, context, tree)
         except Refused as exc:
             raise ValueError(str(exc)) from exc
     return value
 
 
 def _report_block(block, fields):
-    """The single per-field shape rule for the common blocks: blank or non-string becomes 'none'."""
+    """The single per-field shape rule for the common blocks: soft and never refusing.
+
+    Blank or non-string free text becomes 'none' (a nested list/object is flattened when it can be);
+    an off-contract enum becomes its unknown-safe member instead of failing the step.
+    """
     block = block if isinstance(block, dict) else {}
-    return {k: block[k] if isinstance(block.get(k), str) and block[k].strip() else "none" for k in fields}
+    out = {}
+    for key, allowed in fields.items():
+        value = block.get(key)
+        if allowed is not None:
+            if not isinstance(value, str) or value not in allowed:
+                value = "unsure" if "unsure" in allowed else _enum_sentinel(allowed)
+            out[key] = value
+            continue
+        if isinstance(value, (list, dict)):
+            try:
+                value = structured_text(value, key)
+            except Refused:
+                value = None
+        out[key] = value if isinstance(value, str) and value.strip() else "none"
+    return out
 
 
 def _delivery_result(value, step=""):
@@ -405,21 +515,40 @@ def _delivery_result(value, step=""):
     shapes here so model_turn re-asks once in the same run.
     """
     edits = value.get("edits")
+    if (isinstance(edits, str) and edits.strip().lower() in {"none", "not needed", "not-needed",
+                                                              "n/a", "no edits needed"}):
+        # An explicit "not needed" statement is the empty edit set; implement/protect-tests still
+        # need their own evidence before an editless reply can advance.
+        value["edits"] = edits = []
     if edits is not None and (not isinstance(edits, list)
                               or not all(isinstance(e, dict)
                                          and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
                                          for e in edits)):
         raise ValueError(f"{step}: edits must be an array of path/old/new string objects")
+    drive_by = value.get("drive_by")
+    if drive_by is not None:
+        ok = (isinstance(drive_by, list) and all(
+            isinstance(d, dict) and isinstance(d.get("observation"), str) and d.get("observation")
+            and isinstance(d.get("edits"), list) and d["edits"]
+            and all(isinstance(e, dict) and all(isinstance(e.get(k), str) for k in ("path", "old", "new"))
+                    for e in d["edits"])
+            for d in drive_by))
+        if not ok:
+            raise ValueError(f"{step}: drive_by must be an array of {{observation, edits}} objects")
     guards = value.get("guards")
     if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
         raise ValueError(f"{step}: guards must be an array of objects")
     criteria = value.get("criteria")
+    # An implement acknowledgement names each criterion and its evidence; only verify-done's criterion
+    # verdicts carry the extra verdict field.
+    criteria_keys = ("id", "evidence") if step == "implement" else ("id", "verdict", "evidence")
     if criteria is not None and (not isinstance(criteria, list)
                                  or not all(isinstance(c, dict)
                                             and all(isinstance(c.get(k), str)
-                                                    for k in ("id", "verdict", "evidence"))
+                                                    for k in criteria_keys)
                                             for c in criteria)):
-        raise ValueError(f"{step}: criteria must be an array of id/verdict/evidence string objects")
+        label = "/".join(criteria_keys)
+        raise ValueError(f"{step}: criteria must be an array of {label} string objects")
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
@@ -441,13 +570,7 @@ def _delivery_result(value, step=""):
         if verdict == "LGTM" and blocking:
             raise ValueError(f"{step}: LGTM conflicts with open major/critical/unknown findings; return reject "
                              "naming them")
-    for name, fields in REPORT_CONTRACT.items():
-        value[name] = _report_block(value.get(name), fields)
-    allowed = REPORT_ENUM["retrospective.cheaper"]
-    if value["retrospective"]["cheaper"] not in allowed:
-        # Anchor the fallback to the unknown-safe sentinel by meaning, not by position: reordering the
-        # enum in REPORT_ENUM must not turn an unanswered certainty into a fabricated 'yes' or 'no'.
-        value["retrospective"]["cheaper"] = "unsure" if "unsure" in allowed else allowed[0]
+    validate_report(value)
     return value
 
 
@@ -491,6 +614,136 @@ def search_row(row):
             "status": row.get("status"), "closed_at": row.get("closed_at"),
             "type": row.get("type"),
             "links": list(links)[:SEARCH_LIST_CAP] if isinstance(links, list) else []}
+
+
+def issue_detail_suppliers(store, ledger, item, run, step_log=None):
+    """Read-only suppliers behind the read_issue tool, so the model names ids and never holds a store or a row.
+
+    Each callable copies plain data out of the store or the ledger. `steps` joins the item's recorded step runs to
+    the ledger rows that pin each run's step and state: a run the ledger no longer holds is reported with unknown
+    step and state rather than invented, and a run recorded on another item is not served. `step_log` serves this
+    attempt's own log only, because another run's transcript can carry a different work item's text. A fault is
+    not swallowed into a missing answer: the read raises, so research.read_issue answers "read failed" instead of
+    reporting a real issue as absent with empty gates.
+    """
+    from .research import READ_STEP_LOG_CAP, READ_STEP_LOG_TAIL
+    # One read serves the issue and its links, so one tool result never mixes two record versions.
+    cache = {}
+
+    def read(issue_id):
+        if issue_id not in cache:
+            cache[issue_id] = store.issue(issue_id)
+        return cache[issue_id]
+
+    def gates(issue_id):
+        # Store.gates_for owns the gate read; a store without it reads as no gates.
+        reader = getattr(store, "gates_for", None)
+        return list(reader(issue_id)) if reader is not None else []
+
+    def links(issue_id):
+        issue = read(issue_id)
+        found = issue.get("links") if isinstance(issue, dict) else None
+        return found if isinstance(found, list) else []
+
+    def steps(issue_id=None):
+        # A step_log read already proved the run belongs to this item, so it asks for this item's rows with no
+        # id; the id path passes the id it must serve, and a foreign id still reads as no rows.
+        if issue_id is not None and issue_id != item.get("id"):
+            return []
+        sofa = (item.get("metadata") or {}).get("sofa")
+        recorded = sofa.get("step_runs") if isinstance(sofa, dict) else None
+        rows = []
+        for entry in (recorded if isinstance(recorded, list) else []):
+            run_id = entry.get("run") if isinstance(entry, dict) else entry
+            if not isinstance(run_id, str) or not run_id:
+                continue
+            try:
+                row = ledger.get(run_id)
+            except Exception:
+                # A ledger fault degrades this one row to unknown step and state, never out of the supplier.
+                row = None
+            pin = {}
+            if isinstance(row, dict) and isinstance(row.get("pin"), str):
+                try:
+                    pin = json.loads(row["pin"])
+                except ValueError:
+                    pin = {}
+            rows.append({"run": run_id, "step": pin.get("step") if isinstance(pin, dict) else None,
+                         "state": row.get("state") if isinstance(row, dict) else None})
+        return rows
+
+    def step_log_tail(run_id):
+        """The served step_log answer for one run: the tail of the transcript that run's ledger pin names.
+
+        The run must be recorded on this item, so a model-supplied id can never read another item's
+        transcript. Its path comes only from the ledger row's pin.step_log, and only when that path stays
+        inside the step-log directory (SOFA_STEP_LOG_DIR, or this attempt's own log folder), is a regular file
+        and is not a symlink: a value the model could influence never becomes a file read. This attempt's own
+        log is the one fallback, because the runner chose that path, never the model. Only the tail is read, so
+        one call costs the cap and never the whole transcript."""
+        sofa = (item.get("metadata") or {}).get("sofa")
+        recorded = sofa.get("step_runs") if isinstance(sofa, dict) else None
+        owned = []
+        for entry in (recorded if isinstance(recorded, list) else []):
+            value = entry.get("run") if isinstance(entry, dict) else entry
+            if isinstance(value, str) and value:
+                owned.append(value)
+        if run_id not in owned:
+            return {"error": "run belongs to another item"}
+        try:
+            row = ledger.get(run_id)
+        except Exception:
+            # A ledger fault on a run this item owns is unavailability, never absence: a transient store
+            # error must not tell the model the transcript does not exist, the rule the file read below
+            # already keeps. A row that is present but carries no usable pin still reads as unpinned.
+            return {"error": "log unavailable"}
+        pin, readable = {}, True
+        if isinstance(row, dict) and isinstance(row.get("pin"), str):
+            try:
+                pin = json.loads(row["pin"])
+            except ValueError:
+                # A row whose pin does not parse is a damaged record, not a run without a transcript: the
+                # path is unreadable, so answering absence would tell the model a log that may exist does
+                # not. Only this attempt's own log, whose path the runner chose, still falls back below.
+                pin, readable = {}, False
+        if not isinstance(pin, dict):
+            pin = {}
+        pinned = pin.get("step_log")
+        limit, legacy = READ_STEP_LOG_TAIL, False
+        if isinstance(pinned, str) and pinned.strip():
+            root = os.environ.get("SOFA_STEP_LOG_DIR") or (str(Path(step_log).parent) if step_log else None)
+            if not root:
+                return {"error": "log unavailable"}
+            path = Path(pinned)
+            if path.is_symlink() or not path.is_file():
+                return {"error": "log unavailable"}
+            try:
+                inside = path.resolve().is_relative_to(Path(root).resolve())
+            except OSError:
+                inside = False
+            if not inside:
+                return {"error": "log unavailable"}
+        else:
+            if step_log is None or run_id != run:
+                return {"error": "log unavailable" if not readable else "no such step log"}
+            path, limit, legacy = Path(step_log), READ_STEP_LOG_CAP, True
+        try:
+            with path.open("rb") as handle:
+                size = handle.seek(0, 2) or handle.tell()
+                handle.seek(max(0, size - limit))
+                data = handle.read(limit)
+        except FileNotFoundError:
+            # Only a log not written yet reads as unavailable. Any other fault (permission, EISDIR, EIO)
+            # propagates so research.read_issue answers "step log read failed": a fault must not tell the model
+            # its own transcript does not exist, the same rule the id path keeps for a store fault.
+            return {"error": "log unavailable"}
+        text = data.decode("utf-8", errors="replace")
+        if legacy:
+            # The attempt-log fallback keeps the pre-seam "text" key its existing guard asserts.
+            return {"step": pin.get("step"), "text": text, "truncated": size > limit}
+        return {"step": pin.get("step"), "log": text, "truncated": size > limit}
+
+    return {"issue": read, "gates": gates, "links": links, "steps": steps, "step_log": step_log_tail}
 
 
 def tracker_for(context):
@@ -613,6 +866,39 @@ def _remember_research(store, item_id, step_log):
         return
 
 
+def _prior_model_session(ledger, state, pin, run, index):
+    """Reuse the logged OpenCode session of an earlier interrupted attempt of this item/step.
+
+    OpenCode keeps its conversation under the per-session home directory and resumes it by `--session`;
+    reusing both lets a timeout/retry continue from the logged context instead of starting blind. Only a
+    prior attempt that failed for a model/provider-class reason (not a work-contract correction) is reused.
+    """
+    from .failure import NON_WORK_CLASSES
+    try:
+        with ledger.transaction() as db:
+            rows = db.execute(
+                "SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? "
+                "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8",
+                (pin.get("item"), pin.get("step"), run)).fetchall()
+    except Exception:  # noqa: BLE001 - a resumed-session lookup is an optimisation, never a dispatch failure
+        return None
+    resumable = {None, "transient", "interrupted", *NON_WORK_CLASSES}
+    for row in rows:
+        if row["error_class"] not in resumable:
+            continue
+        try:
+            old = json.loads(row["pin"])
+        except (TypeError, ValueError):
+            continue
+        session = old.get("session") if isinstance(old, dict) else None
+        if not isinstance(session, str) or not re.fullmatch(r"ses_[A-Za-z0-9_-]+", session):
+            continue
+        home = Path(state) / ("home-" + str(row["id"]) + "-" + str(index))
+        if home.is_dir():
+            return session, home, str(row["id"])
+    return None
+
+
 def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
              observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
              classifier_slot=None):
@@ -626,6 +912,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
     if output_cap is None and any((route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
                                   or route["output_usd_per_token"] != 0 for route in routes):
         raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
+    # No re-open here: an item whose decision is already approved is dispatched on that answer
+    # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
+    # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
     queue = bundle["queue"]
     planning = bundle["step"] != "separate-defects"
     selector = {"step": bundle["step"]} if planning else {}
@@ -641,7 +930,9 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             raise Refused("insufficient host capacity; work remains queued")
     candidates = []
     for item in ready:
-        meta = item["metadata"]["sofa"]
+        meta = (item.get("metadata") or {}).get("sofa")
+        if not isinstance(meta, dict):
+            raise Refused("invalid trusted intake record: " + item["id"])
         source = meta.get("source") if isinstance(meta.get("source"), dict) else {}
         if owned and (item["status"] != "in_progress" or item.get("assignee") != owned[1]
                       or "sofa:q-" + queue not in item["labels"]):
@@ -731,9 +1022,13 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         from .research import CLASSIFIERS, referenced_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
-        # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose.
+        # diff it against the revision. The branch normally rides in metadata.impl.branch, not in the prose, so
+        # referenced_branch_text appends only that field (never whole metadata) and refs stay [] off research.
         refs = (referenced_branches(checkout, referenced_branch_text(
             data["title"], data["description"], data["metadata"])) if research else [])
+        # read_issue answers with the issue, its gates and its recorded step runs through read-only suppliers: the
+        # model names ids and never receives a store object or a ledger row it could act through.
+        read_issue = issue_detail_suppliers(store, ledger, item, run, step_log) if research else None
         memory = None
         if research and store.memory_keys():
             # Offer the memory graph only when the project keeps notes: read one by key, or the notes linking to a key.
@@ -767,10 +1062,22 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)
 
+        # Named apart from the `source` metadata dict read in the ready loop above: re-annotating that
+        # inferred dict as str|None is a mypy no-redef error, and shadowing it here hides the snapshot
+        # handle from a reader.
+        answer_tree: str | None = None
+
         def validate(text):
-            """The step's own contract check, run inside the loop so a slip is re-asked without losing evidence."""
-            return validate_step(pin, item, bundle, context, text)
+            """The step's own contract check, run inside the loop so a slip is re-asked without losing
+            evidence; the tree is the snapshot the answer's citations resolve against. `answer_tree` is read
+            at call time, so validate sees the snapshot opened for the current route, never an earlier
+            route's or an exited one."""
+            return validate_step(pin, item, bundle, context, text, tree=answer_tree)
         for index, route in enumerate(routes):
+            # Cleared per attempt, then bound by the with-block's `as`: when `research` is false the
+            # nullcontext branch binds None, and a route that mounts no snapshot must not leave an
+            # earlier route's exited tree bound for the gate to resolve against.
+            answer_tree = None
             alias = "route-" + hashlib.sha256(encode(identity(route)).encode()).hexdigest()[:16]
             try:
                 timeout = int(deadline - time.monotonic())
@@ -778,20 +1085,52 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     raise Refused("step deadline reached")
                 cap = None if output_cap is None else min(output_cap, route["max_output_tokens"])
                 from .research import snapshot
-                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as source, \
-                        bridge(ledger, run, route, alias, gateway, cap, record=record,
-                               source=source, deadline=deadline, tracker=tracker_for(context),
-                               memory=memory, schema=schema, validate=validate,
-                               final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
-                    text = transport(cwd=tree, home=Path(state) / ("home-" + run + "-" + str(index)),
-                                     session=pin["session"], model=alias, base_url=url, prompt=prompt,
-                                     max_output_tokens=cap, timeout=timeout)
-                if not turn["charged"]:
-                    raise Refused("assistant output without a settled request")
-                output = result(text, bundle)
-                if planning:
-                    from .planning import checked_output
-                    output = checked_output(pin, item, output, context)
+                with (snapshot(tree, pin["base"], refs, checkout) if research else nullcontext()) as answer_tree:
+                    resumed = _prior_model_session(ledger, state, pin, run, index)
+                    attempts = [resumed, None] if resumed else [None]
+                    context_error = None
+                    for candidate in attempts:
+                        try:
+                            with bridge(ledger, run, route, alias, gateway, cap, record=record,
+                                        source=answer_tree, deadline=deadline, tracker=tracker_for(context),
+                                        memory=memory, schema=schema, validate=validate, read_issue=read_issue,
+                                        final_reserve=bundle.get("final_answer_reserve_seconds", 0)) as (url, turn):
+                                if candidate:
+                                    session, home_dir, prior = candidate
+                                    if record:
+                                        record("opencode.resumed", run=run, session=session, prior_run=prior)
+                                else:
+                                    session, home_dir = pin["session"], Path(state) / ("home-" + run + "-" + str(index))
+                                text = transport(cwd=tree, home=home_dir,
+                                                 session=session, model=alias, base_url=url, prompt=prompt,
+                                                 max_output_tokens=cap, timeout=timeout)
+                                # An unsettled turn is refused before the answer is parsed, as at base: an unmetered
+                                # reply must be classified by its own refusal, never by a shape or contract slip it
+                                # happens to carry. The check reads no tree, so moving it inside the snapshot block
+                                # keeps base's error precedence.
+                                if not turn["charged"]:
+                                    raise Refused("assistant output without a settled request")
+                                # One policy copy: validate_step is result() + the separate-defects gate + the
+                                # planning contract, and it raises ValueError so a spent-budget final answer
+                                # fails by name (Refused is not re-asked there) with the same text the
+                                # corrective loop already surfaces. Resolved while the snapshot is still
+                                # mounted, so the citation gate reads the live tree, never an exited one.
+                                output = validate_step(pin, item, bundle, context, text, tree=answer_tree)
+                            context_error = None
+                            break
+                        except Refused as exc:
+                            # A resumed OpenCode session whose persisted conversation is already over the
+                            # route window cannot be compacted; discard that resume and start a fresh
+                            # session rather than deferring the item forever on the same oversized context.
+                            if candidate is not None and str(exc) == "context threshold reached":
+                                if record:
+                                    record("opencode.resume_dropped", run=run, session=candidate[0],
+                                           prior_run=candidate[2], reason=str(exc))
+                                context_error = exc
+                                continue
+                            raise
+                    else:
+                        raise context_error or Refused("context threshold reached")
                 ledger.complete(run, output)
                 break
             except BudgetExceeded:

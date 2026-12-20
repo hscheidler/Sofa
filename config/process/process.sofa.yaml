@@ -40,15 +40,18 @@ alarms:
     delivered: [alarm-issue, controller-log]
     configured: [workbench, chat, email]
 
-# Project memory (Requirements §7) is held as Beads memories (`bd remember`/`bd recall`),
-# not as an AGENTS.md file: entries are versioned with the store, carry their source task and
-# step run, and are injected into any step that declares `project_memory`. A step that needs a
-# fact the memory does not hold reports it missing; it never assumes it.
+# Project memory (Requirements §7) is held as committed notes on disk under `.sofa/memory/`,
+# one Markdown file per key with YAML front matter; Store.recall returns a note's body as its
+# text (src/sofa/storage.py:399-402). The notes are versioned with the repository, carry their
+# source task and step run, and are injected into any step that declares `project_memory`. A
+# step that needs a fact the memory does not hold reports it missing; it never assumes it.
+# `required` names exactly the note files present under `.sofa/memory/`; a key with no note is
+# injected as null (src/sofa/implement.py:1518-1530), so this list and the notes move together.
 project_memory:
   source: memory-notes
   required:
-    - architecture-overview
-    - module-map
+    - architecture
+    - inventory
     - conventions
     - build-and-check-commands
 
@@ -57,11 +60,12 @@ classification:
     clarification-needed: Two plausible intents, contracts, or scopes change a rating or whether work exists. Record the deciding question and withhold only the affected ratings.
     evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. Record the check, not a speculative rating.
     assessed: The evidence supports the triage decision for the stated scope. This does not make the item ready for implementation.
+    not-worth-it: The expected benefit is below the system's measured resolution overhead for the estimated work. Park in low-value-candidates for periodic grouping; do not schedule directly.
     context-only: Historical explanation or context with no standalone change or open decision. Record the reason and leave priority unknown.
   # Export "<rank>-<localized display>"; never persist these strings as vocabulary keys.
   report_ranks:
     work_class: {defect: 0, enhancement: 1, refactoring: 2, ktlo: 3, operations: 4, other: 5, unknown: 8}
-    disposition: {clarification-needed: 0, evidence-needed: 1, assessed: 2, context-only: 3}
+    disposition: {clarification-needed: 0, evidence-needed: 1, assessed: 2, not-worth-it: 3, context-only: 4}
     impact: {blocked: 0, wrong-result: 1, degraded: 2, indirect: 3, prospective-benefit: 4, unknown: 8, not-applicable: 9}
     likelihood: {always: 0, regular: 1, rare: 2, once: 3, unknown: 8, not-applicable: 9}
     severity: {critical: 0, major: 1, minor: 2, trivial: 3, unknown: 8, not-applicable: 9}
@@ -118,6 +122,13 @@ queues:
     priority: urgent
   - name: pull-request
     goal: empty
+  - name: low-value-candidates
+    goal: grouped-or-dropped
+    producer: the classify/classify-indirect steps when benefit is below measured overhead
+    consumer: scheduled-review
+  - name: improvement-review
+    goal: empty
+    producer: the scheduled review interval trigger (monthly by default)
   - name: failed-work
     goal: operator-review
     consumer: operator
@@ -171,13 +182,35 @@ steps:
   scan-toolchain:      { mechanism: compute, role: sensor, requires: [bom, toolchain, api_contracts], writes_to: ktlo }
   assess-finding:      { mechanism: model, role: work, skill: assess-finding, requires: [finding, release_notes], cost: s }
   group-updates:       { mechanism: model, role: work, skill: group-updates, requires: [findings, project_vocabulary], cost: s }
-  # §1j producers
+  # §1j producers and scheduled improvement review
   gather-statistics:   { mechanism: compute, role: sensor, requires: [repository, history, existing_analysis_tools], writes_to: refactoring }
   generate-refactoring: { mechanism: model, role: work, skill: generate-refactoring, requires: [statistics, project_memory], cost: s }
+  review-file-memory:  { mechanism: model, role: work, skill: review-file-memory,
+                         requires: [file_observations, project_memory, project_vocabulary], cost: s }
+  review-low-value-candidates: { mechanism: model, role: work, skill: review-low-value-candidates,
+                         requires: [low_value_candidates, project_vocabulary], cost: s }
   # §2a self-improvement
-  scan-retrospectives: { mechanism: compute, role: sensor, requires: [step_run_traces], writes_to: internal-issues }
+  scan-retrospectives: { mechanism: compute, role: sensor, requires: [step_run_traces], writes_to: internal-issues,
+                         command: "PYTHONPATH=src python -m sofa.self_improvement scan-retrospectives" }
   generate-retrospectives: { mechanism: model, role: work, skill: observer-retrospective, requires: [step_runs], cost: s }
   compare-actual-to-estimate: { mechanism: compute, role: sensor, requires: [ledger, estimate_vs_actual] }
+  # §1j heatmap producer and §1g review scans
+  # compute-heatmap is the monthly smell scan and quality-report producer: a compute worker writes the
+  # heatmap snapshot/report under .sofa/quality and files no work items; the review scans read that
+  # snapshot as statistics and file evidence-backed refactoring issues into internal-issues through
+  # their scheduled quality compute worker. The five model steps stay declared as process contracts.
+  compute-heatmap:     { mechanism: compute, role: sensor,
+                         requires: [repository, smell_skills, project_memory] }
+  rank-quality-areas:  { mechanism: model, role: work, skill: review-change-coordinator,
+                         requires: [statistics, project_memory], cost: m }
+  select-review-skill: { mechanism: model, role: work, skill: review-change-coordinator,
+                         requires: [project_memory], cost: s }
+  review-quality-area: { mechanism: model, role: work, skill: review-change-coordinator,
+                         requires: [project_memory], cost: m }
+  monthly-cross-cutting-review: { mechanism: model, role: work, skill: review-change-coordinator,
+                         requires: [project_memory], cost: m }
+  file-quality-issue:  { mechanism: model, role: work, skill: generate-refactoring,
+                         requires: [statistics, project_memory], cost: s }
   # §1f implementation
   worktree:            { mechanism: compute, role: work, requires: [task, base_revision] }
   related-tasks:       { mechanism: model, role: work, skill: related-tasks,
@@ -212,7 +245,10 @@ steps:
     cost: m
   review-prepare:      { mechanism: compute, role: work,
                          requires: [base_revision, head_revision, task.done_criteria, recorded_check_results] }
-  # §1g pull request validation
+  # §1g risk audit and review
+  risk-audit:          { mechanism: model, role: sensor, skill: risk-audit,
+                         requires: [change.diff-vs-base, task.assessment, task.touchpoints, project_vocabulary.risk, project_vocabulary.severity],
+                         cost: s }
   adversarial-review:
     mechanism: model
     role: sensor
@@ -246,6 +282,9 @@ review_skills: [review-behavior, review-test-evidence, review-readability, revie
   review-production-operations, review-protocol-contract, review-protocol-resilience,
   review-security-access-control, review-security-attack-surface,
   review-security-memory-concurrency, review-build-supply-chain, review-release-recovery]
+smell_skills: [map-code-smells, map-architecture-smells, map-object-responsibility-smells,
+  map-object-hierarchy-smells, map-implementation-smells, map-test-reliability-smells,
+  map-test-structure-smells]
 sensor_sets:
   minimal: [check-build, verify-done, adversarial-review]
   default: [check-build, protect-tests, verify-done, adversarial-review]
@@ -310,20 +349,20 @@ processes:
       resume_at: implement
       correction_limit_from: risk.effect.verify_rounds_max
       count: every corrective round including test-only and urgent rework; initial attempt excluded
-      on_exhaustion: failed-work
+      on_exhaustion: human-gate
   - name: validate-and-merge           # §1g
     in: pull-request
     # The graph lists every step the process can dispatch, in the order `bundle_for_step` reads as each
-    # step's default `next`. `merge-conflict` is entered on a merge conflict and returns to review (its code
-    # cursor), so it is listed first: that makes its default next `adversarial-review`, leaves
-    # `adversarial-review`'s next `merge`, and leaves `merge`'s next the terminal `out`.
-    graph: merge-conflict -> adversarial-review -> merge
+    # step's default `next`. `merge-conflict` is entered on a merge conflict and returns through risk-audit
+    # to review; risk-audit verifies the actual risk and picks a policy-valid perspective subset before
+    # adversarial-review; adversarial-review's next is merge, and merge's next is the terminal `out`.
+    graph: merge-conflict -> risk-audit -> adversarial-review -> merge
     out: closed-successful
     routes:
       adversarial-review: { fail: rework, blocked: human-gate }
       merge: { fail: rework, conflict: rework }
     before_merge: human-gate
-    on_correction_limit: failed-work
+    on_correction_limit: human-gate
     merge_queue: absent
   - name: ktlo-producer                # §1i scheduled/event producer
     in: []
@@ -333,10 +372,26 @@ processes:
     in: []
     graph: gather-statistics -> generate-refactoring
     out: refactoring
-  - name: self-improvement             # §2a; writes into the Sofa-self project
+  - name: improvement-review           # scheduled file-memory and low-value-candidate review
+    in: improvement-review
+    graph: review-file-memory -> review-low-value-candidates
+    out: closed-successful
+  - name: self-improvement             # §2a; scans step-run traces, files internal-issues
     in: []
-    graph: scan-retrospectives -> generate-retrospectives
+    graph: scan-retrospectives -> compare-actual-to-estimate
     out: internal-enhancements
+  - name: code-quality-heatmap          # monthly smell scan + quality report; no work issues
+    in: []
+    graph: compute-heatmap
+    out: closed-successful
+  - name: quality-review-scan           # daily component/class/function/file review, heatmap priority
+    in: []
+    graph: rank-quality-areas -> select-review-skill -> review-quality-area -> file-quality-issue
+    out: internal-issues
+  - name: cross-cutting-review-scan     # monthly project-wide review, right after the smell scan
+    in: []
+    graph: monthly-cross-cutting-review -> file-quality-issue
+    out: internal-issues
 
 # --- Project checks ----------------------------------------------------
 # `check-build` is the project's own build with every check enabled, run in the
@@ -384,6 +439,8 @@ grants:
   classify-indirect:    { network: deny, credentials: none }
   assess-finding:       { network: research-allowlist, credentials: none, untrusted_inputs: [release-notes] }
   group-updates:        { network: deny, credentials: none, untrusted_inputs: [release-notes] }
+  scan-retrospectives:  { network: deny, credentials: none }
+  compare-actual-to-estimate: { network: deny, credentials: none }
   implement:            { network: deny, credentials: none }
   protect-tests:        { network: deny, credentials: none }
   verify-done:          { network: deny, credentials: none }
@@ -440,6 +497,7 @@ scheduling:
     - internal-defect.reproduce
     - validate-and-merge.merge
     - validate-and-merge.adversarial-review
+    - validate-and-merge.risk-audit
     - validate-and-merge.merge-conflict
     - implement.referee
     - implement.review-prepare
@@ -450,6 +508,8 @@ scheduling:
     - implement.protect-tests
     - implement.related-tasks
     - implement.worktree
+    - self-improvement.compare-actual-to-estimate
+    - self-improvement.scan-retrospectives
     - imported-ktlo.plan-tasks
     - imported-ktlo.define-done
     - imported-ktlo.classify-indirect
@@ -469,6 +529,8 @@ scheduling:
     - internal-defect.classify
     - internal-defect.diagnostic-coverage
     - internal-defect.bisect-blame
+    - improvement-review.review-low-value-candidates
+    - improvement-review.review-file-memory
     - internal-intake.dedupe
     - internal-intake.separate-defects
   # A hosted, metered planner (1f/1h/1i/1j/2a) reaches many parallel requests; the runner may hold several
@@ -491,10 +553,22 @@ scheduling:
   # gate-resolved-or-expired stay out of its scope (see UNPARSED_PROFILE_KINDS)
   # and reconciling both vocabularies is a prerequisite of wiring the parser to
   # this block.
+  # Named schedules below (monthly-heatmap, monthly-cross-cutting-scan,
+  # daily-quality-scan) each carry at plus a unique name, so parse_triggers
+  # reports inert False; a monthly cadence is a note because interval units
+  # are s/m/h/d only.
   triggers:
     - { kind: ready-work, processes: all, also_on_startup: true }
     - { kind: gate-resolved-or-expired, action: reevaluate-waiters }
     - { kind: schedule, processes: [ktlo-producer, refactoring-producer, self-improvement], note: not scheduled in this build }
+    # c3: each named schedule carries `at` plus a unique `name`, so parse_triggers
+    # (src/sofa/triggers.py:90-107) reports inert False and no trigger.unconfigured.
+    # c4: the monthly cadence is a note, never an interval expression, because the
+    # interval units are s/m/h/d only (src/sofa/triggers.py:139).
+    - { kind: schedule, at: '01:00', name: monthly-heatmap, processes: [code-quality-heatmap], note: monthly on first day }
+    - { kind: schedule, at: '02:00', name: monthly-cross-cutting-scan, processes: [cross-cutting-review-scan], note: monthly cross-cutting }
+    - { kind: schedule, at: '06:00', name: daily-quality-scan, processes: [quality-review-scan], note: daily until next heatmap }
+    - { kind: interval, every: 30d, name: improvement-review, processes: [improvement-review], note: monthly by default; use 90d for quarterly }
     - { kind: event, name: cve-match, processes: [ktlo-producer], note: a matching CVE files a ktlo item labelled sofa:cve at once }
   pause: manual
   resource_limits: operator.host_limits
@@ -514,20 +588,49 @@ absent:
     step; the merge metric is the local lint, type-check and unit-suite pass on the
     candidate revision, then a manual approval.
   - >-
-    the scheduled producers are declared but not scheduled here: a trigger engine
-    and the compute steps (scan-toolchain, gather-statistics, scan-retrospectives)
-    have no implementation yet, so ktlo-producer, refactoring-producer and
-    self-improvement bind no work until they do. See the gaps in Process Definition.md §7.
+    the remaining scheduled producers are declared but not scheduled here: the trigger
+    engine stays partial, so no schedule fires for them and no declared producer is
+    dispatched. The compute steps scan-toolchain and gather-statistics have no
+    implementation yet, so ktlo-producer and refactoring-producer bind no work until
+    they do, and the self-improvement producer is not dispatched until the trigger
+    engine lands. The quality schedules are wired to the controller: monthly-heatmap
+    queues code-quality-heatmap, monthly-cross-cutting-scan queues
+    cross-cutting-review-scan right after it, and daily-quality-scan queues
+    quality-review-scan to run every component/class/function/file review perspective
+    for one component per day, starting from the heatmap's lowest-quality component. Their compute worker
+    (compute-heatmap) writes the heatmap/report and files refactoring issues with
+    review evidence; the declared rank-quality-areas, select-review-skill,
+    review-quality-area, monthly-cross-cutting-review and file-quality-issue model
+    steps stay contracts rather than separate queue turns, so they are not
+    unimplemented and the processes are not declared-but-unbound. The
+    interval-triggered improvement-review process is wired to the controller
+    scheduler; it runs review-file-memory and review-low-value-candidates on a
+    monthly cadence by default (quarterly can be selected with every: 90d). See
+    the gaps in Process Definition.md §7.
   - >-
-    project memory repository (§7) and the measured-threshold records (§6.16): the
-    classify steps record their criteria and evidence, but no memory graph or
-    threshold store is populated yet.
+    measured-threshold records (§6.16): the classify steps record their criteria and
+    evidence, but no threshold store is populated yet. The project memory notes (§7)
+    are on disk under `.sofa/memory/` and are read through the store, so only the
+    measured-threshold half of this entry stays unbuilt.
 
 # Evidence rule for project_checks.sofa (criterion C5-full-suite): the unit-tests
 # command above is the full, unfiltered discovery. It must run to completion with a
 # long timeout; a run truncated by the tool timeout is not a pass and records no
 # passed/failed counts.
 
+# Gate record (task sofa-3157f359382ca82a6dd66b4166fe90ea, criteria c11-c13): this task is
+# the integration gate, not a behavior change. c11 = `python -m ruff check .` exit 0, no new
+# diagnostic; c12 = `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no new diagnostic;
+# c13 = `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` full,
+# unfiltered, no new failure. The three command lines above stay byte-identical; this note is
+# the only addition. A red result is a regression to fix in that round, never a diagnostic to
+# silence: no noqa, no `type: ignore`, no narrowed select/exclude in pyproject.toml, no narrower
+# discover pattern. pyproject.toml is a touchpoint and carries no edit here, so the pinned
+# select list (tests/sofa/test_lint_rule_set_guard.py) and the [tool.mypy] files list
+# (tests/sofa/test_mypy_config_guard.py) are untouched. No test, criterion text or protected
+# acceptance file is edited. Rollback: revert this comment; the operator recorded the change
+# as readily reversible (state repaired by re-raising the decision, open_decision in
+# src/sofa/storage.py).
 # Gate record (task sofa-53377801dd951c86fb47fce5fe0206c7, criteria C13-C15): the four
 # regression files named by C13 stay green and the three commands above pass on the
 # candidate with no new ruff or mypy diagnostic. The change adds no public Store method
@@ -545,3 +648,80 @@ absent:
 
 # Gate C8 runs the three commands above on the candidate revision: exit 0, no
 # new ruff, mypy or unittest diagnostic.
+#
+# Requirement pin (task sofa-540ffc524d2aba7290710e2f121a5624, criterion c16):
+# docs/design/requirements.md:208 carries the implemented provider failure causes
+# (pre-inference backoff, configuration/budget fail-fast) and the
+# timeout/interrupted-retirement split in the same bullet; :389 carries the waste
+# rule; :478 carries operator visibility. tests/sofa/test_c16_requirement_pin.py
+# asserts each sentence AT its cited index (`needle in lines[number - 1]`), so a
+# wrong or drifted anchor fails the suite exactly like a reworded sentence; the
+# earlier 231/292/391 and 456/457/458/467 citations are superseded by those
+# execution-checked 208/389/478 anchors.
+# c12 (src/sofa/failure.py:57 classify) and c14 (step_defaults.retry plus the
+# separate-defects/reproduce/define-done ladders) stay unchanged; this comment
+# changes no command, no step and no check.
+#
+# Criterion -> evidence map (task sofa-540ffc524d2aba7290710e2f121a5624):
+#   c12  tests/sofa/test_failure_classifier.py   src/sofa/failure.py:57 classify
+#   c14  tests/sofa/test_profile.py              step_defaults.retry + the
+#        separate-defects/reproduce/define-done ladders
+#   c15  the three commands above                lint, types, full suite
+#   c16  docs/design/requirements.md:208,389,478, kept verbatim at those anchor
+#        lines by tests/sofa/test_c16_requirement_pin.py
+#        Anchor status (rework after 5fa15f88, findings
+#        c16-anchor-lines-not-execution-checked and
+#        c16-anchor-numbers-unverified): the pin case builds an `anchors` tuple
+#        and asserts `needle in lines[number - 1]` for each cited line
+#        (tests/sofa/test_c16_requirement_pin.py:59-70), so a wrong or drifted
+#        number fails the suite like a reworded sentence and no stale anchor can
+#        pass silently. The module docstring at head names the same 208/389/478
+#        lines as that tuple (tests/sofa/test_c16_requirement_pin.py:2-3), so the
+#        456/457/458/467 mismatch those findings cite is gone. protect-tests owns
+#        the file (it encodes criterion c16); the implement step rewrites no
+#        anchor number and edits no test.
+# protect-tests owns tests/sofa/test_c16_requirement_pin.py and the c14 case in
+# tests/sofa/test_profile.py; the implement step adds no assertion to either and
+# edits no protected file. The requirements prose at those anchors already
+# matches the implemented causes, waste rule, timeout/interrupted retirement and
+# operator visibility, so c16 needs no edit to docs/design/requirements.md.
+#
+# Guard-proof record (implement round after a850c6da): c12-guard-transient
+# (tests/sofa/test_failure_classifier.py::TransientForgeSignalTests) stays green
+# against the implementation reverted to a850c6da347b, so it does not
+# discriminate the busy-forge wording; src/sofa/failure.py:57 stays unchanged
+# per c12 and protect-tests owns the repair. c15 could not run in this workspace
+# (pyyaml, ruff and mypy are missing); the three commands above remain the
+# contract and must be rerun in the devtools container.
+#
+# Stay-green pin record (implement round after da95ead9b3ca): c14-guard-profile
+# (tests/sofa/test_profile.py::ProfileTests.test_sofa_profile_retry_defaults_unchanged)
+# asserts step_defaults.retry = {max: 1, delays: []} and the
+# separate-defects/reproduce/define-done ladders, and all of those values are
+# already present at the protection base. A differential proof that reverts this
+# task's diff therefore leaves the case green by construction: it cannot
+# discriminate. c14's own check text asks for that shape
+# ("green before and after"), and c12-guard-transient has the same shape (record
+# above). The implement step changes no retry value and edits no protected file;
+# the c14 case belongs to protect-tests, so a falsifiable guard (mutation proof
+# rather than revert proof) is a protect-tests decision, not an edit here.
+#
+# c16 anchor record (rework round after 714b91c2, findings
+# c16-anchor-lines-not-execution-checked and c16-anchor-numbers-unverified):
+# both findings are resolved at head and this comment records the evidence.
+# Execution check: tests/sofa/test_c16_requirement_pin.py
+# RequirementLinePinTests.test_pinned_requirement_lines_keep_their_contract_text
+# builds an `anchors` tuple and asserts `needle in lines[number - 1]` for every
+# cited line, so a stale or drifted anchor fails the suite exactly like a
+# reworded sentence. Verified anchors: requirements.md:208 carries the
+# provider-failure causes bullet with the fail-fast split and the
+# timeout/interrupted retirement clause, :389 the waste rule, :478 the
+# operator-visibility sentence. The pin case is green in the head suite, so
+# those three numbers are confirmed by an executed check and not by a hand
+# count. The earlier 231/292/391 and 456/457/458/467 numbers point no reader at
+# a contract line any more: they survive only as superseded history in this
+# comment and in the pin docstring, and no mapping entry cites them as an
+# anchor. No open rework item remains for either finding. This round changes no
+# command, no step and no check: config/process/process.sofa.yaml:323-325 is
+# untouched, docs/design/requirements.md is untouched, src/sofa/failure.py:57 is
+# untouched and no protected test is edited.

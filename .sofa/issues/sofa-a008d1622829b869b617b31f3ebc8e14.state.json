@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-a008d1622829b869b617b31f3ebc8e14",
-  "rev": 21,
+  "rev": 34,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f556f64c741a1eb152059d19",
-    "expires": 1797459366.8381712
+    "token": "a1fb4c4c0f098cb90f047c34",
+    "expires": 1797742161.016547
   },
   "priority": 3,
   "labels": [
@@ -16,7 +16,7 @@
     "sofa:deferred:implement.protect-tests:2",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-16T21:17:40Z",
+  "updated": "2026-12-20T03:49:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,22 +80,6 @@
         [
           "sofa-owfetryv5ezy3rbc",
           "parent-child"
-        ],
-        [
-          "sofa-4636e027bdbd731e7dabea53c7e63067",
-          "validates"
-        ],
-        [
-          "sofa-2edaa0f33b9c51cedf976c44438c58e6",
-          "validates"
-        ],
-        [
-          "sofa-08c350089678d3c9dc696fcd44659e54",
-          "validates"
-        ],
-        [
-          "sofa-dd010c1cc1d1e5912f5a452cbf6f4f27",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -326,7 +310,7 @@
         "pending_guard_cases": [
           "test_the_padded_body_digest_is_written_once_with_no_corrective_update"
         ],
-        "protection_head": "538cf05ddeb0eec11ec1c4f8350470b23b1ca2b2",
+        "protection_head": "36b96dc6d85add07050052d932718f23a19adf50",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1482,25 +1466,25 @@
             "criterion": "C1",
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update",
-            "wrong_change": "digest taken from the raw padded input at the create write; a crash between the writes then leaves persisted entry_sha256 != sha256(stored body)",
+            "wrong_change": "create writes sha256 of the raw padded body instead of the stored stripped body; a crash after store.create then leaves persisted entry_sha256 != sha256(stored body)",
+            "evidence": "case files a padded body ('x' plus trailing spaces, tab, newline), reads the persisted record, asserts entry_sha256 == sha256(saved description 'x'); raw-input digest makes that assert fail at head",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
               "new": "return hashlib.sha256(body.encode()).hexdigest()"
-            },
-            "evidence": "case asserts persisted entry_sha256 == sha256(saved description) for padded body 'x  \\t\\n' whose stored form is 'x'; dropping the namespace strip makes that assert fail"
+            }
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
             "wrong_change": "digest of the raw input instead of the stored stripped body",
+            "evidence": "existing green case files 'Body text with a trailing newline\\n'; stored form drops the newline, so a raw-input digest mismatches sha256(saved description) and the entry_sha256 assertEqual fails",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
               "new": "return hashlib.sha256(body.encode()).hexdigest()"
-            },
-            "evidence": "existing green case files body '...\\n'; raw digest differs from digest of stored stripped body, so the existing assertEqual on entry_sha256 fails"
+            }
           }
         ],
         "implement_head": "36b96dc6d85add07050052d932718f23a19adf50",
@@ -1542,11 +1526,119 @@
         ],
         "guard_rejections": [],
         "corrections": 1,
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "C1",
+              "path": "tests/sofa/test_project_file.py",
+              "excerpt": "def test_the_padded_body_digest_is_written_once_with_no_corrective_update",
+              "line": 40,
+              "note": "Alarm crash-window oracle ported here: crash after store.create leaves correct digest, no corrective write"
+            },
+            {
+              "id": "C2",
+              "path": "tests/sofa/test_project_file.py",
+              "excerpt": "self.assertEqual(saved[\"description\"], \"Body text with a trailing newline\")   # the store strips it",
+              "line": 37
+            },
+            {
+              "id": "C3",
+              "path": "tests/sofa/test_project_file.py",
+              "excerpt": "self.assertEqual(updates, [])   # the digest is right from the first write"
+            },
+            {
+              "id": "C3",
+              "path": "tests/sofa/test_project_file.py",
+              "excerpt": "made = file_issue(repo, {}, \"Title\", \"x  \\t\\n\")"
+            },
+            {
+              "id": "C7",
+              "path": "src/sofa/project.py",
+              "excerpt": "return hashlib.sha256(body.strip().encode()).hexdigest()",
+              "note": "stored_digest helper present; single create path"
+            },
+            {
+              "id": "C7",
+              "path": "src/sofa/project.py",
+              "excerpt": "digest = stored_digest(description)",
+              "note": "digest computed once before store.create; read-back plus corrective store.update absent from file_issue"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "C1",
+            "path": "tests/sofa/test_project_file.py",
+            "excerpt": "def test_the_padded_body_digest_is_written_once_with_no_corrective_update",
+            "line": 40,
+            "note": "Alarm crash-window oracle ported here: crash after store.create leaves correct digest, no corrective write"
+          },
+          {
+            "id": "C2",
+            "path": "tests/sofa/test_project_file.py",
+            "excerpt": "self.assertEqual(saved[\"description\"], \"Body text with a trailing newline\")   # the store strips it",
+            "line": 37
+          },
+          {
+            "id": "C3",
+            "path": "tests/sofa/test_project_file.py",
+            "excerpt": "self.assertEqual(updates, [])   # the digest is right from the first write"
+          },
+          {
+            "id": "C3",
+            "path": "tests/sofa/test_project_file.py",
+            "excerpt": "made = file_issue(repo, {}, \"Title\", \"x  \\t\\n\")"
+          },
+          {
+            "id": "C7",
+            "path": "src/sofa/project.py",
+            "excerpt": "return hashlib.sha256(body.strip().encode()).hexdigest()",
+            "note": "stored_digest helper present; single create path"
+          },
+          {
+            "id": "C7",
+            "path": "src/sofa/project.py",
+            "excerpt": "digest = stored_digest(description)",
+            "note": "digest computed once before store.create; read-back plus corrective store.update absent from file_issue"
+          }
+        ],
+        "criterion_records": {
+          "head": "36b96dc6d85add07050052d932718f23a19adf50",
+          "records": {
+            "C1": {
+              "id": "C1",
+              "command": "test: crash after store.create, before corrective update; read persisted record; assert metadata.sofa.source.entry_sha256 == sha256(stored description)",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C2": {
+              "id": "C2",
+              "command": "test: tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C3": {
+              "id": "C3",
+              "command": "test: file_issue with padded body ('x  \\t\\n'); assert store.update never called on metadata.sofa.source and digest matches stored body from first write",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "37612573fecba828180b96604a30752ec0dbbc6e9ada4af4a1c9e0006f160a9d"
+        ],
         "last_correction": "criterion C3 has no executed guard proof | criterion C7 has no executed guard proof"
       }
     }
   },
   "acceptance_criteria": "test: crash after store.create, before corrective update; read persisted record; assert metadata.sofa.source.entry_sha256 == sha256(stored description) -> stored record digest equals sha256 of stored (whitespace-stripped) body; no corrective second write needed\ntest: tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body -> file_issue saves description 'Body text with a trailing newline' and entry_sha256 == sha256(stored description); passes before and after\ntest: file_issue with padded body ('x  \\t\\n'); assert store.update never called on metadata.sofa.source and digest matches stored body from first write -> one write, digest of stripped body; corrective update path at src/sofa/project.py:86-88 not taken\ngit diff: single create write, no read-back plus store.update in create path; no new dependency -> diff removes src/sofa/project.py:81-88 read-back/corrective update; adds one normalization helper",
-  "master_sha256": "a185a7205687e163d097f0bf1346718fb979ad5cb10571579a104c9026f3f668",
+  "master_sha256": "811fb59b5f6e91fa7f7bd3da823dd6ba559f4b01547a980adf72652fc17518c3",
   "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged"
 }
