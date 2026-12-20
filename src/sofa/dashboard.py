@@ -1,6 +1,7 @@
 """Read-only dashboard data for the Sofa project.
 
-``build`` reads the issues once through ``store.list()`` and groups them:
+``build`` reads the issues once through ``store.list()`` and projects queue,
+step and item rows:
 
 - queue: the ``sofa:q-<name>`` label (src/sofa/storage.py:88)
 - step: the ``sofa:next-<step>`` label, else ``sofa:step-pending``
@@ -9,11 +10,13 @@
 An issue is counted at most once per group. ``build`` and ``render`` never
 write and never mutate the store; ``render`` prints the data through the
 project's markdown table helper (``sofa.report._table``). ``make_server`` and
-``serve`` add the two read-only HTTP routes on the loopback address only: the
-listener binds ``127.0.0.1`` and nothing else
-(docs/design/dashboard-design.md), so the dashboard cannot be reached from
-another machine. The routes are a snapshot page and the step transcripts
-under ``<state_dir>/steps``.
+``serve`` add read-only HTTP routes on the loopback address only: the listener
+binds ``127.0.0.1`` and nothing else (docs/design/dashboard-design.md), so the
+dashboard cannot be reached from another machine. The routes are URL-addressable
+server-rendered tab pages, the snapshot JSON, paginated/filterable item JSON,
+and the step transcripts under ``<state_dir>/steps``. A snapshot provider
+callable is invoked per request so pages rebuild current state without adding
+handler state.
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ from contextlib import suppress
 from http import server as http_server
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 from sofa import controller, report
 
@@ -40,16 +43,45 @@ RECENT_LIMIT = 5
 CONTROLLER_STOPPED = "controller stopped"
 CONTROLLER_RUNNING = "controller running"
 CONTROLLER_UNREACHABLE = "controller unreachable"
+DEFAULT_PAGE_SIZE = 25
+MAX_PAGE_SIZE = 100
+TABS = (
+    ("status", "System Status", "/"),
+    ("inputs", "Inputs", "/inputs"),
+    ("in-progress", "In Progress", "/in-progress"),
+    ("completed", "Completed Work", "/completed"),
+    ("inbox", "Inbox", "/inbox"),
+    ("experiments", "Experiments", "/experiments"),
+    ("settings", "Settings", "/settings"),
+)
+TAB_PATHS = {"/": "status", "/status": "status", "/inputs": "inputs",
+             "/in-progress": "in-progress", "/completed": "completed",
+             "/inbox": "inbox", "/experiments": "experiments", "/settings": "settings"}
+LIST_TABS: dict[str, dict[str, Any]] = {
+    "inputs": {"status": "open"},
+    "in-progress": {"status": "in_progress"},
+    "completed": {"status": "closed"},
+    "inbox": {"waiting": True},
+}
+FILTER_KEYS = ("status", "queue", "step", "type", "priority")
+
+
+def _field(issue: Any, name: str, default: Any = None) -> Any:
+    """Read one field from a mapping or an object; the store returns mappings, tests use objects."""
+    if isinstance(issue, Mapping):
+        return issue.get(name, default)
+    return getattr(issue, name, default)
 
 
 def _labels(issue: Any) -> list[str]:
     """Return the issue's labels as strings; empty when it has none."""
-    return [str(label) for label in getattr(issue, "labels", None) or []]
+    raw = _field(issue, "labels")
+    return [str(label) for label in raw or []] if isinstance(raw, Sequence) and not isinstance(raw, (str, bytes)) else []
 
 
 def _metadata(issue: Any) -> Mapping[str, Any]:
     """Return the issue's metadata; empty when it is not a mapping."""
-    metadata = getattr(issue, "metadata", None)
+    metadata = _field(issue, "metadata")
     if isinstance(metadata, Mapping):
         return metadata
     return {}
@@ -98,6 +130,87 @@ def _project_name(project: Any) -> str:
     if isinstance(project, Mapping):
         return str(project.get("name") or "")
     return str(getattr(project, "name", "") or "")
+
+
+def _item_rows(issues: Sequence[Any]) -> list[dict[str, Any]]:
+    """Project issues to the safe, allow-listed row shape used by the read pages and /api/items."""
+    rows: list[dict[str, Any]] = []
+    for issue in issues:
+        labels = _labels(issue)
+        metadata = _metadata(issue)
+        step = _step_of(labels, metadata) or ""
+        queue = _queue_of(labels) or "default"
+        priority = _field(issue, "priority")
+        rows.append({
+            "id": str(_field(issue, "id", "") or ""),
+            "title": str(_field(issue, "title", "") or ""),
+            "status": str(_field(issue, "status", "") or ""),
+            "type": str(_field(issue, "type", "") or ""),
+            "priority": "" if priority is None else str(priority),
+            "queue": queue,
+            "step": step,
+            "waiting": "sofa:waiting" in labels or step == "human-gate",
+        })
+    return rows
+
+
+def _query_value(query: Mapping[str, Any] | None, name: str) -> str:
+    raw = (query or {}).get(name)
+    if isinstance(raw, (list, tuple)):
+        raw = raw[0] if raw else ""
+    return "" if raw is None else str(raw).strip()
+
+
+def _query_int(query: Mapping[str, Any] | None, name: str, default: int,
+               minimum: int, maximum: int | None = None) -> int:
+    try:
+        value = int(_query_value(query, name)) if _query_value(query, name) else default
+    except ValueError:
+        value = default
+    value = max(minimum, value)
+    return min(maximum, value) if maximum is not None else value
+
+
+def _filter_rows(rows: Sequence[Any], query: Mapping[str, Any] | None,
+                 defaults: Mapping[str, Any] | None = None):
+    """Return matching item rows plus the active filter values and waiting-only mode."""
+    defaults = defaults or {}
+    filters = {key: _query_value(query, key) for key in FILTER_KEYS}
+    if not filters["status"] and defaults.get("status"):
+        filters["status"] = str(defaults["status"])
+    waiting = bool(defaults.get("waiting"))
+    matched: list[dict[str, Any]] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            continue
+        if filters["status"] and str(row.get("status", "")) != filters["status"]:
+            continue
+        if filters["queue"] and str(row.get("queue", "")) != filters["queue"]:
+            continue
+        if filters["step"] and str(row.get("step", "")) != filters["step"]:
+            continue
+        if filters["type"] and str(row.get("type", "")) != filters["type"]:
+            continue
+        if filters["priority"] and str(row.get("priority", "")) != filters["priority"]:
+            continue
+        if waiting and not row.get("waiting"):
+            continue
+        matched.append(dict(row))
+    return matched, filters, waiting
+
+
+def _paginate_rows(rows: Sequence[Any], query: Mapping[str, Any] | None):
+    page_size = _query_int(query, "page_size", DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE)
+    total = len(rows)
+    pages = max(1, (total + page_size - 1) // page_size)
+    page = min(_query_int(query, "page", 1, 1), pages)
+    start = (page - 1) * page_size
+    return list(rows[start:start + page_size]), page, page_size, total, pages
+
+
+def _url_for(path: str, params: Mapping[str, Any]) -> str:
+    clean = {str(key): str(value) for key, value in params.items() if value not in (None, "")}
+    return path + ("?" + urlencode(sorted(clean.items())) if clean else "")
 
 
 MISSING_SCHEMA_MARKERS = ("no such table",)
@@ -282,6 +395,7 @@ def build(
         for name in (_step_of(_labels(issue), _metadata(issue)) for issue in issues)
         if name
     )
+    items = _item_rows(issues)
     controller_state, status, controller_error = _controller_status(repo)
     ledger = _ledger_data(ledger_path)
     figures = _ledger_figures(ledger)
@@ -304,6 +418,7 @@ def build(
         "ledger_path": str(ledger_path),
         "logs": str(log_dir),
         "repo": str(repo) if repo is not None else "",
+        "items": items,
     }
 
 
@@ -434,24 +549,27 @@ def _rows(values: Sequence[Any]) -> list[str]:
     return rows
 
 
-def _html(snapshot: Mapping[str, Any]) -> bytes:
-    """Render the snapshot as one self-contained HTML page.
-
-    Issue titles, park reasons and errors come from work items, so every
-    value passes through ``_esc``; the body never carries raw markup.
-    """
-    project = _esc(_text(snapshot.get("project")) or "unknown")
+def _header(project: str, active: str) -> list[str]:
+    """Render the common page header and URL-addressable horizontal tab list."""
     lines = [
-        "<!DOCTYPE html>",
-        '<html lang="en">',
-        "<head>",
-        '<meta charset="utf-8">',
-        f"<title>Sofa dashboard: {project}</title>",
-        "</head>",
-        "<body>",
+        "<header>",
         f"<h1>Sofa dashboard: {project}</h1>",
+        '<nav aria-label="Dashboard tabs">',
+        '<ul class="tabs">',
     ]
+    for key, label, path in TABS:
+        current = ' aria-current="page"' if key == active else ""
+        lines.append(f'<li><a href="{_esc(path)}"{current}>{_esc(label)}</a></li>')
+    lines.extend(["</ul>", "</nav>", "</header>"])
+    return lines
+
+
+def _render_snapshot_section(snapshot: Mapping[str, Any]) -> list[str]:
+    """Render the status snapshot fields; issue titles and errors pass through ``_esc``."""
+    lines: list[str] = []
     for key in sorted(snapshot, key=str):
+        if key == "items":
+            continue
         value = snapshot[key]
         heading = f"<h2>{_esc(key)}</h2>"
         if isinstance(value, Mapping):
@@ -470,7 +588,139 @@ def _html(snapshot: Mapping[str, Any]) -> bytes:
             lines.append("</table>")
         else:
             lines.append(f"<p>{_esc(key)}: {_esc(_text(value))}</p>")
-    lines.extend(["</body>", "</html>", ""])
+    return lines
+
+
+def _render_filter_form(path: str, filters: Mapping[str, str], page_size: str) -> list[str]:
+    lines = [
+        f'<form class="filters" method="get" action="{_esc(path)}">',
+        "<label>Queue <input name=\"queue\" value=\"" + _esc(filters.get("queue", "")) + "\"></label>",
+        "<label>Status <input name=\"status\" value=\"" + _esc(filters.get("status", "")) + "\"></label>",
+        "<label>Step <input name=\"step\" value=\"" + _esc(filters.get("step", "")) + "\"></label>",
+        "<label>Type <input name=\"type\" value=\"" + _esc(filters.get("type", "")) + "\"></label>",
+        "<label>Priority <input name=\"priority\" value=\"" + _esc(filters.get("priority", "")) + "\"></label>",
+    ]
+    if page_size:
+        lines.append(f'<input type="hidden" name="page_size" value="{_esc(page_size)}">')
+    lines.append('<button type="submit">Filter</button></form>')
+    return lines
+
+
+def _render_items_table(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    if not rows:
+        return ["<p>No matching items.</p>"]
+    lines = [
+        "<table>",
+        "<thead><tr><th>id</th><th>title</th><th>status</th><th>type</th>"
+        "<th>priority</th><th>queue</th><th>step</th><th>waiting</th></tr></thead>",
+    ]
+    for row in rows:
+        cells = [row.get(name, "") for name in
+                 ("id", "title", "status", "type", "priority", "queue", "step", "waiting")]
+        lines.append("<tr>" + "".join(f"<td>{_esc(_text(cell))}</td>" for cell in cells) + "</tr>")
+    lines.append("</table>")
+    return lines
+
+
+def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, Any]) -> list[str]:
+    label = next((name for key, name, _path in TABS if key == tab), tab)
+    path = next((route for key, _name, route in TABS if key == tab), "/")
+    rows = snapshot.get("items")
+    rows = rows if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes)) else []
+    matched, filters, waiting = _filter_rows(rows, query, LIST_TABS.get(tab))
+    page_rows, page, _page_size, total, pages = _paginate_rows(matched, query)
+    lines = [f"<h2>{_esc(label)}</h2>"]
+    if waiting:
+        lines.append("<p>Items waiting for human input.</p>")
+    page_size = _query_value(query, "page_size")
+    lines.extend(_render_filter_form(path, filters, page_size))
+    lines.append(f"<p>Showing {len(page_rows)} of {total} item(s); page {page} of {pages}.</p>")
+    lines.extend(_render_items_table(page_rows))
+    base_params = {key: filters[key] for key in FILTER_KEYS if filters.get(key)}
+    if page_size:
+        base_params["page_size"] = page_size
+    pager = []
+    if page > 1:
+        pager.append(f'<a href="{_esc(_url_for(path, {**base_params, "page": page - 1}))}">Previous</a>')
+    if page < pages:
+        pager.append(f'<a href="{_esc(_url_for(path, {**base_params, "page": page + 1}))}">Next</a>')
+    if pager:
+        lines.append('<p class="pager">' + " ".join(pager) + "</p>")
+    return lines
+
+
+def _render_experiments_tab() -> list[str]:
+    return [
+        "<h2>Experiments</h2>",
+        "<p>No experiment read projection is available in this read-only slice.</p>",
+    ]
+
+
+def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
+    lines = [
+        "<h2>Settings</h2>",
+        "<p>Read-only settings view; changes are not available in M1.</p>",
+        "<table>",
+    ]
+    for key in ("project", "ledger_path", "logs", "repo"):
+        if key in snapshot:
+            lines.append(f"<tr><td>{_esc(key)}</td><td>{_esc(_text(snapshot[key]))}</td></tr>")
+    lines.append("</table>")
+    return lines
+
+
+def _snapshot_for_api(snapshot: Mapping[str, Any]) -> Mapping[str, Any]:
+    """Expose snapshot scalar sections without the full item list (items are paged via /api/items)."""
+    if not isinstance(snapshot, Mapping):
+        return {}
+    return {key: value for key, value in snapshot.items() if key != "items"}
+
+
+def _items_payload(snapshot: Mapping[str, Any], query: Mapping[str, Any] | None) -> dict[str, Any]:
+    rows = snapshot.get("items") if isinstance(snapshot, Mapping) else []
+    rows = rows if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes)) else []
+    matched, filters, _waiting = _filter_rows(rows, query)
+    page_rows, page, page_size, total, pages = _paginate_rows(matched, query)
+    return {"items": page_rows, "page": page, "page_size": page_size,
+            "total": total, "pages": pages, "filters": filters}
+
+
+def _html(snapshot: Mapping[str, Any], active: str = "status",
+          query: Mapping[str, Any] | None = None) -> bytes:
+    """Render one self-contained HTML page for the active URL-addressable tab.
+
+    Issue titles, park reasons and errors come from work items, so every
+    value passes through ``_esc``; the body never carries raw markup.
+    """
+    project = _esc(_text(snapshot.get("project")) or "unknown")
+    lines = [
+        "<!DOCTYPE html>",
+        '<html lang="en">',
+        "<head>",
+        '<meta charset="utf-8">',
+        f"<title>Sofa dashboard: {project}</title>",
+        "<style>"
+        "body{font-family:system-ui,sans-serif;margin:1rem;max-width:1200px}"
+        "header{border-bottom:1px solid #ccc;margin-bottom:1rem}"
+        ".tabs{display:flex;gap:1rem;list-style:none;padding:0;flex-wrap:wrap}"
+        ".tabs a[aria-current=page]{font-weight:bold;text-decoration:none}"
+        "table{border-collapse:collapse;margin:0.5rem 0}td,th{border:1px solid #ccc;padding:0.2rem 0.4rem;text-align:left}"
+        ".filters{display:flex;gap:0.5rem;flex-wrap:wrap;margin:0.5rem 0}"
+        "</style>",
+        "</head>",
+        "<body>",
+    ]
+    lines.extend(_header(project, active))
+    lines.append("<main>")
+    if active == "status":
+        lines.extend(_render_snapshot_section(snapshot))
+    elif active in LIST_TABS:
+        lines.extend(_render_list_tab(snapshot, active, query or {}))
+    elif active == "experiments":
+        lines.extend(_render_experiments_tab())
+    elif active == "settings":
+        lines.extend(_render_settings_tab(snapshot))
+    lines.extend(["</main>", "</body>", "</html>", ""])
     return "\n".join(lines).encode("utf-8")
 
 
@@ -500,8 +750,16 @@ def _transcript_path(name: str, state_dir: Path | str | None) -> Path | None:
     return candidate
 
 
+def _server_snapshot(server: "_DashboardServer") -> Mapping[str, Any]:
+    """Rebuild the snapshot per request when the server was given a provider callable."""
+    snapshot = server.snapshot
+    if callable(snapshot):
+        snapshot = snapshot()
+    return snapshot if isinstance(snapshot, Mapping) else {}
+
+
 class _DashboardHandler(http_server.BaseHTTPRequestHandler):
-    """Answer the three read-only dashboard routes; anything else is 404."""
+    """Answer the read-only dashboard routes; anything else is 404."""
 
     # The base handler closes an idle connection on this timeout, so a
     # silent client cannot hold a request thread open indefinitely.
@@ -509,12 +767,22 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         server = cast(_DashboardServer, self.server)
-        path = urlsplit(self.path).path
-        if path == "/":
-            self._reply(200, "text/html; charset=utf-8", _html(server.snapshot))
+        parsed = urlsplit(self.path)
+        path, query = parsed.path, parse_qs(parsed.query, keep_blank_values=True)
+        try:
+            snapshot = _server_snapshot(server)
+        except Exception:
+            self._reply(500, "text/plain; charset=utf-8", b"snapshot unavailable\n")
+            return
+        if path in TAB_PATHS:
+            self._reply(200, "text/html; charset=utf-8", _html(snapshot, TAB_PATHS[path], query))
             return
         if path == "/api/snapshot":
-            payload = json.dumps(server.snapshot, sort_keys=True, default=str)
+            payload = json.dumps(_snapshot_for_api(snapshot), sort_keys=True, default=str)
+            self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
+            return
+        if path == "/api/items":
+            payload = json.dumps(_items_payload(snapshot, query), sort_keys=True, default=str)
             self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
             return
         found = (
@@ -546,19 +814,19 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
 
 
 class _DashboardServer(http_server.ThreadingHTTPServer):
-    """Threading server carrying the snapshot and transcript root to the handler.
+    """Threading server carrying the snapshot provider and transcript root to the handler.
 
     Each connection gets its own thread, so one slow or idle viewer cannot
     block the others; the routes stay read-only either way.
     """
 
-    snapshot: Mapping[str, Any]
+    snapshot: Mapping[str, Any] | Callable[[], Mapping[str, Any]]
     state_dir: Path | str | None
 
     def __init__(
         self,
         address: tuple[str, int],
-        snapshot: Mapping[str, Any],
+        snapshot: Mapping[str, Any] | Callable[[], Mapping[str, Any]],
         state_dir: Path | str | None,
     ) -> None:
         self.snapshot = snapshot
@@ -567,25 +835,29 @@ class _DashboardServer(http_server.ThreadingHTTPServer):
 
 
 def make_server(
-    snapshot: Mapping[str, Any], state_dir: Path | str | None = None
+    snapshot: Mapping[str, Any] | Callable[[], Mapping[str, Any]],
+    state_dir: Path | str | None = None,
 ) -> _DashboardServer:
     """Bind the dashboard to a free loopback port; return the idle server.
 
-    There is no host argument on purpose: the dashboard exposes ledger and
-    transcript data, so it must never listen on anything but the loopback
-    address, and a caller cannot widen that.
+    ``snapshot`` may be a mapping or a zero-argument provider callable; a
+    provider is invoked per request so the pages rebuild current state while
+    the server itself remains stateless. There is no host argument on purpose:
+    the dashboard exposes ledger and transcript data, so it must never listen
+    on anything but the loopback address, and a caller cannot widen that.
     """
     return _DashboardServer(("127.0.0.1",0), snapshot, state_dir)
 
 
 def serve(
-    snapshot: Mapping[str, Any],
+    snapshot: Mapping[str, Any] | Callable[[], Mapping[str, Any]],
     state_dir: Path | str | None = None,
     port: int = 0,
 ) -> None:
     """Print the dashboard URL and serve until Ctrl-C.
 
-    An explicit port chooses the port and nothing else: the bind address stays
+    ``snapshot`` may be a mapping or a per-request provider callable. An
+    explicit port chooses the port and nothing else: the bind address stays
     the loopback one make_server uses, so a chosen port cannot widen what the
     dashboard exposes. Zero keeps the ephemeral bind.
     """

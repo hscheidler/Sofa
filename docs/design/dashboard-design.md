@@ -1,11 +1,14 @@
 # Dashboard design
 
 Status: NOT accepted and partly shipped. `build`, `render`, `make_server` and `serve` ship in
-`src/sofa/dashboard.py`, together with the three read-only routes `/`, `/api/snapshot` and
-`/transcript/<basename>`. The `/api/control` route, the action delegation contract, the tabbed
-screens, paginated lists, graphs, alarms and settings UI described below are design targets, not
-shipped code. No line number is cited below, for a code pointer or for a document pointer: each
-pointer names a file and a symbol or a section heading.
+`src/sofa/dashboard.py`. The M1 read-only slice now ships the server-rendered common header with
+URL-addressable tab pages (`/`, `/status`, `/inputs`, `/in-progress`, `/completed`, `/inbox`,
+`/experiments`, `/settings`), per-request snapshot rebuild through a provider callable, the
+paged/filterable `/api/items` read API, `/api/snapshot`, `/transcript/<basename>`, and read panels
+derived from the current store/controller/ledger projections. The `/api/control` route, the action
+delegation contract, Chart.js configurable graphs, alarms, experiment/settings projections and the
+OpenCode sidebar are design targets, not shipped code. No line number is cited below, for a code
+pointer or for a document pointer: each pointer names a file and a symbol or a section heading.
 `tests/sofa/test_dashboard_control_contract_guard.py` pins the delegation targets under "Control
 semantics" and the shipped `build` and `serve` symbols in `src/sofa/dashboard.py` as a `def` in
 the module this document names — the exact set the Contract tests checklist enumerates below. A
@@ -145,23 +148,26 @@ name its shared read projection first.
 
 ## Routes
 
-Four target routes. Three read with `GET`; one acts with `POST`. The three read routes ship; the
-control route is the M2 target and is not implemented by the read-only slice.
+M1 read routes and APIs use `GET`; `/api/control` is the M2 `POST` target and is not implemented
+by the read-only slice.
 
 | Route | Returns | Source | Status |
 | --- | --- | --- | --- |
-| `/` | the single HTML page; a server-rendered snapshot page with escaped tables and no client fetch | `_html` in `src/sofa/dashboard.py` | shipped read-only |
-| `/api/snapshot` | `GET` JSON: the snapshot mapping from `dashboard.build` (project, issue count, queue counts, step counts, controller state/error, active steps, ledger figures, recent runs) | `store.list`, `controller.request`, `report._ledger`, `src/sofa/dashboard.py` | shipped read-only; current build captures once at launch, M1 changes it to rebuild per request |
+| `/` | the single HTML page; System Status tab with the common header and escaped snapshot tables | `_html` in `src/sofa/dashboard.py` | shipped read-only |
+| `/status`, `/inputs`, `/in-progress`, `/completed`, `/inbox`, `/experiments`, `/settings` | URL-addressable server-rendered tab pages sharing the horizontal tab header; list tabs render filtered/paged item tables and GET filter forms | `_html`, `_render_list_tab` in `src/sofa/dashboard.py` | shipped read-only |
+| `/api/snapshot` | `GET` JSON: the snapshot summary from `dashboard.build` (project, issue count, queue counts, step counts, controller state/error, active steps, ledger figures, recent runs) without the full item list | `store.list`, `controller.request`, `report._ledger`, `src/sofa/dashboard.py` | shipped read-only; rebuilt per request when the CLI passes its provider |
+| `/api/items` | `GET` JSON: paged/filtered safe item rows; query parameters `page`, `page_size`, `status`, `queue`, `step`, `type`, `priority` | projected item rows from `store.list()` | shipped read-only |
 | `/transcript/<basename>` | `GET` plain-text bytes of one step transcript named by a plain basename | `<state_dir>/steps/<basename>` via confined lookup in `src/sofa/dashboard.py` | shipped read-only |
 | `/api/control` | `POST` JSON: the accepted action and the state it produced | controller, ledger and decision entry points under "Control semantics" | planned M2, no control code shipped |
 
-**Decided freshness rule:** each page and `/api/snapshot` request rebuilds the snapshot from the
-store, controller and ledger instead of serving one captured launch-time mapping. The current
-shipped server still captures the snapshot once before `serve` starts; moving the rebuild onto the
-request path (still without mutable handler state) is required M1 work. `/transcript/<basename>` is
-the transcript read: it resolves one plain filename directly under `<state_dir>/steps`, not a
-caller path and not a ledger id. A ledger-id-addressed transcript lookup, if needed for Inspector
-navigation, belongs to a later read projection and is a gap below.
+**Freshness rule (implemented for M1):** each page and API request rebuilds the snapshot from the
+store, controller and ledger instead of serving one captured launch-time mapping. `serve` and
+`make_server` accept either a mapping (tests/static callers) or a zero-argument provider callable;
+the CLI passes a provider that opens the read-only `serving()` seam and calls `dashboard.build`, so
+each page, `/api/snapshot` and `/api/items` request sees current state without mutable handler
+state. `/transcript/<basename>` is the transcript read: it resolves one plain filename directly
+under `<state_dir>/steps`, not a caller path and not a ledger id. A ledger-id-addressed transcript
+lookup, if needed for Inspector navigation, belongs to a later read projection and is a gap below.
 
 Target method and error contract: an unknown path answers `404`; a non-`GET` request to a read
 route or a non-`POST` request to `/api/control` answers `405`; there is no catch-all. The shipped
@@ -304,8 +310,8 @@ Cross-cutting UI gaps that must be resolved before these screens are designed in
 - **Data availability and screen latency.** For every chart/list panel, verify that the data is
   reachable through an existing read path and measure how long a per-request snapshot rebuild
   takes, deciding whether one server-rendered HTML stream carries it or the shell async-loads JSON
-  panels after paint. The shipped snapshot currently captures once at launch; no panel timings
-  have been measured yet.
+  panels after paint. The M1 server now rebuilds the snapshot per request; no panel timings or
+  async-loading threshold have been measured yet.
 - **Browser Back and navigation state.** Tabs are URL-addressable server-rendered routes, so
   moving between tabs and refreshing naturally use browser navigation. Filter/page parameters are
   also URL state from the start; still define post-mutation history rules so browser Back/refresh
@@ -326,10 +332,10 @@ These are open decisions or missing capabilities, not silently assumed behavior:
 1. **Authentication and remote/multi-client access (not an MVP goal).** The MVP is decided as one
    local project, one trusted loopback operator, no auth/TLS/session; remote access, multi-operator
    identity and concurrent-edit semantics are out of scope unless that assumption changes.
-2. **Snapshot freshness (decided: rebuild per request).** The shipped server still captures one
-   launch-time snapshot; M1 must rebuild the snapshot on every page/API request from the store,
-   controller and ledger while keeping the handler stateless. The only remaining gap is that M1
-   implementation and its latency measurement.
+2. **Snapshot freshness (implemented: rebuild per request).** `make_server`/`serve` accept a
+   provider callable and the CLI passes one that rebuilds from the store, controller and ledger on
+   every page/API request while keeping the handler stateless. The remaining gap is measuring that
+   rebuild's latency and deciding when a panel needs async loading.
 3. **Scale beyond hundreds of tasks.** List screens are paginated/filtered from the start, but
    historical time-series storage and aggregation for thousands of tasks or long ranges still
    need a separate design; large lists must never be serialized whole into one HTML page.
@@ -495,12 +501,13 @@ tests" pin the core literals this document promises.
 The UI can be built in small independent steps; each step must leave the shipped read slice
 working:
 
-- **Stage 0 (shipped):** `build`/`render` snapshot, loopback `make_server`/`serve`, and the
-  read-only `/`, `/api/snapshot` and `/transcript/<basename>` routes.
-- **Stage 1 — UI structure:** server-rendered common header with horizontal tab list, each tab a
-  URL-addressable page; each tab initially shows a static HTML mockup with mock data, the snapshot
-  route rebuilds per request, and the sidebar shell POSTs context to the dashboard-managed
-  OpenCode bridge on tab/page changes while replies stream over SSE.
+- **Stage 0 (shipped):** `build`/`render` snapshot, loopback `make_server`/`serve`, server-rendered
+  common header with URL-addressable tab pages, per-request snapshot rebuilding, `/api/snapshot`,
+  paged/filterable `/api/items`, read panels over the current projections, and
+  `/transcript/<basename>`.
+- **Stage 1 — UI structure:** replace the initial real-data tab views with fuller mockups where
+  projections are still missing, and add the sidebar shell that POSTs context to the
+  dashboard-managed OpenCode bridge on tab/page changes while replies stream over SSE.
 - **Stage 2 — Inbox read-only:** render open questions and approvals from existing decision/store
   projections with links and consequences, no mutation controls yet.
 - **Stage 3 — Inbox interactions:** add delegate-backed answers, refreshes and recorded audit
@@ -511,16 +518,18 @@ working:
 
 ## Delivery phases
 
-Three phases, each its own work item with its own risk assessment. The current read slice
-(`build`, `render`, `make_server`, `serve`, `/`, `/api/snapshot`, `/transcript/<basename>` in
-`src/sofa/dashboard.py`) is the part that already ships; the repeated-panel lists, filters,
-pagination, freshness and route method semantics above are still M1 work. This design change adds
-no control code, no HTTP control handler and no `/api/control` route.
+Three phases, each its own work item with its own risk assessment. The read-only slice
+(`build`, `render`, `make_server`, `serve`, the tab pages, per-request rebuild, `/api/snapshot`,
+`/api/items`, `/transcript/<basename>` in `src/sofa/dashboard.py`) is the part that already ships;
+remaining M1 work is the missing store/controller/ledger projections and richer panel content,
+route method semantics and latency measurements. This design change adds no control code, no HTTP
+control handler and no `/api/control` route.
 
-- **M1 — read-only panels.** The four read routes and their error semantics, per-request snapshot
-  rebuild, paginated/filterable list APIs with URL state from the start, the loopback listener,
-  and the read panels for queue status, budget use, completed work, inbox and one step transcript.
-  Risk: medium — several files in one component, no public API and no persisted format change.
+- **M1 — read-only panels.** The URL-addressable tab pages and their error semantics, per-request
+  snapshot rebuild, paginated/filterable `/api/items` and tab lists with URL state, the loopback
+  listener, and the read panels for system status, inputs, in-progress work, completed work, inbox
+  and step transcripts. Risk: medium — several files in one component, no public API and no
+  persisted format change.
 - **M2 — control routes.** `/api/control` with the delegation table above, the gate decision,
   explicit origin/CSRF protection for the local control surface, and the step-boundary delivery of
   guidance and observer-retrospective requests. Risk: high — caller-visible behaviour and a

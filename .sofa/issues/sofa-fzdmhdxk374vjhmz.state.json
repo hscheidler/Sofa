@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-fzdmhdxk374vjhmz",
-  "rev": 19,
-  "status": "open",
-  "assignee": null,
+  "rev": 30,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "73aa453d7d232f33e3ed96ad",
-    "expires": 1797750377.5059977
+    "token": "29bf0bb5b3857b60445c5540",
+    "expires": 1797752727.047984
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:4",
     "sofa:step-pending",
     "sofa:q-internal-defects",
-    "sofa:next-diagnostic-coverage"
+    "sofa:next-define-done",
+    "sofa:deferred:internal-defect.define-done:2"
   ],
-  "updated": "2026-12-20T06:10:18Z",
+  "updated": "2026-12-20T06:45:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -37,18 +38,20 @@
         "base_revision": "47b7be85febfd833987d08b8c78b624a884f093e",
         "head_revision": "c0b308eca7db7e175630757e33ac859f528145be"
       },
-      "research_carry": "- `grep -rn \"no shell command to run\" --include=*.py src | head; ls src/sofa | head -50\n</parameter>\n</function >\n<function=read_memory>\n<parameter=key>\narchitecture` -> src/sofa/checks.py:215: record[\"reason\"] = \"no shell command to run: check is empty or prose, a human must confirm it\" __init__.py activity.py alarm.py backup.py baseline.py candidate_checks.py carry.py checks.py chufu.py citations.py controller.py dashboard.py decisions.py delivery.py experiment.py experiment_report.py failure.py failure_policy.py gateway.py gateway_admin.py implement.py instance",
+      "research_carry": "- `sed -n 1,60p src/sofa/checks.py; echo ====; grep -n \"_is_shell_command\\|_SHELL_SYNTAX\\|_COMMANDS\\|reason\\|def run_criteria\" src/sofa/checks.py; echo ====; sed -n 180,250p src/sofa/checks.py` -> \"\"\"Revision-bound project checks: run the profile's `project_checks.<project>.commands` in a candidate worktree and judge the result \u2014 the evidence the local merge metric needs. Chufu's Catch2 path stays in candidate_checks; this runs any project's declared commands (for Sofa: ruff, mypy, the unittest suite) and reads their output. run() never executes a command from a work item or a model; run_cr\n- `sed -n 1,200p tests/sofa/test_criterion_checks.py; echo =====GUARD; sed -n 1,200p tests/sofa/test_criterion_checks_guard.py` -> \"\"\"Acceptance guards for sofa.checks.run_criteria (criteria C2-C6). Red until run_criteria exists; the implementing step makes them green and may not edit this file. Every case pins the documented contract, not current output. \"\"\" import subprocess import tempfile import unittest from pathlib import Path from sofa import checks PROSE = \"Confirm by hand that the marker file exists.\" class Execution\n- `sed -n 140,190p src/sofa/checks.py; echo ====; sed -n 55,80p src/sofa/planning.py; echo ====; grep -rn \"requires_executable_surface\" src tests | head -20; echo ====; ls tests/sofa | grep -i criterion` -> if not passed: break report[\"passed\"] = bool(report[\"checks\"]) and len(report[\"checks\"]) == len(commands) and all( c[\"passed\"] for c in report[\"checks\"]) return report OUTPUT_LIMIT = 16384 # Shell operators that make a string a command whatever its words look like. Natural-language punctuation # ( ) ? [ ] is deliberately absent: prose such as \"Check the report (docs/x.md).\" must not borrow command\n- `sed -n 390,430p src/sofa/planning.py; echo ====; grep -rn \"test_define_done_revision_caveat\\|RECORD_KEYS\" tests | head` -> _ADD_PARSER = re.compile(r\"\"\"add_parser\\(\\s*['\"]([A-Za-z][\\w-]*)['\"]\"\"\") def requires_executable_surface(design, criteria): \"\"\"Refuse a newly registered subcommand whose criteria never run it. A checklist criterion, or one that only asks for ``--help``, never executes the surface: the step would record it as verified while nothing ever called it. The accepting check must be a shell command (checks",
       "work_class": "defect",
-      "disposition": "evidence-needed",
+      "disposition": "assessed",
       "evidence": "Reporter observation: verify criterion record status not-run, reason 'no shell command to run: check is empty or prose', while check field was a `PYTHONPATH=src python -c '...assert...'` shell command (criterion c2-skill-caveat on task sofa-cb8742d58500b7f5513ce03de8d01dd2). My checks at /source HEAD == 47b7be85 (the item's base revision, confirmed by `git rev-parse HEAD`): sole emit site of that reason is src/sofa/checks.py `run_criteria` -> `record[\"reason\"] = \"no shell command to run: check is empty or prose, a human must confirm it\"` (guards `if not _is_shell_command(command)`); reason text in the item is truncated relative to source (missing ', a human must confirm it'), so the quoted record is a paraphrase. Classifier shape (`_is_shell_command` + `_SHELL_SYNTAX`, `_COMMANDS`) already accepts the quoted shape: probe run against /source/src printed `_is_shell_command(\"PYTHONPATH=src python -c 'import pathlib; ... assert \\\"revision\\\" in t ...'\") -> True` (first word `PYTHONPATH=src` hits the \"./-=_:\" head test), and `\"python -c 'assert 1'\" -> True`; control prose `\"Confirm the report by hand.\" -> False`. So on this revision the described misread does not reproduce from the quoted shape. Existing tests read, not run: tests/sofa/test_criterion_checks.py `ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason` (empty/blank/PROSE only) and tests/sofa/test_criterion_checks_guard.py `ProseShapeTests.test_parenthesised_and_lowercase_prose_is_not_run`; neither covers a `python -c` check, so the item's acceptance case is unclaimed by tests. `git log -S \"check is empty or prose\" -- src/sofa/checks.py` gives one commit 3cd366a 'chore: Execute executable done-criteria checks and record status'; reason string unchanged since. Unknown: exact check text of c2-skill-caveat (no c2-skill-caveat or task sofa-cb8742d5 manifest in checkout; grep found no match), so a trailing `.`/`?`/`!` or an unquoted/whitespace variant that legitimately yields prose cannot be excluded. Missing check that decides it: run `checks.run_criteria` with the verbatim c2-skill-caveat check string (or the task's verify result record JSON) and record whether status is executed or not-run; plus `python3 -m unittest tests.sofa.test_criterion_checks tests.sofa.test_criterion_checks_guard`. Class: reporter states observed record contradicts expected executed record -> defect; rejected enhancement, since no new contract is proposed beyond the runner's own 'executable criteria run' rule. Disposition: intent clear, but the cited reproduction conflicts with my probe -> evidence-needed; rejected assessed (probe contradicts the claim) and clarification-needed (scope question is a code fact, not a human decision).",
       "step_runs": [
         "9351b353922140a8b857c67a93992a60",
         "9efefd14c3dc417aa4ca8a5b872e0c8e",
-        "7b9e9f660c0c49708aa5a17ac490ac1d"
+        "7b9e9f660c0c49708aa5a17ac490ac1d",
+        "e98748f072294534aeb51c9ab36c2c15",
+        "d9eb91f87cae43ddb75a059a74ac279c"
       ],
-      "last_step_run": "1919ca2e2489469ebcb28d6cd6b3a3d3",
+      "last_step_run": "0bb9a53932aa48478d58e058be0b992c",
       "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
-      "next_step": "diagnostic-coverage",
+      "next_step": "define-done",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool (search_issues, window 2592000s, 2 queries: 'criterion-check classifier python -c executable command recorded not-run prose'; 'criterion check classifier prose detection false negative executed criterion record not-run'); 8 matches each, plus the 11 runner candidates. Checked /source at HEAD 47b7be85 (= item base_revision). src/sofa/checks.py `_is_shell_command` returns True for the quoted shape 'PYTHONPATH=src python -c \\'import pathlib; ... assert \"revision\" ...\\'' and for \"python -c 'assert 1'\" (probe run against /source/src), False for 'Confirm the report by hand.' and ''. So the cited not-run-with-prose-reason does not reproduce from the quoted check at this revision. Candidates rejected: sofa-sqrhs4zoeobqpfab (closed) = runner did not execute criteria at all, fixed by commit 3cd366a 'chore: Execute executable done-criteria checks and record status' \u2014 different root from a classifier that rejects an executable command; sofa-q5eq5yiezxlnvsik = criterion authoring fix (rewrite prose embedding a command to an executable case), other side of the same symptom, different fix; sofa-taacsu5w444lndkw = re-declare C3's prose check, authoring not classifier; sofa-myis5k7mnyjmsu2v / sofa-6soail7ayfjkvuuh / sofa-45is7ccd2zauqihk = guard-proof execution, mutation proofs and verify-done gate, different components. No candidate shares the classifier-as-prose root problem. Remaining unknown: verbatim c2-skill-caveat check text is absent from the checkout (grep found none), so a variant with trailing '.', '?', '!' or trailing prose would be legitimately rejected; that is a reproduce question, not a duplicate.",
@@ -162,9 +165,32 @@
           "notes": "Probe rerun used /source/src directly after the tmp probe dir failed on read-only filesystem.",
           "wanted": "Runner should inject the task's verify-result criterion record JSON and commit the reproduce test to origin so the oracle exists at a bound revision."
         }
+      },
+      "diagnostics": [
+        "sofa-c6b4385d706eaf6dbd1aef265d398016",
+        "sofa-92670d6383fe0359bdcf6c78bec31aa9"
+      ],
+      "assessment": {
+        "basis": "src/sofa/checks.py `_is_shell_command` (head test `any(char in first for char in \"./-=_:\")`, `_COMMANDS`, `_SHELL_SYNTAX`) and sole reason emit in `run_criteria`: record[\"reason\"] = \"no shell command to run: check is empty or prose, a human must confirm it\" (guarded by `if not _is_shell_command(command)`). Probe run at /source HEAD 47b7be85: _is_shell_command of quoted 'PYTHONPATH=src python -c ...' -> True, \"python -c 'assert 1'\" -> True, 'Confirm the report by hand.' -> False. So prose refusal already accepts -c shape; the failing reproduction cases name an executor seam absent from sofa.runner and any sofa.criterion_checks module (grep for run_criteria/_is_shell_command outside checks.py hits only src/sofa/planning.py). Existing guards tests/sofa/test_criterion_checks.py ExecutionTests and tests/sofa/test_criterion_checks_guard.py ProseShapeTests pin the refusal side only; no test pins executed recording for a -c check. origin/sofa/task-sofa-fzdmhdxk374vjhmz absent (git rev-parse --verify --quiet empty), so the branch test file was not readable; verbatim c2-skill-caveat check text absent from checkout, so a trailing '.'/'?'/'!' variant that legitimately rejects cannot be excluded.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Exact c2-skill-caveat check string from task sofa-cb8742d58500b7f5513ce03de8d01dd2 verify record: does it carry trailing punctuation or trailing prose?",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the checks.py classifier/executor change restores the prior record behaviour.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "Indirect maintenance value: criterion record reports wrong reason, so verification evidence is weaker, not a wrong verdict."
       }
     }
   },
   "master_sha256": "62eb26e48b09b6bca5bc46fb51d539af3f42f9de011bf1dc8fbb82763ce9232e",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 3; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 4; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: docs/x.md; deferred 1; no retry charged\nPlanning paused: ValueError: missing regression sensor; deferred 2; no retry charged"
 }
