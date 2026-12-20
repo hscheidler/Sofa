@@ -644,6 +644,35 @@ class TrackerTests(unittest.TestCase):
         self.assertFalse((self.tracker.issues / f"{issue['id']}.state.json").exists())
         self.assertFalse((self.tracker.issues / "sofa-dupe.state.json").exists())
 
+    def test_reconcile_second_pass_keeps_problems_and_state_keys_stable(self):
+        # C5: with the duplicate's state file present, the second reconcile must
+        # not restack the park note or label, must return the same problem lines
+        # as the first pass (stable, not empty: the drift is still reported), and
+        # must leave the state keys _read hands back exactly as before.
+        issue = self.tracker.create(title="t")
+        duplicate = self.tracker.issues / "sofa-dupe.md"
+        duplicate.write_bytes((self.tracker.issues / f"{issue['id']}.md").read_bytes())
+        (self.tracker.issues / "sofa-dupe.state.json").write_text(
+            json.dumps({"schema": 1, "id": issue["id"], "rev": 1, "status": "open"}, indent=2) + "\n",
+            encoding="utf-8")
+        duplicate_state = self.tracker.issues / "sofa-dupe.state.json"
+        duplicate_state_before = duplicate_state.read_bytes()
+        self.tracker.reconcile()
+        first_problems = self.tracker.reconcile()
+        _, state, _ = self.tracker._read(issue["id"])
+        keys_before = sorted(state)
+        history_before = self.tracker.history(issue["id"])
+        second_problems = self.tracker.reconcile()
+        self.assertEqual(second_problems, first_problems)
+        _, state_after, _ = self.tracker._read(issue["id"])
+        self.assertEqual(sorted(state_after), keys_before)
+        self.assertEqual((state_after.get("labels") or []).count("sofa:needs-inspection"), 1)
+        self.assertEqual((state_after.get("notes") or "").count("sofa-dupe.md"), 1)
+        # The park lands on the surviving record only: the disputed state half and the
+        # history stay the evidence a person reads, so neither may be rewritten.
+        self.assertEqual(duplicate_state.read_bytes(), duplicate_state_before)
+        self.assertEqual(self.tracker.history(issue["id"]), history_before)
+
     def test_reconcile_park_is_idempotent(self):
         issue = self.tracker.create(title="t")
         duplicate = self.tracker.issues / "sofa-dupe.md"
