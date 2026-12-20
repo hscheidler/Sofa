@@ -38,6 +38,28 @@ def _digest_calls(node):
             and child.func.id == "digest"]
 
 
+def _chain_end(node):
+    """The expression a chain of wrapper calls around the digest input reduces to.
+
+    The stamp's input may be read straight off `encode([...])`, through a
+    one-argument helper such as stamp_bytes, or with a trailing `.encode()`
+    method call, so the number of calls between `digest` and the version list is
+    not fixed. Walking to the innermost wrapped expression keeps the assertion
+    on the list itself: a drifted list or a reordered digest position still
+    fails, while an inlined spelling no longer false-fails.
+    """
+    while isinstance(node, ast.Call):
+        if len(node.args) == 1 and not node.keywords:
+            node = node.args[0]
+            continue
+        if not node.args and not node.keywords and isinstance(node.func, ast.Attribute):
+            # A no-argument method call, `.encode()`, wraps the value it is called on.
+            node = node.func.value
+            continue
+        return node
+    return node
+
+
 class BindingsStampGuard(unittest.TestCase):
     """C2/C6 sensors: stamp inputs, positional order and call-site unpack."""
 
@@ -47,12 +69,9 @@ class BindingsStampGuard(unittest.TestCase):
         self.assertEqual(len(digest_calls), 1)
         encoded = digest_calls[0].args[0]
         self.assertIsInstance(encoded, ast.Call)
-        self.assertEqual(len(encoded.args), 1)
-        listed = encoded.args[0]
-        self.assertIsInstance(listed, ast.Call)
-        self.assertEqual(len(listed.args), 1)
-        self.assertIsInstance(listed.args[0], ast.List)
-        self.assertEqual([elt.id for elt in listed.args[0].elts],
+        listed = _chain_end(encoded)
+        self.assertIsInstance(listed, ast.List)
+        self.assertEqual([elt.id for elt in listed.elts],
                          ["template", "op", "versions"])
         positions = _positional_elements(ret)
         self.assertGreaterEqual(len(positions), 5)

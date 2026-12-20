@@ -1621,11 +1621,11 @@ class Promoter(Worker):
         branch_paths = {p.strip() for p in self.git(
             tree, "diff", "--name-only", "--no-renames", base, before).splitlines() if p.strip()}
         resolved = {str(p) for p in resolved_paths or ()}
-        dropped = []
-        for path in sorted(main_paths - resolved - branch_paths):
-            changed = self.git(tree, "diff", "--name-only", "--no-renames", main, merged, "--", path)
-            if changed.strip():
-                dropped.append(path)
+        # One tree diff, not a git process per candidate path: main advances with thousands of live store
+        # snapshot paths, and per-path probing made a merge spend minutes spawning diffs.
+        merged_paths = {p.strip() for p in self.git(
+            tree, "diff", "--name-only", "--no-renames", main, merged).splitlines() if p.strip()}
+        dropped = sorted((main_paths - resolved - branch_paths) & merged_paths)
         if dropped:
             raise Refused("merge dropped or rewrote main changes outside resolved paths: "
                           + ", ".join(dropped))

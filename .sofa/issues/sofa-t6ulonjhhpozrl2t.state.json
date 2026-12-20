@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-t6ulonjhhpozrl2t",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-20T04:25:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a8caa53265511551fc97b90d7dd056275493004db75fc4b4d313039d285c3f05"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:issue_detail_suppliers.steps",
+        "finding_key": "supplier-error-conventions"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:issue_detail_suppliers.steps",
+        "finding_key": "supplier-error-conventions",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The same supplier seam returns raises, error dictionaries, and silently degraded rows for equivalent backend failures.",
+        "expected": "read_issue consumers can uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state.",
+        "evidence": "Docstring: \"A fault is not swallowed into a missing answer: the read raises\". In steps: `try: row = ledger.get(run_id) except Exception: row = None`, then appends `{\"run\": run_id, \"step\": None, \"state\": None}`. step_log_tail: `except Exception: return {\"error\": \"log unavailable\"}`. read: `store.issue(issue_id)` is called without a catch.",
+        "sensor": "Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).",
+        "suggested_change": "Define a supplier result convention (raise or `{\"error\": ...}`), make steps() re-raise ledger faults for owned runs, and map all supplier failures in research.read_issue to one \"read failed\" answer.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "tests/sofa/test_research_search_filters.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:issue_detail_suppliers.steps",
+        "expected": "read_issue consumers can uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state.",
+        "observed": "The same supplier seam returns raises, error dictionaries, and silently degraded rows for equivalent backend failures.",
+        "command": "Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "issue_detail_suppliers() is the read-only tool surface consumed by research.read_issue and the model. Its docstring promises that a fault raises so the read answers \"read failed\", but `steps()` catches any ledger.get exception and reports the row with `state: None`. Meanwhile `step_log_tail()` returns `{\"error\": \"log unavailable\"}` and `read()` raises. Consumers must handle three failure conventions and can misread a transient ledger fault as absent data. Expected: one result envelope (or consistent raising), with a ledger fault on an owned step reported as unavailable, not unknown."
+      }
+    }
+  },
+  "master_sha256": "569ee3d7781d36ebc66e683dd3d063679e8344a1ec5e0160f241ba8d6149b9cf"
+}
