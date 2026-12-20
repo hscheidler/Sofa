@@ -20,6 +20,8 @@ Two bodies of documentation describe this system, and they overlap. The split:
                                           process-definition.md (the process and its gaps), work-item-schema.md
                                           and issue-tracker-design.md (data), project-structure.md (layout),
                                           dashboard-design.md (the dashboard).
+  docs/design/requirements.md §7             admission, author, reader and staleness rules: pointer and
+                                          one-line summary only, never a competing copy of them.
   .sofa/memory/*.md (memory notes)       the map of the system as it actually is: where things live, the current
                                           wiring, the vocabulary, and the facts agents found unintuitive or
                                           unexpected. Agent-written, short, a graph with several entry nodes;

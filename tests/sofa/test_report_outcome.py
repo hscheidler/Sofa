@@ -47,6 +47,36 @@ class OutcomeTests(unittest.TestCase):
         self.assertEqual(outcome(issue(close_reason="planned tasks completed")), "done")
         self.assertEqual(outcome(issue(close_reason="already present in main")), "superseded")
 
+    def test_operator_close_reasons_map_to_clean_categories(self):
+        # The operator closes stranded parent entries with a framing prefix; the report must still report the
+        # outcome category instead of leaking the sentence (truncated at 60 characters) into OUTPUTS.
+        self.assertEqual(outcome(issue(close_reason=(
+            "Closed by operator: all 2 planned tasks are closed (last sofa-x); no open task remained"))), "done")
+        self.assertEqual(outcome(issue(close_reason=(
+            "Closed by operator: duplicate of sofa-original"))), "duplicate")
+        self.assertEqual(outcome(issue(close_reason=(
+            "Completed directly by operator: rewrote the criterion text"))), "fixed-directly")
+
+    def test_completed_colon_code_uses_the_done_category(self):
+        # "Completed: <step>" is the planning pipeline's close reason; "completed" is an alias for its clean
+        # category, not a second code beside "done" on the OUTPUTS line.
+        self.assertEqual(outcome(issue(close_reason="Completed: review-low-value-candidates")), "done")
+
+    def test_not_a_defect_and_colon_codes_are_clean_categories(self):
+        # A close reason with a machine-readable code such as "not-a-defect: ..." must not leak a
+        # sentence fragment (for example cut at the dot in a filename) into the OUTPUTS line.
+        self.assertEqual(outcome(issue(close_reason=(
+            "not-a-defect: reconcile() already sweeps *.state.json at src/ottoman/store.py:504-511"))),
+            "not-a-defect")
+        self.assertEqual(outcome(issue(close_reason="already-fixed: covered by commit abc123")),
+                         "superseded")
+        self.assertEqual(outcome(issue(close_reason="needs-decision: operator must choose scope")),
+                         "needs-decision")
+
+    def test_unknown_reason_keeps_dots_inside_filenames(self):
+        self.assertEqual(outcome(issue(close_reason="checked foo.py and left it")),
+                         "checked foo.py and left it")
+
 
 if __name__ == "__main__":
     unittest.main()

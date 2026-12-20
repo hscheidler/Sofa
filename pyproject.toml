@@ -5,15 +5,35 @@
 # unused and undefined names, import errors and syntax errors. Deliberately excluded is E7 (statement form —
 # `l` loop names and `lambda` assignments are used on purpose throughout) and everything merely stylistic;
 # line length is not enforced.
+# The regression and build sweep (sofa-a7c2df87656c952d759acad688ac29d9) left this pin and the
+# [tool.mypy] file list unchanged: widening or narrowing either is a design decision, not sweep cleanup.
+# The sweep's c8 sensor tests/sofa/test_regression_sweep_guard.py is a protected guard outside this
+# task's touchpoints: its docstring, holder-getattr and needle-spacing findings go to protect-tests.
 [tool.ruff]
 # Keep this table and [tool.ruff.lint] free of ignore, exclude and per-file-ignores
 # keys, and keep any ruff.toml or .ruff.toml out of subdirectories: ruff resolves
 # the nearest config for each checked file, so either one would narrow the rule
 # set below for the files it covers while this pin still looks intact.
+# A diagnostic this pin reports is a defect: fix the code, never widen
+# `select`, add an ignore, or narrow the mypy `files` list to silence it.
+# tests/sofa/test_pin_policy_comment_guard.py holds both lines above the select
+# pin, so a reworded or deleted policy fails the suite instead of passing over
+# fewer checks: this comment is part of the gate contract (c9-build-and-suite).
 target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E4", "E9", "F"]
+# Pinned literals: tests/sofa/test_gate_scope_guard.py asserts this select set
+# and the mypy files list below, so narrowing either half of the full gate fails
+# loudly instead of passing over fewer checks. For the third gate leg (the
+# unfiltered suite, `PYTHONPATH=src python3 -m unittest discover -s tests -t . -p
+# 'test_*.py'`) that guard enforces only: every tests/**/test_*.py module still
+# on the pattern imports and collects at least one case (its walk recurses
+# through every tests package), and test_dashboard.py,
+# test_project_usage_metavar.py and its own canary stay on their registered
+# paths. Arbitrary renames out of the pattern are caught by
+# tests/sofa/test_suite_integrity.py; narrowing the discover pattern in the gate
+# command by tests/sofa/test_process_check_commands_guard.py.
 
 [tool.mypy]
 # Keep this header bare (no trailing comment, no indentation): the regression
