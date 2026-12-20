@@ -915,10 +915,12 @@ class TrackerTests(unittest.TestCase):
             '        state = json.loads(state_path.read_text(encoding="utf-8"))\n'
             '        return front, state, body\n',
             # _records: the listing scan.
-            '            state = json.loads(self._state_path(front["id"]).read_text(encoding="utf-8"))\n'
-            '            yield self._record(front, state, body)\n',
-            # reconcile's own state parse, after the loop-head guard.
-            '                state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))\n',
+            '            state = json.loads(self._state_path(front["id"]).read_text(encoding="utf-8"))\n',
+            # reconcile's own state parse sits in _state_or_problem, after the loop-head guard: pin
+            # that reader's own path binding, since reconcile no longer holds the parse inline.
+            '        path = self._state_path(iid)\n'
+            '        try:\n'
+            '            state = json.loads(path.read_text(encoding="utf-8"))\n',
         )
         for reader in readers:
             self.assertIn(reader, source, reader)
