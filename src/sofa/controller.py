@@ -24,11 +24,11 @@ from pathlib import Path
 
 from .activity import activity, controller_log, log_path, new_step_log, prepare_step_logs, record, startup_banner
 from .storage import StoreError
-from . import store_commit
+from . import model_pools, store_commit
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, project_models,
-                             read_json, selection, state_dir, write_json)
+from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, read_json,
+                             registry_document, selection, state_dir, write_json)
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -203,6 +203,20 @@ def planner_blocker(*, paused, hold, reservation, current, pending):
 NAMESPACE = ["unshare", "--user", "--map-current-user", "--pid", "--fork", "--kill-child=KILL", "--"]
 ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)
 SHUTDOWN_IN_PROGRESS = "shutdown in progress"
+
+
+def planner_providers():
+    """The registered-provider map planner health reports, read from the model registry.
+
+    The registry is the one source of which providers serve which aliases, so health reports what is
+    declared there rather than only the local router row. A read that fails is named in the activity
+    log and reported as no map: a status report must stay readable when the registry is broken.
+    """
+    try:
+        return dict(model_pools.providers(registry_document()) or {})
+    except ERRORS as exc:
+        activity("planner.providers_unavailable", error=str(exc))
+        return {}
 
 
 def workflow(path, repo):
@@ -982,10 +996,7 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                                              "no operator action is needed")
             if pool:
                 health["planner"]["classification_pool"] = availability
-            providers = dict(project_models(repo, read_json(path)["models"]).get("providers") or {})
-            if local := gateway_providers().get("strata"):
-                # The local classifier is a provider too; it is not an OpenRouter registration.
-                providers["strata"] = local
+            providers = planner_providers()
             if providers:
                 health["planner"]["registered_providers"] = providers
         except ERRORS as exc:
@@ -1054,6 +1065,14 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         # Every unhealthy entry names what is wrong, so a reader never sees ok:false without a reason.
         if isinstance(block, dict) and block.get("ok") is False and not block.get("error"):
             block["error"] = "unhealthy: " + name
+    if "quality_scan" not in result:
+        try:
+            from .quality import active_scan_status
+            quality_scan = active_scan_status(repo)
+            if quality_scan:
+                result["quality_scan"] = quality_scan
+        except Exception:  # noqa: BLE001 - optional scan state must not break diagnostics
+            pass
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
                 ready=count, health=health, self_deploy=_self_deploy_status(repo))
 
@@ -1177,6 +1196,11 @@ class Controller:
                        for model, (until, reason) in deferred if until > now}
         triggers = self.trigger_status()
         self_deploy = _self_deploy_status(self.repo)
+        try:
+            from .quality import active_scan_status
+            quality_scan = active_scan_status(self.repo)
+        except Exception:  # noqa: BLE001 - status is printed even when optional scan state is unreadable
+            quality_scan = None
         # `.get`, not `[]`: status is the report a caller reads on a controller built outside launch (a guard
         # or a probe hands it only the step-log dir), and a missing log key raised KeyError before the report
         # reached stdout. Both keys stay present in the documented shape; only an unset value reads None.
@@ -1186,6 +1210,7 @@ class Controller:
                     active_steps=[w.info for w in workers],
                     **({"unavailable_models": unavailable} if unavailable else {}),
                     **({"route_saturated": route_saturated} if route_saturated else {}),
+                    **({"quality_scan": quality_scan} if quality_scan else {}),
                     **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy)
 
     def trigger_status(self):
@@ -1426,7 +1451,10 @@ class Controller:
             # its declared name, the same normalization project.declared_profile applies.
             if not isinstance(template, Mapping):
                 raise ValueError("workflow document is not a mapping and declares no profile or planner")
-            if "improvement-review" not in (template.get("processes") or []):
+            processes = template.get("processes") or []
+            from .quality import QUALITY_PROCESS_ENTRY_STEPS
+            quality_processes = [name for name in processes if name in QUALITY_PROCESS_ENTRY_STEPS]
+            if "improvement-review" not in processes and not quality_processes:
                 return
             # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
             # time, so a test that patches sofa.profile.declared_profile_name sees this site consult the shared
@@ -1439,7 +1467,13 @@ class Controller:
             profile, _versions = load_profile(name=name)
             revision = subprocess.check_output(
                 ["git", "-C", str(self.repo), "rev-parse", "HEAD^{commit}"], text=True).strip()
-            created = fire_due_reviews(store, self.repo, profile, revision)
+            created = []
+            if "improvement-review" in processes:
+                created.extend(fire_due_reviews(store, self.repo, profile, revision))
+            if quality_processes:
+                from .quality import fire_due_heatmap_scans
+                created.extend(fire_due_heatmap_scans(store, self.repo, profile, revision,
+                                                      processes=quality_processes))
             if created:
                 activity("review.scheduled", items=created)
         except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch
@@ -2363,8 +2397,11 @@ def serve(repo, env, profile, notify, listener_fd):
         c.listener = listener
         def drain(*_):
             c.draining = True
-        signal.signal(signal.SIGTERM, drain)
-        signal.signal(signal.SIGINT, drain)
+        # signal.signal refuses to run off the main thread, and a serve driven by a test or an
+        # embedding process must still reach its drain loop: only the main thread installs handlers.
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGTERM, drain)
+            signal.signal(signal.SIGINT, drain)
         listener.listen()
         listener.settimeout(0.2)
         activity("controller.started", pid=os.getpid(), workflow_version=version(steps))
@@ -2411,6 +2448,17 @@ def serve(repo, env, profile, notify, listener_fd):
                     pass
                 finally:
                     peer.close()
+            # C6: the drain is complete and the project instance is released, so the deploy may
+            # replace this process. It syncs origin main, installs and re-execs; a failure keeps
+            # state=failed and logs deploy.failed, and this process exits without an exec so the
+            # next launch retries the install.
+            try:
+                _deploy_module().run(repo, env)
+            except Exception as exc:  # noqa: BLE001 - a failed deploy must not hide the shutdown
+                # deploy.run already records deploy.failed with the target kept; this names the handoff
+                # layer's own fault under a distinct event so one failure is not logged twice with the
+                # second copy dropping the target (double-deploy-failed-event).
+                activity("deploy.handoff_failed", reason=str(exc))
 
 
 def start_controller(repo, env, listener, log, rollback, progress):

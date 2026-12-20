@@ -19,6 +19,8 @@ handover:
 Rules:
 
 - Names and ids, never pronouns. "It" is unresolvable without this session.
+- Cite paths plus symbols or quoted content; line numbers are hints only and
+  may already have moved for the next reader.
 - Keep `verified` and `assumed` apart. The next agent builds on whatever you
   write; an unverified claim that reads like a checked one becomes a defect.
 - Record the rejected alternative with each decision. Without it the next

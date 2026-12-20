@@ -2,10 +2,10 @@
 
 The task moves README.md runbook facts into ``docs/design/process-definition.md``
 and adds an Operations runbook section (criterion C4). These guards pin the
-documented contract — the task description's carried-fact list and its C4
-token criterion — never the wording the change happens to produce: the moved
-fact tokens must exist under docs/design/, and root README.md keeps its
-runbook until the later step that owns removing it. config/process/README.md
+documented contract - the task description's carried-fact list and its C4
+token criterion - never the wording the change happens to produce: the moved
+fact tokens must exist under docs/design/, and the completed README cleanup
+keeps them there rather than back in root README.md. config/process/README.md
 is already guarded by test_process_readme_planning_order_guard; the
 concurrency knob table in process-definition.md is already guarded by
 test_concurrency_knob_doc_guard.
@@ -67,7 +67,7 @@ class ProcessDefinitionRunbookGuard(unittest.TestCase):
         for fact in ("classifiers", "LiteLLM", "registered_providers"):
             self.assertIn(fact, text)
 
-    def test_root_readme_keeps_the_runbook_until_the_later_readme_cleanup(self) -> None:
+    def test_later_readme_cleanup_removed_the_runbook_and_kept_the_moved_copy(self) -> None:
         text = readme_text()
         for section in (
             "## Use it in Chufu",
@@ -75,9 +75,9 @@ class ProcessDefinitionRunbookGuard(unittest.TestCase):
             "## Where files live",
             "### Pool models for initial classification",
             "### Daily free budgets",
-            "## Install from source",
         ):
-            self.assertIn(section, text)
+            self.assertNotIn(section, text)
+        self.assertIn("operations runbook](docs/design/process-definition.md#8-operations-runbook", text)
         self.assertIn("daily_requests", process_definition_text())
 
     def test_c5_the_planning_order_guard_and_its_subject_survive_the_runbook_move(self) -> None:
@@ -126,7 +126,7 @@ class ProcessDefinitionRunbookGuard(unittest.TestCase):
             text.find("## 6. What the runner must supply"),
             text.find("## 8. Operations runbook"),
         )
-        self.assertIn("including 240 seconds for the final answer", readme_text())
+        self.assertIn("including 240 seconds for the final answer", process_definition_text())
         self.assertIn("src/install/install.py", readme_text())
 
     def test_c7_the_runbook_python_surface_stays_lint_clean(self) -> None:
