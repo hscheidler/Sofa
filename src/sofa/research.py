@@ -51,7 +51,7 @@ INSPECT = {"type": "function", "function": {
                    "additionalProperties": False}}}
 SEARCH = {"type": "function", "function": {
     "name": "search_issues",
-    "description": "Search this tracker's searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. "
+    "description": "Search this tracker's searchable dedupe pool (open issues plus issues closed within the recent window reported by window_seconds) and return {matches, total, truncated, window_seconds}. The pool is open issues plus issues closed within the pool window; a search never sees open issues alone, because a closed issue inside the pool window is searchable too. "
                    "Without path, labels or closed, matches are ranked by shared wording and limited to the 8 "
                    "closest. With path, every issue whose source path equals it is returned; with labels, every "
                    "issue holding all of them; with closed=only every closed issue inside the recent window; "
@@ -191,8 +191,9 @@ READ_ISSUE = {"type": "function", "function": {
     "description": "Read one issue in full: title, status, labels, type and links, its gates with the decision "
                    "each gate recorded, and the step runs recorded on the issue (run id, step and state). "
                    "Ask with id=<issue id>: its step runs are served only for the issue this step works on. "
-                   "Ask with step_log=<run id> for the tail of that run's transcript, which is served only "
-                   "when this step owns that run. Supply exactly one of id or step_log. "
+                   "Ask with step_log=<run id> for the tail of that run's transcript, served only when the "
+                   "run is recorded on this issue and its log stays inside the step-log directory. "
+                   "Supply exactly one of id or step_log. "
                    "A result that was cut says truncated=true. Set then_answer when you have what you need; "
                    "otherwise read again.",
     "parameters": {"type": "object", "properties": {"id": {"type": "string"},
@@ -206,6 +207,13 @@ _READ_ARGS = "invalid read_issue arguments"
 # dropped is reported (truncated=true) instead of passing off a partial one as the whole one.
 READ_ISSUE_CAP = 50
 READ_STEP_LOG_CAP = 8000
+# The redesigned step_log form serves a shorter tail (6000 characters) from the run's pinned transcript beside
+# the joined steps, so one tool result carries both. The runner's supplier reads exactly this many bytes, so a
+# call costs the cap and never the whole transcript.
+READ_STEP_LOG_TAIL = 6000
+# A step_log argument is a run id, never a path: it is bounded like an id and refused when it carries a
+# separator, so a model-supplied string can never name a file the supplier would open.
+READ_STEP_LOG_MAX = 256
 
 
 def _rows(reader, issue_id):
@@ -247,25 +255,56 @@ def _bad_read_arg(args):
         return True
     if not _exactly_one(args, ("id", "step_log")):
         return True
-    return any(not isinstance(args[name], str) or not args[name].strip() or "\0" in args[name]
-               or len(args[name]) > 512 for name in ("id", "step_log") if name in args)
+    for name in ("id", "step_log"):
+        if name not in args:
+            continue
+        value = args[name]
+        limit = READ_STEP_LOG_MAX if name == "step_log" else 512
+        if not isinstance(value, str) or not value.strip() or "\0" in value or len(value) > limit:
+            return True
+    if "step_log" in args:
+        # A run id with a separator is a path the model is trying to name; there is no such run id here.
+        return any(sep and sep in args["step_log"] for sep in ("/", "\\", os.sep, os.altsep))
+    return False
 
 
-def _step_log_tail(suppliers, run, text_cap):
-    """(served text, cut) for one step_log read, or None when there is no such log.
+def _step_log_payload(found, run, text_cap):
+    """The served step_log envelope for one supplier answer, or None when there is no such log.
 
-    A supplier that bounded its own read hands back (text, cut); a plain string is bounded here and its cut read
-    off the length. One owner decides the bound, so a cut text is never served with truncated=false.
+    A dict answer carries the redesigned form: {"step", "log", "truncated"} from the run's pinned transcript,
+    the pre-seam {"text", "truncated"} while this attempt's own log is the fallback, or {"error": reason} when
+    the supplier refused that run. A plain string or (text, cut) is the earlier contract, kept for a fixture
+    supplier that predates the pinned form. One owner decides the bound, so a cut text is never served with
+    truncated=false.
     """
-    found = (suppliers.get("step_log") or (lambda run_id: None))(run)
+    if isinstance(found, dict):
+        if found.get("error"):
+            return {"error": str(found["error"])}
+        for key in ("log", "text"):
+            if isinstance(found.get(key), str):
+                # The layer's own slice drops a head too: reporting only the supplier's flag would serve a
+                # cut text as untruncated when the supplier bounded itself more loosely than this reader.
+                return {"run": run, "step": found.get("step"), key: found[key][-text_cap:],
+                        "truncated": bool(found.get("truncated")) or len(found[key]) > text_cap}
+        return None
     if isinstance(found, tuple) and len(found) == 2:
         text, cut = found
         if not isinstance(text, str):
             return None
-        return text[-text_cap:], bool(cut) or len(text) > text_cap
+        return {"run": run, "text": text[-text_cap:], "truncated": bool(cut) or len(text) > text_cap}
     if not isinstance(found, str):
         return None
-    return found[-text_cap:], len(found) > text_cap
+    return {"run": run, "text": found[-text_cap:], "truncated": len(found) > text_cap}
+
+
+def _step_log_tail(suppliers, run, text_cap):
+    """(served text, cut) for one step_log read, or None when there is no such log: the envelope's flat view."""
+    reader = suppliers.get("step_log")
+    payload = _step_log_payload(reader(run) if reader else None, run, text_cap)
+    if payload is None or "error" in payload:
+        return None
+    text = payload.get("log") if "log" in payload else payload.get("text")
+    return text, payload["truncated"]
 
 
 def read_issue(suppliers, function, *, cap=READ_ISSUE_CAP, text_cap=READ_STEP_LOG_CAP):
@@ -286,15 +325,25 @@ def read_issue(suppliers, function, *, cap=READ_ISSUE_CAP, text_cap=READ_STEP_LO
     if _bad_read_arg(args):
         raise Refused(_READ_ARGS)
     if "step_log" in args:
+        reader = suppliers.get("step_log")
         try:
-            tail = _step_log_tail(suppliers, args["step_log"], text_cap)
+            found = reader(args["step_log"]) if reader else None
         except Exception:
             return {"error": "step log read failed"}, args["then_answer"]
-        if tail is None:
+        payload = _step_log_payload(found, args["step_log"], text_cap)
+        if payload is None:
             return {"error": "no such step log"}, args["then_answer"]
-        text, cut = tail
-        return ({"step_log": {"run": args["step_log"], "text": text, "truncated": cut}},
-                args["then_answer"])
+        if "error" in payload:
+            return payload, args["then_answer"]
+        # The joined step runs ride along with the log, so one call answers what ran and what it said.
+        try:
+            payload["steps"] = [{"run": step.get("run"), "step": step.get("step"), "state": step.get("state")}
+                                for step in _rows(suppliers.get("steps"), None)[:cap]]
+        except Exception:
+            # A failed join is named, never served as an empty list: an empty steps reads as "this item
+            # recorded no step runs", which is a claim the fault does not support.
+            payload["steps_error"] = "step runs unavailable"
+        return {"step_log": payload}, args["then_answer"]
     try:
         reader = suppliers.get("issue")
         issue = reader(args["id"]) if reader else None
@@ -391,11 +440,18 @@ def research_python(tools=None):
 
 
 def check_sandbox():
-    p = subprocess.run([*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
-                        "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
-                        "git --version >/dev/null"],
-                       capture_output=True,
-                       text=True, timeout=5, stdin=subprocess.DEVNULL)
+    probe = [*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
+             "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
+             "git --version >/dev/null"]
+    try:
+        p = subprocess.run(probe, capture_output=True,
+                           text=True, timeout=5, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired as exc:
+        seconds = 5 if exc.timeout is None else exc.timeout
+        raise Refused(f"sandbox probe timed out after {seconds} s; probe: {probe}") from exc
+    except OSError as exc:
+        binary = exc.filename or probe[0]
+        raise Refused(f"sandbox probe failed to spawn {binary}: {exc.strerror or exc}") from exc
     if p.returncode:
         raise Refused("offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, "
                       f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")

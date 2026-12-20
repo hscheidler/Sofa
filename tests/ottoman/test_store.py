@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import ottoman.store
 from ottoman import IssueError, Tracker, merge_metadata
 
 
@@ -337,6 +338,173 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(self.tracker.reconcile(), [])
 
 
+    def test_reconcile_is_clean_after_a_write(self):
+        # c6: the hash checks reconcile() is gaining must not manufacture a problem
+        # for a record the store itself wrote; create + update stays clean.
+        issue = self.tracker.create(title="t", body="b")
+        self.tracker.update(issue["id"], set={"priority": 1})
+        self.assertEqual(self.tracker.reconcile(), [])
+
+    def test_reconcile_reports_a_tampered_master_once_naming_the_iid(self):
+        # c8: hand-rewritten master bytes are reported exactly once, naming the
+        # iid, and a healthy neighbour record stays out of the report.
+        healthy = self.tracker.create(title="healthy")
+        issue = self.tracker.create(title="t", body="b")
+        master = self.tracker.issues / f"{issue['id']}.md"
+        master.write_text(master.read_text(encoding="utf-8") + "foreign edit\n",
+                          encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn(issue["id"], problems[0])
+        self.assertIn("master hash mismatch", problems[0])
+        self.assertFalse(any(healthy["id"] in problem for problem in problems), problems)
+
+    def test_reconcile_reports_a_state_edit_via_the_recorded_state_hash(self):
+        # c9: an in-place state edit keeps the recorded keys, so only the newest
+        # history line's state_sha256 can expose it; the problem names the iid.
+        issue = self.tracker.create(title="t", body="b")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["labels"] = ["sneaky-edit"]
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any(issue["id"] in problem and "state hash mismatch" in problem
+                for problem in problems), problems)
+
+    def test_reconcile_exempts_a_legacy_record_without_recorded_hashes(self):
+        # c10: a record written before the hashes existed is exempt: reported as
+        # clean, never rewritten and never migrated by a reconcile() sweep.
+        issue = self.tracker.create(title="t", body="b")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state.pop("master_sha256", None)
+        state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        rows = [json.loads(line) for line in history_path.read_text(encoding="utf-8").splitlines() if line]
+        for row in rows:
+            row.pop("master_sha256", None)
+            row.pop("state_sha256", None)
+        history_path.write_text(
+            "".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        before = (state_path.read_bytes(), history_path.read_bytes())
+        self.assertEqual(self.tracker.reconcile(), [])
+        self.assertEqual((state_path.read_bytes(), history_path.read_bytes()), before)
+
+    def test_reconcile_tolerates_a_deleted_history_and_a_non_json_tail(self):
+        # c11: a deleted history is repaired and the sweep comes back clean; a log that cannot be parsed is
+        # named, never raised. The naming is not this task's choice: the protected guard
+        # tests/ottoman/test_reconcile_guards.py test_corrupt_history_is_named_and_scan_continues pins the
+        # 'unreadable history for <iid>: <iid>.jsonl' wording for a paired record, so the damaged-log half of
+        # this case asserts the naming and a list of strings rather than [].
+        issue = self.tracker.create(title="t")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.unlink()
+        self.assertEqual(self.tracker.reconcile(), [])
+        history_path.write_text(
+            json.dumps({"at": "1970-01-01T00:00:00Z", "rev": 1, "event": "created"}) + "\n"
+            "not json at all\n", encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(all(isinstance(problem, str) for problem in problems))
+        self.assertIn(f"unreadable history for {issue['id']}: {issue['id']}.jsonl", problems)
+
+    def test_reconcile_reports_a_deleted_state_before_any_hash_check(self):
+        # c12: the missing-state branch keeps its precedence over the hash branch:
+        # a deleted state is named as missing, never as a hash mismatch.
+        issue = self.tracker.create(title="t")
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertIn(f"missing state for {issue['id']}", problems)
+        self.assertFalse(
+            any(issue["id"] in problem and "hash mismatch" in problem for problem in problems),
+            problems)
+
+    def test_reconcile_survives_a_state_that_becomes_unreadable_mid_sweep(self):
+        # The state is read once to pair the record and again to compare the recorded hash. A foreign
+        # writer that removes or locks it between the two reads must not abort the sweep and hide every
+        # other problem (finding b20f418b): the record is named unreadable, no hash is compared and the
+        # report still comes back as a list of strings.
+        issue = self.tracker.create(title="t", body="b")
+        state_path = self.tracker.issues / f"{issue['id']}.state.json"
+        real_read_bytes = Path.read_bytes
+
+        def flaky_read_bytes(path):
+            if path == state_path:
+                raise FileNotFoundError(errno.ENOENT, "vanished mid-sweep", str(path))
+            return real_read_bytes(path)
+
+        with mock.patch.object(Path, "read_bytes", flaky_read_bytes):
+            problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(all(isinstance(problem, str) for problem in problems))
+        self.assertTrue(
+            any(problem.startswith(f"unreadable state for {issue['id']}") for problem in problems),
+            problems)
+        self.assertFalse(
+            any(issue["id"] in problem and "hash mismatch" in problem for problem in problems),
+            problems)
+
+    def test_reconcile_survives_a_master_that_becomes_unreadable_mid_sweep(self):
+        # Finding b20f418b covers both reads _drift makes, not only the state one: the master is read at the
+        # top of the sweep and again for its hash. A foreign writer that removes it between the two reads must
+        # be named, not raised, so one record's mid-sweep change cannot hide every other problem.
+        issue = self.tracker.create(title="t", body="b")
+        master_path = self.tracker.issues / f"{issue['id']}.md"
+        real_read_bytes = Path.read_bytes
+
+        def flaky_read_bytes(path):
+            if path == master_path:
+                raise FileNotFoundError(errno.ENOENT, "vanished mid-sweep", str(path))
+            return real_read_bytes(path)
+
+        with mock.patch.object(Path, "read_bytes", flaky_read_bytes):
+            problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(all(isinstance(problem, str) for problem in problems))
+        self.assertTrue(
+            any(problem.startswith(f"unreadable master for {issue['id']}") for problem in problems),
+            problems)
+        self.assertFalse(
+            any(issue["id"] in problem and "hash mismatch" in problem for problem in problems),
+            problems)
+
+    def test_reconcile_tolerates_a_damaged_history_behind_a_duplicate_id(self):
+        # A damaged log at the duplicate branch must not raise and must not be adopted: the
+        # sweep names the duplicate, keeps both masters, and appends no imported event to
+        # the damaged file (finding 6680c396).
+        issue = self.tracker.create(title="t")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text(history_path.read_text(encoding="utf-8") + "not json at all\n",
+                                encoding="utf-8")
+        duplicate = self.tracker.issues / "sofa-dupe.md"
+        duplicate.write_bytes((self.tracker.issues / f"{issue['id']}.md").read_bytes())
+        (self.tracker.issues / "sofa-dupe.state.json").write_text(
+            json.dumps({"schema": 1, "id": issue["id"], "rev": 1, "status": "open"}, indent=2) + "\n",
+            encoding="utf-8")
+        problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertTrue(any("sofa-dupe.md" in problem for problem in problems), problems)
+        self.assertNotIn('"imported"', history_path.read_text(encoding="utf-8"))
+        self.assertTrue(duplicate.is_file())
+        self.assertTrue((self.tracker.issues / f"{issue['id']}.md").is_file())
+
+    def test_reconcile_tolerates_a_damaged_history_behind_a_missing_state(self):
+        # The missing-state branch meets a log it cannot read: the pair is named as missing
+        # its state, no state file is invented and nothing is appended to the damaged log
+        # (findings 6680c396, d0823ef5).
+        issue = self.tracker.create(title="t")
+        history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
+        history_path.write_text(history_path.read_text(encoding="utf-8") + "not json at all\n",
+                                encoding="utf-8")
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
+        before = history_path.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertIsInstance(problems, list)
+        self.assertIn(f"missing state for {issue['id']}", problems)
+        self.assertEqual(history_path.read_bytes(), before)
+        self.assertFalse((self.tracker.issues / f"{issue['id']}.state.json").exists())
+
     def test_reconcile_imports_a_master_and_state_on_disk_only(self):
         issue = self.tracker.create(title="t", type="chore")
         (self.tracker.history_dir / f"{issue['id']}.jsonl").unlink()
@@ -476,6 +644,35 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(duplicate.read_bytes(), master.read_bytes())
         self.assertFalse((self.tracker.issues / f"{issue['id']}.state.json").exists())
         self.assertFalse((self.tracker.issues / "sofa-dupe.state.json").exists())
+
+    def test_reconcile_second_pass_keeps_problems_and_state_keys_stable(self):
+        # C5: with the duplicate's state file present, the second reconcile must
+        # not restack the park note or label, must return the same problem lines
+        # as the first pass (stable, not empty: the drift is still reported), and
+        # must leave the state keys _read hands back exactly as before.
+        issue = self.tracker.create(title="t")
+        duplicate = self.tracker.issues / "sofa-dupe.md"
+        duplicate.write_bytes((self.tracker.issues / f"{issue['id']}.md").read_bytes())
+        (self.tracker.issues / "sofa-dupe.state.json").write_text(
+            json.dumps({"schema": 1, "id": issue["id"], "rev": 1, "status": "open"}, indent=2) + "\n",
+            encoding="utf-8")
+        duplicate_state = self.tracker.issues / "sofa-dupe.state.json"
+        duplicate_state_before = duplicate_state.read_bytes()
+        self.tracker.reconcile()
+        first_problems = self.tracker.reconcile()
+        _, state, _ = self.tracker._read(issue["id"])
+        keys_before = sorted(state)
+        history_before = self.tracker.history(issue["id"])
+        second_problems = self.tracker.reconcile()
+        self.assertEqual(second_problems, first_problems)
+        _, state_after, _ = self.tracker._read(issue["id"])
+        self.assertEqual(sorted(state_after), keys_before)
+        self.assertEqual((state_after.get("labels") or []).count("sofa:needs-inspection"), 1)
+        self.assertEqual((state_after.get("notes") or "").count("sofa-dupe.md"), 1)
+        # The park lands on the surviving record only: the disputed state half and the
+        # history stay the evidence a person reads, so neither may be rewritten.
+        self.assertEqual(duplicate_state.read_bytes(), duplicate_state_before)
+        self.assertEqual(self.tracker.history(issue["id"]), history_before)
 
     def test_reconcile_park_is_idempotent(self):
         issue = self.tracker.create(title="t")
@@ -671,6 +868,63 @@ class TrackerTests(unittest.TestCase):
             any("memory/dangling-source.md" in problem and "missing-key" in problem
                 for problem in problems), problems)
 
+    def test_reconcile_reports_an_unreadable_master_and_keeps_the_rest_of_the_report(self):
+        # The loop head of reconcile() is the only reader that guards its own parse: a truncated master raises
+        # yaml.YAMLError, which is not a ValueError, so the sweep must name it and keep the problems behind it.
+        broken = self.tracker.issues / "sofa-broken.md"
+        broken_text = "---\nid: sofa-broken\ntitle: [unclosed\n---\n\nbody\n"
+        broken.write_text(broken_text, encoding="utf-8")
+        missing = self.tracker.create(title="missing-state")
+        (self.tracker.issues / f"{missing['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(all(isinstance(row, str) for row in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-broken.md" in problem for problem in problems), problems)
+        self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
+        self.assertEqual(broken.read_text(encoding="utf-8"), broken_text)
+
+    def test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping(self):
+        # front.get below assumes a mapping: a YAML flow sequence that is valid YAML parses successfully and
+        # binds a list, a bare scalar binds an int, and neither is the AttributeError-abort this guard exists
+        # to prevent. '---\n---\n' is no use here: _split_master's `or {}` already turns empty front matter
+        # into {}, so the list and the scalar are the two shapes that actually reach the isinstance branch.
+        listed = self.tracker.issues / "sofa-listed.md"
+        listed_text = "---\n- a\n- b\n---\n\nbody\n"
+        listed.write_text(listed_text, encoding="utf-8")
+        scalar = self.tracker.issues / "sofa-scalar.md"
+        scalar_text = "---\n42\n---\n\nbody\n"
+        scalar.write_text(scalar_text, encoding="utf-8")
+        missing = self.tracker.create(title="missing-state")
+        (self.tracker.issues / f"{missing['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(all(isinstance(row, str) for row in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-listed.md" in problem for problem in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-scalar.md" in problem for problem in problems), problems)
+        self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
+        self.assertEqual(listed.read_text(encoding="utf-8"), listed_text)
+        self.assertEqual(scalar.read_text(encoding="utf-8"), scalar_text)
+
+    def test_reconcile_scope_leaves_the_other_state_readers_untouched(self):
+        # C6: the unreadable-master guard is confined to the reconcile loop head. The other
+        # readers of the state half - the _read reader, the _records reader and reconcile's
+        # own state parse - are owned by other items, so a loop-head edit that leaks the guard
+        # onto them is a wrong change. Each pinned line is matched as a full line, indentation
+        # through trailing newline, so an appended guard argument cannot hide inside a superset.
+        source = Path(ottoman.store.__file__).read_text(encoding="utf-8")
+        readers = (
+            # _read: the whole-record reader every get/update/claim path depends on.
+            '        state = json.loads(state_path.read_text(encoding="utf-8"))\n'
+            '        return front, state, body\n',
+            # _records: the listing scan.
+            '            state = json.loads(self._state_path(front["id"]).read_text(encoding="utf-8"))\n',
+            # reconcile's own state parse sits in _state_or_problem, after the loop-head guard: pin
+            # that reader's own path binding, since reconcile no longer holds the parse inline.
+            '        path = self._state_path(iid)\n'
+            '        try:\n'
+            '            state = json.loads(path.read_text(encoding="utf-8"))\n',
+        )
+        for reader in readers:
+            self.assertIn(reader, source, reader)
+
     def test_a_copied_in_pair_with_an_invalid_rev_or_status_is_refused_and_parked(self):
         # Refusal surface demanded by findings 263fe533/7d286fd6/629943dd: a copied-in pair whose
         # state carries a rev that is not a positive int or a status the store does not know is
@@ -716,6 +970,26 @@ class TrackerTests(unittest.TestCase):
                     len([row for row in tracker.history(issue["id"])
                          if row["event"] == "imported"]), 1)
                 self.assertEqual(tracker.get(issue["id"])["notes"].count(f"invalid {field}"), 1)
+
+    def test_the_store_module_declares_no_new_dependency(self):
+        # c1: hashlib at store.py:13 is stdlib, so the hash comparison the change
+        # adds needs no dependency: every module the store imports stays stdlib or
+        # the declared pyyaml, and the declared dependency set gains no entry. The
+        # imports are read from the parsed tree, not line by line, so an import nested
+        # inside a function body cannot slip past the check (finding e4bc7ea3).
+        import ast
+        import ottoman.store
+
+        declared = {"hashlib", "json", "logging", "os", "pathlib", "tempfile",
+                    "threading", "time", "yaml"}
+        tree = ast.parse(Path(ottoman.store.__file__).read_text(encoding="utf-8"))
+        imported = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                imported.add(node.module.split(".")[0])
+        self.assertEqual(sorted(imported - declared), [])
 
 
 if __name__ == "__main__":

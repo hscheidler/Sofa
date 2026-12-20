@@ -1,22 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-6hb6y7mfqkhnm4wq",
-  "rev": 12,
+  "rev": 25,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "93fddc44d077c19890acfad6",
-    "expires": 1797547110.699687
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-design"
+    "sofa:deferred:enhancement.define-done:1"
   ],
-  "updated": "2026-12-17T21:39:42Z",
+  "updated": "2026-12-18T01:33:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -33,11 +28,15 @@
         "340df4892efa4e29a76b1335c7d8fc53",
         "58d285bd5b3a4033bb1dd234d1c02258",
         "137bf72f7c4342259702f19887a2e262",
-        "3005305a86944462a15c25c001c16ff5"
+        "3005305a86944462a15c25c001c16ff5",
+        "71c579728db24058a949dc879687f179",
+        "2d6ae72cfddd4bd78aafc17bc5f4bae7",
+        "9bf617548fc84bb8b22a325ecfcbb139",
+        "470627e1af924af883348be82a4824ee"
       ],
-      "last_step_run": "9ab8b2d6b71347e58a3b2d8cc87d769c",
-      "process_version": "28d92ce3630a4a52c16bd7e0e594b9ff344b55c16d49ca0f57c2ab493915af9d",
-      "next_step": "design",
+      "last_step_run": "98f5777df5e04949ad9343f147a99831",
+      "process_version": "06b9922527b58966c6a33757cf6acd7d1fed8683882db91027bb2bac90035492",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate same work. Candidates all unrelated: encoding defects in delivery.py:109, store.py reconcile read, closed_at validation, expires type, park catch. Work item itself: CLI Unicode I/O and NFC normalization. Checked src/sofa/project.py:198-203: --body-file explicit utf-8, sys.stdin.read() unencoded, print() unconfigured. Checked src/ottoman/store.py:125,353: store already utf-8. grep unicodedata/normalize: no hits. grep non-ASCII tests: no hits. Related but distinct: sofa-phvjmx43d6wvt5j3 (delivery decode skip rule), sofa-3myw6zsxzpgq56zp (reconcile master read). Neither same component nor same fix.",
@@ -75,9 +74,183 @@
       "scope_check": {
         "in_scope": true,
         "reason": "Sofa owns CLI input/output. Gap in project.py stdin read and print. Store already UTF-8 at store.py:353. NFC normalization is new, small. Request serves sofa purpose."
-      }
+      },
+      "design": "Chosen: UTF-8 at process boundary. NFC at store boundary. One key gate.\n\nFiles and parts:\n- src/ottoman/store.py: add `_nfc(value)` and `_memory_key(key)`. NFC title after strip in create (store.py:143). NFC title/body in update set loop (store.py:169-173). NFC text in memory_put (store.py:343). _memory_key on both memory paths (store.py:346, store.py:357).\n- src/sofa/project.py: add `_utf8_streams()`; call first in main (project.py:134), before parse_args. Reconfigures stdin/stdout/stderr to utf-8; no-op where stream lacks reconfigure (StringIO in tests). Replace bare `sys.stdin.read()` (project.py:200) with `_read_stdin()`; UnicodeDecodeError becomes ValueError so existing error handler prints actionable text.\n- src/sofa/project.py: NFC title/description before hashing (project.py:62-76). `.encode(\"utf-8\")` at both digest sites (project.py:78, project.py:85). Existing re-digest after store whitespace strip stays.\n- No store I/O change: _dump_master allow_unicode (store.py:50-55), master read/write and memory read/write already utf-8 (store.py:125, store.py:353, store.py:360, store.py:366).\n- --body-file already utf-8 (project.py:198). --description is decoded argv str.\n\nRejected: encode at each print/write site. report.py builds joined text (report.py render list) and many print sites; one miss keeps the bug.\nRejected: wrap sys.stdout.buffer in TextIOWrapper. Breaks tests swapping sys.stdout with StringIO; reconfigure is the stdlib hook for this.\nRejected: rename migration for non-NFC memory keys. Not needed: 14 keys, all NFC and ASCII (c1).\n\nMemory key rules (_memory_key): NFC first; reject empty, '.', '..', '/', backslash, NUL, control chars, length > 128, and any key where Path(key).name != key. Non-ASCII letters stay allowed; only path-breaking keys refused.\n\nBoundaries unchanged: master YAML shape; file names issues/<id>.md and memory/<key>.md; sofa record shape description/created_at (storage.py:21-36); public signatures create/update/memory_put/memory_get; ASCII digest values. Existing tests that must stay green: tests/ottoman/test_store.py TrackerTests.test_memory, tests/sofa/test_storage.py MemoryTests, tests/sofa/test_project_file.py FileIssueTests.\n\nData flow: operator bytes -> stdin decoded UTF-8 -> str -> NFC -> YAML UTF-8 -> read UTF-8 -> NFC-stable str -> JSON/report UTF-8 stdout.\n\nRisk medium, kept: several files, one component; working tests exist; no format change; no caller-visible surface change. Medium effect sets acceptance_tests_pre_implementation=false, so no test may be written in this step; c2-c9 name tests the implementation task adds and runs red->green.\n\nBuild rule all levels: ruff, mypy, full unfiltered unittest (config/process/process.sofa.yaml:323-325); exit 0, zero failures, no new diagnostic.",
+      "assessment": {
+        "basis": "- Store round-trip already lossless. store.py:55 allow_unicode=True. store.py:125, store.py:353, store.py:360 use encoding=\"utf-8\".\n- stdin gap confirmed. project.py:200 `sys.stdin.read()` no encoding.\n- stdout gap confirmed. project.py:203 print() no stream reconfigure. report.py render text hits same stream.\n- --body-file already safe. project.py:198 read_text(encoding=\"utf-8\").\n- Digest uses default codec. project.py:78 and project.py:84 `description.encode()`.\n- No NFC anywhere. grep unicodedata over src: no hits.\n- No unicode test. grep unicode/caf in tests: no hits.\n- Reporter cp1252 host claim not reproduced. Reported-only.\n- Runner threshold: median cost 0.054014 USD, 23 requests, 11 runs. This item's benefit exceeds that floor.\n- Not performance-only. Adds explicit encoding and NFC. Not a speed claim.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Do live .sofa/memory keys contain non-NFC forms? If yes, _memory_key NFC-on-read needs a migration, raising risk and cost band to l.",
+        "reversibility": "readily-reversible",
+        "rollback": "- Revert code commit restores prior behavior. No format change. - Already-NFC files stay valid. Read path unaffected. - Unverified risk: pre-existing decomposed memory keys. store.py:346 and store.py:357 build `memory/<key>.md` from raw key. NFC-on-read would miss old file. Needs rename migration if such keys exist. - Could not check .sofa/memory contents. Not in /source checkout.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "above-threshold"
+      },
+      "research_carry": "/runner.py:444: \"source_version\": source[\"entry_sha256\"],\n- `cd /source && grep -rn 'memory_put\\|memory_get' src/ --include=*.py | head -20; echo '---'; git rev-parse --verify --quiet origin/sofa/task-sofa-6hb6y7mfqkhnm4wq; echo '---'; git status --porcelain | head` -> src/sofa/storage.py:178: self.tracker.memory_put(key, text, source=[task]) src/sofa/storage.py:182: note = self.tracker.memory_get(key) src/sofa/storage.py:189: note = self.tracker.memory_get(key) src/ottoman/store.py:343: def memory_put(self, key, text, *, source=(), links=(), expires=None, actor=None): src/ottoman/store.py:356: def memory_get(self, key): --- --- D .sofa/history/sofa-7eujmtjv5n4w\n- `cd /source && ls .sofa/memory | python3 -c \"\nimport sys,unicodedata\nnames=[l.strip()[:-3] for l in sys.stdin if l.strip()]\nbad=[n for n in names if unicodedata.normalize('NFC',n)!=n]\nprint(len(names),'keys; non-NFC:',bad)\nprint([n for n in names if not n.isascii()][:10])\n\"; echo '---storage---'; sed -n '165,200p' src/sofa/storage.py` -> 14 keys; non-NFC: [] [] ---storage--- gate = self.tracker.create(title=question, type=\"gate\") self.tracker.link(waiter, gate[\"id\"], \"blocks\") return _shape(gate) def gates_for(self, target): wanted = {edge[\"target\"] for edge in self.tracker.links(target) if edge.get(\"type\") == \"blocks\"} return [_shape(gate) for gate in self.tracker.list(type=\"gate\") if gate[\"id\"] in wanted] def resolve_gate(self, \n- `cd /source && sed -n '168,190p' config/process/process.sofa.yaml; echo '---nonNFC content---'; python3 - <<'EOF'\nimport unicodedata, pathlib\nbad=[]\nfor p in pathlib.Path('.sofa').rglob('*'):\n    if p.is_file() and p.suffix in ('.md','.json','.jsonl'):\n        try: t=p.read_text(encoding='utf-8')\n        except Exception: continue\n        if unicodedata.normalize('NFC',t)!=t: bad.append(str(p))\nprint(len(bad), bad[:10])\nEOF\necho '---report---'; grep -n 'encoding\\|print\\|write' src/sofa/report.py | head -20; echo '---store lines---'; grep -n 'def create\\|def update\\|def memory_put\\|def memory_get\\|def list\\|allow_unicode' src/ottoman/store.py` -> # \u00a71f implementation worktree: { mechanism: compute, role: work, requires: [task, base_revision] } related-tasks: { mechanism: model, role: work, skill: related-tasks, requires: [task, task.work_description, task.done_criteria], cost: s } protect-tests: { mechanism: model, role: sensor, skill: protect-tests, requires: [task.done_criteria, project_checks.sofa, workspace], cost: m, signals: [protect\n- `cd /source && grep -rln 'project.main\\|from sofa.project import main\\|project.main()' tests/ | head; echo '---'; grep -rn 'main()' tests/sofa/test_project*.py tests/sofa/test_output_contract.py | head -10; echo '---'; grep -rn 'def _run_main\\|def run_main\\|sys.argv' tests/sofa/*.py | head -10` -> --- tests/sofa/test_output_contract.py:44: unittest.main() --- tests/sofa/controller_conformance.py:63:root = Path(sys.argv[1]) tests/sofa/controller_conformance.py:68: subprocess.Popen([sys.executable, \"-c\", \"import time,sys; from pathlib import Path; time.sleep(4); Path(sys.argv[1]).touch()\", str(root/(\"child-\"+iid))], start_new_session=True) tests/sofa/controller_conformance.py:103:if sys.argv[\n- `cd /source && python3 -c \"import sys;print(sys.getdefaultencoding(), sys.getfilesystemencoding())\"; echo '---'; grep -rn 'def main\\|def issue\\|def list' src/sofa/project.py src/sofa/storage.py | head; echo '---'; sed -n '1,40p' tests/sofa/test_report.py` -> utf-8 utf-8 --- src/sofa/project.py:134:def main(): src/sofa/storage.py:55: def issue(self, issue_id): src/sofa/storage.py:89: def list(self, *, labels=(), label_any=(), exclude=(), status=None, type=None, assignee=None): --- \"\"\"The read-only status report: output classification, failure class and queue-structured rendering.\"\"\" import json import tempfile import unittest from pathlib import Path f\n- `cd /source && sed -n '40,120p' tests/sofa/test_project_file.py; echo '---grep cli---'; grep -rln 'sofa.project\\|python -m sofa\\|-m sofa' tests/ | head; echo '---'; grep -rn 'stdin' tests/sofa/*.py | head` -> ---grep cli--- tests/sofa/test_runner.py tests/sofa/project_planner_conformance.py tests/sofa/test_project_file.py tests/sofa/test_report_protection.py tests/sofa/test_route_protection.py tests/sofa/test_planner.py tests/sofa/project_conformance.py tests/sofa/test_project_gc.py tests/sofa/test_profile.py tests/sofa/test_preflight.py --- tests/sofa/m12_sandbox.py:52: zipfile.ZipFile(io.BytesIO(sys.\n- `cd /source && grep -n 'cli\\|subprocess' tests/sofa/project_conformance.py | head -15; echo '---'; sed -n '1,45p' tests/sofa/project_conformance.py; echo '---'; cat src/sofa/__main__.py 2>/dev/null || ls src/sofa | head -30` -> 5:import subprocess 15: cli = Path(__file__).resolve().parents[2]/\"bin\"/\"sofa\" 24: return subprocess.run(args, cwd=cwd, env=env, check=check, capture_output=True, text=True, timeout=120) 26: return run(cli, action, repo, cwd=root, check=check) --- \"\"\"Run in Linux against the ottoman file store. Does not touch the Chufu checkout.\"\"\" import json import os import subprocess import tempfile import uni\n- `cd /source && PYTHONPATH=src timeout 120 python -m unittest tests.ottoman.test_store tests.sofa.test_project_file -v 2>&1 | tail -20; echo '---encode default---'; python3 -c \"print('caf\u00e9 \u65e5\u672c\u8a9e'.encode()[:8])\"; echo '---reproduce stdout---'; PYTHONPATH=src python3 -c \"\nimport io,sys\nb=io.BytesIO()\nold=sys.stdout\nsys.stdout=io.TextIOWrapper(b,encoding='cp1252')\ntry:\n    print('\u65e5\u672c\u8a9e \u2192 \u00a7')\nexcept UnicodeEncodeError as e:\n    sys.stdout=old; print('UnicodeEncodeError:',e)\nelse:\n    sys.stdout=old; print('no error')\n\"` -> During handling of the above exception, another exception occurred: Traceback (most recent call last): File \"/source/tests/ottoman/test_store.py\", line 93, in test_a_reader_never_sees_a_partial_issue_file issue = self.tracker.create(title=\"T\", body=\"x\" * 20000) File \"/source/src/ottoman/store.py\", line 157, in create self._write(iid, front, state, body, event={\"event\": \"created\"}) ~~~~~~~~~~~^^^^^",
+      "done_criteria": [
+        {
+          "artifact": "notes in this step; recheck with `ls .sofa/memory` + unicodedata over names",
+          "check": "checklist: recount .sofa/memory keys and flag non-NFC forms",
+          "expected": "every existing key already NFC; no rename migration needed",
+          "id": "c1-no-memory-key-migration",
+          "kind": "checklist",
+          "revision": "62ffdcc650d94d7f4b94a2e41f0bdae5a6139648"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_issue_title_body_nfc_round_trip",
+          "expected": "exit 0; create/get/list/update return NFC title and body byte-equal to NFC input; decomposed cafe+U+0301 input stores as cafe+U+00E9",
+          "id": "c2-issue-round-trip",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_round_trip_and_key_normalisation",
+          "expected": "exit 0; memory_put/memory_get return non-ASCII text byte-equal; decomposed key resolves to same note as NFC key; one file memory/<NFC>.md",
+          "id": "c3-memory-round-trip",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store UnicodeTests.test_memory_key_cannot_escape_memory_dir",
+          "expected": "exit 0; memory_put('../escape'), 'a/b', '' and '..' raise IssueError and write nothing outside .sofa/memory",
+          "id": "c4-memory-key-contained",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_unicode_io.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_unicode_io StdinTests.test_file_reads_non_ascii_stdin_under_cp1252",
+          "expected": "exit 0; child with PYTHONIOENCODING=cp1252 and UTF-8 bytes on stdin exits 0 and stores the exact body",
+          "id": "c5-file-stdin-utf8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_unicode_io.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_unicode_io StdoutTests.test_file_and_report_print_non_ascii_under_cp1252",
+          "expected": "exit 0; `file` JSON echo and `report` text exit 0 under PYTHONIOENCODING=cp1252 with no UnicodeEncodeError; captured stdout decodes as UTF-8 containing the title",
+          "id": "c6-stdout-utf8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_file.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_file",
+          "expected": "exit 0; entry_sha256 equals sha256 of stored description encoded utf-8, non-ASCII body included",
+          "id": "c7-digest-utf8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_unicode_io.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_unicode_io GuardTests.test_body_file_still_reads_utf8",
+          "expected": "exit 0; --body-file non-ASCII body stored byte-equal (guard; green before change at project.py:198)",
+          "id": "c8-body-file-guard",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py, tests/sofa/test_storage.py",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store TrackerTests.test_memory tests.sofa.test_storage MemoryTests",
+          "expected": "exit 0; ASCII memory keys, memory_search ordering and links unchanged",
+          "id": "c9-existing-memory-guard",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff]; config/process/process.sofa.yaml:323",
+          "check": "python -m ruff check .",
+          "expected": "exit 0; no new ruff diagnostic across whole tree",
+          "id": "c10-lint",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.mypy]; config/process/process.sofa.yaml:324",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0; no new mypy diagnostic",
+          "id": "c11-types",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml:325",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0; full unfiltered suite, zero failures, no new diagnostic",
+          "id": "c12-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1-no-memory-key-migration",
+            "c2-issue-round-trip",
+            "c3-memory-round-trip",
+            "c4-memory-key-contained",
+            "c9-existing-memory-guard"
+          ],
+          "depends_on": [],
+          "description": "Add `import unicodedata`; `_nfc(value)` helper; `_memory_key(key)` gate. NFC title after strip in create (store.py:143). NFC title/body in update set loop (store.py:169-173). NFC text in memory_put (store.py:343) and key. Apply _memory_key at store.py:346 and store.py:357 (memory_put, memory_get). _memory_key rules: NFC first; reject empty, '.', '..', '/', backslash, NUL, control chars, len>128, Path(key).name != key; non-ASCII letters allowed. Update front[\"key\"] to normalized key. No format change: _dump_master allow_unicode (store.py:51); master/memory I/O already utf-8 (store.py:125,353,360,366). Add UnicodeTests to tests/ottoman/test_store.py covering c2-c4; run red->green. Do not delete existing TrackerTests.test_memory.",
+          "key": "t1-store-nfc",
+          "title": "NFC normalize issue/memory text and gate memory keys",
+          "touchpoints": [
+            "src/ottoman/store.py:143-157 create",
+            "src/ottoman/store.py:169-173 update set loop",
+            "src/ottoman/store.py:343-361 memory_put",
+            "src/ottoman/store.py:356-361 memory_get",
+            "tests/ottoman/test_store.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c5-file-stdin-utf8",
+            "c6-stdout-utf8",
+            "c7-digest-utf8",
+            "c8-body-file-guard"
+          ],
+          "depends_on": [],
+          "description": "Add `_utf8_streams()`: reconfigure sys.stdin/stdout/stderr with encoding='utf-8', errors='replace' where stream has reconfigure (no-op on StringIO). Call first in main() (project.py:134) before parse_args. Add `_read_stdin()` wrapping sys.stdin.read(); UnicodeDecodeError -> ValueError so existing handler prints actionable text; use at project.py:200. NFC title/description in file_issue before digest (project.py:62-76); `.encode(\"utf-8\")` at project.py:78 and project.py:85. Keep re-digest after store whitespace strip. Do not change --body-file utf-8 read (project.py:198) or report.py text building; stream reconfigure covers report print sites. Add tests/sofa/test_unicode_io.py: subprocess `bin/sofa file` and `report` with PYTHONIOENCODING=cp1252, UTF-8 bytes on stdin; assert exit 0, stored body byte-equal, captured stdout decodes UTF-8. Extend tests/sofa/test_project_file.py for non-ASCII digest.",
+          "key": "t2-cli-utf8",
+          "title": "Force UTF-8 stdin/stdout and NFC before digesting",
+          "touchpoints": [
+            "src/sofa/project.py:134 main",
+            "src/sofa/project.py:62-85 file_issue digest",
+            "src/sofa/project.py:196-204 stdin/body read",
+            "src/sofa/report.py:270 render output",
+            "tests/sofa/test_unicode_io.py",
+            "tests/sofa/test_project_file.py"
+          ]
+        },
+        {
+          "criteria": [
+            "c10-lint",
+            "c11-types",
+            "c12-full-suite"
+          ],
+          "depends_on": [
+            "t1-store-nfc",
+            "t2-cli-utf8"
+          ],
+          "description": "No code change. Run whole-tree gates and fix only regressions introduced by t1/t2: `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`. Exit 0, zero failures, no new diagnostic. If t1/t2 leaves a gate red, fix in place; do not weaken config or add ignores.",
+          "key": "t3-verify-gates",
+          "title": "Run whole-tree lint, types and full suite",
+          "touchpoints": [
+            "pyproject.toml [tool.ruff]",
+            "pyproject.toml [tool.mypy]",
+            "config/process/process.sofa.yaml:323-325"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-88d7a110d2ee1983d2a98e1f811502ca",
+        "sofa-5a48dd2f6cc8a5dcb17bb46dd4ddc35f",
+        "sofa-67d0792b1a662686acfe3c0b8ed9c0b9"
+      ]
     }
   },
   "master_sha256": "bf8c2cb49e412947be60698c01cb91653d11d95a3ec4455c2c71053fe3144fbc",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: TimeoutError: research request timed out waiting for a provider receipt within the research budget; no final request sent; deferred 1; no retry charged"
 }

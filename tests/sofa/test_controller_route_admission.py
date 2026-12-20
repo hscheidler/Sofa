@@ -271,5 +271,103 @@ class RouteAdmissionTests(unittest.TestCase):
                 self.assertEqual(8, len(c.workers))
 
 
+    def test_status_names_the_saturated_route_only_while_a_step_is_gated(self):
+        """C4: status() reports route_saturated as {alias: in_flight} exactly when this poll gated a
+        step; without a gate the key is absent, and the report gains it additively, so no key the
+        report carried before the change is dropped."""
+        steps = {f"step-{n}": dict(type="task", queue=f"implement-{n}", cursor="implement",
+                                   delivery=True, timeout_seconds=60, model=ALIAS) for n in range(9)}
+        for cap, gated in ((8, True), (9, False)):
+            with self.subTest(cap=cap), tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                root = Path(tmp).resolve()
+                store = controller._store(root)
+                for name, spec in steps.items():
+                    store.create(id="item-" + name, title=name, issue_type="task",
+                                 labels=["sofa:q-" + spec["queue"], "sofa:next-" + spec["cursor"]])
+                with (mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
+                      mock.patch("sofa.controller.activity"),
+                      mock.patch("sofa.controller.subprocess.Popen", return_value=mock.MagicMock()),
+                      mock.patch("sofa.controller.route_caps", return_value={ALIAS: cap}, create=True)):
+                    c = controller.Controller(root, {"SOFA_MAX_WORKERS": "12",
+                                                     "SOFA_STEP_LOG_DIR": str(root)}, steps)
+                    c.decisions_at = c.cursor_at = float("inf")
+                    c.advance()
+                    report = c.status()
+                if gated:
+                    self.assertEqual({ALIAS: 8}, report["route_saturated"])
+                    for key in ("pid", "state", "log", "step_logs", "active_steps", "uptime_seconds",
+                                "workflow_version", "error", "self_deploy"):
+                        self.assertIn(key, report)
+                    self.assertEqual("running", report["state"])
+                    self.assertEqual(8, len(report["active_steps"]))
+                    # Value-level pins, not presence only: step_logs is the env value this test set, and this
+                    # controller was built outside launch, so log reads None instead of raising KeyError.
+                    self.assertEqual(str(root), report["step_logs"])
+                    self.assertIsNone(report["log"])
+                else:
+                    self.assertNotIn("route_saturated", report)
+
+    def test_releasing_a_saturated_route_emits_free_and_admits_the_gated_item(self):
+        """C4: the saturated route also says when it frees. Finishing the pinned workers emits
+        route.free naming the alias, the gated item is admitted on the freed slot, and the status
+        key is gone once no step was gated this poll."""
+        steps = {f"step-{n}": dict(type="task", queue=f"implement-{n}", cursor="implement",
+                                   delivery=True, timeout_seconds=60, next=None, model=ALIAS)
+                 for n in range(9)}
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp).resolve()
+            store = controller._store(root)
+            for name, spec in steps.items():
+                store.create(id="item-" + name, title=name, issue_type="task",
+                             labels=["sofa:q-" + spec["queue"], "sofa:next-" + spec["cursor"]])
+            with (mock.patch("sofa.controller.new_step_log", return_value=root / "planner.jsonl"),
+                  mock.patch("sofa.controller.activity") as activity,
+                  mock.patch("sofa.controller.subprocess.Popen", return_value=mock.MagicMock()),
+                  mock.patch("sofa.controller.route_caps", return_value={ALIAS: 8}, create=True)):
+                c = controller.Controller(root, {"SOFA_MAX_WORKERS": "12",
+                                                 "SOFA_STEP_LOG_DIR": str(root)}, steps)
+                c.decisions_at = c.cursor_at = float("inf")
+                c.advance()
+                self.assertEqual(8, len(c.workers))
+                for worker in c.workers.values():
+                    worker.process = mock.MagicMock()
+                    worker.process.poll.return_value = 0
+                c.poll_at = 0
+                c.advance()
+                frees = [call for call in activity.call_args_list
+                         if call.args and call.args[0] == "route.free"]
+                # Exactly one: all eight completions share one alias, so the first release emits route.free and
+                # the pop-once guard in route_freed silences the other seven (one activity per transition).
+                self.assertEqual(1, len(frees))
+                self.assertEqual(ALIAS, frees[0].kwargs.get("model"))
+                self.assertEqual(1, len(c.workers))
+                self.assertEqual("step-8", next(iter(c.workers.values())).info["step"])
+                self.assertNotIn("route_saturated", c.status())
+
+    def test_status_reports_none_for_unset_log_env_keys(self):
+        """Finding 1c2c7f36: a controller built outside launch, with neither SOFA_CONTROLLER_LOG nor
+        SOFA_STEP_LOG_DIR in its env, reports None for both keys instead of raising KeyError, so the
+        report shape the rider documents is the one a probe actually gets."""
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            root = Path(tmp).resolve()
+            with mock.patch("sofa.controller.activity"):
+                c = controller.Controller.__new__(controller.Controller)
+                c.lock = threading.Lock()
+                c.workers = {}
+                c.unavailable = {}
+                c.route_saturated = {}
+                c.env = {}
+                c.repo = root
+                c.steps = {}
+                c.started = 0
+                c.draining = False
+                c.error = None
+                report = c.status()
+        self.assertIn("log", report)
+        self.assertIn("step_logs", report)
+        self.assertIsNone(report["log"])
+        self.assertIsNone(report["step_logs"])
+
+
 if __name__ == "__main__":
     unittest.main()

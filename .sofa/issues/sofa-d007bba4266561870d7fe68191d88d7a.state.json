@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-d007bba4266561870d7fe68191d88d7a",
-  "rev": 66,
+  "rev": 119,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c1db214fed45b131401be07a",
+    "expires": 1797748973.0560374
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-d007bba4266561870d7fe68191d88d7a",
     "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.protect-tests:1",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-17T11:14:27Z",
+  "updated": "2026-12-20T05:44:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -128,7 +133,7 @@
         "base": "114ef3a3928279e38379076bd1cf07f6de273d97",
         "branch": "sofa/task-sofa-d007bba4266561870d7fe68191d88d7a",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a",
-        "head": "d74680aa35587731a63d1cc29440c24990439378",
+        "head": "a4b920322a0608bee6b04b131200069884dc78d0",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -306,8 +311,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1030,
-                "passed": 1030
+                "total": 1032,
+                "passed": 1032
               },
               "failures": [],
               "passed": true
@@ -351,7 +356,7 @@
           "passed": true
         },
         "guard_failure": "lint: invalid-syntax: missing closing quote in string literal | --> tests/sofa/test_check_post_kill_drain.py:17:12 | |",
-        "protection_head": "d74680aa35587731a63d1cc29440c24990439378",
+        "protection_head": "a4b920322a0608bee6b04b131200069884dc78d0",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -451,6 +456,7 @@
           "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix",
           "tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header",
           "tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names",
+          "tests.sofa.test_checks.CheckTests.test_the_execute_seam_still_receives_tree_command_timeout",
           "tests.sofa.test_chufu_init_budget_guard.ChufuInitBudgetGuard.test_invalid_init_still_fails_on_step_timeout_and_keeps_the_operator_anchor",
           "tests.sofa.test_context_management_guard.ContextManagementGuardTest.test_opencode_compaction_stays_disabled",
           "tests.sofa.test_controller_concurrency.ClassifierSlotTests.test_a_running_classification_is_counted",
@@ -535,6 +541,7 @@
           "tests.sofa.test_criterion_checks.ExecutionTests.test_executable_check_runs_in_tree_and_records",
           "tests.sofa.test_criterion_checks.ExecutionTests.test_output_capped_at_line_boundary",
           "tests.sofa.test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason",
+          "tests.sofa.test_criterion_checks.ExecutionTests.test_timed_out_criterion_still_records_the_output_it_wrote",
           "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
           "tests.sofa.test_criterion_checks_guard.ExecutedNonzeroTests.test_nonzero_exit_is_recorded_as_executed",
           "tests.sofa.test_criterion_checks_guard.FailureContainmentTests.test_unexpected_error_leaves_earlier_and_later_records",
@@ -1384,9 +1391,8 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "corrections": 0,
-        "last_correction": "criterion c1 has no executed guard proof | criterion c2 has no executed guard proof | criterion c3 has no executed guard proof | criterion c4 has no executed guard proof | criterion c5 has no executed guard proof | criterion c6 has no executed guard proof | criterion c7 has no executed guard proof | criterion c8 has no executed guard proof | criterion c9 has no executed guard proof",
-        "referee_rounds": 0,
+        "corrections": 2,
+        "referee_rounds": 1,
         "referee_history": [
           {
             "round": 1,
@@ -1407,76 +1413,419 @@
             "allowed_paths": [],
             "request": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_a_timeout_still_kills_the_group_and_re_raises (tests.sofa.test_check_subprocess_cleanup.SubprocessCleanupTests.test_a_timeout_still_kills_the_group_and_re_raises) | subprocess.TimeoutExpired: Command 'sleep 100' timed out after 5 seconds | TypeError: isinstance() arg 2 must be a type, a tuple of types, or a union",
             "at": "2026-12-16T21:31:25Z"
+          },
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Not a permissions gap. Only the new sensor case fails (1031 pass, lint+types green, c2-c7 guards green). The sensor probe python -c fork/setsid/sleep-12 exits 1 before the 1.0s timeout in the check runner, so communicate() returns instead of raising TimeoutExpired and run() records exit 1 - the 1 != 124 failure. Root causes in tests/sofa/test_check_post_kill_drain.py: (a) cmd is '%s %s' % (sys.executable, 'escapee.py') run under shell=True in a TemporaryDirectory with only escapee.py, so any probe crash (fork OSError under runner pid limits, import/sys.executable quirks) silently becomes a quick exit-1 record instead of a timeout; (b) the case never asserts the timeout mechanism, it only asserts the final record, so a pre-timeout crash masquerades as a drain bug; (c) nothing pins that TimeoutExpired actually fired. src/sofa/checks.py at head 361b880 is not the culprit: on a real first communicate(timeout=timeout) expiry it killpg-guards, drains via select-bounded _read_bounded(DRAIN_GRACE), reaps, closes and re-raises, and run()/run_criteria keep mapping the exception to exit 124 (c2/c4 guards plus test_timeout_partial_output/test_check_subprocess_cleanup all pass). Repair is test-side and mechanical: make the probe timeout-driven instead of crash-sensitive.",
+            "instruction": "In tests/sofa/test_check_post_kill_drain.py rewrite the probe as a shell line that cannot exit early on probe failure - run 'exec python sensor.py' with the sensor as 'import subprocess,sys,time; time.sleep(60)' plus a separate setsid escapee spawned via subprocess with start_new_session=True that writes escapee-alive and sleeps 12 - assert exit 124, elapsed in [1.0, 5.0), passed False and escapee-alive in output unchanged, and print the check output into the failure messages (assertEqual/assertIn msg=) so a future mismatch shows the record text; keep protected assertions verbatim.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124) | AssertionError: 1 != 124 | FAILED (failures=1)",
+            "at": "2026-12-20T05:08:58Z"
           }
         ],
-        "implement_head": "d74680aa35587731a63d1cc29440c24990439378",
-        "test_inventory_revision": "d74680aa35587731a63d1cc29440c24990439378",
-        "guard_proofs": [],
+        "implement_head": "a4b920322a0608bee6b04b131200069884dc78d0",
+        "test_inventory_revision": "a4b920322a0608bee6b04b131200069884dc78d0",
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124",
+            "path": null,
+            "head": "a4b920322a0608bee6b04b131200069884dc78d0",
+            "proof": "fail",
+            "method": "differential",
+            "detail": "the guard stayed green with the implementation reverted to dee34240a613"
+          },
+          {
+            "criterion": "c2",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+          },
+          {
+            "criterion": "c3",
+            "case": "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+          },
+          {
+            "criterion": "c4",
+            "case": "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+          },
+          {
+            "criterion": "c5",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": "src/sofa/checks.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+          },
+          {
+            "criterion": "c6",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "path": "src/sofa/checks.py",
+            "head": "a4b920322a0608bee6b04b131200069884dc78d0",
+            "proof": "fail",
+            "method": "differential",
+            "detail": "the guard stayed green with the implementation reverted to dee34240a613; mutation fast path: the suite failed, but not on the guard's own case"
+          },
+          {
+            "criterion": "c7",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": "config/process/process.sofa.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+          },
+          {
+            "criterion": "c8",
+            "case": "tests.sofa.test_check_post_kill_drain.PostKillDrainDocstringGuard.test_docstring_states_the_bounded_drain_and_its_residual_limit",
+            "path": null,
+            "head": "a4b920322a0608bee6b04b131200069884dc78d0",
+            "proof": "fail",
+            "method": "differential",
+            "detail": "the guard stayed green with the implementation reverted to dee34240a613"
+          },
+          {
+            "criterion": "c9",
+            "case": "tests.sofa.test_checks.CheckTests.test_the_execute_seam_still_receives_tree_command_timeout",
+            "path": null,
+            "head": "a4b920322a0608bee6b04b131200069884dc78d0",
+            "proof": "fail",
+            "method": "differential",
+            "detail": "the guard stayed green with the implementation reverted to dee34240a613"
+          }
+        ],
         "guard_rejections": [],
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_check_post_kill_drain.py",
             "case": "tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124",
-            "wrong_change": "the post-kill drain after the group kill is unbounded again: a setsid escapee still holding the captured pipes stalls the reap, so checks.run() outlives its timeout (elapsed ~13s, breaking the elapsed < 5.0 bound) instead of returning bounded past timeout+DRAIN_GRACE with exit 124",
-            "evidence": "Differential: reverted to base 114ef3a the _subprocess cleanup calls p.communicate() with no bound, so the escapee holding the inherited pipe blocks it for its 12s lifetime and the case fails on assertLess(elapsed, 5.0); at head d74680a the select()-bounded _read_bounded(DRAIN_GRACE=2.0) returns in ~3s with exit 124 and the case passes. Mutation fast path supplied."
+            "wrong_change": "post-kill drain unbounded again (drain waits on pipe close instead of a select deadline): a setsid escapee keeps the captured pipes open ~12s, checks.run() outlives its timeout (elapsed ~12s vs pinned < 5.0); also caught: timeout no longer exit 124/passed False, or the pre-timeout output 'escapee-alive' dropped from the record"
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_checks.py",
             "case": "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
-            "wrong_change": "a check timeout is no longer mapped to exit 124 with passed False (TimeoutExpired swallowed, recorded as exit 0, or re-raised out of run())",
-            "evidence": "Regression guard green at base and head (run() timeout mapping unchanged by the diff). Mutation fast path supplied: exit 124 -> 0 makes the case fail on the recorded exit."
-          },
-          {
-            "criterion": "c3",
-            "path": "tests/sofa/test_checks.py",
-            "case": "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
-            "wrong_change": "run() keeps executing later commands after a failed check (stop-at-first-failure dropped), or a diagnostic-bearing zero-exit check is judged passed",
-            "evidence": "Regression guard green at base and head. Mutation fast path supplied: breaking the loop stops after the first failure so the case fails on len(calls)==1. Companion registered case tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass pins the filtered/empty-suite half of this criterion and stays green at both revisions."
-          },
-          {
-            "criterion": "c4",
-            "path": "tests/sofa/test_criterion_checks.py",
-            "case": "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
-            "wrong_change": "a timed-out executable criterion is recorded as executed/pass instead of not-run with a timeout reason, or an escaping error voids the other criteria records (containment dropped)",
-            "evidence": "Regression guard green at base and head (run_criteria untouched). Mutation fast path supplied: recording status executed on the timeout path makes the case fail on status=='not-run'. Companion registered case tests.sofa.test_criterion_checks_guard.FailureContainmentTests.test_unexpected_error_leaves_earlier_and_later_records pins per-criterion containment."
-          },
-          {
-            "criterion": "c5",
-            "path": "tests/sofa/test_lint_rule_set_guard.py",
-            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "the rewritten _subprocess/_drain/_read_bounded in src/sofa/checks.py introduces a new ruff diagnostic (unused import, syntax, F821)",
-            "evidence": "Baseline lint passes (exit 0, no diagnostics) at head and base. Mutation fast path supplied: an added unused import makes the pinned ruff run fail. Equivalent sensor: tests.sofa.test_controller_retry.StaticDiagnosticsTest.test_ruff_stays_clean_on_the_changed_module_and_test."
-          },
-          {
-            "criterion": "c6",
-            "path": "tests/sofa/test_mypy_config_guard.py",
-            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "the new drain plumbing in src/sofa/checks.py introduces a new mypy diagnostic (annotation drift, untyped attribute access)",
-            "evidence": "Baseline types passes (exit 0, no diagnostics) at head and base. Mutation fast path supplied: a deliberately wrong list annotation makes the pinned mypy run fail."
-          },
-          {
-            "criterion": "c7",
-            "path": "config/process/process.sofa.yaml",
-            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "the profile's unit-tests command is narrowed (discovery pattern filtered, subset run) or its expect changed away from full-unfiltered-suite-passed, so the merge metric no longer runs the whole suite",
-            "evidence": "Registered guard pins the sofa checks block including the full unfiltered unittest discovery command and its expect; green at base and head. The full-suite run itself was executed against the candidate via PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py': 1030/1030 passed (baseline checks)."
-          },
-          {
-            "criterion": "c8",
-            "path": "tests/sofa/test_check_post_kill_drain.py",
-            "case": "tests.sofa.test_check_post_kill_drain.PostKillDrainDocstringGuard.test_docstring_states_the_bounded_drain_and_its_residual_limit",
-            "wrong_change": "the bounded-drain documentation contract is dropped: DRAIN_GRACE renamed or removed, or the module docstring no longer states the residual limit (an abandoned Popen or session escapee may outlive run())",
-            "evidence": "Added in the prior protection round (present at head d74680a, absent at base 114ef3a): pins checks.DRAIN_GRACE == 2.0 and the docstring needles 'residual limit' and 'outlive'. Differential: fails at base (no DRAIN_GRACE, no contract paragraph); passes at head."
-          },
-          {
-            "criterion": "c9",
-            "path": "tests/sofa/test_check_timeout_grandchildren.py",
-            "case": "tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
-            "wrong_change": "run() signature drift (required positional or renamed keyword breaking (tree, commands, *, timeout, execute)) or the execute seam contract broken so existing fake execute(tree, command, timeout) injection no longer reaches _subprocess",
-            "evidence": "Regression guard green at base and head: run(tree, commands, *, timeout=1800, execute=_subprocess) unchanged by the diff. Companion registered cases tests.sofa.test_check_post_kill_drain (timeout=1.0 keyword call), tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass and test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason exercise the three-argument execute seam with fakes and stay green."
+            "wrong_change": "run() no longer maps a check timeout to exit 124 with passed False (TimeoutExpired swallowed or the timeout record written as exit 0)",
+            "mutation": {
+              "path": "src/sofa/checks.py",
+              "old": "            exit_code, output = 124, _partial(exc) + \"timed out\"",
+              "new": "            exit_code, output = 0, _partial(exc) + \"timed out\"}},{"
+            }
           }
+        ],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "tests/sofa/test_check_post_kill_drain.py",
+              "excerpt": "report = checks.run(tree, [{\"name\": \"escapee\","
+            },
+            {
+              "id": "c1",
+              "path": "tests/sofa/test_check_post_kill_drain.py",
+              "excerpt": "self.assertLess(elapsed, 5.0)"
+            },
+            {
+              "id": "c2",
+              "path": "tests/sofa/test_checks.py",
+              "excerpt": "self.assertEqual(report[\"checks\"][0][\"exit\"], 124)"
+            },
+            {
+              "id": "c3",
+              "path": "tests/sofa/test_checks.py",
+              "excerpt": "def test_a_filtered_or_empty_suite_is_not_a_pass(self):"
+            },
+            {
+              "id": "c4",
+              "path": "tests/sofa/test_criterion_checks.py",
+              "excerpt": "self.assertEqual(record[\"exit\"], 124)"
+            },
+            {
+              "id": "c5",
+              "path": "src/sofa/checks.py",
+              "excerpt": "import re\nimport select\nimport signal"
+            },
+            {
+              "id": "c6",
+              "path": "src/sofa/checks.py",
+              "excerpt": "def _first_out(result):"
+            },
+            {
+              "id": "c7",
+              "path": "tests/sofa/test_checks.py",
+              "excerpt": "def test_the_execute_seam_still_receives_tree_command_timeout(self):"
+            },
+            {
+              "id": "c8",
+              "path": "src/sofa/checks.py",
+              "excerpt": "a surviving writer cannot stall the caller past `timeout + DRAIN_GRACE`. The residual limit after the grace: an"
+            },
+            {
+              "id": "c8",
+              "path": "src/sofa/checks.py",
+              "excerpt": "DRAIN_GRACE = 2.0"
+            },
+            {
+              "id": "c9",
+              "path": "src/sofa/checks.py",
+              "excerpt": "def run(tree, commands, *, timeout=1800, execute=_subprocess):"
+            },
+            {
+              "id": "c9",
+              "path": "src/sofa/checks.py",
+              "excerpt": "exit_code, output = execute(tree, c[\"cmd\"], timeout)"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "tests/sofa/test_check_post_kill_drain.py",
+            "excerpt": "report = checks.run(tree, [{\"name\": \"escapee\","
+          },
+          {
+            "id": "c1",
+            "path": "tests/sofa/test_check_post_kill_drain.py",
+            "excerpt": "self.assertLess(elapsed, 5.0)"
+          },
+          {
+            "id": "c2",
+            "path": "tests/sofa/test_checks.py",
+            "excerpt": "self.assertEqual(report[\"checks\"][0][\"exit\"], 124)"
+          },
+          {
+            "id": "c3",
+            "path": "tests/sofa/test_checks.py",
+            "excerpt": "def test_a_filtered_or_empty_suite_is_not_a_pass(self):"
+          },
+          {
+            "id": "c4",
+            "path": "tests/sofa/test_criterion_checks.py",
+            "excerpt": "self.assertEqual(record[\"exit\"], 124)"
+          },
+          {
+            "id": "c5",
+            "path": "src/sofa/checks.py",
+            "excerpt": "import re\nimport select\nimport signal"
+          },
+          {
+            "id": "c6",
+            "path": "src/sofa/checks.py",
+            "excerpt": "def _first_out(result):"
+          },
+          {
+            "id": "c7",
+            "path": "tests/sofa/test_checks.py",
+            "excerpt": "def test_the_execute_seam_still_receives_tree_command_timeout(self):"
+          },
+          {
+            "id": "c8",
+            "path": "src/sofa/checks.py",
+            "excerpt": "a surviving writer cannot stall the caller past `timeout + DRAIN_GRACE`. The residual limit after the grace: an"
+          },
+          {
+            "id": "c8",
+            "path": "src/sofa/checks.py",
+            "excerpt": "DRAIN_GRACE = 2.0"
+          },
+          {
+            "id": "c9",
+            "path": "src/sofa/checks.py",
+            "excerpt": "def run(tree, commands, *, timeout=1800, execute=_subprocess):"
+          },
+          {
+            "id": "c9",
+            "path": "src/sofa/checks.py",
+            "excerpt": "exit_code, output = execute(tree, c[\"cmd\"], timeout)"
+          }
+        ],
+        "criterion_records": {
+          "head": "a4b920322a0608bee6b04b131200069884dc78d0",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_check_post_kill_drain -v",
+              "exit": 0,
+              "output": "test_docstring_states_the_bounded_drain_and_its_residual_limit (tests.sofa.test_check_post_kill_drain.PostKillDrainDocstringGuard.test_docstring_states_the_bounded_drain_and_its_residual_limit) ... ok\ntest_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124) ... ok\n\n----------------------------------------------------------------------\nRan 2 tests in 3.005s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c2": {
+              "id": "c2",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_checks -v",
+              "exit": 0,
+              "output": "test_a_diagnostic_fails_even_though_the_exit_is_zero (tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero) ... ok\ntest_a_failed_check_with_no_named_diagnostic_keeps_the_output (tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output) ... ok\ntest_a_filtered_or_empty_suite_is_not_a_pass (tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass) ... ok\ntest_a_timeout_is_not_a_pass (tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass) ... ok\ntest_all_commands_must_run_and_pass (tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass) ... ok\ntest_counts_reads_the_unittest_summary (tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary) ... ok\ntest_diagnostics_ignore_ansi_and_read_ruff_and_mypy (tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy) ... ok\ntest_diagnostics_surface_a_qualified_exception_without_an_error_suffix (tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix) ... ok\ntest_diagnostics_surface_the_assertion_not_the_traceback_header (tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header) ... ok\ntest_failures_lists_the_failing_case_names (tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names) ... ok\ntest_the_execute_seam_still_receives_tree_command_timeout (tests.sofa.test_checks.CheckTests.test_the_execute_seam_still_receives_tree_command_timeout) ... ok\n\n----------------------------------------------------------------------\nRan 11 tests in 0.001s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c3": {
+              "id": "c3",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_checks -v",
+              "exit": 0,
+              "output": "test_a_diagnostic_fails_even_though_the_exit_is_zero (tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero) ... ok\ntest_a_failed_check_with_no_named_diagnostic_keeps_the_output (tests.sofa.test_checks.CheckTests.test_a_failed_check_with_no_named_diagnostic_keeps_the_output) ... ok\ntest_a_filtered_or_empty_suite_is_not_a_pass (tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass) ... ok\ntest_a_timeout_is_not_a_pass (tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass) ... ok\ntest_all_commands_must_run_and_pass (tests.sofa.test_checks.CheckTests.test_all_commands_must_run_and_pass) ... ok\ntest_counts_reads_the_unittest_summary (tests.sofa.test_checks.CheckTests.test_counts_reads_the_unittest_summary) ... ok\ntest_diagnostics_ignore_ansi_and_read_ruff_and_mypy (tests.sofa.test_checks.CheckTests.test_diagnostics_ignore_ansi_and_read_ruff_and_mypy) ... ok\ntest_diagnostics_surface_a_qualified_exception_without_an_error_suffix (tests.sofa.test_checks.CheckTests.test_diagnostics_surface_a_qualified_exception_without_an_error_suffix) ... ok\ntest_diagnostics_surface_the_assertion_not_the_traceback_header (tests.sofa.test_checks.CheckTests.test_diagnostics_surface_the_assertion_not_the_traceback_header) ... ok\ntest_failures_lists_the_failing_case_names (tests.sofa.test_checks.CheckTests.test_failures_lists_the_failing_case_names) ... ok\ntest_the_execute_seam_still_receives_tree_command_timeout (tests.sofa.test_checks.CheckTests.test_the_execute_seam_still_receives_tree_command_timeout) ... ok\n\n----------------------------------------------------------------------\nRan 11 tests in 0.002s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c4": {
+              "id": "c4",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks -v",
+              "exit": 0,
+              "output": "test_budget_exhaustion_records_not_run_for_remaining (tests.sofa.test_criterion_checks.ExecutionTests.test_budget_exhaustion_records_not_run_for_remaining) ... ok\ntest_executable_check_runs_in_tree_and_records (tests.sofa.test_criterion_checks.ExecutionTests.test_executable_check_runs_in_tree_and_records) ... ok\ntest_output_capped_at_line_boundary (tests.sofa.test_criterion_checks.ExecutionTests.test_output_capped_at_line_boundary) ... ok\ntest_prose_or_empty_check_is_not_run_with_reason (tests.sofa.test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason) ... ok\ntest_timed_out_criterion_still_records_the_output_it_wrote (tests.sofa.test_criterion_checks.ExecutionTests.test_timed_out_criterion_still_records_the_output_it_wrote) ... ok\ntest_timeout_and_oserror_are_not_run (tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.204s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c5": {
+              "id": "c5",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "output": "All checks passed!\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c6": {
+              "id": "c6",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "output": "src/sofa/checks.py:164: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:266: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:247: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:235: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:236: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:272: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:508: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:117: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:809: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:817: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:821: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 51 source files\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c7": {
+              "id": "c7",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n..............................................................................implement.carry_discarded reason=no_entry key=k-new\n..........................................................................................................................................................<frozen _collections_abc>:808: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a593d0b80>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a58fbcf40>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................................................................................................................................................................................................{\"time\":\"2026-12-20T05:14:38.411502+00:00\",\"event\":\"controller.started\",\"pid\":882,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T05:14:38.412045+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-xwlvz0xj/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T05:14:38.412508+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-xwlvz0xj/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T05:14:38.413172+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-soj4kho5/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T05:14:38.413443+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T05:14:38.565365+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-xwlvz0xj/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T05:14:38.565625+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T05:14:38.766763+00:00\",\"event\":\"controller.stopped\",\"pid\":882,\"error\":null}\n...............................................................................{\"time\":\"2026-12-20T05:14:39.416746+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpqriazz3o/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T05:14:39.417424+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpemxyzv_p/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T05:14:39.417711+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpemxyzv_p/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n......................................................................................................................................................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585aa2f0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................................................................................./home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585ab100>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585aad40>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585ab4c0>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585aac50>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585ab2e0>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585aba60>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...................<frozen importlib._bootstrap>:74: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585aba60>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen importlib._bootstrap>:74: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585ab2e0>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen importlib._bootstrap>:74: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585aac50>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen importlib._bootstrap>:74: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b6a585aad40>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-d007bba4266561870d7fe68191d88d7a/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n..................................\n----------------------------------------------------------------------\nRan 1032 tests in 30.477s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_proof_carry": {
+          "head": "a4b920322a0608bee6b04b131200069884dc78d0",
+          "digest": "fb1131132da9746e8b646146ac9a19727a856c3053e5e6f03330e700f5ec524c",
+          "proofs": [
+            {
+              "criterion": "c2",
+              "case": "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
+              "path": "src/sofa/checks.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+            },
+            {
+              "criterion": "c3",
+              "case": "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
+              "path": "src/sofa/checks.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+            },
+            {
+              "criterion": "c4",
+              "case": "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
+              "path": "src/sofa/checks.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+            },
+            {
+              "criterion": "c5",
+              "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+              "path": "src/sofa/checks.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+            },
+            {
+              "criterion": "c7",
+              "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+              "path": "config/process/process.sofa.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "a4b920322a0608bee6b04b131200069884dc78d0"
+            }
+          ]
+        },
+        "guard_repair_seen": [
+          "e25deaedc1f719a75b6e4b6c21918577fab87603d52afa21def7d1d1bd49423d",
+          "62c5da681cc51e078deabfd05f9c31bf906a26a78fcf74eec9e2b790f296e0a5",
+          "8353d3e926fed1bd3c932390f0e09764d8ea79a923bf7a3b013b67fa4b5352e7",
+          "70ca787c8df1fd8e8e62e3f913d0bd0d191d08d6dffc68c292fbfee3dec4ac6d",
+          "a567286f0c703fc09042b996a9e04aa1161b44c1b63742b2f287296b1c18097b"
+        ],
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_checks.py",
+            "reason": "declared touchpoint (tests/sofa/test_checks.py:95-102); adding one new seam-contract case only, no existing case, assertion or fixture touched",
+            "step": "protect-tests",
+            "head": "d74680aa35587731a63d1cc29440c24990439378",
+            "at": "2026-12-20T04:34:32Z"
+          },
+          {
+            "path": "tests/sofa/test_criterion_checks.py",
+            "reason": "declared touchpoint (tests/sofa/test_criterion_checks.py:54-75); adding one new timeout-output contract case only, no existing case touched",
+            "step": "protect-tests",
+            "head": "d74680aa35587731a63d1cc29440c24990439378",
+            "at": "2026-12-20T04:34:32Z"
+          },
+          {
+            "path": "tests/sofa/test_check_post_kill_drain.py",
+            "reason": "declared touchpoint; repairing the run() call per the criterion note (pass commands, timeout=1.0) and adding the output-keeping half of c8; the protected assertions (exit 124, passed False, elapsed >= 1.0 and < 5.0) are kept verbatim and strengthened in isolation",
+            "step": "protect-tests",
+            "head": "d74680aa35587731a63d1cc29440c24990439378",
+            "at": "2026-12-20T04:34:32Z"
+          },
+          {
+            "path": "tests/sofa/test_check_post_kill_drain.py",
+            "reason": "declared touchpoint; repair the run() call (drop commands=None) per criterion c1 and pin c8's kept-output half; protected assertions kept verbatim and one added",
+            "step": "implement",
+            "head": "dee34240a6132dbd4c623d829f3320b4e9620c04",
+            "at": "2026-12-20T04:38:42Z"
+          },
+          {
+            "path": "tests/sofa/test_check_post_kill_drain.py",
+            "reason": "declared touchpoint already recorded in scope_expansions; rewrites only the probe (SENSOR text, cmd line) per referee directive and adds msg= to the assertions. Protected assertions (exit 124, passed False, elapsed >= 1.0, elapsed < 5.0, 'escapee-alive' in output) kept verbatim in strength; none removed, none weakened.",
+            "step": "implement",
+            "head": "361b880bca535f27af8baa36d0d9456ac8ea508b",
+            "at": "2026-12-20T05:11:49Z"
+          }
+        ],
+        "guard_pending": "unit-tests: ERROR: test_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124) | TypeError: run() got multiple values for argument 'commands' | FAILED (errors=1)",
+        "pending_guard_cases": [
+          "test_run_returns_bounded_past_timeout_and_records_124"
+        ],
+        "referee_questions": [
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.postkilldraintests.test_run_returns_bounded_past_timeout_and_records_124) | assertionerror: 1 != 124 | failed (failures=1)"
         ]
       },
       "remediation": {
@@ -1490,5 +1839,5 @@
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_check_post_kill_drain -v -> Reproduction sensor: green. checks.run(tree, [{cmd: setsid-escapee holding pipes}], timeout=1.0) returns; elapsed >= 1.0 and < 5.0; checks[0].exit == 124. Before change: erroring, not red \u2014 impl.last_check `TypeError: run() missing 1 required positional argument: 'commands'`; implement step must first repair the call to run(tree, commands, timeout=...) so it measures a hang, not a signature mistake.\nPYTHONPATH=src python -m unittest tests.sofa.test_checks -v -> Regression guard green before and after: TimeoutExpired records exit 124 and passed False\nPYTHONPATH=src python -m unittest tests.sofa.test_checks -v -> Regression guard green before and after: first failed check stops the list; filtered or empty suite is not a pass\nPYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks -v -> Regression guard green before and after: run_criteria timeout records not-run with reason, per-criterion containment unchanged\npython -m ruff check . -> Zero new ruff diagnostic versus baseline; exit 0\npython -m mypy src/sofa src/ottoman src/diwan -> Zero new mypy diagnostic versus baseline; exit 0\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Full unfiltered suite passes on candidate revision, total == passed > 0\npython -m unittest tests.sofa.test_checks -v -> Checklist: the bounded grace is a named constant with a comment stating the residual limit after grace (abandoned Popen or session escapee may outlive run()); run() keeps collecting output from the group kill so a timed-out check still reports its output\nPYTHONPATH=src python -m unittest tests.sofa.test_checks tests.sofa.test_criterion_checks -v -> Checklist: run() signature unchanged (tree, commands, *, timeout, execute); `execute` seam still receives (tree, command, timeout) so existing fake execute tests keep injecting",
   "master_sha256": "c3cae1f411eec6f8763d6e60706c933364de425bcaced4790abbd336b253afcb",
-  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nOperator remediation 2026-12-17: guard/test-only failure requeued to protect-tests under the deterministic differential guard-proof and progress-gated repair path in 75cc5d2e; old correction/referee counters cleared for this retry; worktree and branch preserved."
+  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry\nPlanning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nOperator remediation 2026-12-17: guard/test-only failure requeued to protect-tests under the deterministic differential guard-proof and progress-gated repair path in 75cc5d2e; old correction/referee counters cleared for this retry; worktree and branch preserved.\nSofa step interrupted: forced shutdown; attempt 1/3, held for inspection\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged"
 }

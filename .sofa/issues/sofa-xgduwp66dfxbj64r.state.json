@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "id": "sofa-xgduwp66dfxbj64r",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "286343b9913d23f219c294d1",
+    "expires": 1797749485.686101
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-20T05:53:34Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f69559ea968b9cbd86eef5ab7e3aeb6b858fc2613aa8e26ac4ee06185dd332a9"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:worktree",
+        "finding_key": "runner-worktree-poisoned-tree"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:worktree",
+        "finding_key": "runner-worktree-poisoned-tree",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A failed verification leaves the tree on disk. Subsequent attempts skip creation because `tree.exists()` is true, so they re-run the same verification against the same bad tree and raise again.",
+        "expected": "Worktree provisioning should be idempotent and self-healing: a failed verification should remove or repair the private worktree (and prune the bare repo) so the next attempt recreates it from the pinned revision.",
+        "evidence": "`if not tree.exists(): git(\"--git-dir\", ... \"fetch\" ...); git(... \"worktree\", \"add\" ...); git(\"-C\", str(tree), \"sparse-checkout\" ...); git(\"-C\", str(tree), \"checkout\" ...)` followed by `if (git(\"-C\", str(tree), \"rev-parse\", \"HEAD\") != revision or ... or {p.name for p in tree.iterdir()} != expected or ...): raise Refused(\"unsafe or changed category-only worktree\")`. No removal or repair occurs on the raise path.",
+        "sensor": "Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.",
+        "suggested_change": "On any verification failure, remove `tree`, run `git --git-dir repo worktree prune`, and retry creation once; or always recreate the worktree when HEAD/common-dir/contents do not match the pin.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "tests/sofa/test_runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:worktree",
+        "expected": "Worktree provisioning should be idempotent and self-healing: a failed verification should remove or repair the private worktree (and prune the bare repo) so the next attempt recreates it from the pinned revision.",
+        "observed": "A failed verification leaves the tree on disk. Subsequent attempts skip creation because `tree.exists()` is true, so they re-run the same verification against the same bad tree and raise again.",
+        "command": "Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`worktree()` creates the worktree only when `tree.exists()` is false, then verifies HEAD, common dir, status, contents and symlink state, raising `Refused` on any mismatch. If verification fails, the tree is left in place. The next dispatch for the same item sees it exists, skips fetch/worktree-add/checkout entirely, and fails verification again. A revision change, extra file, dirty status or symlink makes the item permanently undispatchable without manual cleanup."
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/runner.py worktree(): `if not tree.exists():` guards fetch/worktree-add/sparse-checkout/checkout; verification block compares `rev-parse HEAD`, `--git-common-dir`, `status --porcelain`, `{p.name for p in tree.iterdir()}` vs `expected`, then `raise Refused(\"unsafe or changed category-only worktree\")`. No rmtree/prune on raise path \u2014 grep for `rmtree|prune|worktree.*remove` in src/sofa/runner.py returns nothing. Existing tree therefore skips creation and re-raises forever; caller at runner.py dispatch path (`tree = worktree(state, checkout, pin[\"base\"], pin[\"workspace\"], bundle[\"source_file\"])`, pooled and non-pooled branches) holds only worktree.lock, no cleanup. tests/sofa/test_runner.py WorktreeTests covers only `test_empty_source_and_profile_source` (idempotent success on second call) and `test_symlinked_source_file_is_refused`; no poisoned-tree retry test exists. Reporter's scenario matches code: mismatch pins a permanently undispatchable item. Behavior differs from expected contract, so defect, not the sensor's `refactoring` label. Not run: no test executed; unknown whether any operator tool prunes such a tree outside runner.py.",
+      "step_runs": [
+        "75070e5a442440139ccd8ad211aede8a",
+        "9bf9f702dcaa473e8792b383db4e19fa",
+        "7e71bb78557a4b078a3363e66cca1f96"
+      ],
+      "last_step_run": "2d8909432565423589cbd6a4907acf9b",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool (search_issues: 'poisoned worktree failed verification retry recreate', 'unsafe or changed category-only worktree Refused', 'worktree' path=src/sofa/runner.py; 8/8/0 hits, window 30d, closed included). Checked candidates. sofa-h76tcd3uaq23fte3 closest: same stranding shape (tree.exists() blocks recreate) but different code \u2014 src/sofa/implement.py Worker.ensure_worktree/relink_worktree already has relink+quarantine; item here is src/sofa/runner.py worktree() raise path, no removal/prune. Different fix surface: quarantine/relink vs rmtree+prune+recreate. Related, not same work. sofa-jybknwkzdimz7k6n covers extracting worktree module, not the raise-path recovery. sofa-yvns7sapbpjzy435 touches only symlink test. Rest (dispatch/publish/tracker/docstring/raw SQL/step-log) unrelated. Confirmed in /source: runner.py worktree() `if not tree.exists():` guards fetch/worktree-add/sparse-checkout/checkout; verification block raises Refused(\"unsafe or changed category-only worktree\") with no rmtree/prune (grep for rmtree|worktree prune in runner.py: no hits); callers at dispatch only hold worktree.lock. matches item.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-643zwqnffbde64hj",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-bg6lzt77tfongyvc",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-h76tcd3uaq23fte3",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-numu4qby5k3t5yvi",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-onq6um3q7lzyr7zu",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-sir3sutkdxzofzdz",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-vgozuz7mkjk4lwow",
+          "sofa-yvns7sapbpjzy435",
+          "sofa-z3jmvabws5to4qsi",
+          "sofa-zbnzckz7lkqg6d4r"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/runner.py:worktree",
+          "sensor": "Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.",
+          "expected": "Worktree provisioning should be idempotent and self-healing: a failed verification should remove or repair the private worktree (and prune the bare repo) so the next attempt recreates it from the pinned revision.",
+          "observed": "A failed verification leaves the tree on disk. Subsequent attempts skip creation because `tree.exists()` is true, so they re-run the same verification against the same bad tree and raise again.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`worktree()` creates the worktree only when `tree.exists()` is false, then verifies HEAD, common dir, status, contents and symlink state, raising `Refused` on any mismatch. If verification fails, the tree is left in place. The next dispatch for the same item sees it exists, skips fetch/worktree-add/checkout entirely, and fails verification again. A revision change, extra file, dirty status or symlink makes the item permanently undispatchable without manual cleanup."
+        }
+      },
+      "assessment": {
+        "basis": "Confirmed src/sofa/runner.py `def worktree` (hint line 220): creation guarded by `if not tree.exists():` around fetch/worktree-add/sparse-checkout/checkout; then compare `rev-parse HEAD`, `--git-common-dir`, `status --porcelain`, `{p.name for p in tree.iterdir()}` vs `expected`, then `raise Refused(\"unsafe or changed category-only worktree\")`. No rmtree or `worktree prune` in src/sofa/runner.py (grep over src/sofa/ listed removals only in src/sofa/baseline.py, src/sofa/promote.py, src/sofa/implement.py, src/sofa/delivery.py, and `worktree prune` in src/sofa/project_gc.py). So poisoned tree persists; later calls skip creation and re-raise. Callers: src/sofa/runner.py dispatch lines hint 1017/1019 `tree = worktree(state, checkout, pin[\"base\"], pin[\"workspace\"], bundle[\"source_file\"])` hold no cleanup. Class: sensor labelled `refactoring` but observed-vs-expected is behavior deviation from idempotency contract, so defect. Severity: minor criteria matched (real defect, manual cleanup covers it, rare occurrence, localized blast radius); critical rejected \u2014 poisoning needs an abnormal precondition (wrong HEAD, extra file, dirty status, symlink), not normal use; major rejected by boundary (not regular frequency, no second caller pattern shown); impact stays blocked because a stranded item cannot dispatch at all. Work class not performance, so backlog performance override does not apply. Risk medium: internal behavior correction in one component, two touchpoints (src/sofa/runner.py, tests/sofa/test_runner.py); not low because the fix adds a destructive rmtree on a refuse path with no existing test pinning that path \u2014 WorktreeTests (tests/sofa/test_runner.py class WorktreeTests) holds only `test_empty_source_and_profile_source` and `test_symlinked_source_file_is_refused`, no poisoned-tree retry test; not high because no public API or wire format changes and signature is unchanged. Cost m: reporter effort m plus new test extends coverage beyond local tests; s boundary says use m when tests are extended. Priority low: impact rare and workaroundable, effort small, risk medium-low; no stranded caller identified yet, but the fix is small and lower-risk, and the boundary prefers the higher level for a small change. Evidence not obtained: no test executed; not read whether src/sofa/project_gc.py prune reaches a poisoned `state/<name>` tree (would change likelihood/workaround, not class); not checked whether any live item is currently stranded.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "blocked",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does src/sofa/project_gc.py already prune or remove a poisoned `state/<name>` tree, or only bare-repo admin dirs? Determines whether the manual workaround exists outside runner.py.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the runner.py hunk restores prior behavior: no state migration, no external consumer, no on-disk format change. Prior working state = code without the removal path; the private state dir `state/source.git` and trees are untouched by the revert. Residual effect if a bad version shipped: it could delete an in-use `state/<name>` tree; recovery is the next `worktree()` call recreating it from the pinned revision, plus dispatch rerun. Worktree data is disposable scratch, no durable content. No evidence of any recovery path beyond that; not verified by running anything.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Self-healing worktree provisioning. Rare-trigger dispatch stranding removed. No stranded item observed yet. Low cost, low risk."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Worktree provisioning should be idempotent and self-healing: a failed verification should remove or repair the private worktree (and prune the bare repo) so the next attempt recreates it from the pinned revision.\",\"location\":\"src/sofa/runner.py:worktree\",\"observed\":\"A failed verification leaves the tree on disk. Subsequent attempts skip creation because `tree.exists()` is true, so they re-run the same verification against the same bad tree and raise again.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`worktree()` creates the worktree only when `tree.exists()` is false, then verifies HEAD, common dir, status, contents and symlink state, raising `Refused` on any mismatch. If verification fails, the tree is left in place. The next dispatch for the same item sees it exists, skips fetch/worktree-add/checkout entirely, and fails verification again. A revision change, extra file, dirty status or symlink makes the item permanently undispatchable without manual cleanup.\",\"sensor\":\"Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.",
+          "expected": "Worktree provisioning should be idempotent and self-healing: a failed verification should remove or repair the private worktree (and prune the bare repo) so the next attempt recreates it from the pinned revision. (observed: A failed verification leaves the tree on disk. Subsequent attempts skip creation because `tree.exists()` is true, so they re-run the same verification against the same bad tree and raise again.)",
+          "artifact": "Extend"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Failed worktree verification leaves a poisoned worktree that blocks every retry",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:worktree\nObserved: A failed verification leaves the tree on disk. Subsequent attempts skip creation because `tree.exists()` is true, so they re-run the same verification against the same bad tree and raise again.\nExpected: Worktree provisioning should be idempotent and self-healing: a failed verification should remove or repair the private worktree (and prune the bare repo) so the next attempt recreates it from the pinned revision.\nEvidence: `if not tree.exists(): git(\"--git-dir\", ... \"fetch\" ...); git(... \"worktree\", \"add\" ...); git(\"-C\", str(tree), \"sparse-checkout\" ...); git(\"-C\", str(tree), \"checkout\" ...)` followed by `if (git(\"-C\", str(tree), \"rev-parse\", \"HEAD\") != revision or ... or {p.name for p in tree.iterdir()} != expected or ...): raise Refused(\"unsafe or changed category-only worktree\")`. No removal or repair occurs on the raise path.\nSuggested change: On any verification failure, remove `tree`, run `git --git-dir repo worktree prune`, and retry creation once; or always recreate the worktree when HEAD/common-dir/contents do not match the pin.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`worktree()` creates the worktree only when `tree.exists()` is false, then verifies HEAD, common dir, status, contents and symlink state, raising `Refused` on any mismatch. If verification fails, the tree is left in place. The next dispatch for the same item sees it exists, skips fetch/worktree-add/checkout entirely, and fails verification again. A revision change, extra file, dirty status or symlink makes the item permanently undispatchable without manual cleanup.\nFinding key: runner-worktree-poisoned-tree\n\nPinned intake evidence: {\"expected\":\"Worktree provisioning should be idempotent and self-healing: a failed verification should remove or repair the private worktree (and prune the bare repo) so the next attempt recreates it from the pinned revision.\",\"location\":\"src/sofa/runner.py:worktree\",\"observed\":\"A failed verification leaves the tree on disk. Subsequent attempts skip creation because `tree.exists()` is true, so they re-run the same verification against the same bad tree and raise again.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`worktree()` creates the worktree only when `tree.exists()` is false, then verifies HEAD, common dir, status, contents and symlink state, raising `Refused` on any mismatch. If verification fails, the tree is left in place. The next dispatch for the same item sees it exists, skips fetch/worktree-add/checkout entirely, and fails verification again. A revision change, extra file, dirty status or symlink makes the item permanently undispatchable without manual cleanup.\",\"sensor\":\"Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/runner.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-7342fecbcebab08a17ccb089e8717034"
+      ]
+    }
+  },
+  "master_sha256": "395409ad413f413c8594b0c659c0f1518daabc28d2d8c0e2f85bdf029195cfb8",
+  "notes": "Re-observed by quality daily review (review-data-durability) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component runner \u00b7 class level\nLocation: src/sofa/runner.py:worktree\nObserved: Partial on-disk worktree state after a crash (or leftovers from an interrupted attempt) is never rebuilt; the runner instead refuses the item on every subsequent dispatch, burning retries without a metered step.\nExpected: Provisioning is idempotent: an existing tree is either repaired (worktree prune, reset --hard to the pinned revision, clean) or the runner raises a distinct retryable error after removing the tree, so the next attempt starts from a known state.\nEvidence: `if not tree.exists(): git(\"--git-dir\", str(repo), \"worktree\", \"add\", ...); git(\"-C\", str(tree), \"sparse-checkout\", ...); git(\"-C\", str(tree), \"checkout\", ...)` followed by `if (git(\"-C\", str(tree), \"rev-parse\", \"HEAD\") != revision or ... or git(\"-C\", str(tree), \"status\", \"--porcelain\") or {p.name for p in tree.iterdir()} != expected ...): raise Refused(\"unsafe or changed category-only worktree\")`. No repair branch exists.\nSuggested change: Before verification, if the tree exists but does not verify, remove it (`git worktree remove --force` + directory cleanup) and re-provision, or reset/clean the existing worktree to the pinned revision; bound this to one repair attempt and raise a clearly retryable error if repair fails.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Extend tests/sofa/test_runner.py WorktreeTests: patch subprocess.check_output to raise after 'worktree add', call worktree, then call it again against the same state/name and assert the second call either succeeds or raises a retryable Refused after cleanup (not 'unsafe or changed').\nAffected paths: src/sofa/runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nworktree only performs fetch/worktree-add/sparse-checkout/checkout inside `if not tree.exists():`. If the process dies between `worktree add` and `checkout` (or any earlier step after the directory is created), the next attempt sees the tree, skips creation, and fails the strict verification (`rev-parse HEAD`, clean `status`, exact `.git`+source_file listing) with Refused 'unsafe or changed category-only worktree'. Nothing in runner prunes, resets or removes the tree, and the tree name is sha256(item id), so every retry of that item lands on the same broken tree.\nFinding key: runner-worktree-restart"
+}

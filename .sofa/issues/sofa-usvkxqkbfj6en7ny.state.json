@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "id": "sofa-usvkxqkbfj6en7ny",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "259545ecfd64bc9c0a144397",
+    "expires": 1797747050.604469
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-20T06:01:03Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2a0f7b8e68bec266c0693cdbb268018e8594df59c514bcb56a7add1976be5be0"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:_tree_checked_output",
+        "finding_key": "runner-checked-output-signature"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:_tree_checked_output",
+        "finding_key": "runner-checked-output-signature",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A runtime introspection shim hides an unpinned dependency contract and can fail research planning steps when a snapshot is mounted.",
+        "expected": "A declared checked_output signature (or an explicit adapter) that accepts tree, with a test enforcing the contract at the module boundary.",
+        "evidence": "`parameters = dict(inspect.signature(checked).parameters)`; `forwards = 'tree' in parameters or any(parameter.kind is inspect.Parameter.VAR_KEYWORD ...)`; docstring says planning.checked_output is outside the change and whether it declares tree is not established.",
+        "sensor": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_planning`; add a test calling validate_step with tree set and a checked_output double that does not accept **kwargs.",
+        "suggested_change": "Update planning.checked_output to accept tree= and call it directly; delete the inspect-based forwarding.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "src/sofa/planning.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:_tree_checked_output",
+        "expected": "A declared checked_output signature (or an explicit adapter) that accepts tree, with a test enforcing the contract at the module boundary.",
+        "observed": "A runtime introspection shim hides an unpinned dependency contract and can fail research planning steps when a snapshot is mounted.",
+        "command": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_planning`; add a test calling validate_step with tree set and a checked_output double that does not accept **kwargs.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_tree_checked_output probes the callee to decide whether to forward tree, because planning.checked_output's keyword support is not established. An undeclared keyword raises TypeError, which the corrective loop does not re-ask as ValueError."
+      },
+      "duplicate_sources": {
+        "sofa-nm7cz44luympytlc": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:_tree_checked_output\nObserved: A forwarding shim exists solely to paper over an unverified callee signature; the failure mode is a non-retryable TypeError.\nExpected: `planning.checked_output` accepts `tree=` as part of its declared interface, so `validate_step` calls it directly with one shape.\nEvidence: `parameters = dict(inspect.signature(checked).parameters)` ... `forwards = \"tree\" in parameters or any(parameter.kind is inspect.Parameter.VAR_KEYWORD ...)`; docstring: 'planning.checked_output ... whether it declares `tree` is not established here: an undeclared keyword raises TypeError'.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Unit test calling `_tree_checked_output` with a callee that does not declare `tree` and asserting it either fails fast or is never reached; long-term, a signature assertion `inspect.signature(planning.checked_output)` contains `tree`.\nAffected paths: src/sofa/runner.py, src/sofa/planning.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nInstead of a fixed contract, `_tree_checked_output` inspects `checked_output`'s parameters and forwards `tree=` only if it is declared; its own docstring says the callee's keyword support 'is not established here'. An undeclared keyword raises `TypeError`, which the corrective loop does not re-ask as `ValueError`, so a future signature change turns every research planning step into a hard failure. Pin the interface (or make the call shape explicit) instead of probing it.\nFinding key: runner-tree-introspection",
+        "sofa-x5xnitfhcyuuhhqe": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:_tree_checked_output\nObserved: Behaviour of the gate is established only by a double whose signature is chosen by the test; the real provider's contract and the TypeError/4-arg fallback are untested in the reviewed evidence.\nExpected: A test against the real planning.checked_output (or against a double whose signature is declared explicitly, plus a second double without the keyword) proving the tree is forwarded and used, and that a non-forwarding provider degrades to a named, re-askable failure rather than silently unarmed gating.\nEvidence: `forwards = \"tree\" in parameters or any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values())` with the docstring 'planning.checked_output is outside this change's permitted files, so whether it declares `tree` is not established here: an undeclared keyword raises TypeError, which is not the ValueError the corrective loop re-asks'; observation for tests/sofa/test_runner_tree_wiring.py lists sofa.planning.checked_output among the five patched seams.\nSuggested change: Pin planning.checked_output's signature once (make the plan-the-snapshot keyword explicit) and test both shapes against declared doubles, replacing the runtime inspect.signature adaptation with a single call shape.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: New tests: test_checked_output_receives_snapshot_tree (patched double declares `tree` as a real parameter and asserts the value passed is the mounted snapshot) and test_checked_output_without_tree_keyword_is_still_called (double declaring four positional parameters) \u2014 run with `python -m unittest tests.sofa.test_runner_tree_wiring`.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner_tree_wiring.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nBehaviour of the gate is established only by a double whose signature is chosen by the test; the real provider's contract and the TypeError/4-arg fallback are untested in the reviewed evidence.\nFinding key: tree-forward-double"
+      },
+      "disposition": "assessed",
+      "evidence": "Runner shim verified at src/sofa/runner.py:_tree_checked_output \u2014 uses inspect.signature(checked).parameters, sets `forwards = \"tree\" in parameters or any(... VAR_KEYWORD ...)`, docstring says whether planning.checked_output declares tree 'is not established here'. Contract already exists: src/sofa/planning.py:660 declares `def checked_output(pin, item, output, ctx, *, tree=None)`. Callee accepts tree keyword, so inspect probe is redundant; deleting it and calling `checked(pin, item, value, context, tree=tree)` directly changes no behavior. Reporter's TypeError-failure scenario is hypothetical at this revision, not observed. Existing tests: tests/sofa/test_runner_tree_wiring.py has C9/C10 sensors (tree stays optional, tree forwarded to checked_output); tests/sofa/test_runner.py:1529 test_checked_output_keeps_one_call_site_inside_validate_step counts one `_tree_checked_output(checked_output` call site. No test yet asserts the callee signature contains tree or drives validate_step with a **kwargs-free double \u2014 that is the missing contract test, not a missing fact. Not defect: no failing behavior observed. Not ktlo: dependency is in-repo. Not clarification-needed: no scope question.",
+      "step_runs": [
+        "df27d2e7cd6c47028756a10c864130c9",
+        "41150781d4ac4587b760cdd1a5c3cf57",
+        "8ea85a9d2da1416d841e39349c3a2fb9"
+      ],
+      "last_step_run": "65a11cbba86a4ce98f42527a6402b1c4",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool: 5 queries (\"runner-tree-introspection\", \"runner-checked-output-signature\", \"_tree_checked_output inspect.signature forwarding tree\", \"checked_output accepts tree declared interface validate_step\", \"_tree_checked_output\"); 8 matches each, pool = open + 30-day closed. Candidates rejected:\n- sofa-nm7cz44luympytlc: already recorded duplicate of this item (link `duplicates` -> sofa-usvkxqkbfj6en7ny). Closed. Same finding, no separate fix.\n- sofa-22cvg2ywib5j5gbh: duplication of final-answer validation policy (two copies of gate), src/sofa/runner.py final block vs validate_step. Different root cause; stays after shim deletion.\n- sofa-mmei4pwrxkir22ea: production caller must bind tree snapshot. Wiring concern, not the inspect probe. Closed.\n- sofa-z2srvacy4ffd4lol, sofa-d4c4ohhb7vsr24ne, sofa-jybknwkzdimz7k6n: broad step-registry / bundle typing / module split. Umbrella refactors, not this fix.\n- sofa-75wh2z2upnf6yjbh: bound_tree pin/ctx test coverage. Different function, different contract.\nCode check: src/sofa/runner.py:_tree_checked_output still probes `inspect.signature(checked).parameters`, sets `forwards` on `\"tree\"` or VAR_KEYWORD, docstring says callee support \"not established here\". Contract exists: src/sofa/planning.py:checked_output declares `def checked_output(pin, item, output, ctx, *, tree=None)`. Probe redundant; direct call with tree= changes nothing. Only call site: src/sofa/runner.py:477 `_tree_checked_output(checked_output, ...)`. Test counts one call site: tests/sofa/test_runner.py:1539. No test drives validate_step with a **kwargs-free double. no open item covers this fix.",
+        "compared": [
+          "sofa-22cvg2ywib5j5gbh",
+          "sofa-275j2pgjvoqbnhih",
+          "sofa-325q3k45dnc37cr4",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-75wh2z2upnf6yjbh",
+          "sofa-bhouflyewhnttwiy",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-dhynymvehitbmdrc",
+          "sofa-ecoucr4vma7avl7l",
+          "sofa-eelkdloqtiwj2ygp",
+          "sofa-fzdmhdxk374vjhmz",
+          "sofa-ga2ywqyollt3yz3r",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-h76tcd3uaq23fte3",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-mmei4pwrxkir22ea",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-rseaojhjvdw4gjdt",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-vdle7taoa2nahtcp",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-wzcslhimgsahdwlh",
+          "sofa-xgduwp66dfxbj64r",
+          "sofa-yvns7sapbpjzy435",
+          "sofa-z2srvacy4ffd4lol"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/runner.py:_tree_checked_output",
+          "sensor": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_planning`; add a test calling validate_step with tree set and a checked_output double that does not accept **kwargs.",
+          "expected": "A declared checked_output signature (or an explicit adapter) that accepts tree, with a test enforcing the contract at the module boundary.",
+          "observed": "A runtime introspection shim hides an unpinned dependency contract and can fail research planning steps when a snapshot is mounted.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "_tree_checked_output probes the callee to decide whether to forward tree, because planning.checked_output's keyword support is not established. An undeclared keyword raises TypeError, which the corrective loop does not re-ask as ValueError."
+        }
+      },
+      "assessment": {
+        "basis": "Code check: src/sofa/runner.py:_tree_checked_output builds `parameters = dict(inspect.signature(checked).parameters)` and `forwards = \"tree\" in parameters or any(... VAR_KEYWORD ...)`. src/sofa/planning.py:660 declares `def checked_output(pin, item, output, ctx, *, tree=None)`; signature introspection confirms tree present, so probe is redundant at this revision. Reporter's TypeError scenario is hypothetical, not observed (item evidence agrees). Tests: tests/sofa/test_runner.py:1539 `test_checked_output_keeps_one_call_site_inside_validate_step` counts `_tree_checked_output(checked_output` == 1. tests/sofa/test_runner_tree_wiring.py carries C9/C10 sensors plus the fallback case. Ran `python -m unittest tests.sofa.test_runner_tree_wiring`: 7 tests, 3 errors, all `subprocess.CalledProcessError: Command '['git','init']'` - sandbox environment, not a behavior failure. Full suite not confirmed here. Dedupe pool (search_issues): no open issue covers this fix; sofa-75wh2z2upnf6yjbh (open, missing pin/ctx binding tests for checked_output) is adjacent; sofa-22cvg2ywib5j5gbh and sofa-mmei4pwrxkir22ea are closed and different root cause; sofa-nm7cz44luympytlc already recorded as duplicate. Severity: matched minor by boundary 'real defect that a workaround covers, with rare occurrence and localized blast radius' - latent non-retryable TypeError, confined to runner. Not major: no observed repeated defect, no blocked change. Not trivial: boundary 'anything behavior-changing is not trivial', since the fallback branch is deleted. Risk: medium per level criteria 'several files, one component; affected code has working tests that will pin the fix' - one test case must be replaced, so pinning is partial, not absent. Priority: refactoring class default is normal, but stronger match is low - 'localized optional improvements with little cost of delay'; no identified blocker, cost s, fix risk low. Runner value_threshold (median_cost_usd 0.056351, median_requests 24.0, median_runs 11.0, sample 798) is an s-band cost, so expected benefit is small but evidenced, not below the floor.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Delete the fallback guard outright, or keep it and add the boundary signature test alongside? Item expects deletion; tests/sofa/test_runner_tree_wiring.py:65 pins it deliberately (finding 95dafb01). Affects one test case, not the ratings above.",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of runner.py + tests/sofa/test_runner_tree_wiring.py restores shim; no data, no on-disk format, no consumer outside repo. Recovery evidence: tests/sofa/test_runner_tree_wiring.py C9/C10 sensors re-pass. Residual: none beyond the reverted commit.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: shim deleted, surface smaller. `inspect.signature` probe at src/sofa/runner.py:_tree_checked_output asks a question already answered: `python -c 'import inspect,sofa.planning; print(inspect.signature(sofa.planning.checked_output))'` -> `(pin, item, output, ctx, *, tree=None)`, `'tree' in parameters` True. Later work cheaper: one call site, src/sofa/runner.py:477 inside validate_step. Grep of src/sofa/*.py shows no checked_output user outside runner.py and planning.py. Component weight: runner component, validate_step is the corrective-loop path, but heatmap names component score 0.0 (provisional, coverage 0.0737) - not a load measurement. Unknown: caller/included-by counts, build cost per check, defect-per-change density. Confusion cost: real. Shim docstring says callee support 'not established here'; tests/sofa/test_runner_tree_wiring.py:65 pins the fallback branch (finding 95dafb01, double `four_named` with no tree keyword), so a future reader is told the fallback is intended. Spread: low. Grep `_tree_checked_output` -> runner.py:402, runner.py:477 only; probe not copied. Fix risk: low for the production path (callee declares tree, direct `tree=tree` identical). Not zero: removing the fallback branch changes behavior for a callee that declares neither tree nor **kwargs, and that pinned test must be replaced."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A declared checked_output signature (or an explicit adapter) that accepts tree, with a test enforcing the contract at the module boundary.\",\"location\":\"src/sofa/runner.py:_tree_checked_output\",\"observed\":\"A runtime introspection shim hides an unpinned dependency contract and can fail research planning steps when a snapshot is mounted.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_tree_checked_output probes the callee to decide whether to forward tree, because planning.checked_output's keyword support is not established. An undeclared keyword raises TypeError, which the corrective loop does not re-ask as ValueError.\",\"sensor\":\"`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_planning`; add a test calling validate_step with tree set and a checked_output double that does not accept **kwargs.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_planning`; add a test calling validate_step with tree set and a checked_output double that does not accept **kwargs.",
+          "expected": "A declared checked_output signature (or an explicit adapter) that accepts tree, with a test enforcing the contract at the module boundary. (observed: A runtime introspection shim hides an unpinned dependency contract and can fail research planning steps when a snapshot is mounted.)",
+          "artifact": "`python"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Pin planning.checked_output's signature instead of inspect.signature sniffing",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:_tree_checked_output\nObserved: A runtime introspection shim hides an unpinned dependency contract and can fail research planning steps when a snapshot is mounted.\nExpected: A declared checked_output signature (or an explicit adapter) that accepts tree, with a test enforcing the contract at the module boundary.\nEvidence: `parameters = dict(inspect.signature(checked).parameters)`; `forwards = 'tree' in parameters or any(parameter.kind is inspect.Parameter.VAR_KEYWORD ...)`; docstring says planning.checked_output is outside the change and whether it declares tree is not established.\nSuggested change: Update planning.checked_output to accept tree= and call it directly; delete the inspect-based forwarding.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: `python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_planning`; add a test calling validate_step with tree set and a checked_output double that does not accept **kwargs.\nAffected paths: src/sofa/runner.py, src/sofa/planning.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_tree_checked_output probes the callee to decide whether to forward tree, because planning.checked_output's keyword support is not established. An undeclared keyword raises TypeError, which the corrective loop does not re-ask as ValueError.\nFinding key: runner-checked-output-signature\n\nPinned intake evidence: {\"expected\":\"A declared checked_output signature (or an explicit adapter) that accepts tree, with a test enforcing the contract at the module boundary.\",\"location\":\"src/sofa/runner.py:_tree_checked_output\",\"observed\":\"A runtime introspection shim hides an unpinned dependency contract and can fail research planning steps when a snapshot is mounted.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_tree_checked_output probes the callee to decide whether to forward tree, because planning.checked_output's keyword support is not established. An undeclared keyword raises TypeError, which the corrective loop does not re-ask as ValueError.\",\"sensor\":\"`python -m unittest tests.sofa.test_runner_tree_wiring tests.sofa.test_planning`; add a test calling validate_step with tree set and a checked_output double that does not accept **kwargs.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/runner.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-99e851a4324a0fb2c26cd2d71c16fe73"
+      ]
+    }
+  },
+  "master_sha256": "39c09098a72c9c9ce584f34a917e30cae9a8fdb8e93813eb1ca161e4e6c53216",
+  "notes": "Re-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:_tree_checked_output\nObserved: The runner does not know whether checked_output accepts tree; it probes the signature and may silently omit the snapshot binding, or pass a keyword the callee does not really support.\nExpected: The checked_output boundary has one declared signature, e.g. checked_output(pin, item, value, context, tree=None), and validate_step calls it unconditionally. No runtime inspection or optional call shape.\nEvidence: `parameters = dict(inspect.signature(checked).parameters)`; `forwards = \"tree\" in parameters or any(parameter.kind is inspect.Parameter.VAR_KEYWORD for parameter in parameters.values())`; `if forwards: return checked(pin, item, value, context, tree=tree)`; `return checked(pin, item, value, context)`. The docstring says planning.checked_output's signature 'is not established here' and that an undeclared keyword raises TypeError, which is not the ValueError the corrective loop re-asks.\nSuggested change: Pin planning.checked_output's signature to accept tree=None (or introduce an explicit adapter interface), delete _tree_checked_output's inspect.signature branch, and call checked_output directly from validate_step.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a contract test: inspect.signature(sofa.planning.checked_output) includes tree; validate_step with a checked_output double that lacks tree and a non-None tree returns a handled ValueError, not TypeError. Run python -m unittest tests.sofa.test_runner tests.sofa.test_planning.\nAffected paths: src/sofa/runner.py, src/sofa/planning.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_tree_checked_output decides at call time whether the callee accepts a tree keyword by introspecting its signature. This hides an unpinned interface contract: if the callee does not declare tree the snapshot binding is silently omitted; if the probe guesses wrong the failure is a TypeError outside the corrective loop's ValueError handling.\nFinding key: tree-signature-introspection\n\nRe-observed by quality daily review (review-api-consumer-fit) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:_tree_checked_output\nObserved: The runner adapts to an unknown callee contract via runtime introspection; a TypeError from an unsupported keyword escapes the corrective loop.\nExpected: The runner/planning boundary has one explicit signature, no inspect.signature probing, and every contract rejection is surfaced as a retryable ValueError.\nEvidence: `parameters = dict(inspect.signature(checked).parameters)` and `forwards = \"tree\" in parameters or any(... VAR_KEYWORD ...)`; docstring says \"planning.checked_output ... whether it declares `tree` is not established here ... an undeclared keyword raises TypeError, which is not the ValueError the corrective loop re-asks\". validate_step only wraps `except Refused as exc: raise ValueError(...)`.\nSuggested change: Change planning.checked_output to accept `tree=None`, then delete _tree_checked_output and call checked_output directly; keep validate_step's tree default for compatibility.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a test in tests/sofa/test_runner.py that monkeypatches sofa.planning.checked_output with a four-argument function, calls validate_step(..., tree=<path>), and asserts the documented refusal/error contract instead of a bare TypeError.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nvalidate_step() is the corrective-loop entry point used by research/planning consumers, and it must pass the snapshot tree to planning.checked_output. The runner currently inspects the callee signature at runtime and omits `tree` when undeclared; its own docstring says an undeclared keyword raises TypeError, which is not converted to the ValueError the loop re-asks. A consumer can therefore get an unrecoverable TypeError instead of a retryable refusal whenever a snapshot is mounted. Expected: planning.checked_output declares the keyword (or an explicit adapter is chosen) and the runner calls it directly.\nFinding key: tree-signature-introspection"
+}

@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-dd6f371dab37ca49c0e4f68e851183da",
-  "rev": 17,
+  "rev": 31,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "15060e3c425cf00adf718991",
+    "expires": 1797747525.9011931
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-dd6f371dab37ca49c0e4f68e851183da",
     "sofa:q-ready-for-implementation",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-17T12:03:57Z",
+  "updated": "2026-12-20T05:19:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -95,7 +99,8 @@
         "src/sofa/decisions.py decide :118 (must stay unchanged)",
         "tests/sofa/test_decisions_deadline_guard.py (protected sensor, no edits)",
         "tests/sofa/test_decisions.py (answer-path guard, unchanged run)",
-        "tests/sofa/planning_conformance.py:177-182 (expired-path pin, unchanged run)"
+        "tests/sofa/planning_conformance.py:177-182 (expired-path pin, unchanged run)",
+        "src/sofa/decisions.py"
       ],
       "next_step": "implement",
       "released_by": "179080fd087348fb90ca4c85195bf733",
@@ -104,7 +109,7 @@
         "base": "29a4d5cb8204c89039faca5ee3750e9dbce58fbd",
         "branch": "sofa/task-sofa-dd6f371dab37ca49c0e4f68e851183da",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-dd6f371dab37ca49c0e4f68e851183da",
-        "head": "8523cabddf4be8602b8e64c57642ff140aefed99",
+        "head": "ffa7c27e95363e51e82254e6333021fedc03457e",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -297,22 +302,18 @@
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 1,
               "diagnostics": [
-                "ERROR: test_waiting_deadline_read_is_defensive (tests.sofa.test_decisions_deadline_guard.TickDeadlineReadGuard.test_waiting_deadline_read_is_defensive)",
-                "diwan.Refused: decision timestamp is unreadable",
-                "FAIL: test_unrelated_keyerror_is_not_swallowed (tests.sofa.test_decisions_deadline_guard.TickDeadlineReadGuard.test_unrelated_keyerror_is_not_swallowed)",
-                "AssertionError: KeyError not raised",
-                "FAILED (failures=1, errors=1)",
-                "Traceback (most recent call last):",
+                "FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release)",
+                "AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran",
+                "FAILED (failures=1)",
                 "Traceback (most recent call last):"
               ],
               "counts": {
                 "total": 1422,
-                "passed": 1420,
-                "failed": 2
+                "passed": 1421,
+                "failed": 1
               },
               "failures": [
-                "test_waiting_deadline_read_is_defensive",
-                "test_unrelated_keyerror_is_not_swallowed"
+                "test_controller_claim_refresh_release"
               ],
               "passed": false
             }
@@ -1827,6 +1828,51 @@
             "case": "tests.sofa.test_decisions.ManualGateTests.test_decide_accepts_an_identical_replay_and_stays_unchanged",
             "wrong_change": "decide() :118 changes expiry semantics, label handling, refusal text or return shape while tick is edited",
             "evidence": "existing inventory cases (identical replay, conflicting replay, reopened-gate inheritance) pin decide(); tick return shape pinned by the new expiry case asserting one result with the decision record fields"
+          }
+        ],
+        "corrections": 2,
+        "last_correction": "check-build failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)",
+        "scope_expansions": [
+          {
+            "path": "src/sofa/decisions.py",
+            "reason": "the fix lives in tick's per-item deadline read; the declared touchpoint names it as 'src/sofa/decisions.py tick :228-234' and the runner's literal path match rejected the bare file path on the previous attempt",
+            "step": "implement",
+            "head": "8523cabddf4be8602b8e64c57642ff140aefed99",
+            "at": "2026-12-20T04:37:20Z"
+          },
+          {
+            "path": "tests/sofa/test_decisions_deadline_guard.py",
+            "reason": "referee exception: Defective new boundary guard, not the production change. test_unrelated_keyerror_is_not_swallowed damages a waiting record by popping `state` from the decision dict and asserts tick raises KeyError, but tick's per-item body never reads `state` as a bare subscript on that path, so no KeyError can exist. It passed at base only spuriously: the same record also has no usable deadline, so the old bare `datetime.fromisoformat(d[\"deadline\"])` read raised KeyError('deadline') \u2014 the very raise this task removes. The contained read (per the task contract: absent/unparseable deadline -> `continue`) now skips the row, exposing the test's wrong premise. Evidence: checks show 1421/1422 green \u2014 c1 defensive-read case, c3 expiry case, sibling test_decide_refusal_is_not_swallowed (decide Refused still propagates), lint and mypy all green; only this one case fails with 'KeyError not raised'. The diff contains the try/except strictly on the one deadline parse, satisfying c5/c6 by construction.",
+            "step": "referee",
+            "head": "f2900069c6e9268f34d67e365574ae3c091973c2",
+            "at": "2026-12-20T05:11:29Z"
+          },
+          {
+            "path": "tests/sofa/test_decisions_deadline_guard.py",
+            "reason": "referee exception: Defective new boundary guard, not production change. test_unrelated_keyerror_is_not_swallowed damaged `state` inside the decision dict; tick reaches `state` only after the bare subscript item[\"metadata\"][\"sofa\"][\"decision\"], so no KeyError exists on that path. At base it passed only because the bare `d[\"deadline\"]` read raised KeyError('deadline') for another reason. Amend that one case only to damage `decision` on the sofa metadata object through the store merge patch (explicit None drops the key, as open_decision does for `reminder`); assertion strength kept (assertRaises(KeyError)); production file untouched.",
+            "step": "implement",
+            "head": "f2900069c6e9268f34d67e365574ae3c091973c2",
+            "at": "2026-12-20T05:15:53Z"
+          }
+        ],
+        "implement_head": "ffa7c27e95363e51e82254e6333021fedc03457e",
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 2 reached: check-build failed: unit-tests: fail: test_unrelated_keyerror_is_not_swallowed (tests.sofa.test_decisions_deadline_guard.tickdeadlinereadguard.test_unrelated_keyerror_is_not_swallowed) | assertionerror: keyerror not raised | failed (failures=1)"
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "allow_exception",
+            "root_cause": "Defective new boundary guard, not the production change. test_unrelated_keyerror_is_not_swallowed damages a waiting record by popping `state` from the decision dict and asserts tick raises KeyError, but tick's per-item body never reads `state` as a bare subscript on that path, so no KeyError can exist. It passed at base only spuriously: the same record also has no usable deadline, so the old bare `datetime.fromisoformat(d[\"deadline\"])` read raised KeyError('deadline') \u2014 the very raise this task removes. The contained read (per the task contract: absent/unparseable deadline -> `continue`) now skips the row, exposing the test's wrong premise. Evidence: checks show 1421/1422 green \u2014 c1 defensive-read case, c3 expiry case, sibling test_decide_refusal_is_not_swallowed (decide Refused still propagates), lint and mypy all green; only this one case fails with 'KeyError not raised'. The diff contains the try/except strictly on the one deadline parse, satisfying c5/c6 by construction.",
+            "instruction": "Amend only TickDeadlineReadGuard.test_unrelated_keyerror_is_not_swallowed in tests/sofa/test_decisions_deadline_guard.py: read tick's per-item body in src/sofa/decisions.py, pick a key tick actually reads with a bare subscript on a waiting record (for example `decision` on the sofa metadata object rather than `state` on the decision record), damage that key, and keep `with self.assertRaises(KeyError): tick(self.store)` so the case still pins that unrelated failures propagate through the narrow deadline-read containment; touch nothing else in the file or in src/sofa/decisions.py.",
+            "allowed_paths": [
+              "tests/sofa/test_decisions_deadline_guard.py"
+            ],
+            "criteria_changed": false,
+            "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_unrelated_keyerror_is_not_swallowed (tests.sofa.test_decisions_deadline_guard.TickDeadlineReadGuard.test_unrelated_keyerror_is_not_swallowed) | AssertionError: KeyError not raised | FAILED (failures=1)",
+            "at": "2026-12-20T05:11:29Z"
           }
         ]
       }

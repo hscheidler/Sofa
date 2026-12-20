@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-156e1b5c977d261d78f59f925e7a6495",
-  "rev": 39,
+  "rev": 46,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9657c730c2a8a880fdbbfe5c",
+    "expires": 1797750227.6325488
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-156e1b5c977d261d78f59f925e7a6495",
     "sofa:q-ready-for-implementation",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-17T12:03:44Z",
+  "updated": "2026-12-20T06:05:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1604,9 +1608,9 @@
         "guards": [
           {
             "criterion": "C1",
-            "case": "tests.install.test_install_pip_bootstrap_error.InstallGatewayPipBootstrapFailureTest.test_pip_bootstrap_failure_is_logged_and_returns_none",
             "path": "tests/install/test_install_pip_bootstrap_error.py",
-            "wrong_change": "revert widen: create catch back to bare OSError at src/install/install.py:144, CalledProcessError escapes install_gateway and aborts the offline install",
+            "case": "tests.install.test_install_pip_bootstrap_error.InstallGatewayPipBootstrapFailureTest.test_pip_bootstrap_failure_is_logged_and_returns_none",
+            "wrong_change": "revert widen: create catch back to bare OSError at src/install/install.py:144 so the ensurepip CalledProcessError escapes install_gateway and aborts the offline install",
             "evidence": "Executed revert-widen mutation: case failed, CalledProcessError escaped bare OSError catch at src/install/install.py:144. Passes at head f3f561c. Pins return None + 'install:' stderr + rmtree cleanup (contract src/install/install.py:131-135).",
             "mutation": {
               "path": "src/install/install.py",
@@ -1616,10 +1620,10 @@
           },
           {
             "criterion": "C2",
-            "case": "tests.install.test_install_pip_bootstrap_error.CreateCatchContractPins.test_create_catch_widening_and_log_line_are_pinned",
             "path": "tests/install/test_install_pip_bootstrap_error.py",
+            "case": "tests.install.test_install_pip_bootstrap_error.CreateCatchContractPins.test_create_catch_widening_and_log_line_are_pinned",
             "wrong_change": "log line 'gateway venv could not be created' reworded or dropped so the degrade loses its documented message at src/install/install.py:145",
-            "evidence": "Source pin asserts create catch text at :144, log prefix at :145, cleanup + return None. Failed under executed log-line mutation; passes at head f3f561c.",
+            "evidence": "Executed log-line mutation: pin case failed on its _log-text assertIn. Passes at head f3f561c. Also pins the widened pair text and cleanup/return None.",
             "mutation": {
               "path": "src/install/install.py",
               "old": "_log(f\"gateway venv could not be created ({exc})\")",
@@ -1628,10 +1632,10 @@
           },
           {
             "criterion": "C5",
-            "case": "tests.install.test_install_partial_venv.PartialVenvCreateFailure.test_failed_venv_create_removes_partial_target",
             "path": "tests/install/test_install_partial_venv.py",
-            "wrong_change": "failed create no longer removes the half-built venv (rmtree dropped), so the guard skips creation forever",
-            "evidence": "Registered inventory case, green at head, referenced not duplicated. Failed under executed rmtree-drop mutation. OSError path pinned unchanged.",
+            "case": "tests.install.test_install_partial_venv.PartialVenvCreateFailure.test_failed_venv_create_removes_partial_target",
+            "wrong_change": "failed create no longer removes the half-built venv (rmtree dropped), so the guard skips creation forever; OSError create path no longer degrades to None with cleanup",
+            "evidence": "Registered inventory case, green at head, referenced not duplicated. Failed under executed rmtree-drop mutation. OSError path pinned unchanged (fake create raises OSError(ENOSPC), case asserts None + retry re-enters create).",
             "mutation": {
               "path": "src/install/install.py",
               "old": "# Drop the half-built venv, else the guard above skips creation forever.\n            shutil.rmtree(target, ignore_errors=True)\n            return None",
@@ -1640,10 +1644,10 @@
           },
           {
             "criterion": "C7",
-            "case": "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
             "path": "tests/install/test_gateway_probe_degrade.py",
+            "case": "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
             "wrong_change": "probe OSError clause at src/install/install.py:152 re-raised so a dead or non-executable venv python aborts the whole install",
-            "evidence": "Registered guard, green at head (all probe-degrade cases green in baseline). Failed under executed re-raise mutation. Second case test_vanished_interpreter_returns_none carries FileNotFoundError path.",
+            "evidence": "Registered guard, green at head (all probe-degrade cases green in baseline). Failed under executed re-raise mutation. Second case test_vanished_interpreter_returns_none carries the FileNotFoundError path.",
             "mutation": {
               "path": "src/install/install.py",
               "old": "_log(f\"gateway probe failed ({exc}); remove {target} and reinstall with --gateway\")\n        return None",
@@ -1652,9 +1656,9 @@
           },
           {
             "criterion": "C8",
-            "case": "tests.install.test_install_pip_bootstrap_error.PipInstallSubprocessFailureDegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none",
             "path": "tests/install/test_install_pip_bootstrap_error.py",
-            "wrong_change": "pip clause at src/install/install.py:164 narrowed back to bare OSError so a CalledProcessError from the gateway pip install escapes and aborts the offline install",
+            "case": "tests.install.test_install_pip_bootstrap_error.PipInstallSubprocessFailureDegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none",
+            "wrong_change": "pip clause at src/install/install.py:164 narrowed back to bare OSError so a CalledProcessError from the gateway pip install escapes and aborts the offline install; probe clause :152 narrowed the same way is caught by the source pin in CreateCatchContractPins",
             "evidence": "Green at head (clause already the widened pair; no earlier behavioral test covered it). Failed under executed narrow mutation. Both clause texts pinned by CreateCatchContractPins.",
             "mutation": {
               "path": "src/install/install.py",
@@ -1664,8 +1668,8 @@
           },
           {
             "criterion": "C9",
-            "case": "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
             "path": "tests/install/test_install.py",
+            "case": "tests.install.test_install.InstallTests.test_install_py_passes_pinned_ruff",
             "wrong_change": "undefined name introduced in the create clause (venv -> ven) leaves a new F821 diagnostic",
             "evidence": "Registered ruff pin, failed under executed F821 typo mutation. Real widen adds no new names: lint and mypy clean at head (mypy scans src/sofa|ottoman|diwan only).",
             "mutation": {
@@ -1677,7 +1681,6 @@
         ],
         "implement_head": "f3f561c561d13b8c20c5783173b5af3b36c05412",
         "corrections": 1,
-        "last_correction": "criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C6 has no executed guard proof | criterion C10 has no executed guard proof",
         "guard_proof_carry": {
           "head": "f3f561c561d13b8c20c5783173b5af3b36c05412",
           "digest": "c7cc38b6c97cf6a74c6c870127f4e8db913c9659c29510eba3df70b84946673f",
@@ -1783,6 +1786,197 @@
             "request": "Correction limit 2 reached: criterion C3 has no executed guard proof | criterion C4 has no executed guard proof | criterion C6 has no executed guard proof | criterion C10 has no executed guard proof",
             "at": "2026-12-16T22:20:42Z"
           }
+        ],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "C1",
+              "path": "tests/install/test_install_pip_bootstrap_error.py",
+              "excerpt": "def test_pip_bootstrap_failure_is_logged_and_returns_none(self):"
+            },
+            {
+              "id": "C2",
+              "path": "src/install/install.py",
+              "excerpt": "venv.EnvBuilder(with_pip=True).create(target)\n        except (OSError, subprocess.SubprocessError) as exc:\n            _log(f\"gateway venv could not be created"
+            },
+            {
+              "id": "C3",
+              "path": "tests/install/test_install_pip_bootstrap_error.py",
+              "excerpt": "self.assertTrue(issubclass(subprocess.CalledProcessError, subprocess.SubprocessError))"
+            },
+            {
+              "id": "C4",
+              "path": "tests/install/test_install_pip_bootstrap_error.py",
+              "excerpt": "self.assertIn(\"gateway venv could not be created\", stderr.getvalue())"
+            },
+            {
+              "id": "C5",
+              "path": "src/install/install.py",
+              "excerpt": "shutil.rmtree(target, ignore_errors=True)"
+            },
+            {
+              "id": "C6",
+              "path": "tests/install/test_install_pip_bootstrap_error.py",
+              "excerpt": "class InstallGatewayPipBootstrapFailureTest(unittest.TestCase):"
+            },
+            {
+              "id": "C7",
+              "path": "tests/install/test_gateway_probe_degrade.py",
+              "excerpt": "class GatewayProbeOSErrorDegrades(unittest.TestCase):"
+            },
+            {
+              "id": "C8",
+              "path": "src/install/install.py",
+              "excerpt": "capture_output=True)\n    except OSError as exc:"
+            },
+            {
+              "id": "C9",
+              "path": "pyproject.toml",
+              "excerpt": "[tool.ruff.lint]\nselect = [\"E4\", \"E9\", \"F\"]"
+            },
+            {
+              "id": "C10",
+              "path": "src/install/install.py",
+              "excerpt": "except (OSError, subprocess.SubprocessError) as exc:\n            _log(f\"gateway venv could not be created"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "C1",
+            "path": "tests/install/test_install_pip_bootstrap_error.py",
+            "excerpt": "def test_pip_bootstrap_failure_is_logged_and_returns_none(self):"
+          },
+          {
+            "id": "C2",
+            "path": "src/install/install.py",
+            "excerpt": "venv.EnvBuilder(with_pip=True).create(target)\n        except (OSError, subprocess.SubprocessError) as exc:\n            _log(f\"gateway venv could not be created"
+          },
+          {
+            "id": "C3",
+            "path": "tests/install/test_install_pip_bootstrap_error.py",
+            "excerpt": "self.assertTrue(issubclass(subprocess.CalledProcessError, subprocess.SubprocessError))"
+          },
+          {
+            "id": "C4",
+            "path": "tests/install/test_install_pip_bootstrap_error.py",
+            "excerpt": "self.assertIn(\"gateway venv could not be created\", stderr.getvalue())"
+          },
+          {
+            "id": "C5",
+            "path": "src/install/install.py",
+            "excerpt": "shutil.rmtree(target, ignore_errors=True)"
+          },
+          {
+            "id": "C6",
+            "path": "tests/install/test_install_pip_bootstrap_error.py",
+            "excerpt": "class InstallGatewayPipBootstrapFailureTest(unittest.TestCase):"
+          },
+          {
+            "id": "C7",
+            "path": "tests/install/test_gateway_probe_degrade.py",
+            "excerpt": "class GatewayProbeOSErrorDegrades(unittest.TestCase):"
+          },
+          {
+            "id": "C8",
+            "path": "src/install/install.py",
+            "excerpt": "capture_output=True)\n    except OSError as exc:"
+          },
+          {
+            "id": "C9",
+            "path": "pyproject.toml",
+            "excerpt": "[tool.ruff.lint]\nselect = [\"E4\", \"E9\", \"F\"]"
+          },
+          {
+            "id": "C10",
+            "path": "src/install/install.py",
+            "excerpt": "except (OSError, subprocess.SubprocessError) as exc:\n            _log(f\"gateway venv could not be created"
+          }
+        ],
+        "criterion_records": {
+          "head": "f3f561c561d13b8c20c5783173b5af3b36c05412",
+          "records": {
+            "C1": {
+              "id": "C1",
+              "command": "PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v (\u00f7 module-import repair; if branch test still `import install.install`, run with PYTHONPATH=src:src/install instead)",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C2": {
+              "id": "C2",
+              "command": "grep -n 'except' src/install/install.py \u2014 the create clause at :144 must read `except (OSError, subprocess.SubprocessError) as exc:`; also check log line 'gateway venv could not be created' (:145) still present",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C3": {
+              "id": "C3",
+              "command": "python -c 'import subprocess;assert issubclass(subprocess.CalledProcessError, subprocess.SubprocessError)'",
+              "exit": 0,
+              "output": "",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C4": {
+              "id": "C4",
+              "command": "custom python: fake EnvBuilder.create shim raising subprocess.CalledProcessError(1,['python','-m','ensurepip']) then call install_gateway(prefix) (venv python absent)",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C5": {
+              "id": "C5",
+              "command": "custom python: fake EnvBuilder.create raising OSError('ENOSPC') then call install_gateway(prefix)",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C6": {
+              "id": "C6",
+              "command": "PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v",
+              "exit": 0,
+              "output": "test_create_catch_widening_and_log_line_are_pinned (tests.install.test_install_pip_bootstrap_error.CreateCatchContractPins.test_create_catch_widening_and_log_line_are_pinned) ... ok\ntest_pip_bootstrap_failure_is_logged_and_returns_none (tests.install.test_install_pip_bootstrap_error.InstallGatewayPipBootstrapFailureTest.test_pip_bootstrap_failure_is_logged_and_returns_none) ... ok\ntest_pip_install_calledprocesserror_is_logged_and_returns_none (tests.install.test_install_pip_bootstrap_error.PipInstallSubprocessFailureDegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.002s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C7": {
+              "id": "C7",
+              "command": "PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v",
+              "exit": 0,
+              "output": "test_non_executable_venv_python_returns_none (tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none) ... ok\ntest_vanished_interpreter_returns_none (tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none) ... ok\ntest_probe_exit_zero_returns_target_without_recreation (tests.install.test_gateway_probe_degrade.HealthyGatewayUnchanged.test_probe_exit_zero_returns_target_without_recreation) ... install: gateway present: /fast/tmpr56xnody/prefix/lib/sofa/venvs/gateway/bin/litellm\nok\ntest_install_completes_and_copies_remain_when_gateway_degrades (tests.install.test_gateway_probe_degrade.InstallSurvivesGatewayFailure.test_install_completes_and_copies_remain_when_gateway_degrades) ... ok\ntest_missing_venv_python_still_routes_to_the_venv_create_branch (tests.install.test_gateway_probe_degrade.MissingVenvStillCreates.test_missing_venv_python_still_routes_to_the_venv_create_branch) ... install: creating the LiteLLM gateway venv: /fast/tmp9dpe16tm/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp9dpe16tm/prefix/lib/sofa/venvs/gateway/bin/litellm\nok\n\n----------------------------------------------------------------------\nRan 5 tests in 0.012s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C8": {
+              "id": "C8",
+              "command": "grep -n 'except' src/install/install.py (:152 probe, :164 pip)",
+              "exit": 2,
+              "output": "/bin/sh: 1: Syntax error: \"(\" unexpected\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C9": {
+              "id": "C9",
+              "command": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "output": "All checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:266: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:275: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:241: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:242: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:294: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:520: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:121: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:893: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:901: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:905: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 53 source files\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "e439e936207e9df2b82f7c00ccad1faf95f710ab291e65fa2d64641a8b7d6d9d"
         ]
       }
     }

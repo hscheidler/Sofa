@@ -99,14 +99,21 @@ _IMPLEMENT_STEPS = _graph_steps("implement")
 ORDER = _IMPLEMENT_STEPS[:-1]
 CURSORS = _IMPLEMENT_STEPS
 MODEL = _model_steps("implement")
-REFEREE_LIMIT = 2
+# The referee has no fixed lifetime round budget. A new, distinct question is progress and may be asked;
+# asking an identical (or nearly identical) question again means the loop has not moved and fails to a gate.
+REFEREE_SIMILARITY = 0.9
+REFEREE_HISTORY = 50
 # The keys each model step's answer must carry; the runner names them in the prompt so a json_object reply
 # cannot drift into a shape the step cannot read.
 STEP_KEYS = {
     "related-tasks": ["related", "evidence"],
     "reproduce": ["edits", "scenario", "expected", "observed", "diagnostic_gaps"],
-    "protect-tests": ["verdict", "guards", "evidence", "edits"],
-    "implement": ["edits"],
+    # Protect-tests needs a verdict and its guard declarations; edits and evidence are needed only
+    # for the branches that add tests or explain an unprotected criterion, so they stay optional.
+    "protect-tests": ["verdict", "guards"],
+    # Implement has no fixed required key: edits are needed for real changes, while an evidenced
+    # acknowledgement is accepted when head already satisfies the linked criteria.
+    "implement": [],
     "merge-conflict": ["outcome", "edits", "reason"],
     "verify-done": ["integrity", "criteria"],
     "verify-quality": ["probability", "checklist"],
@@ -284,7 +291,7 @@ def integrity_verdict(statuses, declared=()):
     for line in str(statuses).splitlines():
         parts = line.split("\t")
         status, path = parts[0].strip(), parts[-1].strip()
-        if status and not status.startswith("A") and path not in declared:
+        if status and not status.startswith("A") and not scope_patterns_match(path, declared):
             return "sensors-touched"
     return "sensors-intact"
 
@@ -311,17 +318,148 @@ def merge_patch_removed(old, new):
     return out if changed else new
 
 
+def _glob_pattern(pattern):
+    return any(ch in pattern for ch in "*?[")
+
+
+def scope_patterns_match(path, patterns):
+    """Whether a repo path matches any declared touchpoint/expansion (exact, directory, or glob)."""
+    normalized = touchpoint_path(path)
+    for declared in patterns or ():
+        base = touchpoint_path(str(declared)).rstrip("/")
+        if not base or base == ".":
+            continue
+        if normalized == base or normalized.startswith(base + "/"):
+            return True
+        if _glob_pattern(base) and fnmatch.fnmatchcase(normalized, base):
+            return True
+    return False
+
+
+def safe_scope_path(path):
+    """A repo-relative scope pattern: concrete files, directories, and ``*``/``?``/``[]`` globs are allowed.
+
+    The edit path itself stays concrete (``safe_path``); this wider shape is for touchpoints, scope
+    expansions and referee exceptions, which may legitimately widen to a directory or a justified glob.
+    """
+    text(path, "scope path")
+    parts = PurePosixPath(path).parts
+    need(parts and PurePosixPath(path).as_posix() == path and not PurePosixPath(path).is_absolute()
+         and all(p not in (".", "..", ".git") and re.fullmatch(r"[A-Za-z0-9_.*?\[\] -]+", p)
+                 for p in parts), "unsafe scope path: " + path)
+    return path
+
+
+def scope_path_exists(tree, path):
+    """Whether a scope path names an existing file/directory or a glob matching at least one path."""
+    root = Path(tree)
+    if _glob_pattern(path):
+        try:
+            return any(root.glob(path))
+        except ValueError:
+            return False
+        except _READ_ERRORS:
+            return False
+    return (root / path).exists()
+
+
 def edit_in_scope(path, allowed, tree):
-    """A declared touchpoint (file or directory), or a new test file a criterion requires, is in scope.
+    """A declared touchpoint (file, directory or glob), or a new test file a criterion requires, is in scope.
     Editing any other existing file is not, so an implementer cannot revert a main fix to make a check pass."""
     normalized = touchpoint_path(path)
-    if not allowed or normalized in allowed:
+    if not allowed or normalized in {touchpoint_path(str(a)) for a in allowed}:
         return True
-    for declared in allowed:
-        base = touchpoint_path(declared).rstrip("/")
-        if base and base != "." and normalized.startswith(base + "/"):
-            return True
+    if scope_patterns_match(normalized, allowed):
+        return True
     return normalized.startswith("tests/") and tree is not None and not (tree / normalized).exists()
+
+
+def referee_question(request):
+    """Normalized text of one referee question, used for the no-progression repeat check."""
+    kind = str(request.get("kind") or "").strip().lower()
+    resume = str(request.get("resume") or "").strip().lower()
+    reason = " ".join(str(request.get("reason") or "").split()).lower()
+    return f"{kind} | {resume} | {reason}"
+
+
+def referee_question_repeats(asked, question):
+    """Whether a new question is identical or nearly identical to one already sent to the referee."""
+    for prior in asked or ():
+        prior = str(prior)
+        if prior == question:
+            return True
+        if difflib.SequenceMatcher(None, prior, question).ratio() >= REFEREE_SIMILARITY:
+            return True
+    return False
+
+
+NOT_NEEDED = frozenset({"none", "not needed", "not-needed", "n/a", "no edits needed"})
+
+
+def optional_edits(out):
+    """The reply's edit list, treating an omitted field or an explicit "not needed" statement as empty."""
+    raw = (out or {}).get("edits")
+    if raw is None or (isinstance(raw, str) and raw.strip().lower() in NOT_NEEDED):
+        return []
+    return raw
+
+
+def parse_scope_expansion(out):
+    """Validate an explicit touchpoint expansion: ``scope_expansion: [{path, reason}, ...]``.
+
+    A task may need a path outside its planned touchpoints (including an existing protected test/pin).
+    The exception is never silent: each entry carries a nonempty path and the reason the work needs it.
+    Raises ValueError (so the model output loop re-asks) on malformed or unsafe entries.
+    """
+    raw = (out or {}).get("scope_expansion")
+    if raw is None or (isinstance(raw, str) and raw.strip().lower() in NOT_NEEDED):
+        return []
+    if not isinstance(raw, list):
+        raise ValueError("scope_expansion must be an array of {path, reason} objects")
+    entries, seen = [], set()
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise ValueError("each scope_expansion entry must be an object with path and reason")
+        raw_path, reason = entry.get("path"), entry.get("reason")
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            raise ValueError("each scope_expansion entry needs a nonempty path")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("each scope_expansion entry needs a nonempty reason")
+        try:
+            path = safe_scope_path(touchpoint_path(raw_path.strip()))
+        except Refused as exc:
+            raise ValueError(str(exc)) from exc
+        if path not in seen:
+            entries.append({"path": path, "reason": reason.strip()})
+            seen.add(path)
+    return entries
+
+
+def apply_scope_expansion(task, m, expansions, step):
+    """Record explicit scope expansions on the task and return the newly declared paths.
+
+    The expanded paths join ``touchpoints`` so implement/protect-tests/verify-done/review all see the
+    enlarged scope; ``impl.scope_expansions`` keeps the per-step path/reason audit trail. The caller
+    logs the event so an expansion is visible in the controller log and commit body too.
+    """
+    impl = m.setdefault("impl", {})
+    if not expansions:
+        return []
+    touchpoints = list(m.get("touchpoints") or [])
+    declared = {touchpoint_path(str(t)) for t in touchpoints}
+    added = []
+    records = list(impl.get("scope_expansions") or [])
+    for entry in expansions:
+        path = entry["path"]
+        if path not in declared:
+            touchpoints.append(path)
+            declared.add(path)
+            added.append(path)
+        records.append({"path": path, "reason": entry["reason"], "step": step,
+                        "head": impl.get("head"), "at": task.get("updated")})
+    m["touchpoints"] = touchpoints
+    impl["scope_expansions"] = records
+    return added
 
 
 def guard_cases(m):
@@ -583,6 +721,21 @@ def budget_note(cap):
             "answer and stop reasoning before the total would run out; the final answer is mandatory." % (cap, reserve))
 
 
+# A park reason is free text (a forge note becomes one) and the forge renders a comment as Markdown, while the
+# close path's own contract (tests/sofa/test_forge_close_guard.ReasonRenderingGuard) is that a reason is shown
+# literally. Backslash-escaping the markup characters renders them as the characters themselves. The class
+# carries the inline forms and the block-structure forms: a reason that embeds a multi-line forge note can have
+# a line opening with '#' (heading) or '-'/'+' (list item), and an unescaped marker there renders structure
+# instead of the reason text a reader was promised.
+PARK_MARKUP = re.compile(r"([\\`*_\[\]<>|~#+\-])")
+
+
+def park_comment(reason):
+    """The reason as a Markdown-literal comment body: escaped markup, never rendered markup."""
+    need(isinstance(reason, str) and reason.strip(), "park comment needs a reason")
+    return PARK_MARKUP.sub(r"\\\1", reason)
+
+
 def output_cap(route, m):
     """A task whose change needs a long answer may declare more head-room than the operator's default. A
     reasoning model can spend the whole budget before it writes anything, so the override may only raise the
@@ -633,14 +786,14 @@ def _validate_noop_block(m, out, tree=None, gaps=None):
     """
     noop = out.get("noop")
     if not isinstance(noop, list) or not noop:
-        return ("implement returned a noop block that is not a nonempty array; name each linked "
-                "criterion with id, path, line and excerpt")
+        return ("implement returned a noop block that is not a nonempty array; return noop as a JSON "
+                "array of {id, path, excerpt} objects covering every linked criterion")
     defined = {str(c.get("id")) for c in m.get("done_criteria") or []
                if isinstance(c, dict) and c.get("id") is not None}
     seen = set()
     for entry in noop:
         if not isinstance(entry, dict):
-            return "each noop entry must be an object with id, path, line and excerpt"
+            return "each noop entry must be an object with id, path and excerpt"
         ident = entry.get("id")
         path = entry.get("path")
         line = entry.get("line")
@@ -652,8 +805,8 @@ def _validate_noop_block(m, out, tree=None, gaps=None):
             return "noop names an unknown done criterion: " + ident
         if not isinstance(path, str) or not path.strip():
             return "each noop entry needs a nonempty path"
-        if type(line) is not int or line < 1:
-            return "each noop entry needs a positive integer line"
+        if line is not None and (type(line) is not int or line < 1):
+            return "each noop entry's optional line hint must be a positive integer"
         if not isinstance(excerpt, str) or not excerpt.strip():
             return "each noop entry needs nonempty excerpt evidence"
         path = path.strip()
@@ -674,11 +827,9 @@ def _validate_noop_block(m, out, tree=None, gaps=None):
                 content = fp.read_text(encoding="utf-8")
             except _READ_ERRORS:
                 return "noop entry cites an unreadable file: " + path
-            lines = content.splitlines()
-            if line > len(lines):
-                return "noop entry cites no head line: %s:%d" % (path, line)
-            if excerpt.strip() not in lines[line - 1]:
-                return "noop entry excerpt does not match head line %s:%d" % (path, line)
+            # Locate by content: parallel changes move line numbers, so line is only a hint.
+            if excerpt.strip() not in content:
+                return "noop entry excerpt does not match head content: " + path
         seen.add(ident)
     missing = sorted(defined - seen)
     if missing:
@@ -691,7 +842,7 @@ def implement_acknowledgement_problem(m, out, tree=None, gaps=None):
 
     Returns None when the acknowledgement names every done criterion with concrete file evidence, else a reason.
     """
-    edits = out.get("edits")
+    edits = optional_edits(out)
     if not isinstance(edits, list):
         return "edits must be an array"
     if edits:
@@ -702,12 +853,12 @@ def implement_acknowledgement_problem(m, out, tree=None, gaps=None):
             # legacy citability checks, so the Worker wrote unverified rows beside the verified block. Refuse the
             # combination instead of storing evidence nothing checked (fail closed, one re-ask).
             return ("implement returned both a noop block and a criteria array; return the checked noop block "
-                    "alone, or the edits the criteria require")
+                    "(a JSON array of {id, path, excerpt} objects) alone, or the edits the criteria require")
         return _validate_noop_block(m, out, tree, gaps)
     rows = out.get("criteria")
     if not isinstance(rows, list) or not rows:
         return ("implement returned no edits and no noop block; either return edits or a nonempty noop "
-                "list naming each linked criterion id with its path, line and excerpt at head")
+                "list naming each linked criterion id with its path and an excerpt from head")
     ids, texts = set(), []
     for row in rows:
         if not isinstance(row, dict):
@@ -758,6 +909,7 @@ def validate_model_output(step, out, task, context):
             raise ValueError("related names an item that was not offered: "
                              + ", ".join(sorted(set(related) - offered)))
     elif step == "protect-tests":
+        parse_scope_expansion(out)
         verdict = verdict_of(out.get("verdict"))
         if verdict not in ("protected", "protected-after-additions", "unprotected-with-reasons"):
             raise ValueError("unknown protection verdict: " + repr(out.get("verdict")))
@@ -768,7 +920,8 @@ def validate_model_output(step, out, task, context):
         if verdict == "unprotected-with-reasons" and not str(out.get("evidence") or "").strip():
             raise ValueError("unprotected-with-reasons needs evidence naming the missing guard")
     elif step == "implement":
-        edits = out.get("edits")
+        parse_scope_expansion(out)
+        edits = optional_edits(out)
         if not isinstance(edits, list):
             raise ValueError("edits must be an array")
         if not edits:
@@ -828,6 +981,13 @@ def validate_model_output(step, out, task, context):
             raise ValueError("instruction must be nonempty text")
         if not isinstance(out.get("allowed_paths"), list):
             raise ValueError("allowed_paths must be an array")
+        if "criteria" in out and out.get("criteria") is not None:
+            if not isinstance(out["criteria"], list):
+                raise ValueError("criteria must be an array when the referee amends it")
+            try:
+                criteria(out["criteria"])
+            except Refused as exc:
+                raise ValueError("invalid amended criteria: " + str(exc)) from exc
     elif step == "merge-conflict":
         if out.get("outcome") not in ("resolved", "unresolvable"):
             raise ValueError("outcome must be resolved or unresolvable")
@@ -894,6 +1054,30 @@ def mutation_occurs(tree, path, old):
         return old in fp.read_text(encoding="utf-8")
     except _READ_ERRORS:
         return False
+
+
+def contradicted_records(out, records=None):
+    """The pass or unverifiable verdicts the executed criterion run behind them contradicts.
+
+    check-build executes the done criteria at the revision it verified. A record that exited nonzero is
+    evidence against a verdict claiming a pass. Any executed record is evidence against an unverifiable
+    verdict, which claims no run could answer the criterion: a zero exit refutes that claim too, and parking
+    there told the operator no run existed while a passing run sat in the store. Reading the records here
+    names the contradiction in the corrective text, while a verdict with no run behind it keeps the
+    person-park rule.
+    """
+    found = []
+    for c in (out or {}).get("criteria") or []:
+        if not isinstance(c, dict) or c.get("verdict") not in ("pass", "unverifiable"):
+            continue
+        record = (records or {}).get(c.get("id"))
+        if not (isinstance(record, dict) and record.get("status") == "executed"):
+            continue
+        if c.get("verdict") == "pass" and not record.get("exit"):
+            # A pass over a zero-exit run is the evidence the pass claims; only a nonzero exit refutes it.
+            continue
+        found.append((c, record))
+    return found
 
 
 class Worker:
@@ -990,31 +1174,56 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
-        if step in ("related-tasks", "protect-tests", "implement", "merge-conflict", "referee"):
+        if step in ("related-tasks", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
-            # edits are exact-diff; short reasoning is the right trade.
-            bundle["prompt"] += ("\nReason concisely. The answer is a small JSON object and every edit is a "
+            # edits are exact-diff; short reasoning is the right trade. This line is about code edits: a guard
+            # is declared by the wrong change it names, not by an implementation preimage.
+            bundle["prompt"] += ("\nReason concisely. The answer is a small JSON object and every code edit is a "
                                  "minimal {path,old,new} diff that must match the file exactly once; keep your "
                                  "reasoning short and spend the budget on the answer, not on a long trace.")
         if perspective:
             bundle["prompt"] += "\n" + bundle["perspectives"][perspective]
         if step == "protect-tests":
-            bundle["prompt"] += ("\nGuards are proven by the runner deterministically: the guard case must fail on "
-                                 "the implementation reverted to the protection base and pass at head. Do not spend "
-                                 "turns reproducing exact preimages: an optional {path,old,new} mutation is only a "
-                                 "fast path, and a stale one falls back to differential proof automatically.")
+            bundle["prompt"] += ("\nDeclare each guard by the wrong change it catches, in the shape "
+                                 "{criterion, path, case, wrong_change}: name wrong_change, never transcribe an "
+                                 "implementation preimage. Guards are proven by the runner deterministically: the "
+                                 "guard case must fail on the implementation reverted to the protection base and "
+                                 "pass at head. An exact {path,old,new} mutation is optional and only a fast path; "
+                                 "a stale one falls back to differential proof automatically. "
+                                 "Keep your reasoning short and spend the budget on the answer: a protection "
+                                 "turn measured ~30k reasoning tokens for a ~2 KB test, so state the shape "
+                                 "and stop there.")
+        if step in ("implement", "protect-tests"):
+            bundle["prompt"] += ("\nIf the work needs a path outside the task's declared touchpoints (including an "
+                                 "existing protected test or pin), declare it explicitly in scope_expansion: an array "
+                                 "of {path, reason} objects naming the path and why the task needs it. The runner "
+                                 "records the expansion on the task, commit and review context; never hide an "
+                                 "out-of-scope edit, and never weaken or delete an assertion.")
         if step == "implement":
             bundle["prompt"] += ("\nIf the candidate head already satisfies every done criterion or review finding, "
-                                 "return edits as [] with a nonempty criteria array where each row names the "
-                                 "criterion id and cites the existing file and lines as evidence; the runner validates "
-                                 "the citations and check-build, verify-done and review still run.")
+                                 "return edits as [] (or omit edits) with either a criteria array where each row "
+                                 "names the criterion id and cites an existing path plus a symbol, content excerpt "
+                                 "or line hint as evidence, or `noop` as a JSON array of {id, path, excerpt} "
+                                 "objects covering every done criterion (excerpt verbatim from head; line is an "
+                                 "optional hint). `noop` must be an array, never an object/map keyed by criterion "
+                                 "id, and never send both `noop` and `criteria`. The runner verifies the evidence "
+                                 "content and check-build, verify-done and review still run. Do not invent edits "
+                                 "just to fill a required field, and do not reject or spend time re-deriving a "
+                                 "cited line that moved: the current source/diff is authoritative.")
         if step == "verify-done":
             bundle["prompt"] += ("\nFor each criterion give a verdict and, when it is not pass, state in "
-                                 "evidence the exact change that would make it pass. Use unverifiable only "
+                                 "evidence the exact change that would make it pass. Executed criterion records "
+                                 "are supplied under criterion_records when they were run at this candidate "
+                                 "head; judge each verdict against the command and exit recorded there, so a "
+                                 "pass contradicting a nonzero exit is refused. Use unverifiable only "
                                  "when the check needs evidence no step can produce, and name the missing "
                                  "evidence: an unverifiable criterion stops the task for a person, so never "
-                                 "use it to avoid deciding."
+                                 "use it to avoid deciding. Judge every verdict against the executed criterion "
+                                 "records: a pass contradicting an executed nonzero exit is refused, never a pass, "
+                                 "and a pass contradicted by its executed record never stands; beside the "
+                                 "executed-record-is-not-unverifiable rule, an executed record also refutes an "
+                                 "unverifiable verdict."
                                  "\nTest integrity: the acceptance set is the tests the protection step added; "
                                  "adding them is intact. sensors-touched only when this implementation modified "
                                  "or deleted an existing acceptance test relative to the protection commit — a "
@@ -1058,10 +1267,17 @@ class Worker:
                                  "run again.")
         if step == "referee":
             bundle["prompt"] += ("\nThe referee request under referee_request carries the kind, the concrete "
-                                 "failure and the requested resume step. Return one decision: allow_exception "
-                                 "with only the narrow paths truly needed, retry with a concrete changed "
-                                 "instruction, or park for the operator. Never weaken or delete a guard test; "
-                                 "an allowed test file edit must be necessary for the task's criteria.")
+                                 "failure and the requested resume step. You may widen scope visibly: return "
+                                 "decision allow_exception with the concrete files, directories or globs needed "
+                                 "(allowed_paths) and the justification in root_cause/instruction; the runner "
+                                 "records the expansion on the task, commit and review. Return retry with a "
+                                 "concrete changed instruction for a mechanical/repairable failure, or park only "
+                                 "for a genuine product/scope preference or unavailable permission. When the "
+                                 "failure is a malformed or unexecutable criterion binding you may include a "
+                                 "replacement `criteria` array of full criterion objects "
+                                 "{id, kind, check, expected, artifact} preserving the original intent and "
+                                 "assertion strength. Never weaken or delete a guard test merely to make "
+                                 "verification pass.")
         if step == "adversarial-review":
             bundle["prompt"] += ("\nBe adversarial: check the diff against each done criterion and the "
                                  "promised behavior and look for a defect the implementer missed. Verdict: "
@@ -1079,8 +1295,14 @@ class Worker:
                                  "reachable) are fixed here; pre-existing-unrelated (already on main, not "
                                  "caused by this change) is filed as separate work and must not hold this "
                                  "pull request.")
-        bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
-                             "the retrospective and handover objects): " + encode(STEP_KEYS[step]))
+        keys = STEP_KEYS.get(step, [])
+        if keys:
+            bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. Required keys (in addition to "
+                                 "the retrospective and handover objects): " + encode(keys))
+        else:
+            bundle["prompt"] += ("\nUse the shortest answer that satisfies this step. No fixed keys are required "
+                                 "beyond the retrospective and handover objects; include only the elements this "
+                                 "step needs and omit fields that are unnecessary.")
         band = self.band(step, meta)
         classes = reserve_classes(self.op, (self.op.get("input_usd_per_token", 0),
                                             self.op.get("output_usd_per_token", 0),
@@ -1119,9 +1341,12 @@ class Worker:
         # Require the step keys, so a reply that drops one is named and re-asked instead of crashing the
         # projection with a KeyError.
         own = list(STEP_KEYS.get(step, []))
-        if own:
-            schema = {**schema, "properties": {**schema.get("properties", {}), **{k: {} for k in own}},
-                      "required": own}
+        optional = {"implement": ["edits", "criteria", "noop", "scope_expansion", "resolved"],
+                    "protect-tests": ["edits", "evidence", "scope_expansion"],
+                    "referee": ["allowed_paths", "criteria"]}.get(step, [])
+        properties = {**schema.get("properties", {}),
+                      **{k: {} for k in [*own, *optional] if k not in schema.get("properties", {})}}
+        schema = {**schema, "properties": properties, "required": own}
         corrective_left = 1
         request = None
         try:
@@ -1206,12 +1431,24 @@ class Worker:
             self.ledger.published(run)
 
     # --- git and checks ------------------------------------------------------------------
+    @staticmethod
+    def _forbid_force_push(args):
+        """Refuse every destructive or broad push shape, not only literal force flags."""
+        forbid_destructive_git(args)
+
     def git(self, cwd, *args):
         if not args:
             raise Refused("git: no command given")
+        # Deliberate: the spawn below passes no timeout. A missing git is normalized to Refused by the except
+        # clause, while a hung git blocks here instead of raising TimeoutExpired past the Refused-only callers.
+        Worker._forbid_force_push(args)
+        from contextlib import nullcontext
+        from .git_guard import worktree_admin_lock
+        guard = worktree_admin_lock(self.repo) if str(args[0]) == "worktree" else nullcontext()
         try:
-            p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
-                                "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
+            with guard:
+                p = subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                    "-C", str(cwd), *args], capture_output=True, text=True, errors="replace")
         except (OSError, subprocess.SubprocessError) as exc:
             # A spawn failure (no git binary, exhausted process table) is the same class of environment fault as
             # a nonzero exit, and every caller catches only Refused; normalize it here so a raw OSError cannot
@@ -1222,33 +1459,18 @@ class Worker:
         return p.stdout.strip()
 
     def publish_branch(self, tree, branch, *, tracking=False, source=None):
-        """Push ``branch`` to origin and tolerate a remote head that diverged from this worktree.
+        """Push ``branch`` to origin with a plain fast-forward-only push; force is never allowed.
 
-        A bare ``--force-with-lease`` reads the local remote-tracking ref, which a fresh task worktree does not
-        have, so the push refuses ("cannot force-with-lease without a remote-tracking ref"); a blind force would
-        overwrite a head someone else moved. Ask the remote which commit it holds for the branch and lease exactly
-        that one: the push is accepted over a stale local view and still refused if the branch moves between the
-        two calls. A branch the remote does not have yet is pushed without an expect clause. With
-        ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch; the default
-        keeps the argv identical for existing callers. ``source`` names the refspec to push instead of the
-        default ``HEAD:<ref>``, so a caller whose argv pushes the branch by name keeps that form.
+        The remote head must already be an ancestor of this push. A diverged branch is refused by git and
+        surfaced as a task refusal instead of overwriting whatever another actor put on the remote. With
+        ``tracking=True`` the push also passes ``-u`` to set origin's upstream link for the branch;
+        ``source`` names the refspec to push instead of the default ``HEAD:<ref>``.
         """
         need(branch, "no branch to push")
         ref = "refs/heads/" + str(branch)
-        # Same user-namespace ssh_config problem as push_and_open: ls-remote must not read the root-owned
-        # system fragments OpenSSH refuses as mis-owned, or publishing fails before the push is attempted.
-        # ``--heads`` restricts the answer to branch heads, so a tag sharing the branch name is never read as
-        # the branch head, and the argv matches the ls-remote lookup push_and_open used inline before the move.
-        out = self.git(tree, "-c", "core.sshCommand=ssh -F /dev/null", "ls-remote", "--heads", "origin", ref)
-        sha = out.split()[0] if out.split() else ""
-        # Only a resolved object id becomes the lease's expect sha: 40 lowercase hex on a SHA-1 remote, 64 on a
-        # SHA-256 one, so the lease binds to whatever id that remote actually printed. An empty or unexpected
-        # answer is treated as branch-absent: the push then carries no lease, so a create succeeds and a
-        # non-fast-forward re-push is refused by git rather than forced.
-        held = sha if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha) else ""
+        need(str(branch) not in ("main", "refs/heads/main"),
+             "refusing to push directly to main")
         args = ["-c", "core.sshCommand=ssh -F /dev/null", "push", "--quiet"]
-        if held:
-            args.append("--force-with-lease=" + ref + ":" + held)
         if tracking:
             # Keep the initial open's upstream link so a later fetch/push finds the branch without guessing.
             args.append("-u")
@@ -1422,15 +1644,51 @@ class Worker:
             fp.parent.mkdir(parents=True, exist_ok=True)
             fp.write_text(updated[path], encoding="utf-8")
 
-    def commit(self, tree, subject, body=None, *, amend=False):
-        self.git(tree, "add", "-A")
+    def commit(self, tree, subject, body=None, *, amend=False, paths=None):
+        """Commit only the explicit paths of this turn, never the whole working tree.
+
+        Staging with pathspecs keeps check-generated artifacts and unrelated pre-existing changes out of the
+        commit. The staged diff is checked for unexpected paths, deletions/renames, binary files and an
+        unreasonable size before the commit is created.
+        """
+        normalized = sorted({safe_path(touchpoint_path(str(p))) for p in (paths or []) if str(p).strip()})
+        if not normalized:
+            raise Refused("commit requires the explicit changed paths of this turn")
+        if amend:
+            branch = self.git(tree, "rev-parse", "--abbrev-ref", "HEAD")
+            if branch in ("main", "HEAD", "refs/heads/main"):
+                raise Refused("refusing to amend a commit on " + branch)
+        self.git(tree, "add", "-A", "--", *normalized)
+        status = self.git(tree, "diff", "--cached", "--name-status", "--no-renames", "--", *normalized)
+        for line in status.splitlines():
+            parts = line.split("\t")
+            if len(parts) < 2:
+                continue
+            status_code, path = parts[0].strip(), parts[-1].strip()
+            if path not in normalized:
+                raise Refused("commit would include an unexpected path: " + path)
+            if status_code.startswith(("D", "R")):
+                raise Refused("commit refuses deletion/rename of existing path: " + path)
+        numstat = self.git(tree, "diff", "--cached", "--numstat", "--no-renames", "--", *normalized)
+        changed_lines = 0
+        for line in numstat.splitlines():
+            parts = line.split("\t")
+            if len(parts) < 3:
+                continue
+            if parts[0] == "-" or parts[1] == "-":
+                raise Refused("commit refuses binary change: " + parts[2])
+            if parts[0].isdigit() and parts[1].isdigit():
+                changed_lines += int(parts[0]) + int(parts[1])
+        if changed_lines > 200_000:
+            raise Refused("commit change is unreasonably large (%d lines)" % changed_lines)
         args = [tree, "-c", "user.name=Sofa", "-c", "user.email=runner@localhost",
                 "commit", "--no-gpg-sign", "-m", subject]
         if body:
             args += ["-m", body]
         if amend:
             args.append("--amend")
-        self.git(*args, "--allow-empty")
+        args += ["--allow-empty", "--", *normalized]
+        self.git(*args)
         return self.git(tree, "rev-parse", "HEAD")
 
     def commit_subject(self, task, m, *, protect=False):
@@ -1445,6 +1703,11 @@ class Worker:
         if criteria:
             lines += ["", "Done criteria:"] + [f"- {c.get('id')}: {c.get('check')} -> {c.get('expected')}"
                                                for c in criteria]
+        expansions = (m.get("impl") or {}).get("scope_expansions") or []
+        if expansions:
+            lines += ["", "Documented scope expansions:"] + [
+                f"- {entry.get('path')} ({entry.get('step')}): {entry.get('reason')}"
+                for entry in expansions[-20:] if isinstance(entry, dict)]
         if protect:
             lines += ["", "Adds the regression sensors the verify-done step judges this change by."]
         return "\n".join(lines)
@@ -1766,12 +2029,26 @@ class Worker:
             g.get("path") for g in m.get("impl", {}).get("guards", []) if isinstance(g, dict) and g.get("path")}
         # A cited criterion body joins the touchpoints, so a criterion naming a file outside the change's
         # touchpoints is still judgeable; the citation set is capped at 40 and the walk is sorted, so the
-        # assembled context is deterministic.
+        # assembled context is deterministic. A touchpoint glob (for example ``src/sofa/*.py (53 files)``)
+        # expands to every matching file: the planner often groups files that way, and the implementer must
+        # see their real content to produce exact edits.
         out = {}
+        paths = set()
         for entry in sorted(raw | set(citation_paths(m)), key=str):
             path = self.normalize_touchpoint(entry)
+            if path and _glob_pattern(path):
+                try:
+                    paths.update(p.relative_to(tree).as_posix() for p in Path(tree).glob(path)
+                                 if p.is_file() and not p.is_symlink())
+                except ValueError:
+                    continue
+                except _READ_ERRORS:
+                    continue
+            elif path:
+                paths.add(path)
+        for path in sorted(paths):
             fp = tree / path
-            if path and fp.is_file() and not fp.is_symlink():
+            if fp.is_file() and not fp.is_symlink():
                 try:
                     out[path] = fp.read_text(encoding="utf-8")[:200_000]
                 except _READ_ERRORS:
@@ -2005,6 +2282,7 @@ class Worker:
         # base..head would include every main commit since the task branched.
         ctx = dict(task=task["id"], title=task["title"], description=task["description"],
                    criteria=m.get("done_criteria", []), touchpoints=m.get("touchpoints", []),
+                   scope_expansions=impl.get("scope_expansions", []),
                    base=base, head=head, diff=self.git(tree, "diff", self.diff_base(tree, base, head), head))
         if m.get("operator_answer"):
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
@@ -2069,6 +2347,10 @@ class Worker:
         if step == "verify-done":
             ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
+            # The executed criterion records are the run behind each verdict; hand them to the verifier only
+            # when they were bound to this candidate head, never a stale run from another revision.
+            stored = impl.get("criterion_records") or {}
+            ctx["criterion_records"] = stored.get("records") if stored.get("head") == head else None
             # Refreshed, then passed through: the protection-time snapshot can predate a case a done
             # criterion names, so the stored pair is recollected from this tree before the context reads it.
             impl["test_inventory"] = self.test_inventory(tree)
@@ -2171,6 +2453,28 @@ class Worker:
             else:
                 impl["test_inventory"] = self.test_inventory(tree)
                 impl["test_inventory_revision"] = self.test_inventory_revision(tree)
+                # Run each done criterion at the revision the configured checks just verified, and bind the
+                # records to that head: verify-done then judges a verdict against the run behind it instead of
+                # trusting the reply's word for a criterion nobody executed.
+                from .checks import run_criteria
+                # The criteria mapping's values are the criterion definitions; its keys are bare ids, and
+                # run_criteria refuses a bare id. Passing the keys made check-build raise
+                # "invalid criterion: C4" on every fixture whose criteria were never executed.
+                try:
+                    rows = run_criteria(tree, list(criteria(m["done_criteria"]).values()),
+                                        timeout=self.op["timeout"])
+                except Refused as exc:
+                    # A criterion the checks module cannot run leaves no record and must not fail a green
+                    # check-build; verify-done then judges that criterion on the reply alone, as before.
+                    rows = []
+                    log = getattr(self, "log", None) or (lambda *a, **k: None)
+                    log("implement.criteria_unrun", issue=task["id"], error=str(exc)[:200])
+                try:
+                    verified_head = self.git(tree, "rev-parse", "HEAD")
+                except Refused:
+                    verified_head = ""
+                impl["criterion_records"] = {"head": verified_head,
+                                             "records": {str(r.get("id")): r for r in rows}}
                 # Execute each guard's mutation so a vacuous test cannot pass for the wrong reason. A rejected
                 # mutation goes to its own list, so guard_proofs keeps only proofs and the gate still sees it.
                 rejections = []
@@ -2218,18 +2522,26 @@ class Worker:
             return False
         if latest == head:
             return False
+        moved = False
         try:
             self.git(tree, "merge", "--ff-only", "origin/main")
+            # `merge --ff-only` to an ancestor reports success ("Already up to date") without moving HEAD,
+            # so a fresh branch carrying a local store-only commit ahead of origin/main still needs the reset.
+            moved = self.git(tree, "rev-parse", "HEAD") == latest
         except Refused:
+            moved = False
+        if not moved:
             # A fresh branch can sit on a local store-only snapshot commit that origin/main does not
-            # contain, so ff-only refuses even though the branch has no task commits. The worktree is
-            # clean at head == base, so moving the branch to origin/main discards no work and replaces
-            # the stale base snapshot with the current one.
+            # contain, so ff-only refuses or is a no-op even though the branch has no task commits. The
+            # worktree is clean at head == base, so moving the branch to origin/main discards no work and
+            # replaces the stale base snapshot with the current one.
             try:
                 if self.git(tree, "status", "--porcelain").strip():
                     return False
                 self.git(tree, "reset", "--hard", "origin/main")
             except Refused:
+                return False
+            if self.git(tree, "rev-parse", "HEAD") != latest:
                 return False
         impl["base"] = latest
         impl["head"] = latest
@@ -2237,15 +2549,32 @@ class Worker:
         return True
 
     def request_referee(self, task, m, request):
-        """Route one blocked decision to the referee, capped so automation cannot loop forever."""
+        """Route one blocked decision to the referee unless it repeats an earlier question without progress.
+
+        There is no lifetime round limit: a genuinely new question (different failure state or adjudication
+        kind) is progress. Asking the same or a nearly identical question again means the previous answer
+        did not move the loop, so it fails to the operator gate instead of spending another referee turn.
+        """
         impl = m.setdefault("impl", {})
-        rounds = int(impl.get("referee_rounds") or 0)
-        if rounds >= REFEREE_LIMIT:
+        question = referee_question(request)
+        asked = list(impl.get("referee_questions") or [])
+        if referee_question_repeats(asked, question):
+            self.log("implement.referee_repeat", issue=task["id"], kind=request.get("kind"),
+                     rounds=len(asked))
             return False
+        rounds = int(impl.get("referee_rounds") or 0)
         impl["referee_rounds"] = rounds + 1
+        impl["referee_questions"] = [*asked, question][-REFEREE_HISTORY:]
         impl["referee_request"] = dict(request, round=rounds + 1)
         self.log("implement.referee_requested", issue=task["id"], kind=request.get("kind"), round=rounds + 1)
         return True
+
+    def escalate_to_referee(self, task, m, *, kind, reason, resume, question):
+        """Send an automation escalation to the referee first; only a repeated question or an explicit
+        referee park opens the human gate."""
+        if self.request_referee(task, m, {"kind": kind, "reason": str(reason)[:1500], "resume": resume}):
+            return "referee"
+        return self.open_operator_gate(task, m, question, resume)
 
     def apply_model_step(self, task, m, step, out, tree):
         impl = m.setdefault("impl", {})
@@ -2264,17 +2593,35 @@ class Worker:
             for path in paths:
                 if path.startswith(".git/") or ".." in PurePosixPath(path).parts:
                     raise Refused("referee allowed path is unsafe: " + path)
-                if not path.startswith("tests/") and not (Path(tree) / path).exists():
+                if not path.startswith("tests/") and tree is not None and not scope_path_exists(tree, path):
                     raise Refused("referee allowed path does not exist: " + path)
             req = impl.get("referee_request") or {}
+            amended = None
+            if decision != "park" and out.get("criteria") is not None:
+                amended = list(criteria(out["criteria"]).values())
+                m["done_criteria"] = amended
+                # Old proofs and executed records described the previous criterion text; clear them so the
+                # resumed check-build/protection proves and executes the amended contract.
+                impl["guards"] = []
+                impl["guard_proofs"] = []
+                impl["guard_rejections"] = []
+                impl.pop("criterion_records", None)
+                impl.setdefault("criteria_amendments", []).append({
+                    "round": req.get("round"), "root_cause": root_cause, "instruction": instruction,
+                    "at": task.get("updated")})
             impl.setdefault("referee_history", []).append({
                 "round": req.get("round"), "kind": req.get("kind"), "decision": decision,
                 "root_cause": root_cause, "instruction": instruction, "allowed_paths": paths,
+                "criteria_changed": amended is not None,
                 "request": req.get("reason"), "at": task.get("updated")})
             if decision == "park":
                 impl["referee_request"] = None
-                m["park_reason"] = "referee: " + root_cause + " | " + instruction
-                return None
+                resume = (req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee"
+                          else "implement")
+                question = (f"Referee requests an operator decision for {task.get('id')}. Needed input: "
+                            f"{instruction[:900]}. Root cause: {root_cause[:700]}. Resume cursor: {resume}. "
+                            "Approve with the needed input to resume this step, or deny to park the task.")
+                return self.open_operator_gate(task, m, question, resume)
             if decision == "allow_exception" and paths:
                 allowed = {touchpoint_path(p) for p in m.get("touchpoints") or []}
                 m["touchpoints"] = sorted(allowed | set(paths))
@@ -2284,8 +2631,10 @@ class Worker:
                                          "decision": decision, "paths": paths}
             impl["referee_request"] = None
             resume = req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee" else "implement"
+            if amended is not None:
+                resume = "check-build"
             self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
-                     allowed_paths=paths)
+                     allowed_paths=paths, criteria_changed=amended is not None)
             return resume
         if step == "related-tasks":
             related = out.get("related") or []
@@ -2293,6 +2642,13 @@ class Worker:
             impl["related"] = related
             return "protect-tests"
         if step == "protect-tests":
+            # Guard shape: {criterion, path, case, wrong_change}; wrong_change names the sensor, and an exact
+            # mutation is optional fast path only, so no preimage is transcribed.
+            expansions = parse_scope_expansion(out)
+            expanded_paths = {entry["path"] for entry in expansions}
+            declared_before = {touchpoint_path(str(t)) for t in m.get("touchpoints") or []}
+            touchpoints_before = list(m.get("touchpoints") or [])
+            expansion_records_before = list(impl.get("scope_expansions") or [])
             verdict = verdict_of(out.get("verdict"))
             need(verdict in ("protected", "protected-after-additions", "unprotected-with-reasons"),
                  "unknown protection verdict")
@@ -2302,21 +2658,40 @@ class Worker:
                 question = ("Protection reports a touchpoint cannot be guarded for %s: %s. Provide a guard "
                             "strategy or accept the risk; the worktree and branch are preserved."
                             % (task["id"], evidence[:700]))
-                return self.open_guard_gate(task, m, question, "protect-tests")
-            edits, guards = out.get("edits") or [], out.get("guards") or []
+                return self.escalate_to_referee(task, m, kind="unprotected_criteria",
+                                                reason=evidence, resume="protect-tests", question=question)
+            edits, guards = optional_edits(out) or [], out.get("guards") or []
+            if not isinstance(edits, list):
+                return self.repair_guard(task, m, "edits must be an array", nxt="protect-tests")
             done = m.get("done_criteria") or []
             guards = [dict(g, criterion=canonical_guard_criterion(g.get("criterion"), done))
                       if isinstance(g, dict) else g for g in guards]
             verdict = normalized_verdict(verdict, edits)
             if edits:
                 guard_edits(edits)
+                if tree is not None:
+                    for edit in edits:
+                        path = touchpoint_path(str(edit.get("path") or ""))
+                        if ((Path(tree) / path).exists() and path not in declared_before
+                                and path not in expanded_paths):
+                            return self.repair_guard(
+                                task, m,
+                                "editing existing test %s requires a scope_expansion entry naming the path and "
+                                "reason; protected tests and pins may only change under a documented expansion"
+                                % path, nxt="protect-tests")
+                added = apply_scope_expansion(task, m, expansions, "protect-tests")
+                if added:
+                    self.log("implement.scope_expanded", issue=task["id"], step="protect-tests", paths=added)
                 before = self.git(tree, "rev-parse", "HEAD")
                 try:
                     self.write(tree, edits)
                 except Refused as exc:
+                    m["touchpoints"] = touchpoints_before
+                    impl["scope_expansions"] = expansion_records_before
                     return self.repair_guard(task, m, "the guard edit did not apply: " + str(exc),
                                              nxt="protect-tests")
-                self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
+                self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True),
+                            paths=[e.get("path") for e in edits])
                 report = self.run_checks(tree)
                 if report["passed"] or guard_only_failures(report, guards):
                     impl["last_check"] = report
@@ -2333,8 +2708,11 @@ class Worker:
                         self.log("implement.guard_pending", issue=task["id"], reason=impl["guard_pending"])
                 else:
                     # The verifier's added test is wrong; discard it rather than leave a red sensor. The test
-                    # is protection-owned, so this is a test-repair turn, not an item correction.
+                    # is protection-owned, so this is a test-repair turn, not an item correction. The scope
+                    # expansion declared for that discarded edit is rolled back with it.
                     self.git(tree, "reset", "--hard", before)
+                    m["touchpoints"] = touchpoints_before
+                    impl["scope_expansions"] = expansion_records_before
                     impl["guard_failure"] = self.diagnostics(report)
                     self.log("implement.guard_discarded", issue=task["id"], reason=impl["guard_failure"])
                     return self.repair_guard(task, m,
@@ -2379,7 +2757,9 @@ class Worker:
             impl["last_correction"] = None
             return "implement"
         if step == "implement":
-            edits = out.get("edits") or []
+            expansions = parse_scope_expansion(out)
+            expanded_paths = {entry["path"] for entry in expansions}
+            edits = optional_edits(out) or []
             if not edits:
                 problem = implement_acknowledgement_problem(m, out, tree)
                 if problem:
@@ -2437,7 +2817,7 @@ class Worker:
                                                      "(same touchpoints, <=2 observations, <=50 lines or 10% "
                                                      "of the task diff); leave it in file memory")
                     edits = [*edits, *drive_edits]
-            allowed = {touchpoint_path(t) for t in m.get("touchpoints", [])}
+            allowed = {touchpoint_path(t) for t in m.get("touchpoints", [])} | expanded_paths
             outside = [e.get("path") for e in edits
                        if not edit_in_scope(str(e.get("path") or ""), allowed, tree)]
             if outside:
@@ -2462,11 +2842,20 @@ class Worker:
                 # validator already asked once in the still-open session; if it still cannot apply, the
                 # caller classifies this as output-contract and retries without charging the item budget.
                 raise Refused("the proposed edit did not apply: " + str(exc)) from exc
+            added = apply_scope_expansion(task, m, expansions, "implement")
+            if added:
+                self.log("implement.scope_expanded", issue=task["id"], step="implement", paths=added)
             # A corrective round changes the work, not the history: amend this task's implement commit (the
             # tip, since check-build commits nothing) instead of piling up identical commits on the branch.
-            amend = impl.get("implement_head") is not None and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
+            # Amend only an unpublished implement commit. Once the branch/PR head has been published, amending
+            # it would rewrite remote history and the plain fast-forward push would rightly reject it.
+            published_head = (impl.get("pull_request") or {}).get("head")
+            amend = (impl.get("implement_head") is not None
+                     and self.git(tree, "rev-parse", "HEAD") == impl["implement_head"]
+                     and published_head != impl["implement_head"])
             impl["implement_head"] = impl["head"] = self.commit(
-                tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend)
+                tree, self.commit_subject(task, m), self.commit_body(task, m), amend=amend,
+                paths=[e.get("path") for e in edits])
             if drive_ids and hasattr(self.store, "memory_put") and hasattr(self.store, "memory_keys"):
                 remove_file_observation_ids(self.store, drive_ids)
             if isinstance(out.get("resolved"), dict):
@@ -2482,6 +2871,26 @@ class Worker:
             # otherwise show main's own test edits as "touched". The protection commit (recorded going forward)
             # is exact; the implement commit's parent is the fallback for a task that predates that record.
             head = impl.get("implement_head")
+            stored = impl.get("criterion_records")
+            if not isinstance(stored, dict):
+                stored = {}
+            if stored.get("head") and head:
+                # A candidate whose criterion records were executed at another head is not accepted: the run
+                # says nothing about this revision, so rework instead of letting the gate read it as evidence.
+                # The candidate head is the current tree HEAD: a protection commit after the implement commit
+                # (guard repair) moves HEAD without changing implement_head, and check-build ran at that HEAD.
+                candidate = impl.get("head") or head
+                git_fn = getattr(self, "git", None)
+                if callable(git_fn):
+                    try:
+                        candidate = git_fn(tree, "rev-parse", "HEAD") or candidate
+                    except Refused:
+                        pass
+                if stored["head"] != candidate:
+                    return self.correct(task, m, "the stored criterion records were executed at %s, not at the "
+                                                 "candidate head %s; re-run check-build on this head"
+                                        % (stored["head"], candidate))
+            records = stored.get("records") or {}
             boundary = self.integrity_boundary(task, tree, impl, head)
             declared = {touchpoint_path(t) for t in m.get("touchpoints", [])}
             computed = self.test_integrity(tree, boundary, head, declared)
@@ -2553,8 +2962,11 @@ class Worker:
             if self.request_referee(task, m, {"kind": "correction_limit", "reason": full[:1500],
                                                "resume": nxt}):
                 return "referee"
-            m["park_reason"] = full
-            return None
+            question = (f"Correction limit {limit} reached and the referee already answered essentially this "
+                        f"same question without progress for {task.get('id')}. Resume cursor: {nxt}. "
+                        f"Last failure: {full[:900]}. Approve with operator direction to resume this step, "
+                        "or deny to park the task.")
+            return self.open_operator_gate(task, m, question, nxt)
         return nxt
 
     def repair_guard(self, task, m, reason, *, nxt="protect-tests"):
@@ -2576,31 +2988,38 @@ class Worker:
             "next": str(nxt), "reason": str(reason)[:1500], "state": state}).encode("utf-8")).hexdigest()
         seen = list(impl.get("guard_repair_seen") or [])
         if signature in seen:
-            question = ("Guard/test repair made no progress for %s; a human must decide. Resume cursor: %s. "
+            question = ("Guard/test repair made no progress for %s; the referee must decide. Resume cursor: %s. "
                         "Last failure: %s" % (task.get("id"), nxt, str(reason)[:400]))
-            return self.open_guard_gate(task, m, question, nxt)
+            return self.escalate_to_referee(task, m, kind="guard_repair_stalled", reason=reason, resume=nxt,
+                                            question=question)
         impl["guard_repair_seen"] = [*seen, signature][-50:]
         impl["last_correction"] = str(reason)[:1500]
         log = getattr(self, "log", None) or (lambda *a, **k: None)
         log("implement.guard_repair", issue=task.get("id"), next=nxt, reason=str(reason)[:500])
         return nxt
 
-    def open_guard_gate(self, task, m, question, resume):
-        """Open a human decision gate for a stuck guard/test repair, preserving all work in place."""
+    def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE):
+        """Open a human decision gate when automation needs operator input, preserving branch and worktree."""
         from .decisions import open_decision
-        if resume not in CURSORS or resume == "worktree":
-            resume = "protect-tests"
+        if resume not in CURSORS or resume in ("worktree", "referee"):
+            resume = "implement"
         policy = {"owner": self.op.get("owner") or "operator", "gate_seconds": 7 * 86400}
         store = getattr(self, "store", None)
         if store is not None and hasattr(store, "manual_gate") and hasattr(store, "gates_for"):
-            open_decision(store, task, task.get("id") or "guard", question, policy, QUEUE, resume)
+            open_decision(store, task, task.get("id") or "operator", question, policy, queue, resume)
         else:
             # Lightweight test doubles without the gate store still get the durable decision shape.
             m["decision"] = {"id": None, "state": "waiting", "owner": policy["owner"], "question": question,
-                             "queue": QUEUE, "resume": resume, "answer": None, "actor": None}
+                             "queue": queue, "resume": resume, "answer": None, "actor": None}
         log = getattr(self, "log", None) or (lambda *a, **k: None)
-        log("implement.guard_gate", issue=task.get("id"), resume=resume, reason=question[:400])
+        log("implement.operator_gate", issue=task.get("id"), resume=resume, reason=question[:400])
         return "human-gate"
+
+    def open_guard_gate(self, task, m, question, resume):
+        """Open a human decision gate for a stuck guard/test repair, preserving all work in place."""
+        if resume not in CURSORS or resume == "worktree":
+            resume = "protect-tests"
+        return self.open_operator_gate(task, m, question, resume)
 
     @staticmethod
     def known_case(case, inventory):
@@ -2661,7 +3080,7 @@ class Worker:
                           for line in (check.get("diagnostics") or []))
         return bool(re.search(r"\b(NameError|SyntaxError|IndentationError|ImportError)\b", joined))
 
-    def verification_failures(self, out):
+    def verification_failures(self, out, records=None):
         """An explicit, actionable summary of what verify-done did not pass — each non-pass criterion with its
         own evidence — for the corrective round or the operator, never a fixed string."""
         parts = []
@@ -2672,15 +3091,20 @@ class Worker:
             if isinstance(c, dict) and c.get("verdict") != "pass":
                 parts.append("%s %s: %s" % (c.get("id"), c.get("verdict"),
                                             " ".join(str(c.get("evidence") or "").split())[:500]))
+        for c, record in contradicted_records(out, records):
+            parts.append("%s %s contradicted by the executed criterion run: exit %s: %s"
+                         % (c.get("id"), c.get("verdict"), record.get("exit"),
+                            " ".join(str(record.get("command") or "no command").split())[:300]))
         return "verify-done failed: " + " | ".join(parts) if parts else "verify-done failed"
 
-    def verification_unverifiable(self, out):
+    def verification_unverifiable(self, out, records=None):
         """True when verify-done did not pass but nothing failed — only evidence was missing. The implementer
         cannot make that change, so it goes to a person instead of another corrective round."""
         criteria_ = [c for c in out.get("criteria", []) if isinstance(c, dict)]
         return (out.get("integrity") == "sensors-intact"
                 and all(c.get("verdict") != "fail" for c in criteria_)
-                and any(c.get("verdict") == "unverifiable" for c in criteria_))
+                and any(c.get("verdict") == "unverifiable" for c in criteria_)
+                and not contradicted_records(out, records))
 
     # --- review and pull request ---------------------------------------------------------
     def prepare_review(self, task, m, tree):
@@ -2698,11 +3122,9 @@ class Worker:
         branch = m["impl"]["branch"]
         # The worker runs in a user namespace where root-owned ssh_config.d fragments look mis-owned and
         # OpenSSH refuses them; -F /dev/null reads no user/system ssh_config and still uses the default key.
-        # A rework or polish amends the implement commit, so the branch is re-pushed under the shared lease
-        # helper: explicit expect sha when the remote holds the branch, plain push with -u when it does not,
-        # never a blind force.
-        # The refspec stays the branch name: that is the argv the initial open has always pushed, and changing it
-        # under the move to the shared lease helper would rewrite a caller-visible push for no gain.
+        # Publishing is always a plain fast-forward push (never --force or --force-with-lease): a remote
+        # head that moved is refused so another actor's commits are never overwritten.
+        # The refspec stays the branch name: that is the argv the initial open has always pushed.
         self.publish_branch(tree, branch, tracking=True, source=str(branch))
         info = dict(branch=branch, head=head, base=m["impl"]["base"], opened=False)
         remote, token = self.remote(), self.forge_token()
@@ -2818,8 +3240,43 @@ class Worker:
         if not (remote and token):
             return
         api = forge.api_base(remote)
-        forge.close(api, token, number, "Sofa abandoned this task: " + str(task.get("id") or ""))
+        headers = {"Authorization": "token " + token, "Accept": "application/json"}
+        reason = str(m.get("park_reason") or ("Sofa abandoned this task: " + str(task.get("id") or "")))
+        body = park_comment(reason)
+        if pr.get("park_comment") != body and self.comment_park_reason(api, headers, number, body):
+            pr["park_comment"] = body
+        forge.local_json(api + "/pulls/%s" % number, headers, {"state": "closed"}, 30, method="PATCH")
         pr["abandoned"] = True
+
+    def comment_park_reason(self, api, headers, number, body):
+        """Post the park reason on the pull request; a refusal here never blocks the close.
+
+        The first version of the park path propagated a refused comment POST before the close PATCH, so an
+        abandoned pull request stayed open with no explanation even though the close would have succeeded, and
+        an unescaped body rendered forge-note markup. The close is the authoritative state change, so every
+        forge refusal here is logged and swallowed; the caller records the body it posted, so a later park of the same
+        task does not repeat the comment.
+        """
+        try:
+            forge.local_json(api + "/issues/%s/comments" % number, headers, {"body": body}, 30)
+            return True
+        except Refused as exc:
+            # The module's own refusal channel: a forge that refuses the explanation is no reason to leave the
+            # pull request open, so the refusal is recorded and the authoritative close below still runs.
+            self.park_comment_failed(number, exc)
+        except _READ_ERRORS as exc:
+            # The transport channel: urllib's HTTPError is an OSError and an undecodable reply is the same class
+            # of failure. Both caught forms are pinned - a caller catch outside Worker.git may name only Refused
+            # or one of this module's error tuples (tests/sofa/test_implement_git_catch_pin.py), never raw OSError,
+            # because a spelled OSError widens the git refusal catch that sensor keeps narrow.
+            self.park_comment_failed(number, exc)
+        return False
+
+    def park_comment_failed(self, number, exc):
+        """Record a refused park comment; a Worker built without a step log stays silent."""
+        log = getattr(self, "log", None)
+        if callable(log):
+            log("implement.park_comment_failed", number=number, error=str(exc)[:200])
 
     def resume_pull_request(self, m):
         """Reopen an abandoned pull request and clear its marker, once."""
@@ -2882,7 +3339,8 @@ class Worker:
         except Refused as exc:
             return self.reproduce_problem(task, m, tree, before, run, output,
                                           "the proposed test edit did not apply: " + str(exc))
-        self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True))
+        self.commit(tree, self.commit_subject(task, m, protect=True), self.commit_body(task, m, protect=True),
+                    paths=[e.get("path") for e in edits])
         new_cases = sorted(set(self.test_inventory(tree)) - before_cases)
         after = self.run_checks(tree)
         impl["last_check"] = after
@@ -2979,6 +3437,7 @@ class Worker:
         if parked or nxt is None:
             m["next_step"] = "parked"
             add = {"sofa:q-failed-work"}
+            self.abandon_pull_request(task, m)
         elif nxt == "human-gate":
             m["next_step"] = "human-gate"
             add = {"sofa:waiting"}
