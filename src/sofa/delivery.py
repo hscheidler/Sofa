@@ -9,6 +9,7 @@ import subprocess
 import sys
 import uuid
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
@@ -356,6 +357,48 @@ def check_verification(output, defined, records=None):
             and all(r["verdict"] == "pass" and r["id"] not in contradicted for r in rows))
 
 
+def criterion_failures(output, records=None):
+    """Every non-pass criterion, every pass an executed record contradicts, and a touched-integrity warning.
+
+    A reply whose integrity is not ``sensors-intact`` also carries the do-not-edit-the-acceptance-tests clause,
+    so the reason names the integrity problem as well as each criterion's own evidence. A fixed "unmet
+    criterion" sentence gave the implementer nothing to act on; the verifier's own evidence is
+    what the next turn or the operator needs (implement.Worker.verification_failures keeps the same shape). A
+    contradicted pass carries no non-pass row, so without the stored ``records`` the reason for exactly the case
+    this change exists to catch collapsed to "no criterion verdict" — no id, no run behind it.
+    """
+    parts = []
+    integrity = output.get("integrity")
+    if integrity and integrity != "sensors-intact":
+        parts.append("test integrity is " + str(integrity) + ": do not edit the acceptance tests")
+    records = records or {}
+    for row in output.get("criteria") or []:
+        if not isinstance(row, dict):
+            continue
+        if row.get("verdict") != "pass":
+            parts.append("%s %s: %s" % (row.get("id"), row.get("verdict"),
+                                        " ".join(str(row.get("evidence") or "").split())[:400]))
+            continue
+        rec = records.get(row.get("id")) or {}
+        if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
+            parts.append("%s pass contradicted by its executed record: status %s, exit %s, %s"
+                         % (row.get("id"), rec.get("status"), rec.get("exit"),
+                            " ".join(str(rec.get("reason") or rec.get("command") or "").split())[:200]))
+    return " | ".join(parts) or "no criterion verdict"
+
+
+def verification_unverifiable(output):
+    """True when verify-done did not pass but nothing failed — only evidence was missing.
+
+    The implementer cannot produce evidence no step can gather, so that reply parks for a person instead of
+    spending a corrective round (implement.py:1242 applies the same rule on the other path).
+    """
+    rows = [r for r in output.get("criteria") or [] if isinstance(r, dict)]
+    return (output.get("integrity") == "sensors-intact" and bool(rows)
+            and all(r.get("verdict") != "fail" for r in rows)
+            and any(r.get("verdict") == "unverifiable" for r in rows))
+
+
 def inventory(report):
     return {c.findtext("Name") for c in ET.parse(Path(report["directory"]) / "unit-inventory.xml").getroot()}
 
@@ -387,7 +430,11 @@ def prove_guards(tree, head, guards, scope, base_check, **options):
                  and rows[-1].get("guard_probe", {}).get("counts") == {"total": 1, "failed": 1}
                  and rows[-1]["guard_probe"]["exit"] not in (0, 124, 137),
                  "mutation did not demonstrate a failing guard: " + str(log))
-            proofs.append(dict(criterion=guard["criterion"], case=name, mutation=mutant, report=proof["directory"]))
+            # The head the proof executed at rides its record: a later round reads which revision a guard
+            # was proven against instead of assuming the candidate it is reviewing now. Head is part of the
+            # construction itself, so no proof can be appended without the revision it executed at.
+            proofs.append(dict(criterion=guard["criterion"], case=name, mutation=mutant,
+                               report=proof["directory"], head=head))
         finally:
             git(tree.parent / "repo.git", "worktree", "remove", str(scratch))
     return proofs
@@ -410,6 +457,38 @@ def worsened(previous, findings):
     return bool(previous and findings
                 and max(sev_rank(f["severity"]) for f in findings.values())
                 > max(sev_rank(f["severity"]) for f in previous))
+
+
+# The label a stored entry with no usable head reads as. Never the current candidate head: a prior round's
+# revision is what tells rework whether the demand is already met, so a borrowed head would make an old
+# finding look new and the loop would never converge.
+UNKNOWN_HEAD = "unknown"
+
+
+def stored_head(row):
+    """The revision a stored entry recorded, or ``UNKNOWN_HEAD`` when it carries no usable label.
+
+    A blank or non-text label is not a revision: reading one as a head would let a malformed row claim a
+    candidate it never ran against, which is the exact confusion the label exists to prevent. A label is
+    returned stripped, so a whitespace-padded head still reads as the revision it names.
+    """
+    head = row.get("head") if isinstance(row, Mapping) else None
+    return head.strip() if isinstance(head, str) and head.strip() else UNKNOWN_HEAD
+
+
+def labelled(rows):
+    """Carry each stored entry's recorded head; an entry written before the label existed reads as unknown.
+
+    Never substitute the current head: a prior finding's revision is what tells a rework round whether the
+    demanded change is already in this candidate, and a borrowed head would make an old finding look new.
+    """
+    # A stored row that is not a mapping (a truncated or hand-edited record) reads as unknown head instead of
+    # crashing the delivery loop: the finding still reaches the reader, which is the point of the label. A
+    # stored container that is not a mapping is refused by name, never replaced with an empty label set, so a
+    # malformed persisted field cannot hide every prior finding from the next round.
+    need(isinstance(rows, Mapping), "stored findings are not a mapping")
+    return {key: (dict(row, head=stored_head(row)) if isinstance(row, Mapping)
+                   else dict(head=UNKNOWN_HEAD)) for key, row in rows.items()}
 
 
 def review_result(reports, perspectives, *, clean_lgtm=True):
@@ -670,9 +749,14 @@ class Delivery:
         base, head = d["base"], d["head"]
         clean(tree, head)
         files = files_at(tree, head)
+        # The executed criterion records carry the head that ran them: a map bound to another revision
+        # describes a run this candidate never had. Forwarding the records into the gate is what lets a
+        # pass an executed nonzero exit contradicts be refused here instead of merged.
+        records = d.get("criterion_records") or {}
         need(base != head and d.get("proofs") and {g["criterion"] for g in d["proofs"]} == set(criteria(m["done_criteria"]))
              and d["review"]["verdict"] == "LGTM" and d["review"]["head"] == head
-             and d["verification"]["head"] == head and check_verification(d["verification"], criteria(m["done_criteria"]))
+             and d["verification"]["head"] == head and records.get("head") == head
+             and check_verification(d["verification"], criteria(m["done_criteria"]), records.get("records"))
              and all(files.get(p) == blob for p, blob in d["protected"].items()),
              "missing independent verification, protected sensor or LGTM on this candidate")
         need(review_result(d["review"]["reports"], d["perspectives"])[0] == "LGTM", "missing required review")
@@ -730,6 +814,14 @@ class Delivery:
         task = self.store.issue(iid)
         m = task["metadata"]["sofa"]
         step, d = m["next_step"], m["delivery"]
+        # Carry the recorded head on every stored finding before any prompt is built; a row written before
+        # the label existed reads as unknown, never as the candidate head this round is reviewing.
+        if d.get("open_findings"):
+            d["open_findings"] = labelled(d["open_findings"])
+        # The stored review snapshot carries the same labels; an entry written before the label existed
+        # reads as unknown here too, so a resumed blocked review never borrows the candidate head.
+        if d.get("review", {}).get("findings"):
+            d["review"]["findings"] = labelled(d["review"]["findings"])
         need(d["version"] == self.version and d["inputs"] == digest(
             [m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]]), "delivery inputs or policy changed")
         if step == "closed-successful":
@@ -761,6 +853,7 @@ class Delivery:
         scope = m["touchpoints"]
         context = dict(task=iid, description=task["description"], criteria=m["done_criteria"], base=d["base"],
                        head=head, assessment=m["assessment"], touchpoints=scope, round=d["round"],
+                       scope_expansions=(m.get("impl") or {}).get("scope_expansions") or [],
                        relationships=m["required_links"], previous=d["history"][-4:],
                        diff=git(tree, "diff", "--no-ext-diff", d["base"], head))
         context["sources"] = {p: git(tree, "cat-file", "blob", blobs[p][1]) for p in
@@ -852,9 +945,19 @@ class Delivery:
             nxt = "implement"
         elif step == "implement":
             context.update(guards=d["guards"], related=d["related"], findings=d.get("open_findings", {}))
+            # Label at the point of use too: the implementer reads each prior finding's own recorded
+            # revision, never the candidate head this round compares against. The packet line above stays
+            # byte-identical to the one the review guards pin; the label is applied to the built packet.
+            context["findings"] = labelled(context["findings"])
             out = invoke(step)
-            edits = seq(out["edits"], "edits", empty=True)
+            edits = seq(optional_edits(out), "edits", empty=True)
+            expansions = parse_scope_expansion(out)
             if edits:
+                if expansions:
+                    apply_scope_expansion(task, m, d, expansions, "implement")
+                    scope = m["touchpoints"]
+                    context["touchpoints"] = scope
+                    context["scope_expansions"] = (m.get("impl") or {}).get("scope_expansions") or []
                 d["head"] = commit_edits(tree, head, edits, scope)
             else:
                 # The contract allows an empty reply, but only as a cited no-op. Hold it to the same evidence
@@ -875,13 +978,40 @@ class Delivery:
                           "failed build or incomplete unit inventory: " + result["directory"])
                 self.correct(task, step, reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
+            # The configured checks passed, so the executable criteria are run at this same revision: their
+            # records let verify-done's gate catch a verdict that contradicts what actually ran, and are bound
+            # to the head that ran them. A criterion that cannot run is recorded not-run, never a pass, and no
+            # criterion is run at all when the checks failed above.
+            # Resolved at call time through ``checks`` on purpose: the conformance cases patch
+            # ``checks.run_criteria``, while the module-level ``run_checks`` name is patched on this module.
+            # Hoisting this import would silently change which call those tests intercept.
+            from .checks import run_criteria
+            executable = [c for c in m["done_criteria"] if isinstance(c, dict)]
+            rows = run_criteria(tree, executable, timeout=self.bundles["implement"]["timeout"])
+            d["criterion_records"] = {"head": head, "records": {r["id"]: r for r in rows}}
             nxt = "verify-done"
         elif step == "verify-done":
-            context.update(checks=d["precheck"], guards=d["guards"])
+            # The records check-build stored are the run behind each verdict: a pass (or unverifiable) over an
+            # executed record with a nonzero exit is contradicted, never accepted as done.
+            records = (d.get("criterion_records") or {}).get("records")
+            if (d.get("criterion_records") or {}).get("head") != head:
+                # Records bound to another revision describe a run that is not this head. Treat them as the
+                # absent records a caller with no run holds, so a stale cross-check never decides this revision.
+                records = None
+            context.update(checks=d["precheck"], guards=d["guards"], criterion_records=records)
             out = invoke(step)
             d["verification"] = dict(out, head=head)
-            if not check_verification(out, defined):
-                self.correct(task, step, "unmet criterion or test integrity")
+            if not check_verification(out, defined, records=records):
+                reason = criterion_failures(out, records)
+                if verification_unverifiable(out):
+                    # Nothing failed; the verifier could not obtain evidence. That is not a change the
+                    # implementer can make, so it parks for a person instead of a blind corrective round —
+                    # and it is never a Refused, which would fail the step instead of the criterion.
+                    m.update(next_step="parked", park_reason="verify-done unverifiable: " + reason)
+                    persist(self.store, task, actor=self.actor, remove=cursor_labels(task),
+                            add=["sofa:q-failed-work"])
+                    return "parked"
+                self.correct(task, step, "unmet criterion or test integrity: " + reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             nxt = "verify-quality"
         elif step == "verify-quality":
@@ -903,6 +1033,11 @@ class Delivery:
             reports = {}
             context.update(verification=d["verification"], checks=d["precheck"], previous_findings=d.get("open_findings", {}),
                            permissions="read-only", tokens=self.bundles[step]["tokens"])
+            # Same rule for the reviewers' previous_findings packet: an unlabelled or blank stored row reads
+            # as unknown head, so no reviewer is told a prior demand was made against this candidate. The
+            # packet line above stays byte-identical to the one the review-delta guards pin; the label is
+            # applied to the built packet, after it, never inline.
+            context["previous_findings"] = labelled(context["previous_findings"])
             # A rework review must see what changed since the last review, not only the cumulative base->head
             # diff. A correction pops ``review`` from ``d``, so the last adversarial-review entry in ``history``
             # is the fallback source of the reviewed head; round 0 has neither and gets no fabricated delta.
@@ -929,6 +1064,9 @@ class Delivery:
                 context["assigned_perspective"] = p
                 reports[p] = invoke(step, perspective=p, reviewer=i % d["reviewers"])
             verdict, findings = review_result(reports, d["perspectives"])
+            # Each stored finding carries the head its reviewer executed at; the aggregate signature is
+            # computed without the label, so a restated finding still lands on its original signature.
+            findings = {key: dict(f, head=head) for key, f in findings.items()}
             stats = git(tree, "diff", "--numstat", "--no-renames", d["base"], head).splitlines()
             size = sum(int(n) for line in stats for n in line.split("\t")[:2] if n.isdigit())
             required = d["gate"] or any(r["change_risk"] in ("high", "extreme") for r in reports.values())
