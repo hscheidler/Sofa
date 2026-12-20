@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "id": "sofa-z2srvacy4ffd4lol",
+  "rev": 10,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-20T05:47:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "82e041d1ee427a02d76087a7e8a33b362fb23ff9a62dab15cc85d6b5d7984e01"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:HUMAN_FACING, EDIT_SURFACE, answer_schema, result, _delivery_result, validate_step, bundle_for_step",
+        "finding_key": "runner-step-registry"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:HUMAN_FACING, EDIT_SURFACE, answer_schema, result, _delivery_result, validate_step, bundle_for_step",
+        "finding_key": "runner-step-registry",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Adding or changing one step requires coordinated edits in at least six disjoint places, and the schema, prompt, validation, and result paths can disagree.",
+        "expected": "A single StepSpec registry (name, human-facing, edit-surface, delivery mode, schema keys, contract, prompt extras) consumed by schema, bundle, result, and validation.",
+        "evidence": "`HUMAN_FACING = frozenset({'adversarial-review', 'review-prepare'})`; `EDIT_SURFACE = frozenset({'implement', 'merge-conflict'})`; `answer_schema` has a `step_keys` dict keyed by many step names; `result` hardcodes `step == 'separate-defects'`; `_delivery_result` hardcodes `implement` and `adversarial-review`; `bundle_for_step` computes `unrated = ('dedupe', 'scope-check')` and delivery mode separately.",
+        "sensor": "Add a table-driven test over the registry asserting answer_schema, bundle_for_step, validate_step, and result agree for every step; run `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_planning`.",
+        "suggested_change": "Define StepSpec/StepRegistry and replace step-name literals and per-step branches with lookups.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "src/sofa/planning.py",
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/runner.py:HUMAN_FACING, EDIT_SURFACE, answer_schema, result, _delivery_result, validate_step, bundle_for_step",
+        "expected": "A single StepSpec registry (name, human-facing, edit-surface, delivery mode, schema keys, contract, prompt extras) consumed by schema, bundle, result, and validation.",
+        "observed": "Adding or changing one step requires coordinated edits in at least six disjoint places, and the schema, prompt, validation, and result paths can disagree.",
+        "command": "Add a table-driven test over the registry asserting answer_schema, bundle_for_step, validate_step, and result agree for every step; run `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_planning`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Step names and their properties are spread across HUMAN_FACING, EDIT_SURFACE, answer_schema's step_keys, result's separate-defects branch, _delivery_result's implement/adversarial-review branches, validate_step's edit-surface check, and bundle_for_step's delivery/unrated literals."
+      },
+      "duplicate_sources": {
+        "sofa-of3lo5omvmayn434": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:HUMAN_FACING, EDIT_SURFACE, answer_schema.step_keys, result, _delivery_result, validate_step, bundle_for_step\nObserved: A step's full contract must be reconstructed from six-plus places across the module.\nExpected: One table/descriptor maps each step to its surface, ratings, schema and delivery behaviour; callers read it.\nEvidence: `HUMAN_FACING = frozenset({\"adversarial-review\", \"review-prepare\"})`, `EDIT_SURFACE = frozenset({\"implement\", \"merge-conflict\"})`, `unrated = (\"dedupe\", \"scope-check\")`, `step_keys = {...}` dict, `if step == \"separate-defects\"`, `if bundle.get(\"delivery\")`, `bundle[\"step\"] in EDIT_SURFACE`.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: `grep -c '\"separate-defects\"\\|\"adversarial-review\"\\|\"implement\"' src/sofa/runner.py` before/after a table-driven refactor; add a test asserting every step in the process graph has exactly one descriptor entry.\nAffected paths: src/sofa/runner.py, src/sofa/planning.py, src/sofa/delivery.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe properties of a single step (human-facing?, edit surface?, rated?, delivery?, class vocabulary?, schema keys?) are rebuilt from separate literals and branches: `HUMAN_FACING`, `EDIT_SURFACE`, `unrated`, the `answer_schema` `step_keys` dict, `result`'s `step == \"separate-defects\"`, `_delivery_result`'s `step == \"implement\"`/`\"adversarial-review\"`, `validate_step`'s `EDIT_SURFACE` test and `bundle_for_step`'s delivery/`unrated` checks. Adding or renaming a step requires editing six or more disjoint places with no compile-time guard.\nFinding key: runner-step-taxonomy-scatter",
+        "sofa-3xpdvjf3mkb5ewqj": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:result (delivery branch) vs bundle_for_step / dispatch candidate projection\nObserved: The delivery validators are gated on an out-of-band key that the documented producer never emits; the contract is invisible from the bundle's own shape.\nExpected: The step's process/step determines delivery mode at exactly one site; `result`, `bundle_for_step` and `dispatch` agree on that discriminator.\nEvidence: `if bundle.get(\"delivery\"): return _delivery_result(value, step)`; `bundle_for_step` returns `{... **({...} if delivery else {}) ...}` with no `\"delivery\"` key; dispatch projects candidates with an explicit key list (`queue, step, process, next, version, skill, ...`) that omits `delivery`.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Test that `freeze(..., process=\"implement\", step=\"implement\")`-shaped bundle makes `result` route through `_delivery_result` (a malformed `edits` list raises), and a static check that `\"delivery\"` is set where the bundle is built.\nAffected paths: src/sofa/runner.py, tests/sofa/test_runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`result` dispatches to `_delivery_result` on `bundle.get(\"delivery\")`, but `bundle_for_step` computes delivery as a local boolean, only conditionally spreads delivery-only extras, and never puts a `delivery` key in the returned dict; `dispatch`'s candidate projection also omits it. If no external caller sets the key, a delivery step's nested-shape validation (edits/drive_by/guards/criteria) and the adversarial-review LGTM/reject checks never run, so a model's malformed edits list reaches the applier instead of being re-asked. Verify and unify one mode discriminator.\nFinding key: runner-delivery-key-mismatch"
+      },
+      "disposition": "assessed",
+      "evidence": "- Item asks for StepSpec registry, no behavior change. Class refactoring.\n- Verified src/sofa/runner.py: `HUMAN_FACING = frozenset({\"adversarial-review\", \"review-prepare\"})` (line 129), `EDIT_SURFACE = frozenset({\"implement\", \"merge-conflict\"})` (line 438).\n- Verified scatter: `unrated = (\"dedupe\", \"scope-check\")` and contract ternary in bundle_for_step (line ~168-173), `step_keys` dict in answer_schema (line 306), `step == \"separate-defects\"` in result (line 385) and validate_step (line 463), `step == \"implement\"` / `step == \"adversarial-review\"` branches in _delivery_result (lines 542, 553).\n- Also process/step comparisons at runner.py 908, 917, 942.\n- Reporter claim of six-plus disjoint places matches what I read; no observed misbehavior. Behavior-preserving consolidation only.\n- Sensor names tests/sofa/test_runner, test_output_contract, test_planning; tests/sofa listing showed conformance modules (delivery_conformance.py, controller_conformance.py) but listing was truncated, so those test module paths unverified.\n- Duplicate sibling item sofa-of3lo5omvmayn434 (finding key runner-step-taxonomy-scatter) same files; dedup step owns merge.",
+      "step_runs": [
+        "887211463fdf48eda825505e5117c224",
+        "d3c282a83353471783fedf8294796f6d",
+        "c0174eaff8eb4ebbb9dd8b3da0c2ee31"
+      ],
+      "last_step_run": "dced75cb5c794fadabec44b05c85e4b1",
+      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Read src/sofa/runner.py at f80fa52.\n- Scatter confirmed: HUMAN_FACING line 129; EDIT_SURFACE line 438; step_keys dict in answer_schema line 306; `step == \"separate-defects\"` in bundle_for_step line 168, result line 385/396, validate_step line 463; `unrated` line 171; delivery boolean bundle_for_step line 151 vs `bundle.get(\"delivery\")` result line 380; `bundle.get(\"step\") == \"implement\"` answer_schema line 349; _delivery_result branches line 507. Six-plus sites, no StepSpec/StepRegistry anywhere (grep src+tests empty).\n- No behavior bug needed; refactoring item, behavior-preserving.\n- Search: search_issues keyword `runner-step-registry` (8 hits, not truncated), `StepSpec registry step taxonomy centralize HUMAN_FACING EDIT_SURFACE` (8 hits), `runner-step-taxonomy-scatter` (8 hits), `step taxonomy scatter descriptor single table` (8 hits). Window 2592000s, open plus recently closed.\n- Sofa-of3lo5omvmayn434 already closed `duplicates` -> sofa-z2srvacy4ffd4lol; same sites, same StepSpec ask. Not re-merge.\n- Sofa-3xpdvjf3mkb5ewqj already closed `duplicates` -> sofa-z2srvacy4ffd4lol; delivery-key bug, covered as one facet.\n- Sofa-d4c4ohhb7vsr24ne (open, in_progress): typed StepBundle/FrozenProfile for bundle_for_step args. Different root: dict shape and data clump, not step-name scatter. Related, not duplicate.\n- Sofa-ecoucr4vma7avl7l: Refused at bundle boundary. Different fix, different defect. Related.\n- Sofa-jybknwkzdimz7k6n: split runner.py into modules. Larger, different boundary. Distinct.",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-5eknjlop72ungh2b",
+          "sofa-643zwqnffbde64hj",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-auonacxh7ajveprx",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-ec5m3i2d55yszfhv",
+          "sofa-ecoucr4vma7avl7l",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-hvzum2sucbeuitfe",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-riyfvxvfcxb5gjkw",
+          "sofa-sqrhs4zoeobqpfab",
+          "sofa-udn72c2f7jgqrtn6",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-x3m5rklnnsix2ohe",
+          "sofa-yvns7sapbpjzy435",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/runner.py:HUMAN_FACING, EDIT_SURFACE, answer_schema, result, _delivery_result, validate_step, bundle_for_step",
+          "sensor": "Add a table-driven test over the registry asserting answer_schema, bundle_for_step, validate_step, and result agree for every step; run `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_planning`.",
+          "expected": "A single StepSpec registry (name, human-facing, edit-surface, delivery mode, schema keys, contract, prompt extras) consumed by schema, bundle, result, and validation.",
+          "observed": "Adding or changing one step requires coordinated edits in at least six disjoint places, and the schema, prompt, validation, and result paths can disagree.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Step names and their properties are spread across HUMAN_FACING, EDIT_SURFACE, answer_schema's step_keys, result's separate-defects branch, _delivery_result's implement/adversarial-review branches, validate_step's edit-surface check, and bundle_for_step's delivery/unrated literals."
+        }
+      },
+      "assessment": {
+        "basis": "- Read src/sofa/runner.py at HEAD f80fa52; scatter confirmed by grep, item's six-plus-site claim holds and understates it (22 step-name literal matches).\n- Severity from indirect_criteria: minor = 'recurring extra work confined to one component with a known workaround'. Recurring = every step add/rename; workaround = edit six sites by hand. Confirmed in code.\n- major ('repeated defects or blocked changes traced to same multi-caller component') not matched: no defect traced to this scatter is confirmed here. Candidate sofa-3xpdvjf3mkb5ewqj (delivery-key mismatch, closed duplicates into this item) would raise it; reported-only, not verified.\n- Risk medium: several files, one component, behavior-preserving, working tests exist (test_runner.py present). Not low: change spans runner.py plus planning.py and delivery.py, more than one file group. Not high unless coverage of schema/validation agreement is thin - unmeasured; if test_runner does not pin it, raise to high.\n- Rollback after use: git revert restores literals; no on-disk format, no data, no external consumer signature change. Rollback floor does not apply; readily reversible does not lower medium.\n- Cost l: touchpoints src/sofa/runner.py, src/sofa/planning.py, src/sofa/delivery.py plus new table-driven registry test; exceeds 3 touchpoints, tests extended not rewritten, compatible additions consumed by implement.py and project_planner.py.\n- Priority normal (refactoring class default, no stronger match): high local-reasoning and development weight pull up, l cost and medium fix risk pull down. Not urgent/high: no workflow blocked. Not backlog: beneficiary is identified (all runner consumers, three open sibling items).\n- Not not-worth-it: runner value_threshold floor is ledger-median-completed-item (median_cost_usd 0.056554, median_requests 24, sample 791); an l-band item's expected benefit sits far above that overhead.\n- Threshold record: origin quality review names no numeric threshold; implicit 'at least six disjoint places' fired, measured 22 step-name literals in runner.py and 6 step branches in planning.py. Heatmap component score 0.0 provisional, coverage 0.0737, revision f80fa52. No duplication-rate, dependency-cycle, kill-rate or defect-density statistic named this item; those densities are unknown.\n- Boundary: no public API, file format or caller-visible behavior change requested; registry is internal. Indirect work, not the enhancement path.",
+        "change_risk": "medium",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- \"git revert restores HUMAN_FACING/EDIT_SURFACE literals; no data or on-disk format touched\", - \"consumers hold imports by symbol (src/sofa/implement.py:35, src/sofa/project_planner.py:22); revert leaves signatures intact\", - \"recovery evidence: python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_planning must pass post-revert\", - \"residual: none expected; no migration, no coordination\"",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "- local_reasoning: confirmed scatter. src/sofa/runner.py (1155 lines) holds HUMAN_FACING:129, EDIT_SURFACE:438, unrated:171, answer_schema step_keys:306, result separate-defects branches:385,396, validate_step edit-surface test:472 and step test:463, _delivery_result adversarial-review:553, process/step pairs:908,917,942. One table replaces holding 7 sites. src/sofa/planning.py adds step branches at 437,674,847,1006,1010,1246.\n- later_work_cheaper: strong. Adding or renaming a step today touches 6+ runner sites plus planning branches, each a verify round. Registry cuts touchpoints per step change from 7+ to 1.\n- development_weight: high, confirmed. Consumers import runner step machinery: src/sofa/implement.py:35 (answer_schema, bundle_for_step, reserve_classes, result), src/sofa/project_planner.py:22 (same + dispatch), src/sofa/decisions.py:722,754,775 (freeze, publish, dispatch), src/sofa/delivery.py:124,597 (freeze, result). Other open runner items name this component (sofa-nexezlhdk75wqi7f, sofa-d6yzecbteo3xdngq, sofa-ecoucr4vma7avl7l).\n- confusion_cost: medium. Per-step branches drift silently; no compile guard. Reported facet sofa-3xpdvjf3mkb5ewqj (delivery key never emitted by bundle_for_step) is the kind of disagreement this causes; not confirmed as a live defect here.\n- spread: medium-low. Step-name literals are copy-paste bait; grep found 22 matches in runner.py alone, no registry anywhere (grep src+tests empty per dedupe evidence).\n- fix_risk: medium. Behavior-preserving by intent, but no failing test exists to prove preservation; guard is existing suite. tests/sofa/test_runner.py 3272 lines, test_planning.py 881, test_output_contract.py 57 exist; whether they pin per-step schema/validation agreement is unmeasured."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A single StepSpec registry (name, human-facing, edit-surface, delivery mode, schema keys, contract, prompt extras) consumed by schema, bundle, result, and validation.\",\"location\":\"src/sofa/runner.py:HUMAN_FACING, EDIT_SURFACE, answer_schema, result, _delivery_result, validate_step, bundle_for_step\",\"observed\":\"Adding or changing one step requires coordinated edits in at least six disjoint places, and the schema, prompt, validation, and result paths can disagree.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Step names and their properties are spread across HUMAN_FACING, EDIT_SURFACE, answer_schema's step_keys, result's separate-defects branch, _delivery_result's implement/adversarial-review branches, validate_step's edit-surface check, and bundle_for_step's delivery/unrated literals.\",\"sensor\":\"Add a table-driven test over the registry asserting answer_schema, bundle_for_step, validate_step, and result agree for every step; run `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_planning`.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a table-driven test over the registry asserting answer_schema, bundle_for_step, validate_step, and result agree for every step; run `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_planning`.",
+          "expected": "A single StepSpec registry (name, human-facing, edit-surface, delivery mode, schema keys, contract, prompt extras) consumed by schema, bundle, result, and validation. (observed: Adding or changing one step requires coordinated edits in at least six disjoint places, and the schema, prompt, validation, and result paths can disagree.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Centralize step taxonomy and per-step behavior in one registry",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:HUMAN_FACING, EDIT_SURFACE, answer_schema, result, _delivery_result, validate_step, bundle_for_step\nObserved: Adding or changing one step requires coordinated edits in at least six disjoint places, and the schema, prompt, validation, and result paths can disagree.\nExpected: A single StepSpec registry (name, human-facing, edit-surface, delivery mode, schema keys, contract, prompt extras) consumed by schema, bundle, result, and validation.\nEvidence: `HUMAN_FACING = frozenset({'adversarial-review', 'review-prepare'})`; `EDIT_SURFACE = frozenset({'implement', 'merge-conflict'})`; `answer_schema` has a `step_keys` dict keyed by many step names; `result` hardcodes `step == 'separate-defects'`; `_delivery_result` hardcodes `implement` and `adversarial-review`; `bundle_for_step` computes `unrated = ('dedupe', 'scope-check')` and delivery mode separately.\nSuggested change: Define StepSpec/StepRegistry and replace step-name literals and per-step branches with lookups.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Add a table-driven test over the registry asserting answer_schema, bundle_for_step, validate_step, and result agree for every step; run `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_planning`.\nAffected paths: src/sofa/runner.py, src/sofa/planning.py, src/sofa/delivery.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nStep names and their properties are spread across HUMAN_FACING, EDIT_SURFACE, answer_schema's step_keys, result's separate-defects branch, _delivery_result's implement/adversarial-review branches, validate_step's edit-surface check, and bundle_for_step's delivery/unrated literals.\nFinding key: runner-step-registry\n\nPinned intake evidence: {\"expected\":\"A single StepSpec registry (name, human-facing, edit-surface, delivery mode, schema keys, contract, prompt extras) consumed by schema, bundle, result, and validation.\",\"location\":\"src/sofa/runner.py:HUMAN_FACING, EDIT_SURFACE, answer_schema, result, _delivery_result, validate_step, bundle_for_step\",\"observed\":\"Adding or changing one step requires coordinated edits in at least six disjoint places, and the schema, prompt, validation, and result paths can disagree.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Step names and their properties are spread across HUMAN_FACING, EDIT_SURFACE, answer_schema's step_keys, result's separate-defects branch, _delivery_result's implement/adversarial-review branches, validate_step's edit-surface check, and bundle_for_step's delivery/unrated literals.\",\"sensor\":\"Add a table-driven test over the registry asserting answer_schema, bundle_for_step, validate_step, and result agree for every step; run `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_planning`.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/runner.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-59e51ff34df4703ef4ce9ba73ab27048"
+      ]
+    }
+  },
+  "master_sha256": "919e225a852a8b34f9dfe8a729799c0c4e14d4d3d5bdc8594d59a558a3a268fa"
+}

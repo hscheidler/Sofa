@@ -12,6 +12,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .baseline import ANSI, APPLICATION, CHECKS, CRC_CASE, CRC_PATH, allowed_crc_skip, evidence, save
+from .git_guard import forbid_destructive_git
 from .planning import need
 
 
@@ -21,8 +22,13 @@ SHA = re.compile("[a-f0-9]{40}")
 
 
 def git(directory, *args, data=None):
-    return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
-                                    "-C", directory, *args], input=data).decode().rstrip("\n")
+    forbid_destructive_git(args)
+    from contextlib import nullcontext
+    from .git_guard import worktree_admin_lock
+    guard = worktree_admin_lock(directory) if args and str(args[0]) == "worktree" else nullcontext()
+    with guard:
+        return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgSign=false",
+                                        "-C", directory, *args], input=data).decode().rstrip("\n")
 
 
 def initialize(state, checkout, base):

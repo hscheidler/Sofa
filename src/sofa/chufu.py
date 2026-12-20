@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import subprocess
+import sys
 import tempfile
 from collections import Counter
 from pathlib import Path
@@ -25,6 +26,8 @@ from .opencode import run_turn
 from .operator import blockers
 from .planning import need
 from .profile import load_profile, load_yaml
+from . import model_pools
+from .project_config import REGISTRY_READ_ERRORS, registry_document
 from .recovery import Recovery
 from .sandbox import InsideChufu
 
@@ -49,6 +52,23 @@ def check_models(backends):
              "only local host or container model servers are supported")
         result, _ = local_json(base + "/models", {}, None, 10)
         need(model in [r["id"] for r in result["data"]], "local server does not advertise " + model)
+
+
+def pool_local_models():
+    """Local model aliases for the delivery freeze, or None when the registry is unreadable.
+
+    The freeze needs every local alias a pool may route to, not only the implementer's. A registry
+    read that fails is a startup input problem, so the caller falls back to the pre-pool behaviour
+    (the single implementer alias) instead of aborting every container start with a bare traceback.
+    """
+    try:
+        return model_pools.local_ids(registry_document())
+    except REGISTRY_READ_ERRORS as exc:
+        # A narrowed freeze is an operator-visible event, not a silent default: the controller's
+        # registry reader logs planner.providers_unavailable for the same failure family.
+        print(f"chufu.registry_unavailable: {exc}; delivery freeze falls back to the implementer alias",
+              file=sys.stderr, flush=True)
+        return None
 
 
 def deployments(bindings):
@@ -162,10 +182,15 @@ def main():
         owner, planner = a.owner, settings["strata_model"]
         backends = {planner: a.planner_base, a.implementer: a.implementer_base}
         check_models(backends)
+        # A registry read that fails must not abort every container start: the freeze falls back to the
+        # single implementer alias the pre-pool code used, so delivery still has a local model set.
+        local_models = pool_local_models()
         bindings = dict(owner=owner, planner_model=planner, implementer=a.implementer, backends=backends,
                         allow_crc_skip=a.allow_crc_skip,
                         planner=freeze_planner(settings, capacity, owner=owner),
-                        delivery=freeze_delivery(settings, capacity, owner=owner, local_models=[a.implementer]))
+                        delivery=freeze_delivery(settings, capacity, owner=owner,
+                                                 local_models=(local_models if local_models is not None
+                                                               else [a.implementer])))
         _, proxy = deployments(bindings)
         pin(config/"bindings.json", encode(bindings).encode())
         pin(config/"litellm.yaml", yaml.safe_dump(proxy).encode())
