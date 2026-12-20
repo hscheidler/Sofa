@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import contextlib
 import http.client
+import io
 import json
+import os
 import re
 import sqlite3
 import tempfile
@@ -659,7 +661,9 @@ class FeedbackUiTests(unittest.TestCase):
                                   csrf_token="tok").decode("utf-8")
         self.assertIn('name="action" value="start"', stopped)
         self.assertNotIn('name="action" value="stop"', stopped)
-        self.assertNotIn('name="action" value="update"', stopped)
+        self.assertIn('name="action" value="update"', stopped)
+        self.assertIn("<h2>Controller controls</h2>", stopped)
+        self.assertIn("<h2>Update</h2>", stopped)
         self.assertNotIn('name="action" value="pause"', stopped)
         self.assertNotIn('name="action" value="resume"', stopped)
         self.assertNotIn("Live operations", stopped)
@@ -668,6 +672,7 @@ class FeedbackUiTests(unittest.TestCase):
                                   csrf_token="tok").decode("utf-8")
         self.assertIn('name="action" value="stop"', running)
         self.assertIn('name="action" value="update"', running)
+        self.assertIn("<h2>Update</h2>", running)
         self.assertNotIn('name="action" value="start"', running)
         self.assertNotIn('name="action" value="pause"', running)
         self.assertNotIn('name="action" value="resume"', running)
@@ -754,6 +759,196 @@ class ControlUpdateTests(unittest.TestCase):
         )
         surface.decide("sofa-w", "approved", "", "go")
         self.assertEqual(captured["args"][4], "vscode")
+
+
+class DashboardRuntimeTests(unittest.TestCase):
+    def test_stable_port_runtime_state_and_single_instance_claim(self):
+        from sofa import dashboard_runtime, project
+        self.assertEqual(dashboard_runtime.DEFAULT_PORT, 8787)
+        parser = project.build_parser()
+        args = parser.parse_args(["dashboard"])
+        self.assertEqual(args.port, dashboard_runtime.DEFAULT_PORT)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_dir = Path(tmp) / "state"
+            with mock.patch("sofa.dashboard_runtime.state_path",
+                            return_value=state_dir / "dashboard.json"), \
+                    mock.patch("sofa.dashboard_runtime.lock_path",
+                               return_value=state_dir / "dashboard.lock"):
+                self.assertEqual(dashboard_runtime.status("/repo")["state"], "stopped")
+                with dashboard_runtime.claim("/repo", 8787) as state_file:
+                    dashboard_runtime.record_start(state_file, pid=os.getpid(), host="127.0.0.1",
+                                                   port=8787, url="http://127.0.0.1:8787/")
+                    status = dashboard_runtime.status("/repo")
+                    self.assertEqual(status["state"], "running")
+                    self.assertEqual(status["url"], "http://127.0.0.1:8787/")
+                    with self.assertRaisesRegex(ValueError, "dashboard already running"):
+                        with dashboard_runtime.claim("/repo", 8787):
+                            pass
+                dashboard_runtime.record_stop(state_file, os.getpid())
+                self.assertEqual(dashboard_runtime.status("/repo")["state"], "stopped")
+
+    def test_dashboard_serve_records_process_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "dashboard.json"
+            class FakeServer:
+                server_address = ("127.0.0.1", 34567)
+                def serve_forever(self):
+                    self.running = True
+                    raise KeyboardInterrupt
+                def server_close(self):
+                    self.closed = True
+            class FakeRuntime:
+                @staticmethod
+                def record_start(path, **fields):
+                    Path(path).write_text(json.dumps(fields), encoding="utf-8")
+                @staticmethod
+                def record_stop(path, pid):
+                    Path(path).unlink(missing_ok=True)
+            with mock.patch.object(dashboard, "_DashboardServer", return_value=FakeServer()), \
+                    mock.patch("sofa.dashboard_runtime.record_start", side_effect=FakeRuntime.record_start), \
+                    mock.patch("sofa.dashboard_runtime.record_stop", side_effect=FakeRuntime.record_stop), \
+                    mock.patch("sys.stdout", io.StringIO()):
+                dashboard.serve({"project": "sofa"}, None, port=34567, state_path=state_file)
+            self.assertFalse(state_file.exists())
+
+
+class FeedbackRoundTwoTests(unittest.TestCase):
+    def test_sort_controls_show_current_order_and_list_defaults_to_execution_order(self):
+        issues = [
+            {"id": "sofa-late", "title": "Late task", "status": "open", "type": "task",
+             "priority": 2, "created_at": "2026-12-20T02:00:00Z", "labels": ["sofa:q-ready"]},
+            {"id": "sofa-early", "title": "Early task", "status": "open", "type": "task",
+             "priority": 1, "created_at": "2026-12-20T03:00:00Z", "labels": ["sofa:q-ready"]},
+            {"id": "sofa-old", "title": "Older low", "status": "open", "type": "task",
+             "priority": 3, "created_at": "2026-12-18T03:00:00Z", "labels": ["sofa:q-ready"]},
+        ]
+        rows = dashboard._item_rows(issues, {}, dashboard._execution_ranks(issues))
+        snapshot = _snapshot(items=rows)
+        html = dashboard._html(snapshot, "inputs", csrf_token="tok").decode("utf-8")
+        self.assertLess(html.index("Early task"), html.index("Late task"))
+        self.assertLess(html.index("Late task"), html.index("Older low"))
+        self.assertIn("sort=priority", html)
+        self.assertIn('aria-sort="ascending"', html)
+        sorted_html = dashboard._html(snapshot, "inputs", {"sort": ["title"], "order": ["desc"]},
+                                     csrf_token="tok").decode("utf-8")
+        self.assertLess(sorted_html.index("Older low"), sorted_html.index("Late task"))
+        self.assertIn("order=asc&amp;sort=title", sorted_html)
+        self.assertIn('aria-sort="descending"', sorted_html)
+
+    def test_inputs_step_is_actual_next_step_and_charts_are_one_week_series(self):
+        issues = [{"id": "sofa-a", "title": "Queued", "status": "open", "type": "defect",
+                   "priority": 2, "labels": ["sofa:q-ready", "sofa:step-pending"],
+                   "metadata": {"sofa": {"next_step": "implement"}},
+                   "created_at": "2026-12-19T10:00:00Z"}]
+        rows = dashboard._item_rows(issues, {}, dashboard._execution_ranks(issues))
+        self.assertEqual(rows[0]["step"], "implement")
+        series = {"days": ["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17",
+                           "2026-12-18", "2026-12-19", "2026-12-20"],
+                  "queues": {"ready": [0, 0, 1, 0, 0, 2, 0]},
+                  "types": {"defect": [0, 1, 0, 0, 1, 0, 0]}}
+        html = dashboard._html(_snapshot(items=rows, intake_series=series), "inputs",
+                               csrf_token="tok").decode("utf-8")
+        queue_chart = self._chart_json(html, "intake-queues")
+        type_chart = self._chart_json(html, "intake-types")
+        self.assertEqual(queue_chart["data"]["datasets"][0]["label"], "ready")
+        self.assertEqual(queue_chart["data"]["datasets"][0]["data"], [0, 0, 1, 0, 0, 2, 0])
+        self.assertEqual(type_chart["data"]["datasets"][0]["label"], "defect")
+        self.assertNotIn('data-chart="queue-chart"', html)
+
+    def _chart_json(self, html, chart_id):
+        match = re.search(r'<script type="application/json" id="chart-data-' + re.escape(chart_id)
+                          + r'">(.*?)</script>', html, re.S)
+        self.assertIsNotNone(match, chart_id)
+        return json.loads(match.group(1))
+
+    def test_in_progress_drops_status_queue_and_shows_model(self):
+        rows = [{"id": "sofa-1", "title": "Active work", "status": "in_progress", "type": "task",
+                 "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+                 "waiting_count": 0, "model": "deepseek/deepseek-v4.1-flash-1017",
+                 "execution_order": 0}]
+        html = dashboard._html(_snapshot(items=rows), "in-progress", csrf_token="tok").decode("utf-8")
+        self.assertIn("deepseek/deepseek-v4.1-flash-1017", html)
+        self.assertIn("sort=model", html)
+        self.assertNotIn("sort=status", html)
+        self.assertNotIn("sort=queue", html)
+        self.assertIn("Operator guidance &amp; retrospectives", html)
+
+    def test_completed_outcome_summary_and_closing_reason_filter_and_sort(self):
+        issues = [
+            {"id": "sofa-done", "title": "Done entry", "status": "closed", "type": "defect",
+             "priority": 1, "close_reason": "Merged pull request #1",
+             "metadata": {"sofa": {"source": {"path": "internal"}}}},
+            {"id": "sofa-dup", "title": "Duplicate entry", "status": "closed", "type": "defect",
+             "priority": 2, "close_reason": "Duplicate of other",
+             "metadata": {"sofa": {"source": {"path": "internal"}, "duplicate_of": "x"}}},
+        ]
+        summary = dashboard._completed_summary(issues)
+        self.assertIn({"reason": "done", "count": 1}, summary)
+        self.assertIn({"reason": "duplicate", "count": 1}, summary)
+        rows = dashboard._completed_rows(issues)
+        self.assertEqual({row["closing_reason"] for row in rows}, {"done", "duplicate"})
+        html = dashboard._html(_snapshot(completed_rows=rows, completed_summary=summary),
+                               "completed", {"closing_reason": ["done"]}, csrf_token="tok").decode("utf-8")
+        self.assertIn("outcome-grid", html)
+        self.assertIn('name="closing_reason"', html)
+        self.assertNotIn('name="queue"', html)
+        self.assertNotIn('name="step"', html)
+        self.assertNotIn('name="status"', html)
+        self.assertIn("Done entry", html)
+        self.assertNotIn("Duplicate entry", html)
+        self.assertIn("sort=closed_at", html)
+
+    def test_active_steps_show_title_type_step_and_timestamp_elements_are_localizable(self):
+        snapshot = _snapshot(
+            active_steps=[{"issue": "sofa-1", "title": "Fix widget", "type": "defect",
+                           "step": "implement", "step_log": "/tmp/step.log", "model": "m"}],
+            recent=[{"id": "run-1", "item": "sofa-1", "title": "Fix widget", "state": "done",
+                     "step": "implement", "timestamp": "2026-12-20 01:00:00"}],
+        )
+        html = dashboard._html(snapshot, "status", csrf_token="tok").decode("utf-8")
+        self.assertIn("sort=title", html)
+        self.assertIn("sort=step", html)
+        self.assertIn("Fix widget", html)
+        self.assertNotIn("/tmp/step.log", html)
+        self.assertIn('data-timestamp="2026-12-20 01:00:00"', html)
+        script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets" / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn("Intl.DateTimeFormat().resolvedOptions().timeZone", script)
+        self.assertIn("sofa_timezone", script)
+        self.assertIn("data-timestamp", script)
+
+    def test_controller_reason_optional_and_agent_model_and_open_code_error_message(self):
+        from sofa.dashboard_agent import OpenCodeRunner
+        graph = OpenCodeRunner._decode_output
+        with self.assertRaisesRegex(RuntimeError, "Free usage limit reached"):
+            graph('{"type":"error","error":{"type":"provider.free-limit","message":"Free usage limit reached"}}\n')
+        with self.assertRaisesRegex(RuntimeError, "no assistant text"):
+            graph("")
+        agent = DashboardAgent(runner=OpenCodeRunner("/repo", model="opencode/demo-model"))
+        self.assertEqual(agent.state()["model"], "opencode/demo-model")
+        script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets" / "dashboard.js").read_text(encoding="utf-8")
+        self.assertNotIn('meta.textContent', script)
+        self.assertIn("setModel", script)
+        self.assertIn("timezone: timezone", script)
+
+        class Controls:
+            def __init__(self):
+                self.calls = []
+            def stop(self, reason):
+                self.calls.append(("stop", reason))
+                return {"state": "stopping"}
+
+        controls = Controls()
+        server, thread = _start_server(_snapshot(), control=controls, token="tok")
+        try:
+            port = server.server_address[1]
+            body = json.dumps({"action": "stop"}).encode()
+            status, _headers, payload = _request(
+                port, "POST", "/api/control", body=body,
+                headers={"Content-Type": "application/json", "X-Sofa-Control-Token": "tok"})
+            self.assertEqual(status, 200, payload)
+            self.assertEqual(controls.calls, [("stop", "")])
+        finally:
+            _stop_server(server, thread)
 
 
 if __name__ == "__main__":

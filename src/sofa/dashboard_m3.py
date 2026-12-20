@@ -215,6 +215,30 @@ def _quality_summary(repo: Path | str | None) -> dict[str, Any]:
     }
 
 
+def _intake_series(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Daily intake counts for the last seven days, split by queue and by work type."""
+    from datetime import timedelta
+    now = datetime.now(timezone.utc)
+    days = [(now - timedelta(days=6 - offset)).strftime("%Y-%m-%d") for offset in range(7)]
+    index = {day: idx for idx, day in enumerate(days)}
+    queues: dict[str, list[int]] = {}
+    types: dict[str, list[int]] = {}
+    for row in items:
+        created = _parse_time(row.get("created_at"))
+        if created is None:
+            continue
+        day = created.astimezone(timezone.utc).strftime("%Y-%m-%d")
+        if day not in index:
+            continue
+        pos = index[day]
+        queue = str(row.get("queue") or "default")
+        kind = str(row.get("type") or "unknown")
+        queues.setdefault(queue, [0] * 7)[pos] += 1
+        types.setdefault(kind, [0] * 7)[pos] += 1
+    return {"days": days, "queues": {key: queues[key] for key in sorted(queues)},
+            "types": {key: types[key] for key in sorted(types)}}
+
+
 def _item_ages(issues: list[Any]) -> dict[str, Any]:
     now = datetime.now(timezone.utc)
     ages: list[float] = []
@@ -312,4 +336,5 @@ def build_extras(
         "settings": settings,
         "metrics": metrics,
         "quality": _quality_summary(repo),
+        "intake_series": _intake_series(items),
     }

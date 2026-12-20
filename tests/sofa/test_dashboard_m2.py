@@ -390,7 +390,8 @@ class FormattingAndTableTests(unittest.TestCase):
 
         items_html = dashboard._html(
             snapshot, "inputs", {"status": ["in_progress"]}, csrf_token="tok").decode("utf-8")
-        self.assertIn("<th>title</th>", items_html)
+        self.assertIn(">title", items_html)
+        self.assertIn("sort-link", items_html)
         self.assertNotIn("<th>id</th>", items_html)
         self.assertNotIn("sofa-hidden-id", items_html)
 

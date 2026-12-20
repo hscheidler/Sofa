@@ -1073,8 +1073,14 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                 result["quality_scan"] = quality_scan
         except Exception:  # noqa: BLE001 - optional scan state must not break diagnostics
             pass
+    try:
+        from .dashboard_runtime import status as dashboard_status
+        dashboard = dashboard_status(repo)
+    except Exception as exc:  # noqa: BLE001 - dashboard state is auxiliary status, never a status failure
+        dashboard = {"state": "unknown", "pid": None, "port": None, "url": "", "error": str(exc)}
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
-                ready=count, health=health, self_deploy=_self_deploy_status(repo))
+                ready=count, health=health, self_deploy=_self_deploy_status(repo),
+                dashboard=dashboard)
 
 
 @dataclass
@@ -2655,6 +2661,12 @@ def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=Non
             # C4 is the documented shape of the status report, so the self_deploy block is present even when
             # diagnostics faulted: a reader must not have to tell a broken project from a missing key.
             result["self_deploy"] = _self_deploy_status(repo)
+            try:
+                from .dashboard_runtime import status as dashboard_status
+                result["dashboard"] = dashboard_status(repo)
+            except Exception:
+                result["dashboard"] = {"state": "unknown", "pid": None, "port": None,
+                                       "url": "", "error": "unavailable"}
     # default=str keeps exactly one JSON document on stdout when a probe leaves a non-JSON value (a Path, a
     # tuple of revisions) in the report: an operator reading a broken project needs the report, not a
     # traceback on stderr and an empty stdout.

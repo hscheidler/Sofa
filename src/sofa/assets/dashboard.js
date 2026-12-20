@@ -153,9 +153,15 @@
     const statusLine = document.getElementById("agent-status");
     const seenMessages = new Set();
     const seenProposals = {};
+    const timezone = currentTimezone();
+    let currentModel = "Assistant";
 
     function setStatus(text) {
       if (statusLine) statusLine.textContent = text;
+    }
+    function setModel(model) {
+      if (model) currentModel = model;
+      setStatus(currentModel);
     }
 
     function scrollMessages() {
@@ -171,10 +177,6 @@
       const bubble = document.createElement("div");
       bubble.className = "agent-msg " + (message.role === "user" ? "user" : "") + (message.error ? " error" : "");
       bubble.textContent = message.text || "";
-      const meta = document.createElement("span");
-      meta.className = "meta";
-      meta.textContent = (message.role || "assistant") + (message.at ? " · " + message.at : "");
-      bubble.appendChild(meta);
       messages.appendChild(bubble);
       scrollMessages();
     }
@@ -241,18 +243,19 @@
       try {
         const data = await postJson("/api/agent/confirm", {id: id, confirm: confirm});
         if (data.proposal) appendProposal(data.proposal);
-        setStatus("sidebar ready");
+        setModel(currentModel);
       } catch (err) {
-        setStatus(err.message || "confirmation failed");
+        appendMessage({role: "assistant", text: err.message || "Confirmation failed", error: true});
       }
     }
 
     function renderState(state) {
       if (!state) return;
+      if (state.model) setModel(state.model);
       (state.messages || []).forEach(appendMessage);
       (state.proposals || []).forEach(appendProposal);
       if (state.context) renderContext(state.context);
-      if (state.busy) setStatus("thinking...");
+      panel.classList.toggle("offline", state.running === false);
     }
 
     function renderContext(context) {
@@ -282,7 +285,8 @@
         path: window.location.pathname,
         title: document.title,
         filters: filters,
-        visible: headings
+        visible: headings,
+        timezone: timezone
       };
       try {
         const data = await postJson("/api/agent/context", payload);
@@ -303,8 +307,13 @@
     function connectEvents() {
       if (typeof window.EventSource === "undefined") return;
       const source = new EventSource("/api/agent/events");
-      source.onopen = () => setStatus("connected");
-      source.onerror = () => setStatus("reconnecting...");
+      source.onopen = () => {
+        panel.classList.remove("offline");
+        setModel(currentModel);
+      };
+      source.onerror = () => {
+        panel.classList.add("offline");
+      };
       ["message", "proposal", "context", "status"].forEach((kind) => {
         source.addEventListener(kind, (event) => {
           let data = null;
@@ -315,11 +324,14 @@
             seenProposals[data.id] = seenProposals[data.id] || null;
             appendProposal(data);
           } else if (kind === "context") renderContext(data);
-          else if (kind === "status") setStatus(data.busy ? "thinking..." : "connected");
+          else if (kind === "status") {
+            if (data.model) setModel(data.model);
+            panel.classList.toggle("offline", data.running === false);
+          }
         });
       });
       source.addEventListener("closed", () => {
-        setStatus("bridge closed");
+        panel.classList.add("offline");
         source.close();
       });
     }
@@ -333,7 +345,7 @@
         try {
           const data = await postJson("/api/agent/message", {text: text});
           if (data.message) appendMessage(data.message);
-          setStatus("thinking...");
+          setModel(currentModel);
           window.setTimeout(pollState, 600);
         } catch (err) {
           appendMessage({role: "assistant", text: err.message || "Sidebar request failed", error: true});
@@ -355,7 +367,46 @@
     });
   }
 
+  function currentTimezone() {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    } catch (err) {
+      return "UTC";
+    }
+  }
+
+  function parseTimestamp(raw) {
+    if (!raw) return null;
+    let text = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(text)) {
+      text = text.replace(" ", "T") + "Z";
+    }
+    const parsed = new Date(text);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function initLocalTime() {
+    const timezone = currentTimezone();
+    document.cookie = "sofa_timezone=" + encodeURIComponent(timezone) + "; path=/; SameSite=Lax";
+    const formatter = new Intl.DateTimeFormat(undefined, {
+      year: "numeric", month: "short", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    });
+    document.querySelectorAll("time[data-timestamp]").forEach((node) => {
+      const parsed = parseTimestamp(node.getAttribute("data-timestamp"));
+      if (!parsed) return;
+      node.textContent = formatter.format(parsed);
+      node.title = timezone;
+    });
+    document.querySelectorAll("[data-title-timestamp]").forEach((node) => {
+      const parsed = parseTimestamp(node.getAttribute("data-title-timestamp"));
+      if (parsed) node.title = formatter.format(parsed) + " (" + timezone + ")";
+    });
+    return timezone;
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    initLocalTime();
     initCharts();
     initAgent();
   });

@@ -110,13 +110,16 @@ class ControlSurface:
         ledger.resume(operator=operator + ": " + message)
         return {"paused": ledger.paused_reason()}
 
+    def _controller_reason(self, reason: Any) -> str:
+        return self._operator_text(reason, "reason") if isinstance(reason, str) and reason.strip() else "operator"
+
     def start(self, reason: str) -> dict[str, Any]:
-        self._operator_text(reason, "reason")
+        self._controller_reason(reason)
         result = self._launch_controller()
         return result if isinstance(result, dict) else {"state": str(result)}
 
     def stop(self, reason: str) -> dict[str, Any]:
-        self._operator_text(reason, "reason")
+        self._controller_reason(reason)
         current = self._request_status()
         result = self._stop(current)
         return result if isinstance(result, dict) else {"state": str(result)}
@@ -145,7 +148,7 @@ class ControlSurface:
 
     def update(self, reason: str) -> dict[str, Any]:
         """Stop gracefully, install the latest build, then start the controller."""
-        self._operator_text(reason, "reason")
+        self._controller_reason(reason)
         from . import controller as controller_module
         current = self._request_status()
         if current and not controller_module.blocked_state(current):

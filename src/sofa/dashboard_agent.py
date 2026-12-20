@@ -21,7 +21,8 @@ from typing import Any, Callable, Mapping
 
 from diwan import Refused
 
-CONTEXT_KEYS = frozenset({"tab", "path", "title", "filters", "selected", "visible", "counts", "summary"})
+CONTEXT_KEYS = frozenset({"tab", "path", "title", "filters", "selected", "visible", "counts",
+                          "summary", "timezone"})
 PROPOSAL_ACTIONS = frozenset({"pause", "resume", "stop", "restart", "decide", "guidance", "retrospective"})
 PROPOSE_LINE = re.compile(r"^\s*PROPOSE\s+(\{.*\})\s*$", re.MULTILINE)
 MAX_TEXT = 4000
@@ -63,10 +64,12 @@ class OpenCodeRunner:
     to the bridge instead of raising through the HTTP handler.
     """
 
+    DEFAULT_MODEL = "opencode/deepseek-v4.1-flash-free"
+
     def __init__(self, repo: Path | str | None = None, *, model: str | None = None,
                  session: str = "ses_dashboard", timeout: int = 120):
         self.repo = Path(repo) if repo else Path.cwd()
-        self.model = model or os.environ.get("SOFA_DASHBOARD_AGENT_MODEL")
+        self.model = model or os.environ.get("SOFA_DASHBOARD_AGENT_MODEL") or self.DEFAULT_MODEL
         self.session = session
         self.timeout = timeout
         self._process: subprocess.Popen[bytes] | None = None
@@ -89,6 +92,38 @@ class OpenCodeRunner:
                 except Exception:
                     pass
 
+    @staticmethod
+    def _decode_output(raw: bytes | str) -> str:
+        text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw or "")
+        fragments: list[str] = []
+        errors: list[str] = []
+        for line in text.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            if event.get("type") == "error":
+                error = event.get("error")
+                if isinstance(error, dict):
+                    raw_data = error.get("data")
+                    data = raw_data if isinstance(raw_data, dict) else {}
+                    message = error.get("message") or data.get("message") or error.get("type")
+                    if message:
+                        errors.append(" ".join(str(message).split())[:500])
+                elif error:
+                    errors.append(" ".join(str(error).split())[:500])
+            part = event.get("part")
+            if event.get("type") == "text" and isinstance(part, dict) and isinstance(part.get("text"), str):
+                fragments.append(part["text"])
+        if errors:
+            raise RuntimeError(errors[0])
+        result = "".join(fragments).strip()
+        if not result:
+            raise RuntimeError("OpenCode returned no assistant text")
+        return result
+
     def __call__(self, prompt: str, context: Mapping[str, Any]) -> Any:
         binary = shutil.which("opencode")
         if binary is None:
@@ -105,10 +140,10 @@ class OpenCodeRunner:
         with self._lock:
             process = subprocess.Popen(command, cwd=str(cwd), env=env,
                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                       stderr=subprocess.DEVNULL)
+                                       stderr=subprocess.PIPE)
             self._process = process
         try:
-            raw, _ = process.communicate(timeout=self.timeout)
+            raw, stderr = process.communicate(timeout=self.timeout)
         except subprocess.TimeoutExpired:
             self.stop()
             raise RuntimeError("OpenCode sidebar turn timed out") from None
@@ -116,23 +151,15 @@ class OpenCodeRunner:
             with self._lock:
                 if self._process is process:
                     self._process = None
-        if process.returncode:
-            raise RuntimeError("OpenCode exited with status " + str(process.returncode))
-        fragments: list[str] = []
-        for line in (raw or b"").decode("utf-8", "replace").splitlines():
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(event, dict):
-                continue
-            part = event.get("part")
-            if event.get("type") == "text" and isinstance(part, dict) and isinstance(part.get("text"), str):
-                fragments.append(part["text"])
-        text = "".join(fragments).strip()
-        if not text:
-            raise RuntimeError("OpenCode returned no assistant text")
-        return text
+        try:
+            return self._decode_output(raw or b"")
+        except RuntimeError as exc:
+            if process.returncode:
+                detail = " ".join((stderr or b"").decode("utf-8", "replace").split())[:200]
+                if str(exc) == "OpenCode returned no assistant text":
+                    raise RuntimeError("OpenCode exited with status " + str(process.returncode)
+                                       + ("(" + detail + ")" if detail else "")) from None
+            raise
 
 
 class DashboardAgent:
@@ -144,6 +171,7 @@ class DashboardAgent:
         self.repo = Path(repo) if repo else None
         self.session = session
         self.runner = runner or OpenCodeRunner(self.repo, session=session)
+        self.model = str(getattr(self.runner, "model", "") or "OpenCode default")
         self.messages: list[dict[str, Any]] = []
         self.proposals: dict[str, dict[str, Any]] = {}
         self.context: dict[str, Any] = {}
@@ -204,6 +232,7 @@ class DashboardAgent:
             return {
                 "ok": True,
                 "session": self.session,
+                "model": self.model,
                 "running": not self._closed,
                 "busy": self._busy,
                 "messages": list(self.messages[-100:]),
