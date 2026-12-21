@@ -2111,8 +2111,8 @@ def _format_remaining_time(days: Any) -> str:
     if value < 1 / 24:
         return "<1 hour"
     if value < 1:
-        return f"{_format_count(value * 24)} hours"
-    return f"{_format_count(value)} days"
+        return f"{value * 24:.1f} hours"
+    return f"{value:.1f} days"
 
 
 def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
