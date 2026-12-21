@@ -30,6 +30,7 @@ from .delivery import check_verification
 from .git_guard import forbid_destructive_git
 from .gateway import NotDispatched, answer_problem, local_json, take_reported_cost, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
+from .model_values import (PROTECTION_VERDICTS, canonical_enum, canonicalize_step_output)
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, profile_name, resource
 from .project import serving
@@ -162,7 +163,10 @@ def normalized_verdict(verdict, edits):
 
 
 def verdict_of(value):
-    """Fold a protection verdict's spelling onto the three the step accepts (a model rarely matches exactly)."""
+    """Fold a protection verdict's spelling or translation onto one of the three the step accepts."""
+    canonical = canonical_enum(value, PROTECTION_VERDICTS)
+    if canonical in PROTECTION_VERDICTS:
+        return canonical
     word = re.sub(r"[\s_]+", "-", str(value or "").strip().lower())
     if word.startswith("unprotected"):
         return "unprotected-with-reasons"
@@ -895,6 +899,8 @@ def validate_model_output(step, out, task, context):
     here turns that into one more request in the already-open model conversation instead of a step
     correction that charges the item's budget.
     """
+    if isinstance(out, dict):
+        canonicalize_step_output(step, out)
     m = ((task or {}).get("metadata") or {}).get("sofa") or {}
     impl = m.get("impl") or {}
     if step == "related-tasks":

@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 from .checks import _is_shell_command
+from .model_values import canonical_enum
 from .storage import StoreError
 from diwan import Refused, encode
 
@@ -447,10 +448,14 @@ def step_context(store, item, pin, observation):
 
 def enum_key(value, allowed):
     """A classification asks for a keyword, but a local model often appends its rationale inside the field
-    (``"low - one file"``, ``"not-applicable: no deviation to rate"``). Take the leading token when it names an
-    allowed value, so the answer plus detail is accepted and only a genuinely unknown value is refused."""
+    (``"low - one file"``, ``"not-applicable: no deviation to rate"``) or translates the keyword. Take the
+    canonical English token when it names an allowed value, so the answer plus detail is accepted and only a
+    genuinely unknown value is refused."""
     if value in allowed:
         return value
+    canonical = canonical_enum(value, allowed)
+    if canonical in allowed:
+        return canonical
     token = re.split(r"[\s:]", str(value).strip(), maxsplit=1)[0]
     return token if token in allowed else value
 

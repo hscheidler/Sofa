@@ -23,6 +23,8 @@ from .delivery import review_result
 from .decisions import open_decision
 from .gateway import local_json
 from diwan import PROJECT_ACTOR as ACTOR, Refused
+from .model_values import (FINDING_STATUSES, REVIEW_VERDICTS, SEVERITIES,
+                           canonical_enum, canonicalize_finding_fields, canonicalize_step_output)
 from .planning import cursor_labels, need
 from .implement import QUEUE, Worker, line_excerpt, touchpoint_path
 
@@ -89,6 +91,7 @@ def severity_rank(finding):
     A review record persisted before `finding()` normalized it can carry a severity outside SEVERITY; ranking
     that as worse than `unknown` escalates it instead of raising ValueError inside the review step."""
     severity = finding.get("severity") if isinstance(finding, dict) else None
+    severity = canonical_enum(severity, SEVERITIES)
     return SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)
 # A finding's own state: `open` needs work now, `addressed` is already fixed or no longer applies, `follow-up`
 # is filed as its own item. Only `open` findings decide the review: a re-stated finding the implementer already
@@ -98,14 +101,16 @@ FINDING_STATUS = ("open", "addressed", "follow-up")
 # older-style finding is still classified rather than counted as open.
 _ADDRESSED_MARKERS = ("no further action", "not merge-blocking", "not merge blocking", "applied", "closed",
                       "already", "resolved", "addressed", "filed as", "follow-up", "follow up",
-                      "separate work item")
+                      "separate work item", "已修复", "已解决", "已处理", "已关闭", "无需进一步操作",
+                      "不阻塞合并", "另案处理", "另建工作项", "后续处理", "跟进")
 # A resolution statement in `observed` opens with one of these; `observed` uses a prefix match, unlike the
 # substring match _ADDRESSED_MARKERS applies to `fix`. Deliberate differences: `fixed` is an observed
 # resolution form, while `applied` and `separate work item` stay fix-specific. A marker buried in prose
 # that describes the defect ("the except clause swallows the error and takes no further action") does not
 # close the finding, so a problem description is never mistaken for the resolution.
 _RESOLVED_FORMS = ("already", "no further action", "not merge-blocking", "not merge blocking", "resolved",
-                   "addressed", "fixed", "closed", "filed as", "follow-up", "follow up")
+                   "addressed", "fixed", "closed", "filed as", "follow-up", "follow up",
+                   "已修复", "已解决", "已处理", "已关闭", "无需进一步操作", "不阻塞合并")
 
 
 def finding_status(finding):
@@ -113,7 +118,9 @@ def finding_status(finding):
     statement, and for a model that emitted `status: none` for a restated resolved finding, also its observed
     result and fix text. Default `open`, so an unmarked finding is never silently dropped."""
     finding = finding or {}
-    status = " ".join(str(finding.get("status") or "").lower().split())
+    raw_status = finding.get("status")
+    canonical_status = canonical_enum(raw_status, FINDING_STATUSES) if isinstance(raw_status, str) else raw_status
+    status = " ".join(str(canonical_status or "").lower().split())
     if status in FINDING_STATUS:
         return status
     owner = " ".join(str(finding.get("owner") or "").lower().split())
@@ -933,7 +940,8 @@ class Promoter(Worker):
         gate the change after the route split. This must not be named `route`: Worker.route(step, meta) selects
         the model route model_turn calls before inference."""
         open_severities = {f.get("severity", "unknown") for f in in_scope.values() if finding_status(f) == "open"}
-        verdicts = set(verdicts.values() if isinstance(verdicts, dict) else (verdicts or ()))
+        verdicts = {canonical_enum(v, REVIEW_VERDICTS)
+                    for v in (verdicts.values() if isinstance(verdicts, dict) else (verdicts or ()))}
         if "blocked" in verdicts or "critical" in open_severities:
             return "gate"
         if "reject" in verdicts or open_severities & {"major", "unknown"}:
@@ -954,6 +962,8 @@ class Promoter(Worker):
         nothing open             -> accept (merge as is)"""
         for name in names:
             report = reports[name]
+            if isinstance(report, dict):
+                canonicalize_step_output("adversarial-review", report)
             raw = report.get("findings") if isinstance(report.get("findings"), list) else []
             normalized = []
             for f in raw:
@@ -1110,6 +1120,7 @@ class Promoter(Worker):
     @staticmethod
     def finding(raw):
         out = {k: (raw[k] if isinstance(raw.get(k), str) and raw[k].strip() else "none") for k in FINDING_KEYS}
+        canonicalize_finding_fields(out)
         if out["attribution"] not in ATTRIBUTION:
             out["attribution"] = "introduced" if "introduc" in out["attribution"] else "pre-existing-unrelated"
         if out["severity"] not in SEVERITY:

@@ -46,6 +46,7 @@ from pathlib import Path
 
 from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
+from .model_values import canonicalize_step_output
 from .planning import planning_input, structured_text
 from .sandbox import CAPACITY_PROBE
 
@@ -202,7 +203,9 @@ INPUT_GUIDANCE = (
     "boundaries. Current workspace sources, the supplied diff and runner-executed results are authoritative; "
     "work-item metadata, criteria, descriptions and prior findings may carry stale line numbers or line ranges "
     "because other tasks change the same files. Treat every line number as a hint and locate code by path, "
-    "symbol or quoted content; do not reject work or spend time re-deriving a moved line.")
+    "symbol or quoted content; do not reject work or spend time re-deriving a moved line. Required JSON keys and "
+    "enum fields are machine tokens: even when prose is written in another language, use the exact English keys "
+    "and enum values named in the contract for every required field; never translate machine tokens.")
 
 
 def internal_style(step):
@@ -460,6 +463,7 @@ def result(text, bundle):
                          f"({exc.msg}, line {exc.lineno}, column {exc.colno}); see the step transcript") from None
     if not isinstance(value, dict):
         raise ValueError(f"{step}: expected a JSON object in the assistant reply, got {type(value).__name__}")
+    canonicalize_step_output(step, value)
     if bundle.get("delivery"):
         # An implementation step's evidence is its own step keys (edits, verdicts, guards); the retrospective
         # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not
