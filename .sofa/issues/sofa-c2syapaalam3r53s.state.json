@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-c2syapaalam3r53s",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:39:09Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b63ce9e1f8cddb7a6c50d3274bad9f584e0af60efdf497f8f4b327f2d15ca48d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery._advance (verify-done branch)",
+        "finding_key": "verify-done-stale-criterion-records"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery._advance (verify-done branch)",
+        "finding_key": "verify-done-stale-criterion-records",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The stored criterion records carry a head, but the verify-done branch reads only the records value and passes it into check_verification without comparing its stored head to the current head.",
+        "expected": "verify-done either forwards records only when criterion_records[\"head\"] equals the current head, or explicitly drops/re-runs/refuses stale records so a verdict cannot be contradicted by a prior revision's run.",
+        "evidence": "tests/sofa/test_delivery_records_guards.py asserts the produced code contains records = (d.get(\"criterion_records\") or {}).get(\"records\") followed by check_verification(out, defined, records=records), while the check-build assertion requires criterion_records\"] = {\"head\": head, \"records\": ...}. The same file's accept guard requires d[\"verification\"][\"head\"] == head, showing the binding convention exists elsewhere. The verify-done needle drops the stored head before the gate.",
+        "sensor": "python -m unittest tests.sofa.test_delivery_records_guards; add a test that sets criterion_records to {head: 'a'*40, records: ...} with current head 'b'*40 and asserts check_verification is not called with those records and that the step routes to correct or a clean refusal.",
+        "suggested_change": "In the verify-done branch, compare criterion_records.get(\"head\") with the current head before calling check_verification; treat mismatch as stale evidence and route to correct/park or re-run the executable criteria, and add the mismatch to the source guard.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_records_guards.py",
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery._advance (verify-done branch)",
+        "expected": "verify-done either forwards records only when criterion_records[\"head\"] equals the current head, or explicitly drops/re-runs/refuses stale records so a verdict cannot be contradicted by a prior revision's run.",
+        "observed": "The stored criterion records carry a head, but the verify-done branch reads only the records value and passes it into check_verification without comparing its stored head to the current head.",
+        "command": "python -m unittest tests.sofa.test_delivery_records_guards; add a test that sets criterion_records to {head: 'a'*40, records: ...} with current head 'b'*40 and asserts check_verification is not called with those records and that the step routes to correct or a clean refusal.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "check-build stores d[\"criterion_records\"] with an explicit head, but verify-done forwards only the records list to check_verification. After a correction commits a new head, the task metadata can still contain records from the prior head, so a verify-done reply about the new revision is judged against stale executed results. accept applies d[\"verification\"][\"head\"] == head, but the verify-done path does not apply the same binding."
+      }
+    }
+  },
+  "master_sha256": "0f6ccfd794bea722c0493b0e8571bb7d18711f123ccbbb155c72fe497b411267"
+}

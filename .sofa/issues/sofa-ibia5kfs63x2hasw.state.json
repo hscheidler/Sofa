@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-ibia5kfs63x2hasw",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:54:06Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c8cbb5d49fdff34cca9ceb96f715d8dd606af26bace206ecf24fb23f531b14a3"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery_records_guards.py:VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification",
+        "finding_key": "verify-done-records-sensor-regex"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery_records_guards.py:VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification",
+        "finding_key": "verify-done-records-sensor-regex",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "`criterion_records=records` (the forbidden keyword) satisfies the case, and a correct nested call is captured as `out, criteria(m[\"done_criteria\"\"` and rejected by the same case.",
+        "expected": "The sensor asserts the exact three-argument call string, so only the contract-carrying call passes and only its removal fails.",
+        "evidence": "`calls = re.findall(r\"check_verification\\(([^)]*)\\)\", block)` then `self.assertTrue(any(\"records=\" in call for call in calls), ...)`; the module docstring of tests/sofa/test_delivery_records.py states the gate call \"must carry the records as its own argument and never match by accident inside ``criterion_records=records``\" and pins `assertIn(\"check_verification(out, defined, records=records)\", block)`.",
+        "sensor": "Swap `records=records` for `criterion_records=records` in the verify-done branch and run `python -m unittest tests.sofa.test_delivery_records_guards -v`; the case must go red (today it stays green).",
+        "suggested_change": "Replace the findall/any proxy with the exact needle used by test_delivery_records.py (`assertIn(\"check_verification(out, defined, records=records)\", block)`) plus a negative assertion that `criterion_records=records` never appears in the branch.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_records_guards.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_records_guards.py:VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification",
+        "expected": "The sensor asserts the exact three-argument call string, so only the contract-carrying call passes and only its removal fails.",
+        "observed": "`criterion_records=records` (the forbidden keyword) satisfies the case, and a correct nested call is captured as `out, criteria(m[\"done_criteria\"\"` and rejected by the same case.",
+        "command": "Swap `records=records` for `criterion_records=records` in the verify-done branch and run `python -m unittest tests.sofa.test_delivery_records_guards -v`; the case must go red (today it stays green).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The belt-and-braces sensor for c7 does not observe the promised contract. Its regex stops at the first closing paren, so the correct three-argument call `check_verification(out, defined, records=records)` is captured truncated (the nested `criteria(...)` breaks it) and the case can fail spuriously; worse, `any(\"records=\" in call ...)` accepts `criterion_records=records`, which the sibling file documents as exactly the wrong keyword that must fail. The sensor therefore both false-passes a real regression of the gate and false-fails a correct implementation."
+      }
+    }
+  },
+  "master_sha256": "e9e4b1eb34c53a9fef9d071827a6018d0e0e88ca6a79990d6e75cf6c55c64c1c"
+}

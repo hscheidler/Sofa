@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
-  "rev": 106,
+  "rev": 113,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1542bbb7d254ad1aa4ba1af2",
-    "expires": 1797809735.9437816
+    "token": "08e48ebce079b804dc3ead22",
+    "expires": 1797838140.8001597
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:2"
+    "sofa:deferred:implement.implement:2",
+    "sofa:next-verify-done",
+    "sofa:deferred:implement.verify-done:1"
   ],
-  "updated": "2026-12-20T22:35:57Z",
+  "updated": "2026-12-21T06:29:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +70,7 @@
         "src/sofa/runner_worktree.py",
         "tests/sofa/test_runner_facade_surface.py"
       ],
-      "next_step": "implement",
+      "next_step": "verify-done",
       "released_by": "ad40d0b75d184cef89a7c059eb84b7c8",
       "approval_required": true,
       "decision": {
@@ -2806,26 +2807,36 @@
         "corrections": 3,
         "guard_proof_carry": {
           "head": "12253beb25706f6996cb92976d18da25d9902e1e",
-          "digest": "c630c4d1b055244f59c4f532ee515cebeb1adeff5e4af934266936ac7bcc2088",
+          "digest": "824042d07666de7d830750843a7786df35e5247f776d79025a2946b6d9856fbe",
           "proofs": [
             {
               "criterion": "c1",
-              "case": "test_runner_module_stays_a_thin_coordinator_facade",
-              "path": null,
-              "head": "12253beb25706f6996cb92976d18da25d9902e1e",
+              "case": "tests.sofa.test_runner_thin_facade.ThinFacadeGuard.test_runner_module_stays_a_thin_coordinator_facade",
+              "path": "src/sofa/runner.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 5e48db9dc0cb"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "12253beb25706f6996cb92976d18da25d9902e1e"
             }
           ]
         },
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_runner_thin_facade.ThinFacadeGuard.test_runner_module_stays_a_thin_coordinator_facade",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "12253beb25706f6996cb92976d18da25d9902e1e"
+          }
+        ],
         "guard_rejections": [],
         "acknowledgement": {
           "criteria": [
             {
               "id": "c1",
-              "evidence": "wb: src/sofa/runner.py:def bundle_for_step forwards to runner_prompt.bundle_for_step ('return _bundle_for_step_body(...)'), and same facade shape for answer_schema\u2192runner_answers, search_row/tracker_for\u2192runner_tools, worktree\u2192runner_worktree; head module ~631 lines vs 1050 base, pinned by tests/sofa/test_runner_thin_facade.py THIN_FACADE_LINE_BUDGET = 800."
+              "evidence": "Head already satisfies c1. src/sofa/runner.py is a 631-line coordinator facade: __all__ re-exports the moved names and thin forwarders return _answer_schema_body(bundle), _bundle_for_step_body(...), _tracker_for_body(context), _search_row_body(row), _worktree_body(state, checkout, revision, name, source_file); bodies live in src/sofa/runner_prompt.py, src/sofa/runner_answers.py, src/sofa/runner_tools.py, src/sofa/runner_worktree.py. tests/sofa/test_runner_thin_facade.py bounds runner.py under THIN_FACADE_LINE_BUDGET 800 and asserts the moved bodies are absent (no 'def obj(', no 'class SearchResults', no 'SEARCH_LIST_CAP = ', no 'core.hooksPath'). tests/sofa/test_runner_facade_surface.py keeps PUBLIC_SURFACE importable and classification_schema == answer_schema."
             }
           ]
         },
@@ -3155,7 +3166,7 @@
           }
         },
         "review_responses": {
-          "0f4621ccf9fc3844f1ca292546c90c6b304280cec1fe2b276b43770c0a319fd1": "Pinned non-interception semantics by guard: tests/sofa/test_runner_facade_surface.py::FacadeSurfaceGuard.test_validate_report_patch_binds_where_the_delivery_chain_reads_it patches runner_answers.validate_report (spy called once) and runner.validate_report (spy not called) around runner._delivery_result; facade comment plus runner_answers module comment now name where patchers must bind (runner_answers.validate_report, runner_prompt._report_block for the per-field rule)."
+          "0f4621ccf9fc3844f1ca292546c90c6b304280cec1fe2b276b43770c0a319fd1": "Already pinned at head. tests/sofa/test_runner_facade_surface.py::FacadeSurfaceGuard.test_validate_report_patch_binds_where_the_delivery_chain_reads_it patches sofa.runner_answers.validate_report (assert_called_once) and sofa.runner.validate_report (assert_not_called) around runner._delivery_result({'edits': []}, 'implement'), fixing the non-interception semantics machine-readably; src/sofa/runner_answers.py module comment names runner_answers.validate_report and runner_prompt._report_block as the patch targets. No new case needed."
         },
         "referee_rounds": 2,
         "referee_questions": [
@@ -3207,16 +3218,13 @@
               "id": "c1",
               "command": "wc -l src/sofa/runner.py && PYTHONPATH=src python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring",
               "exit": 0,
-              "output": "631 src/sofa/runner.py\n................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d26c3d990>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d26c3d3f0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d26c3e020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d26c3ee30>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.../usr/lib/python3.13/contextlib.py:112: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d26c3d3f0>\n  doc = getattr(func, \"__doc__\", None)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d26c3e7a0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d26c3f970>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d26b7c7c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d269d8c70>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x714d269d85e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................................\n----------------------------------------------------------------------\nRan 132 tests in 6.802s\n\nOK\n",
+              "output": "631 src/sofa/runner.py\n................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df1990>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df13f0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df2020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df2e30>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.../usr/lib/python3.13/contextlib.py:112: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df13f0>\n  doc = getattr(func, \"__doc__\", None)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df27a0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2b8cc70>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2b8c5e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................................\n----------------------------------------------------------------------\nRan 132 tests in 9.006s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
             }
           }
-        },
-        "guard_repair_seen": [
-          "148573becf47a50dc8e21ad841597cc13f6875bf6172e8ae3c46356ae2e0538d"
-        ]
+        }
       },
       "step_carry": {
         "adversarial-review": {
@@ -3233,5 +3241,5 @@
   },
   "acceptance_criteria": "After extraction, `wc -l src/sofa/runner.py` should drop substantially and `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring` must stay green. -> Cohesive modules for prompt/bundle policy, result/schema validation, worktree provisioning, issue tool suppliers, and dispatch orchestration, with runner.py as a thin coordinator facade. (observed: At least ten separable responsibility clusters share one module, so changes for different reasons collide and the module is a high-fan-out hub.)",
   "master_sha256": "0415d09251a6b54afddf17226ba38ab1daab211b931f6e858565d5f0a3bca1b2",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: src/sofa/runner.py; deferred 7; no retry charged\nSofa step implement.verify-done exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.verify-done exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.verify-done exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nProvider fault (provider_budget): provider budget-exhausted; deferred 2; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: src/sofa/runner.py; deferred 7; no retry charged\nSofa step implement.verify-done exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.verify-done exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.verify-done exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nProvider fault (provider_budget): provider budget-exhausted; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
 }

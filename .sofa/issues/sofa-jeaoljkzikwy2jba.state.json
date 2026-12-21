@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-jeaoljkzikwy2jba",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:51:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "055fde43c632cefc6efa10bfce443039ed54b0973e3521498c036687020b69e3"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "delivery",
+        "level": "file",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+        "finding_key": "delivery-conformance-megatest"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "file",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+        "finding_key": "delivery-conformance-megatest",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Outcome depends on loop counters, many behaviours per test, no assertion messages, and four copies of the fixture setup.",
+        "expected": "A named fixture helper (compiled project, ledger, Delivery, planned task, advance-to-step helper) plus small tests each asserting one transition, one gate or one idempotency property with a descriptive message.",
+        "evidence": "The single method drives `for n in (1, 2, 3)` with branches on `n` changing edit sets and expected transitions (`implement` vs `parked`) and different history reasons, sequentially advances through related-tasks, protect-tests, implement, check-build, verify-done, verify-quality, review-prepare, adversarial-review, rework, gate, merge and idempotency, and asserts dozens of times without messages; DeliveryGatePersonContract, MergeApprovalRouting and ReviewResumeAfterKill repeat nearly the same setup and advance sequence.",
+        "sensor": "python -m unittest tests.sofa.delivery_conformance -v: after the split, a deliberately broken step or gate must fail exactly one small test that names the behaviour",
+        "suggested_change": "Extract a fixture builder and an `advance_to(step)` helper, replace the `for n in (1,2,3)` loop with explicit rounds, and split the scenario into separate test methods per promise (claim, protection, rework routing, gate, merge, idempotency) with assertion messages.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+        "expected": "A named fixture helper (compiled project, ledger, Delivery, planned task, advance-to-step helper) plus small tests each asserting one transition, one gate or one idempotency property with a descriptive message.",
+        "observed": "Outcome depends on loop counters, many behaviours per test, no assertion messages, and four copies of the fixture setup.",
+        "command": "python -m unittest tests.sofa.delivery_conformance -v: after the split, a deliberately broken step or gate must fail exactly one small test that names the behaviour",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The main conformance test drives claiming, related-tasks, protect-tests, implement, checks, verification, quality, review-prepare, adversarial review, rework, human gate, merge, idempotency and a failure loop in one method, looping `for n in (1, 2, 3)` and changing expected transitions by loop counter, with dozens of message-less assertions. A failure only points at a line inside a long narrative, and the same temp-dir/env/git/PROJECT/initialize/serving/ledger/Delivery/plan_task setup and the same advance sequence are repeated in three further classes. A shared fixture builder plus one test per behaviour would make each contract independently readable and localisable."
+      }
+    }
+  },
+  "master_sha256": "e75f4d80886da95232230c907c4533a1af66bfb3b3e7189670b79645b1636b63"
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-wm2zgsqcbjkvye3j",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:43:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "606d400f20196efe2089526a8a4d70e60a3161d854fbbaf57fd9c63beb04f0a5"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:optional_edits, parse_scope_expansion",
+        "finding_key": "reply-shape-normalisation-spread"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:optional_edits, parse_scope_expansion",
+        "finding_key": "reply-shape-normalisation-spread",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Shape tolerance and error behaviour vary by call site for the same model field, so a change to the accepted vocabulary has to be applied per caller and can be forgotten.",
+        "expected": "A single documented parser (field name, accepted shapes, refusal message) that every reader of the reply uses, so an unexpected shape is refused identically everywhere.",
+        "evidence": "Both helpers accept three shapes for one model field \u2014 None, a string whose lowered form is in `_NOT_NEEDED`, or a list \u2014 and normalise to a list by convention; the guards path instead calls `seq(out[\"guards\"], ...)` on the raw reply value, so the same malformed reply produces a different refusal depending on which entry point handled it.",
+        "sensor": "Parameterised test feeding None, \"not needed\", [], [..] and a dict/int to each reply-field parser and to the guards path, asserting identical accept/refuse behaviour; python -m unittest tests.sofa.test_delivery.",
+        "suggested_change": "Replace optional_edits/parse_scope_expansion and the raw seq()/list() sites with one parse_list(reply, field, allow_not_needed=True) helper that refuses any other shape with a named error, and route every reply field through it.",
+        "affected_paths": [
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:optional_edits, parse_scope_expansion",
+        "expected": "A single documented parser (field name, accepted shapes, refusal message) that every reader of the reply uses, so an unexpected shape is refused identically everywhere.",
+        "observed": "Shape tolerance and error behaviour vary by call site for the same model field, so a change to the accepted vocabulary has to be applied per caller and can be forgotten.",
+        "command": "Parameterised test feeding None, \"not needed\", [], [..] and a dict/int to each reply-field parser and to the guards path, asserting identical accept/refuse behaviour; python -m unittest tests.sofa.test_delivery.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "optional_edits and parse_scope_expansion accept None, a 'not needed' string, or a list for one reply field and return a list only by convention, while other call sites pass raw reply values (seq(out[\"guards\"], ...)) and therefore get different error behaviour. A caller cannot tell from the signature what shapes are legal or what a refusal looks like. Expected: one boundary parser per reply field returning a typed list and refusing any other shape with a named error; every consumer uses it."
+      }
+    }
+  },
+  "master_sha256": "a4d363dd98d40994d8fcf03ea2ebe6cd52d1793728a5f362ddc107fe16d1700d"
+}

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-7fzbvqlzplcj63lz",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:37:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f1bdfe4db56f704263875eb3b86f134c733b308ffeb8a3ba5dac25c24c5cdf95"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:apply_scope_expansion, Delivery.correct, Delivery._advance",
+        "finding_key": "delivery-in-place-metadata"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:apply_scope_expansion, Delivery.correct, Delivery._advance",
+        "finding_key": "delivery-in-place-metadata",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Persisted task state is edited by direct key assignment on shared dicts at several call sites, with no copy-and-commit boundary.",
+        "expected": "State changes are applied to a working copy and published by a single guarded persist, so the task either holds the old state or the fully applied new one.",
+        "evidence": "apply_scope_expansion sets `m['touchpoints'] = touchpoints`, `impl['scope_expansions'] = records` and mutates `d['inputs']`; correct()/scan paths mutate d['history'], d['round'], d['route']; _advance mutates d['review']['findings'] and d['criterion_records'] before persist(). The state itself is a plain nested dict (d = m['delivery'] with version/base/head/round/route/perspectives/cap/reviewers/gate/inputs).",
+        "sensor": "Inject a store whose persist() raises and assert the task dict is unchanged after Delivery.correct/apply_scope_expansion (mirroring the RecordingStore in tests/sofa/test_delivery.py); a partial mutation surfaces as a diff on the task metadata.",
+        "suggested_change": "Give delivery state a small object or deep-copied dict per transition and a single commit helper (apply -> need -> persist), replacing the scattered `d[key] = ...` assignments in apply_scope_expansion, correct and _advance.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/implement.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:apply_scope_expansion, Delivery.correct, Delivery._advance",
+        "expected": "State changes are applied to a working copy and published by a single guarded persist, so the task either holds the old state or the fully applied new one.",
+        "observed": "Persisted task state is edited by direct key assignment on shared dicts at several call sites, with no copy-and-commit boundary.",
+        "command": "Inject a store whose persist() raises and assert the task dict is unchanged after Delivery.correct/apply_scope_expansion (mirroring the RecordingStore in tests/sofa/test_delivery.py); a partial mutation surfaces as a diff on the task metadata.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "apply_scope_expansion writes m['touchpoints'], impl['scope_expansions'] and d['inputs'] on the shared metadata dict, and correct()/_advance() mutate d['history'], d['round'], d['review']['findings'] and d['criterion_records'] the same way before persist(). Because the mutation happens on the live structure rather than a copy committed in one step, any refusal or exception between the first mutation and persist() leaves the in-memory task half-updated; a caller holding the dict (or a retry that re-reads it in the same process) then observes state the store never accepted, and two mutation sites can race on the same nested keys. Expected: each transition computes a new state and commits it through one guarded persist, so a failure changes nothing observable."
+      }
+    }
+  },
+  "master_sha256": "17f396fb4e3e788512a0d5ff90a70ce13242a64c49ee48bbfae57939942b705f"
+}

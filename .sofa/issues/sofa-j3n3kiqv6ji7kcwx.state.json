@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-j3n3kiqv6ji7kcwx",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:40:33Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2cfaf5d525c0f1c470e60607862f997f33701a0f1ecdd42000d7b15e8f3823a4"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "finding_key": "delivery-key-unversioned"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "finding_key": "delivery-key-unversioned",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "A stored run's replay identity is the raw digest of an evolving pin mapping, with no schema/version field and no migration path for existing rows.",
+        "expected": "The replay key includes a stable format version and a canonicalized field set, or the stored run records the pin schema version so recovery can explicitly adopt, migrate or refuse old identities instead of silently missing them.",
+        "evidence": "tests/sofa/test_delivery_pin_actor.py asserts candidate[\"delivery_key\"] == digest(key_input) where key_input is built by filtering out delivery_key, recovery_event, claim_actor; the comment says delivery_key remains byte-identical for every already-stored publishing/done run. The documented lookup in Delivery.model queries runs by json_extract(pin,'$.delivery_key').",
+        "sensor": "Add a test that inserts a run with a legacy delivery_key shape, changes the pin mapping (add one harmless field), and asserts recovery either finds the prior run through a versioned key or refuses with a named incompatible-key message; run python -m unittest tests.sofa.test_delivery_pin_actor.",
+        "suggested_change": "Define a versioned canonical pin projection for delivery_key, store that version with the run, and add a recovery test covering an existing ledger row created with the previous projection.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_pin_actor.py",
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "expected": "The replay key includes a stable format version and a canonicalized field set, or the stored run records the pin schema version so recovery can explicitly adopt, migrate or refuse old identities instead of silently missing them.",
+        "observed": "A stored run's replay identity is the raw digest of an evolving pin mapping, with no schema/version field and no migration path for existing rows.",
+        "command": "Add a test that inserts a run with a legacy delivery_key shape, changes the pin mapping (add one harmless field), and asserts recovery either finds the prior run through a versioned key or refuses with a named incompatible-key message; run python -m unittest tests.sofa.test_delivery_pin_actor.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery.model admits a run with delivery_key = digest(pin) and the replay lookup matches stored publishing/done runs by json_extract(pin,'$.delivery_key'). tests/sofa/test_delivery_pin_actor.py reconstructs the key input by excluding delivery_key, recovery_event and claim_actor, proving the digest recipe is an implicit persisted format. There is no version marker in the key or stored run, so adding, removing or reordering pin fields silently changes replay identity and can orphan reserved/publishing rows or collide with unrelated ones."
+      }
+    }
+  },
+  "master_sha256": "002828a5231349d1e4e509c6ac44626e2487c001cb02784093aef0e5721bd2cf"
+}

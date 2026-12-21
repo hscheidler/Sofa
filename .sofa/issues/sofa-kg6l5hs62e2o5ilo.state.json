@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-kg6l5hs62e2o5ilo",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:56:40Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5467db6dfb3a533c6d4ecf200c36a04be38068c8546451b585155c667e82cc0b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "finding_key": "json-extract-run-scan"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "finding_key": "json-extract-run-scan",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The replay match cannot use an index, so its cost is linear in the number of admitted runs (i.e. total metered turns) on every step; DDL and ad-hoc SELECTs run through the delivery instance rather than the ledger API, so construction performs a write statement that serialises against concurrent claimers.",
+        "expected": "Replay lookup is a point lookup on an indexed column; schema creation happens once in the ledger's own migration; delivery reads run state and pool state only through ledger methods, so no DDL or unindexed scan occurs on the hot admission path.",
+        "evidence": "Recorded observations of the file: `Delivery.__init__` runs `\"CREATE TABLE IF NOT EXISTS deliveries(...)\"`; `Delivery.model` queries `runs` by `json_extract(pin,'$.delivery_key')` and inspects run states; `claim` runs `SELECT paused FROM pool` / `SELECT 1 FROM runs WHERE state NOT IN (...)`; `accept` runs `SELECT * FROM deliveries WHERE item=?`. No index or expression index on the JSON path is created anywhere in the module.",
+        "sensor": "Test with a fake ledger DB seeded with 5k runs asserting `EXPLAIN QUERY PLAN` for the replay lookup reports an index search, and a construction test that records `db.execute` calls (extend tests/sofa/test_delivery_pin_actor.py's `_DB` recorder) asserting no `CREATE TABLE` is issued by `Delivery(...)`.",
+        "suggested_change": "Add a `delivery_key` column (populated at admit) with an index, have the ledger expose `run_by_delivery_key()` and own `deliveries` table creation, and switch `Delivery.__init__`/`model`/`accept` to those methods.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "expected": "Replay lookup is a point lookup on an indexed column; schema creation happens once in the ledger's own migration; delivery reads run state and pool state only through ledger methods, so no DDL or unindexed scan occurs on the hot admission path.",
+        "observed": "The replay match cannot use an index, so its cost is linear in the number of admitted runs (i.e. total metered turns) on every step; DDL and ad-hoc SELECTs run through the delivery instance rather than the ledger API, so construction performs a write statement that serialises against concurrent claimers.",
+        "command": "Test with a fake ledger DB seeded with 5k runs asserting `EXPLAIN QUERY PLAN` for the replay lookup reports an index search, and a construction test that records `db.execute` calls (extend tests/sofa/test_delivery_pin_actor.py's `_DB` recorder) asserting no `CREATE TABLE` is issued by `Delivery(...)`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The optimistic-resume lookup for a delivery turn filters `runs` by a JSON path with no expression index, so each metered model turn scans a table that grows by one row per turn, and the class creates its `deliveries` table on every construction. Workload: one admission per model step per task round; ledger rows accumulate for the project's whole history. Store `delivery_key` in a real column (or add an index on `json_extract(pin,'$.delivery_key')`), move `CREATE TABLE` into the ledger's schema/`Ledger.create` path, and run the lookup outside the admission write transaction."
+      }
+    }
+  },
+  "master_sha256": "d86a9bd0ca83ec72d258a6e0a688c346ae3b10a07edea6b756c2e3c8ca811a10"
+}

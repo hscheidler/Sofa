@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-2w7akzmcnxojl6va",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:41:33Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "580b81cf65fab06f3a76678b2c21490a701961c3cf9019354b5f1c4494202b65"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery._claim, Delivery.accept",
+        "finding_key": "delivery-owns-ledger-schema"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery._claim, Delivery.accept",
+        "finding_key": "delivery-owns-ledger-schema",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Delivery owns deliveries-table DDL and reads runs/pool rows by raw SQL, and it rewrites the experiment ref with a bare git call, so the persisted contract exists in two places with no interface between them.",
+        "expected": "One component owns each table and each ref; delivery consumes a declared, testable operation and never embeds column names or ref plumbing.",
+        "evidence": "Delivery.__init__ executes \"CREATE TABLE IF NOT EXISTS deliveries(...)\"; _claim runs \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\"; accept runs \"SELECT * FROM deliveries WHERE item=?\" and then git(repo, \"update-ref\", REF, head, base). diwan is imported only for CorrectionLimit, PROJECT_ACTOR, Refused, encode; no table or ref API is used.",
+        "sensor": "grep -n 'CREATE TABLE\\|SELECT .* FROM \\|update-ref' src/sofa/delivery.py must return no hits after the change; add a test that constructs Delivery against a ledger double that exposes only the declared API and asserts claim/accept work without sqlite rows (python -m unittest tests.sofa.test_delivery_pin_actor).",
+        "suggested_change": "Move the deliveries table definition and runs/pool reads into diwan methods (ensure_delivery, delivery_row, unsettled_run_exists, set_ref) and have Delivery call them; delete the inline SQL and the direct update-ref from delivery.py.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery._claim, Delivery.accept",
+        "expected": "One component owns each table and each ref; delivery consumes a declared, testable operation and never embeds column names or ref plumbing.",
+        "observed": "Delivery owns deliveries-table DDL and reads runs/pool rows by raw SQL, and it rewrites the experiment ref with a bare git call, so the persisted contract exists in two places with no interface between them.",
+        "command": "grep -n 'CREATE TABLE\\|SELECT .* FROM \\|update-ref' src/sofa/delivery.py must return no hits after the change; add a test that constructs Delivery against a ledger double that exposes only the declared API and asserts claim/accept work without sqlite rows (python -m unittest tests.sofa.test_delivery_pin_actor).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery issues raw SQL against tables it does not own and mutates the repository's experiment ref directly. A caller (or the ledger) cannot change the deliveries/runs/pool schema or the ref update discipline without knowing about delivery's inline copies, and two components silently share one storage contract. Expected: schema and ref mutation owned by diwan / candidate_checks behind named operations (e.g. ledger.delivery_row(item), ledger.admit_turn(...), a ref-update helper with documented preconditions)."
+      }
+    }
+  },
+  "master_sha256": "c09548cf4cea83eafc3ee93c168f008bdc506d2cf0e74593a57a4998f51148d0"
+}

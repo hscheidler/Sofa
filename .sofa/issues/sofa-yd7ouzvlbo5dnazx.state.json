@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-yd7ouzvlbo5dnazx",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:46:58Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "6dd6b24602563189f8906ef2a5eef48c6a2b1b415f39648520d07090d01d9e40"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/promote.py:1 module docstring vs CONFLICT/CONFLICT_CONTRACT/CONFLICT_ROUNDS/Promoter.validate",
+        "finding_key": "promote-docstring-missing-conflict-cursor"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/promote.py:1 module docstring vs CONFLICT/CONFLICT_CONTRACT/CONFLICT_ROUNDS/Promoter.validate",
+        "finding_key": "promote-docstring-missing-conflict-cursor",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The documented lifecycle contradicts the implemented one for the conflicted-merge case: the docstring folds conflict into \"failing merge -> rework\", the code inserts a distinct cursor with an unresolvable/retry/escalate outcome and no implementation-correction charge.",
+        "expected": "The module docstring names every cursor the module defines (adversarial-review, merge, merge-conflict, and the rework/gate outcomes), states what each charges and where it can escalate, so the documented flow matches Promoter.validate's dispatch.",
+        "evidence": "Docstring: \"One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out ... then ``merge`` re-runs the project checks, merges through the forge API ... A failing review or merge sends the task back to ``implement`` (rework) on its existing worktree; a correction limit opens a human gate for the operator.\" The module then declares REVIEW=\"adversarial-review\", MERGE=\"merge\", CONFLICT=\"merge-conflict\", CONFLICT_CONTRACT (\"You resolve a merge conflict with main ...\"), CONFLICT_ROUNDS = 2 with the comment that an unresolved conflict parks for a person, and Promoter.validate dispatches on 'risk-audit' | REVIEW | MERGE | CONFLICT.",
+        "sensor": "Compare the docstring with `grep -n '^REVIEW\\|^MERGE\\|^CONFLICT\\|if step ==' src/sofa/promote.py`; add a case/check asserting the module docstring mentions each cursor constant name.",
+        "suggested_change": "Rewrite the module docstring as a short state list: adversarial-review -> merge, merge -> merge-conflict on a conflicted integration, merge-conflict -> review/rework/park after CONFLICT_ROUNDS, review/merge failure -> rework or human gate.",
+        "affected_paths": [
+          "src/sofa/promote.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/promote.py:1 module docstring vs CONFLICT/CONFLICT_CONTRACT/CONFLICT_ROUNDS/Promoter.validate",
+        "expected": "The module docstring names every cursor the module defines (adversarial-review, merge, merge-conflict, and the rework/gate outcomes), states what each charges and where it can escalate, so the documented flow matches Promoter.validate's dispatch.",
+        "observed": "The documented lifecycle contradicts the implemented one for the conflicted-merge case: the docstring folds conflict into \"failing merge -> rework\", the code inserts a distinct cursor with an unresolvable/retry/escalate outcome and no implementation-correction charge.",
+        "command": "Compare the docstring with `grep -n '^REVIEW\\|^MERGE\\|^CONFLICT\\|if step ==' src/sofa/promote.py`; add a case/check asserting the module docstring mentions each cursor constant name.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The module docstring is the closest thing this component has to a specification of the review/merge lifecycle, and it describes only adversarial-review, merge, rework and gate. The module in fact defines a third cursor, CONFLICT = \"merge-conflict\", with its own contract text, a two-round cap and an operator-escalation outcome, and Promoter.validate dispatches to resolve_conflict on it. A maintainer or operator reading the docstring will expect a conflicted merge to become a rework, which the code explicitly does not do (no implementation correction is charged, the branch is kept and the resolver retries). Enumerate the cursors and their transitions, including the round cap and escalation."
+      }
+    }
+  },
+  "master_sha256": "641a409b8c30b24b3bc4596615011ab410ea6e06ebcc287364f40b92782adc98"
+}

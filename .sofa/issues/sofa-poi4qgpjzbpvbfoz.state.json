@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-poi4qgpjzbpvbfoz",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T07:04:47Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "121fad69e45bb1a5d60e77fa29ab8d2c2c656538ba104508d01d7965791d7c76"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/promote.py:refusal_body",
+        "finding_key": "promote-refusal-body-unbounded"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/promote.py:refusal_body",
+        "finding_key": "promote-refusal-body-unbounded",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "The refusal body is fully materialized in memory without a cap.",
+        "expected": "Read at most a fixed bound (for example 64 KiB) and mark truncation; never allocate the full remote body.",
+        "evidence": "refusal_body does raw = exc.read() then returns raw.decode('utf-8','replace') if isinstance(raw, (bytes, bytearray)) else str(raw). No size limit or streaming is present.",
+        "sensor": "Add a unit test with an HTTPError whose read() returns more than the cap and assert refusal_body returns bounded, truncated text.",
+        "suggested_change": "Use read(REFUSAL_BODY_LIMIT) or stream and truncate, and include a truncation marker in the returned text.",
+        "affected_paths": [
+          "src/sofa/promote.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/promote.py:refusal_body",
+        "expected": "Read at most a fixed bound (for example 64 KiB) and mark truncation; never allocate the full remote body.",
+        "observed": "The refusal body is fully materialized in memory without a cap.",
+        "command": "Add a unit test with an HTTPError whose read() returns more than the cap and assert refusal_body returns bounded, truncated text.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "promote.refusal_body reads the entire HTTPError body with exc.read() before decoding. A misbehaving or compromised forge response can be arbitrarily large, causing memory exhaustion in the merge step."
+      }
+    }
+  },
+  "master_sha256": "b4c88f51d27099e4ea6d8e7f345e6da49d6161ed3ee3c6fd2234e3ec7de91060"
+}

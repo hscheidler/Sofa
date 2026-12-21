@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-x3h26znoxlei2qxm",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:37:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b3c13a2e645039636020a27504a61cfee023cc39fd8aaf211621a02622e769c0"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.correct",
+        "finding_key": "correction-cap-dual-owner"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.correct",
+        "finding_key": "correction-cap-dual-owner",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The same round cap is evaluated in delivery (metadata round vs cap) and in the ledger (corrections table), with a TypeError/CorrectionLimit choice selecting the decider and cap_source recording which won.",
+        "expected": "A single authority owns the correction counter; recovery or a mismatched ledger state changes that authority deliberately, not as a side effect of an exception type.",
+        "evidence": "tests/sofa/test_delivery.py defines CountingLedger ('a round past the cap raises CorrectionLimit'), OrderingLedger ('a ledger that cannot order the string round label against the integer cap, so every call raises TypeError; this drives Delivery.correct's own cap fallback') and PermissiveLedger ('its counters are behind after a recovery, so the consult returns normally and delivery's local comparison decides; the durable entry must then name delivery as the decider'). Delivery.correct writes a history entry carrying cap_source.",
+        "sensor": "tests/sofa/test_delivery.py:DeliveryCorrectionPolicy and CorrectionBranches currently pin both branches; extend them so one ledger is authoritative and assert the non-owner path is unreachable (or that cap_source is always the owner) once the split is removed.",
+        "suggested_change": "Make the ledger the sole correction counter: Delivery.correct asks it and records the returned verdict, deleting the local int-vs-string fallback and the cap_source bookkeeping; if recovery can make ledger counters lag, repair them at recovery time instead of comparing locally.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/diwan/__init__.py",
+          "tests/sofa/test_delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.correct",
+        "expected": "A single authority owns the correction counter; recovery or a mismatched ledger state changes that authority deliberately, not as a side effect of an exception type.",
+        "observed": "The same round cap is evaluated in delivery (metadata round vs cap) and in the ledger (corrections table), with a TypeError/CorrectionLimit choice selecting the decider and cap_source recording which won.",
+        "command": "tests/sofa/test_delivery.py:DeliveryCorrectionPolicy and CorrectionBranches currently pin both branches; extend them so one ledger is authoritative and assert the non-owner path is unreachable (or that cap_source is always the owner) once the split is removed.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery.correct keeps round/cap in the task metadata and also consults ledger.correction(item, round, cap); the outcome is decided by whichever side fails first, and the history records cap_source to say who decided. The tests exist because the two counters can disagree: CountingLedger raises CorrectionLimit past the cap, OrderingLedger cannot compare the string round label with the int cap so every call raises TypeError and delivery's local comparison takes over, and PermissiveLedger accepts a round delivery considers past the cap because its counters lag after a recovery. Two owners of one bound means the cap is enforced differently depending on call order and recovery state, and a bug in either counter is masked by the other. Expected: exactly one component owns the correction counter and the other is told the verdict; the local fallback is removed or made an explicit, documented authority split."
+      }
+    }
+  },
+  "master_sha256": "8c8e22aaa528e2d10b8d33cac6fa7a786746e4469b9daba59163d5eb6692bfd7"
+}

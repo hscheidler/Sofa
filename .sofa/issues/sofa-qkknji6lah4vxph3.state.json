@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-qkknji6lah4vxph3",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:53:11Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "82b5807e5604dfd7f332cc0095aaabf4f5539e4e41f90645e2d0f05923ce58f9"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+        "finding_key": "delivery-ledger-sql-intimacy"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+        "finding_key": "delivery-ledger-sql-intimacy",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Raw SQL against ledger tables and a direct ref write sit inside the delivery workflow code, with no interface marking the boundary.",
+        "expected": "Delivery calls named ledger/acceptance operations; the deliveries/pool/runs schema and the ref update are owned by one component.",
+        "evidence": "Delivery.__init__ runs `CREATE TABLE IF NOT EXISTS deliveries(...)`; claim reads `SELECT paused FROM pool` and `SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')`; accept reads `SELECT * FROM deliveries WHERE item=?` and updates the ref with `git(repo, \"update-ref\", REF, head, base)`.",
+        "sensor": "grep -n 'db.execute\\|CREATE TABLE' src/sofa/delivery.py should drop to zero; ledger-level tests (python -m unittest tests.diwan) plus tests.sofa.test_delivery cover the displaced operations",
+        "suggested_change": "Add ledger methods (ensure_delivery_table/delivery_row, pool_paused, active_run_exists, record_acceptance) and call them from Delivery; keep the ref update in the acceptance unit rather than inside the workflow class.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+        "expected": "Delivery calls named ledger/acceptance operations; the deliveries/pool/runs schema and the ref update are owned by one component.",
+        "observed": "Raw SQL against ledger tables and a direct ref write sit inside the delivery workflow code, with no interface marking the boundary.",
+        "command": "grep -n 'db.execute\\|CREATE TABLE' src/sofa/delivery.py should drop to zero; ledger-level tests (python -m unittest tests.diwan) plus tests.sofa.test_delivery cover the displaced operations",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery creates and queries ledger tables and mutates the experiment ref directly, so reading claim()/accept() requires knowing the pool, runs and deliveries schemas while reading a workflow module. The storage knowledge also makes the module's navigation misleading: the reader cannot tell where delivery state actually lives. An explicit ledger/store API (create/read delivery rows, ask whether the pool is paused, whether active runs exist, record the accepted ref) would keep the schema in one place."
+      }
+    }
+  },
+  "master_sha256": "534416e313d7f60dce3d94cfef4c01719052908396bea90f95f6aaacd7dcc428"
+}

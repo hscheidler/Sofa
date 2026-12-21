@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-oei7dvh6zaq2blgk",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:54:23Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9c55d697e32feb1a8f19ed68d7e1ac1d229e1141207e73db219f657f8f10543a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery.py:CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
+        "finding_key": "review-result-refusal-contract"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery.py:CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
+        "finding_key": "review-result-refusal-contract",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "For review_result both outcomes are accepted, so a report missing a load-bearing field can raise bare KeyError and the suite stays green; no case asserts the refusal names the missing field.",
+        "expected": "review_result refuses a report that lacks load-bearing fields with a single named Refused that identifies the perspective and the missing field, and the guard asserts exactly that type and message.",
+        "evidence": "`with self.assertRaises((Refused, KeyError)): review_result({\"review-behavior\": {\"probability\": 1.0}}, [\"review-behavior\"])`, while the sibling cases in the same class require exactly `Refused` from check_verification (`with self.assertRaises(Refused): check_verification(verdict, {\"a\", \"b\"})`) and the class `test_missing_verification_fields_are_a_clean_refusal` documents \"a reply that dropped a load-bearing field ... is a clear refusal, never a KeyError\".",
+        "sensor": "Tighten the guard to `assertRaises(Refused)` and add a case per missing required finding field asserting the refusal names it; a mutation that removes one field check must then fail with the named message rather than a KeyError.",
+        "suggested_change": "Guard the required-field reads in review_result with `need(field in report, ...)`/explicit message so the failure is a Refused naming perspective+field, then narrow the test to assert that Refused and its text.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery.py:CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
+        "expected": "review_result refuses a report that lacks load-bearing fields with a single named Refused that identifies the perspective and the missing field, and the guard asserts exactly that type and message.",
+        "observed": "For review_result both outcomes are accepted, so a report missing a load-bearing field can raise bare KeyError and the suite stays green; no case asserts the refusal names the missing field.",
+        "command": "Tighten the guard to `assertRaises(Refused)` and add a case per missing required finding field asserting the refusal names it; a mutation that removes one field check must then fail with the named message rather than a KeyError.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "review_result is the entry point for every reviewer report and validates fourteen required finding fields. Its error contract for a malformed report is not pinned: the only guard tolerates a bare KeyError as a valid refusal, which means an unguarded field read inside review_result (or an unrelated KeyError from the caller's fixture) is indistinguishable from the intended refusal, and the merge/review step can die on a KeyError instead of a named, actionable refusal."
+      }
+    }
+  },
+  "master_sha256": "bcec3ffd4b9564d3d2cab1574e3c782f96969c45802fea642ff126478f5fa699"
+}

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-crurahd47njznpn3",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:32:27Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b612d819a9169a88af5b220531a1939e3def9105741f6d80910afb86d7c494d2"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:source_bodies / commit_edits / Delivery._advance / head_lines",
+        "finding_key": "git-blob-read-decode"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:source_bodies / commit_edits / Delivery._advance / head_lines",
+        "finding_key": "git-blob-read-decode",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Four near-identical variants of one operation, with inconsistent str/bytes handling.",
+        "expected": "A single helper should read a blob at a revision and return decoded text; all callers use it.",
+        "evidence": "Recorded observation: the blob-read recipe `subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", <blob>]).decode()` is repeated in source_bodies, commit_edits, _advance's context[\"sources\"] comprehension, and the head_lines closure; the latter two omit .decode().",
+        "sensor": "Unit test that source_bodies(repo, head, [TOUCHED])[TOUCHED] is str, plus a review-packet case asserting context['sources'] values are str/JSON-serializable; grep for `cat-file` and `blob` to ensure one site.",
+        "suggested_change": "Extract one blob_at(tree, revision, path) helper that decodes to text and replace all four recipes.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_sources.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:source_bodies / commit_edits / Delivery._advance / head_lines",
+        "expected": "A single helper should read a blob at a revision and return decoded text; all callers use it.",
+        "observed": "Four near-identical variants of one operation, with inconsistent str/bytes handling.",
+        "command": "Unit test that source_bodies(repo, head, [TOUCHED])[TOUCHED] is str, plus a review-packet case asserting context['sources'] values are str/JSON-serializable; grep for `cat-file` and `blob` to ensure one site.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The same git cat-file blob recipe appears in source_bodies, commit_edits, _advance's context[\"sources\"], and head_lines; the latter two omit .decode(). That can put bytes into a review-packet context that is later JSON-serialized, producing a type error or an unexpected representation, while other paths return text."
+      }
+    }
+  },
+  "master_sha256": "c70f1e5393ff32753f6b4b00bcea435686bd219c0acaf18fc27db59852f4eef7"
+}

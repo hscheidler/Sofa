@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-w7vey7nhrqxp53l5",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:35:26Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c0970dd95a7b93dcf212195036ae1f657c491b58e70749cfa7a487ec2c71d088"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery, DeliveryGatePersonContract, MergeApprovalRouting, ReviewResumeAfterKill",
+        "finding_key": "conformance-duplication-eager"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery, DeliveryGatePersonContract, MergeApprovalRouting, ReviewResumeAfterKill",
+        "finding_key": "conformance-duplication-eager",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Setup and advance sequence are copy-pasted; each test exercises many behaviours and multiple workflows, so a change to the fixture must be replicated and failures are unattributed.",
+        "expected": "A shared fixture builder/factory plus small tests that isolate one delivery contract each, with named assertions.",
+        "evidence": "DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate, MergeApprovalRouting.test_merge_approval_gate_stays_direct_and_records_approval_gate and ReviewResumeAfterKill.test_killed_review_child_replays_only_unsettled_perspectives each rebuild the project fixture and advance through related-tasks, protect-tests, implement, check-build, verify-done, verify-quality, review-prepare. CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge additionally loops `for n in (1, 2, 3)` with branches on n and dozens of assertions without messages.",
+        "sensor": "python -m unittest tests.sofa.delivery_conformance",
+        "suggested_change": "Extract a fixture helper (project repo + store + ledger + Delivery + plan/advance helpers), then split each class's scenario into focused cases and add assertion messages for the multi-round transitions.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery, DeliveryGatePersonContract, MergeApprovalRouting, ReviewResumeAfterKill",
+        "expected": "A shared fixture builder/factory plus small tests that isolate one delivery contract each, with named assertions.",
+        "observed": "Setup and advance sequence are copy-pasted; each test exercises many behaviours and multiple workflows, so a change to the fixture must be replicated and failures are unattributed.",
+        "command": "python -m unittest tests.sofa.delivery_conformance",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Four test classes in delivery_conformance.py repeat the same temp-dir/env/git/PROJECT/initialize/serving/Ledger/StepResults/Delivery/plan_task setup and the same related-tasks..review-prepare advance sequence, and several run the whole workflow before making a single assertion. Fixture drift is copied everywhere, and a failure gives no localised signal."
+      }
+    }
+  },
+  "master_sha256": "87d7befa391c56a2addff92c28ea26aff67b16afcd93adebae5dcc05f4a2040c"
+}

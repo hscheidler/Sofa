@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-eccpvkgqwkk3h2e5",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:31:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "237224b3d83c27bef7b93b26c88b6573a44a3ef6b7caf445e7c6d02c58240948"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+        "finding_key": "delivery-raw-sql-ref"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+        "finding_key": "delivery-raw-sql-ref",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "delivery issues SQL against ledger-owned tables and mutates the experiment ref directly, with no ledger/candidate-checks API between them.",
+        "expected": "Delivery should ask the ledger/claim/ref owner to create/read rows and move the ref, so schema and ref invariants live in one component.",
+        "evidence": "Recorded observation: Delivery.__init__ runs \"CREATE TABLE IF NOT EXISTS deliveries(...)\"; claim reads \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\"; accept reads \"SELECT * FROM deliveries WHERE item=?\" and calls git(repo, \"update-ref\", REF, head, base).",
+        "sensor": "rg 'CREATE TABLE|SELECT .* FROM (pool|runs|deliveries)|update-ref' src/sofa/delivery.py; add a delivery test with a fake ledger/store that fails if delivery executes raw SQL or calls git update-ref directly.",
+        "suggested_change": "Move delivery-table creation/read/write and claim/ref checks behind ledger and candidate_checks methods, then make Delivery depend on those methods rather than raw SQL and git update-ref.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/diwan/__init__.py",
+          "src/sofa/candidate_checks.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+        "expected": "Delivery should ask the ledger/claim/ref owner to create/read rows and move the ref, so schema and ref invariants live in one component.",
+        "observed": "delivery issues SQL against ledger-owned tables and mutates the experiment ref directly, with no ledger/candidate-checks API between them.",
+        "command": "rg 'CREATE TABLE|SELECT .* FROM (pool|runs|deliveries)|update-ref' src/sofa/delivery.py; add a delivery test with a fake ledger/store that fails if delivery executes raw SQL or calls git update-ref directly.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery's admission/claim/accept paths own ledger-table schema and repository refs instead of using the ledger and candidate-checks interfaces. A schema or ref-policy change in those components can silently break delivery or allow an unchecked ref move."
+      }
+    }
+  },
+  "master_sha256": "8f0df6d06e78e37f6737add506214adc1ac3d5301787e1ea92cb6c2334caa1a2"
+}
