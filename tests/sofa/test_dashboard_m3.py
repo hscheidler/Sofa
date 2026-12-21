@@ -695,8 +695,8 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertIn('name="action" value="update"', stopped)
         self.assertIn("<h2>Controller controls</h2>", stopped)
         self.assertIn('class="controller-layout"', stopped)
-        self.assertIn('class="control-pane"', stopped)
-        self.assertIn('<div class="sub-card">', stopped)
+        self.assertEqual(stopped.count('<div class="sub-card">'), 2)
+        self.assertIn("<h3>Start / Stop</h3>", stopped)
         self.assertIn("<h3>Update</h3>", stopped)
         self.assertIn('<span class="field-label">Reason <span class="muted">(optional)</span></span>'
                       ' <input name="reason">', stopped)
@@ -1263,6 +1263,19 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                / "dashboard.css").read_text(encoding="utf-8")
         self.assertIn(".controller-layout { display: grid; grid-template-columns: repeat(2", css)
         self.assertIn(".controller-form label { display: flex; flex-direction: row;", css)
+        self.assertIn(".controller-form input { flex: 1 1 0; width: auto; min-width: 0; height: auto;", css)
+        self.assertIn(".controls form:not(.controller-form) label", css)
+        self.assertIn(".sub-card {\n  min-width: 0; display: flex;", css)
+
+    def test_chart_library_loading_recovers_without_reload_message(self):
+        script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
+                  / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn("function ensureChartLibrary()", script)
+        self.assertIn("/assets/chart.umd.min.js?retry=", script)
+        self.assertIn('addEventListener("pageshow"', script)
+        html = dashboard._html(_snapshot(), "status", csrf_token="tok").decode("utf-8")
+        self.assertNotIn('chart.umd.min.js" defer', html)
+        self.assertIn('src="/assets/chart.umd.min.js"', html)
 
 
 if __name__ == "__main__":

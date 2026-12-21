@@ -68,17 +68,42 @@
     }
   };
 
-  function initCharts() {
-    const canvases = Array.from(document.querySelectorAll("canvas[data-chart]"));
-    if (!canvases.length) return;
-    if (typeof window.Chart === "undefined") {
-      canvases.forEach((canvas) => {
-        const stage = canvas.parentElement;
-        if (stage) stage.innerHTML = '<div class="empty-state">Chart.js asset unavailable; the data table below carries the values.</div>';
-      });
-      return;
-    }
-    const Chart = window.Chart;
+  let chartLibraryPromise = null;
+
+  function ensureChartLibrary() {
+    if (typeof window.Chart !== "undefined") return Promise.resolve(window.Chart);
+    if (chartLibraryPromise) return chartLibraryPromise;
+    chartLibraryPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/assets/chart.umd.min.js?retry=" + Date.now();
+      script.async = true;
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (ok && typeof window.Chart !== "undefined") {
+          resolve(window.Chart);
+        } else {
+          chartLibraryPromise = null;
+          reject(new Error("Chart.js asset unavailable"));
+        }
+      };
+      script.addEventListener("load", () => finish(typeof window.Chart !== "undefined"), {once: true});
+      script.addEventListener("error", () => finish(false), {once: true});
+      document.head.appendChild(script);
+      window.setTimeout(() => finish(typeof window.Chart !== "undefined"), 4000);
+    });
+    return chartLibraryPromise;
+  }
+
+  function showChartFallback(canvases) {
+    canvases.forEach((canvas) => {
+      const stage = canvas.parentElement;
+      if (stage) stage.innerHTML = '<div class="empty-state">Chart.js asset unavailable; the data table below carries the values.</div>';
+    });
+  }
+
+  function drawCharts(canvases, Chart) {
     Chart.defaults.color = "#91a0b8";
     Chart.defaults.borderColor = "rgba(148, 163, 184, .14)";
     Chart.defaults.font.family = "Inter, ui-sans-serif, system-ui, sans-serif";
@@ -98,6 +123,7 @@
     Chart.defaults.elements.bar.borderSkipped = false;
 
     canvases.forEach((canvas) => {
+      if (canvas.sofaChart) return;
       const id = canvas.dataset.chart;
       const script = document.getElementById("chart-data-" + id);
       if (!script) return;
@@ -122,6 +148,8 @@
     });
 
     document.querySelectorAll("select.chart-type").forEach((select) => {
+      if (select.dataset.chartBound === "true") return;
+      select.dataset.chartBound = "true";
       select.addEventListener("change", () => {
         const canvas = document.querySelector('canvas[data-chart="' + select.dataset.chartTarget + '"]');
         if (!canvas || !canvas.sofaChart) return;
@@ -140,6 +168,25 @@
         chart.update();
       });
     });
+  }
+
+  function initCharts() {
+    const canvases = Array.from(document.querySelectorAll("canvas[data-chart]"));
+    if (!canvases.length) return;
+    const render = () => {
+      if (typeof window.Chart === "undefined") return;
+      const pending = Array.from(document.querySelectorAll("canvas[data-chart]"))
+        .filter((canvas) => !canvas.sofaChart && canvas.isConnected);
+      if (pending.length) drawCharts(pending, window.Chart);
+    };
+    if (typeof window.Chart !== "undefined") {
+      render();
+      return;
+    }
+    ensureChartLibrary()
+      .catch(() => new Promise((resolve) => window.setTimeout(resolve, 600)).then(ensureChartLibrary))
+      .then(render)
+      .catch(() => showChartFallback(canvases.filter((canvas) => canvas.isConnected)));
   }
 
   /* ---------------- Sidebar agent ---------------- */
@@ -409,5 +456,8 @@
     initLocalTime();
     initCharts();
     initAgent();
+  });
+  window.addEventListener("pageshow", () => {
+    if (typeof window.Chart !== "undefined") initCharts();
   });
 })();

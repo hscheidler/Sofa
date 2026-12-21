@@ -121,8 +121,11 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   bar, line, scatter and stacked graphs; goal lines and event annotations use the small local
   `sofaOverlays` plugin in `dashboard.js` (configurable per chart through `overlays.goalLines`
   and `overlays.events`), every chart has a type selector, and every canvas is paired with an
-  accessible data-table fallback. Inputs renders one-week daily intake line charts for queues
-  and work types. Plain server-rendered SVG is not the target renderer for configurable charts.
+  accessible data-table fallback. Assets are loaded at the end of the body in order (not deferred),
+  and `dashboard.js` retries a dynamically loaded Chart.js asset and re-renders on `pageshow`, so
+  a first page load does not show the fallback while the asset is still loading. Inputs renders
+  one-week daily intake line charts for queues and work types. Plain server-rendered SVG is not
+  the target renderer for configurable charts.
 - **Sidebar agent (shipped in M3 as Assistant):** the sidebar is a browser frontend for an
   OpenCode session managed by the server-side bridge in `src/sofa/dashboard_agent.py`, outside the
   read-only handler. `OpenCodeRunner` tracks the managed OpenCode CLI child, reuses one session
@@ -326,10 +329,10 @@ and redirect `303` to the local previous page on success. A foreign or cross-sit
 | `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
 
 The System Status controls expose only the lifecycle choices an operator needs: the Controller
-controls card lays the Start/Stop pane and the Update sub-card horizontally side by side, with the
-optional Reason label and input on one line and actions in a row. Reasons are
-optional for Start/Stop/Update. Pause/resume and restart remain accepted by `/api/control` for API
-compatibility, while the console UI no longer shows them. `update` resolves the shipped installer
+controls card lays two matching Start/Stop and Update sub-cards horizontally side by side with
+aligned headings and full-width one-line optional Reason inputs that fill the remaining horizontal
+space. Reasons are optional for Start/Stop/Update. Pause/resume and restart remain accepted by
+`/api/control` for API compatibility, while the console UI no longer shows them. `update` resolves the shipped installer
 through `src/sofa/deploy.py` (the importable top-level module or the checkout's
 `src/install/install.py` fallback) and ships `install.py` beside the installed library. A graceful
 stop reports `state: draining` in `sofa status` while workers drain, then `state: stopped`; the
@@ -376,8 +379,8 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
 - **Current System Status (shipped):** controller running/draining/stopped/unreachable chip in
   the top bar on every tab, metric cards for work items, in-progress/waiting, done/failed runs,
   ledger spend, remaining provider budget and runway, open alarms, code-review progress and
-  throughput; Controller controls card split horizontally between the Start/Stop pane and the
-  Update sub-card, with one-line optional Reason fields and horizontal actions (drain, deploy
+  throughput; Controller controls card split horizontally between aligned Start/Stop and Update
+  sub-cards, with full-width one-line optional Reason fields and horizontal actions (drain, deploy
   latest build, start — no pause/resume); daily spend/outcome chart with burn goal line and ledger event markers;
   queue/step charts; provider mix chart; Active steps table with title/type/step only (no
   transcript); recent runs with titles; alarms card; live snapshot tables. The former

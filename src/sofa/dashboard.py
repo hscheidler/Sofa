@@ -2437,14 +2437,16 @@ def _render_status_page(snapshot: Mapping[str, Any], token: str,
     sort, order = _sort_state(query, "title", "asc")
     lines = _render_metric_cards(snapshot)
     lines.append('<section class="card"><div class="card-head"><div><h2>Controller controls</h2>'
-                 '<div class="card-sub">Start launches a stopped controller; Stop drains it gracefully. '
-                 'Reason is optional.</div></div></div><div class="controller-layout">')
-    lines.append('<div class="control-pane"><div class="controls">')
+                 '<div class="card-sub">Lifecycle actions for the local controller. Reason is optional.'
+                 '</div></div></div><div class="controller-layout">')
+    lines.append('<div class="sub-card"><div class="card-head"><div><h3>Start / Stop</h3>'
+                 '<div class="card-sub">Start launches a stopped controller; Stop drains it gracefully.'
+                 '</div></div></div><div class="controls">')
     lines.extend(_render_controller_controls(snapshot, token))
     lines.append("</div></div>")
     lines.append('<div class="sub-card"><div class="card-head"><div><h3>Update</h3>'
-                 '<div class="card-sub">Drains the controller, deploys the latest build, then starts it. '
-                 'Reason is optional.</div></div></div><div class="controls">')
+                 '<div class="card-sub">Drains the controller, deploys the latest build, then starts it.'
+                 '</div></div></div><div class="controls">')
     lines.extend(_render_update_control(token))
     lines.append("</div></div></div></section>")
     lines.extend(_render_charts(_charts_for_tab(snapshot, "status")))
@@ -2528,8 +2530,8 @@ def _html(snapshot: Mapping[str, Any], active: str = "status",
     lines.append("</main>")
     lines.extend(_render_agent_panel())
     lines.append("</div>")
-    lines.append('<script src="/assets/chart.umd.min.js" defer></script>')
-    lines.append('<script src="/assets/dashboard.js" defer></script>')
+    lines.append('<script src="/assets/chart.umd.min.js"></script>')
+    lines.append('<script src="/assets/dashboard.js"></script>')
     lines.extend(["</body>", "</html>", ""])
     return "\n".join(lines).encode("utf-8")
 
