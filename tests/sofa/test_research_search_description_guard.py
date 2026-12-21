@@ -56,24 +56,36 @@ class SearchDescriptionContractGuard(unittest.TestCase):
         self.assertIn("never assume a returned match is open", raw)
 
     def test_the_search_description_change_leaves_the_pool_projection_wording_untouched(self):
-        # c5 guard: the change is description text only; pin the wording that
-        # names the pool projection so no drift reaches the pool predicate.
+        # c5 guard: the change is description text only. Assert the sentence
+        # this change contributes first, so reverting the implementation turns
+        # this case red; then pin the wording that names the pool projection
+        # so no drift reaches the pool predicate.
         d = self.description()
+        self.assertIn("answers like an open one", d)
+        self.assertIn("never assume a returned match is open", d)
         self.assertIn("searchable dedupe pool", d)
         self.assertIn("never sees open issues alone", d)
 
     def test_the_search_description_edit_introduces_no_lint_or_type_drift(self):
         # c6 guard: the edit must stay a clean one-sentence addition inside a
-        # single string literal; a mangled literal fails here first.
+        # single string literal. Assert the added sentence first, so reverting
+        # the implementation turns this case red; a mangled literal (embedded
+        # newline, empty or non-string description) also fails here.
         d = SEARCH["function"]["description"]
+        self.assertIn("never assume a returned match is open", d)
         self.assertIsInstance(d, str)
         self.assertTrue(d.strip())
         self.assertNotIn("\n", SEARCH["function"]["description"])
 
     def test_the_search_description_module_stays_in_the_full_unfiltered_suite(self):
         # c7 guard: this module is a registered sensor of the full unfiltered
-        # discover run; it must keep its test-prefixed, discover-visible name
-        # so narrowing the gate cannot retire it quietly.
+        # discover run. Assert the sentence this change contributes, so
+        # reverting the implementation turns this case red inside that run,
+        # and keep the test-prefixed, discover-visible module name so
+        # narrowing the gate cannot retire the sensor quietly.
+        d = self.description()
+        self.assertIn("answers like an open one", d)
+        self.assertIn("never assume a returned match is open", d)
         self.assertTrue(type(self).__module__.startswith("tests."))
         self.assertTrue(type(self).__module__.split(".")[-1].startswith("test_"))
 
