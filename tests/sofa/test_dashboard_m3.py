@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from diwan import Refused
+from diwan import Ledger, Refused
 from sofa import dashboard, dashboard_m3, report
 from sofa.dashboard_agent import DashboardAgent, OpenCodeRunner
 
@@ -694,8 +694,12 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertNotIn('name="action" value="stop"', stopped)
         self.assertIn('name="action" value="update"', stopped)
         self.assertIn("<h2>Controller controls</h2>", stopped)
+        self.assertIn('class="controller-layout"', stopped)
+        self.assertIn('class="control-pane"', stopped)
         self.assertIn('<div class="sub-card">', stopped)
         self.assertIn("<h3>Update</h3>", stopped)
+        self.assertIn('<span class="field-label">Reason <span class="muted">(optional)</span></span>'
+                      ' <input name="reason">', stopped)
         self.assertNotIn("<h2>Update</h2>", stopped)
         self.assertNotIn('name="action" value="pause"', stopped)
         self.assertNotIn('name="action" value="resume"', stopped)
@@ -1108,6 +1112,19 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("Model pools", html)
         self.assertIn("openrouter/deepseek/deepseek-v4.1-flash-1214", html)
         self.assertIn("deepseek/deepseek-v4.1-flash-1017", html)
+        self.assertIn("planner", pools)
+        self.assertIn("planner / controller checks", html)
+        self.assertNotIn("Provider and pool budgets</h2><dl>", html)
+        self.assertIn("<th>Sofa ledger pool</th>", html)
+        self.assertIn("<th>openrouter</th>", html)
+        self.assertIn("<th>strata</th>", html)
+        assistant = pools["assistant"]
+        self.assertAlmostEqual(assistant["input_usd_per_million"], 0.034)
+        self.assertAlmostEqual(assistant["output_usd_per_million"], 0.60)
+        implementation = pools["implementation"]
+        self.assertAlmostEqual(implementation["input_usd_per_million"], 0.04)
+        self.assertAlmostEqual(implementation["output_usd_per_million"], 0.51)
+        self.assertIn('class="card"><div class="card-head"><div><h2>Model pools</h2>', html)
         provider = dashboard.SnapshotProvider(lambda: _snapshot(), lambda: _snapshot(
             settings=snapshot_settings))
         server, thread = _start_server(provider)
@@ -1135,8 +1152,15 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertEqual(provider["options"]["apiKey"], "test-key")
         self.assertIn("deepseek/deepseek-v4.1-flash-1214", provider["models"])
         self.assertEqual(config["model"], "openrouter/deepseek/deepseek-v4.1-flash-1214")
-        self.assertEqual(config["permission"], {"*": "deny"})
+        self.assertEqual(config["permission"]["*"], "deny")
+        for tool in ("read", "glob", "grep", "list"):
+            self.assertEqual(config["permission"][tool], "allow")
+        self.assertNotIn("write", config["permission"])
+        self.assertNotIn("bash", config["permission"])
         self.assertNotIn("free", runner.model)
+        prompt = DashboardAgent(runner=OpenCodeRunner("/repo", model="opencode/demo"))._prompt("hi", {})
+        self.assertIn("read-only access", prompt)
+        self.assertIn("source code", prompt)
 
     def test_update_installer_fallback_and_draining_status_report(self):
         from sofa import controller, deploy
@@ -1162,6 +1186,83 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         data = json.loads(output.getvalue())
         self.assertEqual(rc, 0)
         self.assertEqual(data["state"], "draining")
+
+    def test_budget_failure_uses_provider_name_and_distinguishes_ledger_cap(self):
+        from sofa import controller, failure
+        self.assertEqual(failure.classify("HardLimit: budget-exhausted; work remains queued"),
+                         failure.LEDGER_BUDGET)
+        self.assertEqual(failure.classify("NotDispatched: budget-exhausted"),
+                         failure.LEDGER_BUDGET)
+        self.assertEqual(failure.classify("provider credit exhausted (HTTP 402); no inference"),
+                         failure.PROVIDER_BUDGET)
+        self.assertEqual(failure.classify("gateway budget-exhausted"), failure.PROVIDER_BUDGET)
+        ledger_message = controller.planner_blocker_message(
+            "budget-exhausted", provider="openrouter", spend_usd=79.09, hard_usd=80.0,
+            remaining_usd=6.26)
+        self.assertIn("sofa ledger budget-exhausted", ledger_message)
+        self.assertIn("spent $79.09 of $80.00 hard limit", ledger_message)
+        self.assertIn("provider openrouter has $6.26 remaining", ledger_message)
+        provider_message = controller.planner_blocker_message(
+            "provider budget-exhausted", provider="openrouter", remaining_usd=0.0)
+        self.assertIn("provider openrouter budget-exhausted", provider_message)
+
+        events = []
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            ledger = Ledger.create(str(repo / "ledger.db"), 1, 20)
+            try:
+                ctl = controller.Controller.__new__(controller.Controller)
+                ctl.repo = repo
+                ctl.unavailable = {}
+                ctl.lock = threading.Lock()
+                with mock.patch.object(controller, "activity",
+                                       lambda event, **kw: events.append((event, kw))), \
+                        mock.patch.object(controller, "ledger_path",
+                                          lambda _repo: repo / "ledger.db"):
+                    ctl.provider_fault("deepseek/deepseek-v4.1-flash-1017",
+                                       "provider credit exhausted (HTTP 402); no inference")
+                self.assertEqual(ledger.paused_reason(), "provider budget-exhausted")
+            finally:
+                ledger.close()
+        fault = next(kw for event, kw in events if event == "provider.fault")
+        alarm = next(kw for event, kw in events if event == "alarm.raised")
+        self.assertEqual(fault["provider"], "openrouter")
+        self.assertEqual(alarm["provider"], "openrouter")
+
+    def test_settings_shows_git_remote_and_model_pool_costs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            (repo / ".git").mkdir()
+            (repo / ".git" / "config").write_text(
+                '[remote "origin"]\n\turl = git@codeberg.org:hscheidler/Sofa.git\n',
+                encoding="utf-8")
+            (repo / ".sofa" / "project.json").write_text(json.dumps({
+                "workflow": "sofa-native.json",
+                "models": {"planner": "deepseek/deepseek-v4.1-flash-1017",
+                           "verifier": "z-ai/glm-5.3-flash"},
+            }), encoding="utf-8")
+            settings = dashboard_m3._collect_settings(repo, {}, repo / "ledger.db", repo / "logs")
+        self.assertEqual(settings["paths"]["git_remote"], "https://codeberg.org/hscheidler/Sofa")
+        base = _snapshot()
+        merged = dict(base["settings"])
+        merged.update(settings)
+        rendered = dashboard._html(_snapshot(settings=merged), "settings",
+                                   csrf_token="tok").decode("utf-8")
+        self.assertIn("git remote", rendered)
+        self.assertIn("https://codeberg.org/hscheidler/Sofa", rendered)
+        self.assertIn("planner / controller checks", rendered)
+        self.assertIn("$0.04", rendered)
+        self.assertIn("$0.51", rendered)
+        self.assertIn("$0.034", rendered)
+        self.assertIn("<th>Sofa ledger pool</th>", rendered)
+        self.assertIn("<th>openrouter</th>", rendered)
+
+    def test_controls_css_splits_horizontally_and_reason_stays_one_line(self):
+        css = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
+               / "dashboard.css").read_text(encoding="utf-8")
+        self.assertIn(".controller-layout { display: grid; grid-template-columns: repeat(2", css)
+        self.assertIn(".controller-form label { display: flex; flex-direction: row;", css)
 
 
 if __name__ == "__main__":

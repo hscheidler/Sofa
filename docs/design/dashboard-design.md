@@ -129,7 +129,9 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   id, and takes its default model route from the registry's `assistant` pool
   (`openrouter/deepseek/deepseek-v4.1-flash-1214`, declared by `assistant_pool` in
   `config/models/models.yaml` and resolved through `model_pools.resolve`); the provider is injected
-  into OpenCode from the operator gateway env file or environment key, with tools denied, and
+  into OpenCode from the operator gateway env file or environment key, with read-only project
+  tools (`read`, `glob`, `grep`, `list`) allowed so the assistant can inspect the checkout's source,
+  configuration and documentation while edits and shell commands stay denied, and
   `SOFA_DASHBOARD_AGENT_MODEL` overrides the route. It passes the model name to the UI; its header
   shows that model name (the green status dot alone signals live connection) and bubbles carry
   only message text without user name or date. OpenCode error events (for example a provider
@@ -168,7 +170,10 @@ as its only source of truth.
   `.sofa/experiment.json` and damaged files are shown as error rows.
 - `cached` in `src/sofa/provider_budget.py` and the quality state under `.sofa/quality/` — the
   last provider budget the controller read and the daily quality-review summary are read without
-  network access.
+  network access. Provider-budget blocker messages name the provider (`provider openrouter
+  budget-exhausted`) and distinguish a Sofa ledger hard-limit pause (`sofa ledger
+  budget-exhausted`, with spend/limit and the provider's separate credit) from a provider budget
+  fault; controller fault logs carry the provider field.
 - `Store.list` and the work-item projection in `src/sofa/storage.py` — the shipped `build` reads
   issues once through `store.list()` and derives queue and step counts from labels/metadata. The
   dashboard never reads the tracker files with raw SQL.
@@ -321,8 +326,8 @@ and redirect `303` to the local previous page on success. A foreign or cross-sit
 | `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
 
 The System Status controls expose only the lifecycle choices an operator needs: the Controller
-controls card shows a vertical Start form when stopped/unreachable or Stop when running, with an
-Update sub-card inside the same card that drains, deploys the latest build and starts. Reasons are
+controls card lays the Start/Stop pane and the Update sub-card horizontally side by side, with the
+optional Reason label and input on one line and actions in a row. Reasons are
 optional for Start/Stop/Update. Pause/resume and restart remain accepted by `/api/control` for API
 compatibility, while the console UI no longer shows them. `update` resolves the shipped installer
 through `src/sofa/deploy.py` (the importable top-level module or the checkout's
@@ -371,9 +376,9 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
 - **Current System Status (shipped):** controller running/draining/stopped/unreachable chip in
   the top bar on every tab, metric cards for work items, in-progress/waiting, done/failed runs,
   ledger spend, remaining provider budget and runway, open alarms, code-review progress and
-  throughput; Controller controls card (vertical Start when stopped, Stop when running; optional
-  reason) containing an Update sub-card (drain, deploy latest build, start; optional reason — no
-  pause/resume); daily spend/outcome chart with burn goal line and ledger event markers;
+  throughput; Controller controls card split horizontally between the Start/Stop pane and the
+  Update sub-card, with one-line optional Reason fields and horizontal actions (drain, deploy
+  latest build, start — no pause/resume); daily spend/outcome chart with burn goal line and ledger event markers;
   queue/step charts; provider mix chart; Active steps table with title/type/step only (no
   transcript); recent runs with titles; alarms card; live snapshot tables. The former
   hero/Live Operations box is removed; navigation is in the tab header.
@@ -412,9 +417,11 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
 - **Experiments (shipped read path):** checkpoint summaries over `experiment_report.summarize`
   showing measures, accepted merges, spend, unfinished/parked counts, quality cohorts and
   sample-size/run detail, with damaged checkpoints reported as error cards.
-- **Settings (shipped read-only):** paths/project table, provider and ledger-pool budget cards
-  with burn/runway, a Model pools table listing each registry pool with its currently configured
-  route (classification/decision/implementation/verification plus the Assistant pool), project
+- **Settings (shipped read-only):** paths/project table including the normalized git remote URL;
+  provider and ledger-pool budgets in one table with a column per provider plus the Sofa ledger
+  pool and burn/runway rows; a separate Model pools card listing each registry pool
+  (planner/controller checks, classification/decision/implementation/verification, Assistant)
+  with its currently configured route and list-price cost per million input/output tokens; project
   configuration inventory, provider spend chart/table. Mutation of providers, budgets, models and
   workflow graphs still has no write contract.
 - **Assistant sidebar (shipped M3 bridge + UI):** the always-visible Sofa Assistant browser panel
@@ -424,7 +431,9 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   updates on load/filter changes, streams replies over SSE, shows the active model name beside a
   green connection dot, renders bubbles without user names or dates, and puts proposed control
   actions in confirmation cards; only an explicit confirmation delegates a write through
-  `ControlSurface`. Proposal actions are allow-listed and rejected proposals make no call.
+  `ControlSurface`. Proposal actions are allow-listed and rejected proposals make no call. The
+  assistant can read the project's source, configuration and documentation through the read-only
+  OpenCode tools (`read`/`glob`/`grep`/`list`), while edits and shell commands remain denied.
   OpenCode error events surface their actual message. It is named Assistant rather than Copilot to
   avoid trademark confusion.
 

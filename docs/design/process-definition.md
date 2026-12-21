@@ -415,14 +415,16 @@ failure is not a correction to the candidate.
 
 **Decision — failure taxonomy and retry ownership.** Every failed attempt has one recorded cause:
 `provider_pre_inference` (429/5xx/connection or paused pool), `provider_configuration` (401/403/404,
-model route/deployment mismatch), `provider_budget` (402, credit or daily budget), `provider_timeout`
-(provider/step deadline), `output_contract` (malformed or incomplete model reply), or `work_contract`
-(the candidate failed checks, criteria, review or integration). Only `work_contract` consumes the
-task's correction/retry budget. Retryable provider/timeout/output-contract failures release the item
-with no retry charged, keep the model backoff exponential, and never hold the item. Provider
-configuration and budget failures fail fast at the controller/provider level: dispatch pauses and an
-alarm names the provider fault instead of retrying every queued item against the same broken route
-or exhausted key.
+model route/deployment mismatch), `provider_budget` (402, credit or daily budget), `ledger_budget`
+(Sofa's own project-ledger hard limit), `provider_timeout` (provider/step deadline),
+`output_contract` (malformed or incomplete model reply), or `work_contract` (the candidate failed
+checks, criteria, review or integration). Only `work_contract` consumes the task's correction/retry
+budget. Retryable provider/timeout/output-contract and local-ledger refusals release the item with no
+retry charged and never hold the item. Provider configuration and budget failures fail fast at the
+controller/provider level: dispatch pauses and an alarm names the provider fault (including the
+provider name and model in the log) instead of retrying every queued item against the same broken
+route or exhausted key. A Sofa ledger hard-limit pause is reported separately from provider credit,
+naming both the ledger spend/limit and the provider's separate budget in launch diagnostics.
 
 **Decision — output contracts are soft where non-load-bearing and repaired in-session.** The shared
 `retrospective` and `handover` blocks are bookkeeping, not the step's load-bearing answer: missing,
@@ -787,7 +789,7 @@ step") is not implemented in the shipped internal profiles; the unreproducible p
 | Intake budget | per reporter, per period | No external intake/reporter budget exists in the shipped profiles (1a–1e absent) |
 | Step estimate | per step, before running | cost band from [estimate-bands.yaml](../../config/process/estimate-bands.yaml) maps to `budget_class` (`minimal`/`standard`/`generous`) and `max_iterations`; the band's class selects the operator `budget_classes` tokens/USD reservation pinned in the run (`Ledger.admit`, `Ledger.begin_request`) |
 | Step actual | per step run | `Ledger.settle` records actual tokens and cost against the run's route rates; cost is attributed to the run, not to a model; `report`/`status` read the ledger |
-| Provider budget | per provider key | Controller `provider_budget` reads OpenRouter remaining credit from the gateway env file, caches it in `provider-budget.json`, and stops dispatch at `budget.exhausted` when remaining is zero; a 402 or provider budget fault pauses the ledger with the provider reset time when reported (`provider_fault`, `Ledger.pause`) |
+| Provider budget | per provider key | Controller `provider_budget` reads OpenRouter remaining credit from the gateway env file, caches it in `provider-budget.json`, and stops dispatch at `budget.exhausted` when remaining is zero; a 402 or provider budget fault pauses the ledger with the provider reset time when reported (`provider_fault`, `Ledger.pause`). Provider-budget faults and logs name the provider (`openrouter`) and remain distinct from Sofa's own `ledger_budget` hard-limit pause. |
 | Model daily free budget | per free classifier model | `daily_requests` maps extra classifiers to a positive UTC-day request count. `enforce_daily_budgets` counts Sofa's own requests since 00:00 UTC via `Ledger.requests_since`; at the limit it records `model.budget_exhausted` until the next 00:00 UTC (`unavailable_models`); a provider 429 whose body marks the free-tier daily limit records reset from `X-RateLimit-Reset` in the ledger; other 429s defer with exponential backoff (60s doubling to a 300s cap) without charging a retry |
 | Sofa's own budget | separate project pool when enabled | Sofa is its own customer; a second project has its own `.sofa/ledger.db` pool. The self-improvement producer is not scheduled in this build |
 

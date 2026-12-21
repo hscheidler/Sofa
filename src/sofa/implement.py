@@ -1323,8 +1323,12 @@ class Worker:
             # spent budget, or a recovery hold) or the item's slot is already taken. Nothing was reserved and
             # nothing was sent, so this is a deferral, not a step failure — surface it as a pre-inference
             # refusal so the controller returns the claim without charging the item a retry. A fatal exit here
-            # is what let one paused pool cascade into holds across every other in-flight step.
-            raise NotDispatched(str(exc)) from exc
+            # is what let one paused pool cascade into holds across every other in-flight step. Sofa's own
+            # project-ledger cap (HardLimit and the paused pool reason) is named as such, not as provider credit.
+            reason = str(exc)
+            if reason.startswith("budget-exhausted"):
+                reason = "sofa ledger budget-exhausted: " + reason
+            raise NotDispatched(reason) from exc
         if run is None:
             raise Refused("no budget for implementation step " + step)
         gateway = StaticModel(dict(self.op, model=route["model"]), self.log)

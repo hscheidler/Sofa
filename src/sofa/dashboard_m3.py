@@ -172,9 +172,55 @@ def collect_experiments(repo: Path | str | None) -> list[dict[str, Any]]:
     return rows[:20]
 
 
+def _git_remote(repo: Path | str | None) -> str:
+    """The checkout's origin remote URL, from .git/config, normalized for display."""
+    if repo is None:
+        return ""
+    try:
+        text = (Path(repo) / ".git" / "config").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+    in_origin = False
+    url = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("["):
+            in_origin = line.lower() == '[remote "origin"]'
+            continue
+        if in_origin and line.startswith("url") and "=" in line:
+            url = line.split("=", 1)[1].strip()
+            break
+    if not url:
+        return ""
+    if url.startswith("git@") and ":" in url:
+        host, path = url[4:].split(":", 1)
+        url = f"https://{host}/{path}"
+    elif url.startswith("ssh://git@"):
+        url = "https://" + url[len("ssh://git@"):]
+    return url[:-4] if url.endswith(".git") else url
+
+
+def _gateway_rate_map() -> dict[str, tuple[Any, Any]]:
+    try:
+        from .project_config import gateway_rows
+        rows = gateway_rows()
+    except Exception:
+        return {}
+    rates: dict[str, tuple[Any, Any]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        name = row.get("model_name")
+        params = row.get("litellm_params")
+        if isinstance(name, str) and isinstance(params, Mapping):
+            rates[name] = (params.get("input_cost_per_token"),
+                           params.get("output_cost_per_token"))
+    return rates
+
+
 def _model_pool_rows(repo: Path | str | None,
                      config: Mapping[str, Any]) -> list[dict[str, Any]]:
-    """Registry pools with their configured member, for the read-only Settings page."""
+    """Registry pools with their configured member and cost, for the read-only Settings page."""
     from . import model_pools
     from .project_config import registry_document, state_dir
     try:
@@ -191,7 +237,8 @@ def _model_pool_rows(repo: Path | str | None,
                 if (isinstance(name, str) and isinstance(members, list) and members
                         and isinstance(members[0], str)):
                     overrides[name] = members[0]
-        for role, key in (("implementation", "planner"), ("verification", "verifier")):
+        for role, key in (("planner", "planner"), ("implementation", "planner"),
+                          ("verification", "verifier")):
             value = models.get(key)
             if isinstance(value, str) and value:
                 overrides.setdefault(role, value)
@@ -205,15 +252,25 @@ def _model_pool_rows(repo: Path | str | None,
             binding = _read_json(state_dir(Path(repo)) / "operator.json")
         except Exception:
             binding = None
-        pools = binding.get("pools") if isinstance(binding, Mapping) else None
-        if isinstance(pools, Mapping):
-            for name, members in pools.items():
-                if (isinstance(name, str) and isinstance(members, list) and members
-                        and isinstance(members[0], str)):
-                    overrides.setdefault(name, members[0])
+        if isinstance(binding, Mapping):
+            pools = binding.get("pools")
+            if isinstance(pools, Mapping):
+                for name, members in pools.items():
+                    if (isinstance(name, str) and isinstance(members, list) and members
+                            and isinstance(members[0], str)):
+                        overrides.setdefault(name, members[0])
+            for role, key in (("planner", "model"), ("implementation", "model"),
+                              ("verification", "verifier_model"),
+                              ("classification", "classifier_model")):
+                value = binding.get(key)
+                if isinstance(value, str) and value:
+                    overrides.setdefault(role, value)
+    catalog = _gateway_rate_map()
     rows: list[dict[str, Any]] = []
     for name, members in table.items():
-        chosen = overrides.get(name) if overrides.get(name) in members else members[0]
+        chosen = overrides.get(name)
+        if not isinstance(chosen, str) or chosen not in members:
+            chosen = str(members[0])
         try:
             record = model_pools.resolve(doc, name, chosen)
         except Exception:
@@ -224,6 +281,12 @@ def _model_pool_rows(repo: Path | str | None,
             route = str(record.get("upstream") or record.get("model") or chosen)
         if name == model_pools.ASSISTANT_POOL and os.environ.get("SOFA_DASHBOARD_AGENT_MODEL"):
             route = os.environ["SOFA_DASHBOARD_AGENT_MODEL"]
+        input_rate, output_rate = record.get("input_rate"), record.get("output_rate")
+        catalog_rates = catalog.get(chosen, (None, None))
+        if input_rate is None:
+            input_rate = catalog_rates[0]
+        if output_rate is None:
+            output_rate = catalog_rates[1]
         rows.append({
             "pool": name,
             "model": chosen,
@@ -231,8 +294,23 @@ def _model_pool_rows(repo: Path | str | None,
             "provider": record.get("provider"),
             "upstream": record.get("upstream"),
             "members": list(members),
+            "input_usd_per_million": input_rate * 1e6 if isinstance(input_rate, (int, float))
+            and not isinstance(input_rate, bool) else None,
+            "output_usd_per_million": output_rate * 1e6 if isinstance(output_rate, (int, float))
+            and not isinstance(output_rate, bool) else None,
         })
     return rows
+
+
+def _model_provider_kinds() -> dict[str, str]:
+    from . import model_pools
+    from .project_config import registry_document
+    try:
+        providers = model_pools.providers(registry_document())
+    except Exception:
+        return {}
+    return {str(name): str(settings.get("kind") or "")
+            for name, settings in providers.items() if isinstance(settings, Mapping)}
 
 
 def _collect_settings(repo: Path | str | None, project: Any, ledger_path: Any,
@@ -251,9 +329,11 @@ def _collect_settings(repo: Path | str | None, project: Any, ledger_path: Any,
             budget = None
     return {
         "project_config": config,
-        "paths": {"ledger": str(ledger_path), "logs": str(logs), "repo": str(repo or "")},
+        "paths": {"ledger": str(ledger_path), "logs": str(logs), "repo": str(repo or ""),
+                  "git_remote": _git_remote(repo)},
         "provider_budget": budget,
         "model_pools": _model_pool_rows(repo, config),
+        "model_providers": _model_provider_kinds(),
     }
 
 
