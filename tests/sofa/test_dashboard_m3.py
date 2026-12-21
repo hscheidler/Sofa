@@ -1440,6 +1440,23 @@ class BudgetEditTests(unittest.TestCase):
         self.assertIn('"set-budget"', script)
         self.assertIn("data-budget-form", script)
 
+    def test_ledger_pool_state_is_dash_when_idle_and_shows_pause_reason(self):
+        html = dashboard._html(_snapshot(), "settings", csrf_token="tok").decode("utf-8")
+        row = re.search(r"<tr><td>Sofa ledger pool</td>.*?</tr>", html, flags=re.S)
+        self.assertIsNotNone(row)
+        self.assertIn("<td>—</td></tr>", row.group(0))
+        self.assertNotIn("<td>no</td>", row.group(0))
+        snapshot = _snapshot()
+        settings = dict(snapshot["settings"])
+        budgets = dict(settings["budgets"])
+        budgets["pool"] = {**budgets["pool"], "paused": "budget-exhausted"}
+        settings["budgets"] = budgets
+        snapshot["settings"] = settings
+        paused = dashboard._html(snapshot, "settings", csrf_token="tok").decode("utf-8")
+        paused_row = re.search(r"<tr><td>Sofa ledger pool</td>.*?</tr>", paused, flags=re.S)
+        self.assertIsNotNone(paused_row)
+        self.assertIn("<td>budget-exhausted</td></tr>", paused_row.group(0))
+
     def test_control_route_delegates_set_budget_json_and_form(self):
         from urllib.parse import urlencode
 

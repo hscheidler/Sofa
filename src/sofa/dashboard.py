@@ -2229,7 +2229,7 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
     pool_time = (float(pool_remaining) / burn_value
                  if isinstance(pool_remaining, (int, float)) and not isinstance(pool_remaining, bool)
                  and burn_value > 0 else None)
-    pool_state = str(pool.get("paused") or "no") if pool else "—"
+    pool_state = str(pool.get("paused") or "—") if pool else "—"
     if isinstance(pool_hard, (int, float)) and not isinstance(pool_hard, bool):
         budget_value = f"{float(pool_hard):.6f}".rstrip("0").rstrip(".")
         budget_editor = (

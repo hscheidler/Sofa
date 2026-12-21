@@ -429,7 +429,8 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   a dedicated Provider and pool budgets card with provider/pool, budget, current spend, remaining
   budget, remaining time and state columns for each registered provider and the Sofa ledger pool:
   the local `strata` provider is shown with an unlimited/unmetered budget, unlimited remaining
-  budget, zero current spend and `unmetered` state; a separate Model pools card listing each
+  budget, zero current spend and `unmetered` state; the Sofa ledger pool state shows `—` when not
+  paused and the pause reason when paused; a separate Model pools card listing each
   registry pool (planner/controller checks, classification/decision/implementation/verification,
   Assistant) with provider before configured model, model names without the provider prefix
   (the `strata` alias resolves to its actual upstream `qwen/qwen4-35b-a3b` in both configured
