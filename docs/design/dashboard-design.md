@@ -7,8 +7,8 @@ URL-addressable tab pages (`/`, `/status`, `/inputs`, `/in-progress`, `/complete
 paged/filterable `/api/items` read API, `/api/snapshot`, `/transcript/<basename>`, and read panels
 derived from the current store/controller/ledger projections. The M2 control slice ships the
 `/api/control` route, its delegated start/stop/update/pause/resume/restart/decide/guidance/
-retrospective actions, per-process origin/CSRF token binding, the Inbox decision and In Progress
-item-control forms, and the formatting rules (thousands separators, decimal/currency formatting,
+retrospective/set-budget actions, per-process origin/CSRF token binding, the Inbox decision and In
+Progress item-control forms, and the formatting rules (thousands separators, decimal/currency formatting,
 titles instead of ids in tables). The M3 slice ships the dark responsive console theme, locally
 vendored Chart.js with a local goal-line/event-annotation plugin and accessible data-table
 fallbacks, ledger series and budget attribution/forecast cards, alarm and quality-review panels,
@@ -28,7 +28,8 @@ can go stale against a grep.
 A local operator console over the existing Sofa and Diwan read paths. It shows the ledger, the
 work-item state and the step transcripts to an operator sitting at the machine, and its planned
 action slice lets that operator act on a running agent: inspect, pause, resume, stop, restart,
-decide a gate and deliver step-boundary guidance. It is an inspect-and-act console.
+decide a gate, deliver step-boundary guidance and edit the ledger pool budget inline. It is an
+inspect-and-act console.
 
 ## Authority and correction
 
@@ -330,6 +331,7 @@ and redirect `303` to the local previous page on success. A foreign or cross-sit
 | `decide` | `decide` in `src/sofa/decisions.py` — the operator `decide` entry point; the answer is the operator's own text |
 | `guidance` | `record_operator_guidance` in `src/sofa/decisions.py` — records steering guidance on the work item for delivery at the next step boundary |
 | `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
+| `set-budget` | `set_budget` in `src/diwan/__init__.py` — sets the project pool soft/hard budget from a positive USD amount, records a budget event, and clears a stale ledger `budget-exhausted` pause when the new hard limit covers settled spend; provider, unreconciled-request and operator pauses stay intact |
 
 The System Status controls expose only the lifecycle choices an operator needs: the Controller
 controls card lays two matching Start/Stop and Update sub-cards horizontally side by side with
@@ -435,9 +437,12 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   input/output tokens; provider spend chart/table with billing-provider labels, resolved upstream
   model names, current-month requests/tokens/fixed-decimal cost columns using provider-reported
   request cost when the ledger recorded it (falling back to the declared-rate cost for older rows),
-  and no line-chart option on the categorical provider/model chart. Chart cards align with the
-  other cards (no user-agent figure margins). The project configuration inventory is removed.
-  Mutation of providers, budgets, models and workflow graphs still has no write contract.
+  and no line-chart option on the categorical provider/model chart. The Sofa ledger pool budget
+  is an inline editable field: clicking its `$80.00` value opens a `$` input with inline cancel
+  (`✕`) and OK (`✓`) buttons, submitting `/api/control` `set-budget` and reloading the updated
+  budget, remaining budget and state. Chart cards align with the other cards (no user-agent
+  figure margins). The project configuration inventory is removed. Mutation of provider budgets,
+  models and workflow graphs still has no write contract.
 - **Assistant sidebar (shipped M3 bridge + UI):** the always-visible Sofa Assistant browser panel
   for the server-managed OpenCode session in `src/sofa/dashboard_agent.py`. It answers operator
   questions using the registry `assistant` pool route

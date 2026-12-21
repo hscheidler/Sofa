@@ -370,6 +370,37 @@ class Ledger:
             db.execute("UPDATE pool SET paused=NULL,reset_at=NULL,period=period+?", (int(elapsed or new_period),))
             self.event(db, "resume", operator or "provider reset")
 
+    def set_budget(self, usd, *, operator=None):
+        """Set the project pool budget (soft and hard), returning the updated state.
+
+        A ledger `budget-exhausted` pause is stale once the new hard limit covers settled spend;
+        clear it so raising the budget actually unblocks dispatch. Provider, unreconciled-request
+        and operator pauses stay intact until lifted by their own authority. The period and
+        settled spend are never reset by a budget edit.
+        """
+        try:
+            amount = units(usd)
+        except (TypeError, ValueError, ArithmeticError) as exc:
+            raise ValueError("budget must be a positive USD amount") from exc
+        if amount <= 0:
+            raise ValueError("budget must be a positive USD amount")
+        with self.transaction() as db:
+            p = db.execute("SELECT * FROM pool").fetchone()
+            if p is None:
+                raise Refused("missing project pool")
+            spent, = db.execute("SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run "
+                                "WHERE period=?", (p["period"],)).fetchone()
+            db.execute("UPDATE pool SET soft=?,hard=?", (amount, amount))
+            self.event(db, "budget", encode({"hard_usd": amount / 1e12, "soft_usd": amount / 1e12}))
+            resumed = False
+            if p["paused"] == "budget-exhausted" and amount > spent:
+                db.execute("UPDATE pool SET paused=NULL,reset_at=NULL")
+                self.event(db, "resume", str(operator or "budget raised"))
+                resumed = True
+            paused = None if resumed else p["paused"]
+        return {"soft_usd": amount / 1e12, "hard_usd": amount / 1e12,
+                "spent_usd": spent / 1e12, "paused": paused, "resumed": resumed}
+
     def cancel(self, run, reason, *, error=None, error_class=None):
         with self.transaction() as db:
             uncertain = db.execute("SELECT 1 FROM requests WHERE run=? AND state='pending'", (run,)).fetchone()

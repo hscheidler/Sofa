@@ -452,10 +452,65 @@
     return timezone;
   }
 
+  function initBudgetEditors() {
+    document.querySelectorAll("[data-budget-form]").forEach((form) => {
+      const cell = form.closest("[data-budget-cell]");
+      const display = cell ? cell.querySelector("[data-budget-display]") : null;
+      const input = form.querySelector('input[name="budget"]');
+      const cancel = form.querySelector("[data-budget-cancel]");
+      const ok = form.querySelector("[data-budget-ok]");
+      const error = form.querySelector("[data-budget-error]");
+      if (!cell || !display || !input) return;
+      const original = cell.dataset.budgetValue || input.value;
+      const showError = (text) => { if (error) error.textContent = text || ""; };
+      const open = () => {
+        form.hidden = false;
+        display.hidden = true;
+        input.value = original;
+        showError("");
+        input.focus();
+        input.select();
+      };
+      const close = () => {
+        form.hidden = true;
+        display.hidden = false;
+        input.value = original;
+        showError("");
+      };
+      display.addEventListener("click", open);
+      if (cancel) cancel.addEventListener("click", close);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          close();
+        }
+      });
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const value = String(input.value || "").trim();
+        const amount = Number(value);
+        if (!value || !Number.isFinite(amount) || amount <= 0) {
+          showError("Enter a positive USD amount.");
+          return;
+        }
+        showError("");
+        if (ok) ok.disabled = true;
+        try {
+          await postJson("/api/control", {action: "set-budget", budget: value});
+          window.location.reload();
+        } catch (err) {
+          showError(err.message || "Budget update failed");
+          if (ok) ok.disabled = false;
+        }
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initLocalTime();
     initCharts();
     initAgent();
+    initBudgetEditors();
   });
   window.addEventListener("pageshow", () => {
     if (typeof window.Chart !== "undefined") initCharts();

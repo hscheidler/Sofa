@@ -10,6 +10,7 @@ notes, and the store owns their durable records. Keeping the state changes outsi
 from __future__ import annotations
 
 from contextlib import contextmanager
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -112,6 +113,35 @@ class ControlSurface:
 
     def _controller_reason(self, reason: Any) -> str:
         return self._operator_text(reason, "reason") if isinstance(reason, str) and reason.strip() else "operator"
+
+    @staticmethod
+    def _budget_amount(value: Any) -> Decimal:
+        if isinstance(value, bool) or value is None:
+            raise ValueError("budget must be a positive USD amount")
+        if isinstance(value, str):
+            raw = value.strip()
+            if not raw:
+                raise ValueError("budget must be a positive USD amount")
+            try:
+                amount = Decimal(raw)
+            except InvalidOperation as exc:
+                raise ValueError("budget must be a positive USD amount") from exc
+        elif isinstance(value, (int, float)):
+            amount = Decimal(str(value))
+        else:
+            raise ValueError("budget must be a positive USD amount")
+        if not amount.is_finite() or amount <= 0:
+            raise ValueError("budget must be a positive USD amount")
+        return amount
+
+    def set_budget(self, budget: Any, actor: str = "operator") -> dict[str, Any]:
+        """Update the project ledger pool budget through the ledger's own guard."""
+        amount = self._budget_amount(budget)
+        operator = actor.strip() if isinstance(actor, str) and actor.strip() else "operator"
+        ledger = self._ledger()
+        result = ledger.set_budget(amount, operator=operator + ": budget updated")
+        return result if isinstance(result, dict) else {
+            "soft_usd": float(amount), "hard_usd": float(amount)}
 
     def start(self, reason: str) -> dict[str, Any]:
         self._controller_reason(reason)

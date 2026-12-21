@@ -76,7 +76,7 @@ LIST_TABS: dict[str, dict[str, Any]] = {
 FILTER_KEYS = ("status", "queue", "step", "type", "priority")
 CONTROL_PATH = "/api/control"
 CONTROL_ACTIONS = ("start", "stop", "update", "pause", "resume", "restart", "decide",
-                   "guidance", "retrospective")
+                   "guidance", "retrospective", "set-budget")
 CONTROL_TOKEN_HEADER = "X-Sofa-Control-Token"
 
 
@@ -2131,7 +2131,7 @@ def _format_remaining_time(days: Any) -> str:
     return f"{value:.1f} days"
 
 
-def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
+def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[str]:
     settings = _mapping_of(snapshot.get("settings"))
     paths = _mapping_of(settings.get("paths"))
     budgets = _mapping_of(settings.get("budgets"))
@@ -2230,9 +2230,32 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
                  if isinstance(pool_remaining, (int, float)) and not isinstance(pool_remaining, bool)
                  and burn_value > 0 else None)
     pool_state = str(pool.get("paused") or "no") if pool else "—"
+    if isinstance(pool_hard, (int, float)) and not isinstance(pool_hard, bool):
+        budget_value = f"{float(pool_hard):.6f}".rstrip("0").rstrip(".")
+        budget_editor = (
+            f'<button type="button" class="budget-display" data-budget-display '
+            f'aria-label="Edit Sofa ledger pool budget" title="Edit budget">'
+            f'<span>{_esc(_format_currency(pool_hard))}</span>'
+            f'<span class="budget-edit-icon" aria-hidden="true">✎</span></button>'
+            f'<form class="budget-editor-form" data-budget-form method="post" action="/api/control" hidden>'
+            f'<input type="hidden" name="action" value="set-budget">{_token_input(token)}'
+            f'<label class="budget-editor"><span class="budget-currency">$</span>'
+            f'<input class="budget-input" type="number" name="budget" min="0.01" step="0.01" '
+            f'value="{_esc(budget_value)}" inputmode="decimal" '
+            f'aria-label="Sofa ledger pool budget" required>'
+            f'<button type="button" class="budget-cancel" data-budget-cancel '
+            f'aria-label="Cancel budget edit" title="Cancel">✕</button>'
+            f'<button type="submit" class="budget-ok" data-budget-ok '
+            f'aria-label="Save ledger pool budget" title="Save">✓</button></label>'
+            f'<span class="budget-error" data-budget-error role="alert"></span></form>'
+        )
+    else:
+        budget_value = ""
+        budget_editor = _esc(_format_currency(pool_hard) if _is_number(pool_hard) else "—")
     lines.append(
         "<tr><td>Sofa ledger pool</td>"
-        f"<td class=\"num\">{_esc(_format_currency(pool_hard) if _is_number(pool_hard) else '—')}</td>"
+        f"<td class=\"num budget-cell\" data-budget-cell data-budget-value=\"{_esc(budget_value)}\">"
+        f"{budget_editor}</td>"
         f"<td class=\"num\">{_esc(_format_currency(pool_spend) if _is_number(pool_spend) else '—')}</td>"
         f"<td class=\"num\">{_esc(_format_currency(pool_remaining) if _is_number(pool_remaining) else '—')}</td>"
         f"<td class=\"num\">{_esc(_format_remaining_time(pool_time))}</td>"
@@ -2554,7 +2577,7 @@ def _html(snapshot: Mapping[str, Any], active: str = "status",
     elif active == "experiments":
         lines.extend(_render_experiments_tab(snapshot))
     elif active == "settings":
-        lines.extend(_render_settings_tab(snapshot))
+        lines.extend(_render_settings_tab(snapshot, csrf_token))
     lines.append("</main>")
     lines.extend(_render_agent_panel())
     lines.append("</div>")
@@ -2874,7 +2897,7 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 raw_answer = reason
             gate, decision, answer = raw_gate.strip(), raw_decision.strip(), raw_answer.strip()
         else:
-            if action not in ("start", "stop", "update"):
+            if action not in ("start", "stop", "update", "set-budget"):
                 if not isinstance(reason, str) or not reason.strip():
                     self._json(400, {"ok": False, "error": "missing reason"})
                     return
@@ -2915,6 +2938,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 state = control.decide(gate, decision, actor, answer)
             elif action == "guidance":
                 state = control.guidance(item, guidance_text, actor)
+            elif action == "set-budget":
+                state = control.set_budget(payload.get("budget"), actor)
             else:
                 state = control.retrospective(item, reason_text, human, actor)
         except (Refused, ValueError, KeyError) as exc:

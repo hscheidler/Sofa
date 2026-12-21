@@ -1413,5 +1413,112 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn('src="/assets/chart.umd.min.js"', html)
 
 
+class BudgetEditTests(unittest.TestCase):
+    def test_settings_ledger_budget_is_inline_editable_with_cancel_ok(self):
+        html = dashboard._html(_snapshot(), "settings", csrf_token="tok").decode("utf-8")
+        start = html.index("<h2>Provider and pool budgets</h2>")
+        section = html[start:html.index("</section>", start)]
+        self.assertEqual(section.count("data-budget-form"), 1)
+        self.assertIn('data-budget-cell data-budget-value="50"', section)
+        self.assertIn('class="budget-display"', section)
+        self.assertIn('aria-label="Edit Sofa ledger pool budget"', section)
+        self.assertIn('name="action" value="set-budget"', section)
+        self.assertIn('name="token" value="tok"', section)
+        self.assertIn('name="budget"', section)
+        self.assertIn('value="50"', section)
+        self.assertIn('aria-label="Sofa ledger pool budget"', section)
+        self.assertIn("data-budget-cancel", section)
+        self.assertIn("data-budget-ok", section)
+        self.assertIn('aria-label="Save ledger pool budget"', section)
+        css = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
+               / "dashboard.css").read_text(encoding="utf-8")
+        self.assertIn(".budget-editor", css)
+        self.assertIn("button.budget-ok", css)
+        script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
+                  / "dashboard.js").read_text(encoding="utf-8")
+        self.assertIn("initBudgetEditors", script)
+        self.assertIn('"set-budget"', script)
+        self.assertIn("data-budget-form", script)
+
+    def test_control_route_delegates_set_budget_json_and_form(self):
+        from urllib.parse import urlencode
+
+        class Controls:
+            def __init__(self):
+                self.calls = []
+
+            def set_budget(self, budget, actor):
+                self.calls.append((budget, actor))
+                return {"hard_usd": 85.0, "soft_usd": 85.0, "paused": None, "resumed": True}
+
+        control = Controls()
+        server, thread = _start_server(_snapshot(), control=control, token="tok")
+        try:
+            port = server.server_address[1]
+            origin = f"http://127.0.0.1:{port}"
+            body = json.dumps({"action": "set-budget", "budget": "85"}).encode()
+            status, _headers, payload = _request(
+                port, "POST", "/api/control", body=body,
+                headers={"Content-Type": "application/json",
+                         "X-Sofa-Control-Token": "tok", "Origin": origin})
+            self.assertEqual(status, 200, payload)
+            self.assertEqual(control.calls, [("85", "operator")])
+            form = urlencode({"action": "set-budget", "budget": "85.50", "token": "tok"})
+            status, headers, _body = _request(
+                port, "POST", "/api/control", body=form.encode(),
+                headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": origin,
+                         "Referer": f"{origin}/settings"})
+            self.assertEqual(status, 303)
+            self.assertEqual(headers.get("Location"), "/settings")
+            self.assertEqual(control.calls[-1], ("85.50", "operator"))
+        finally:
+            _stop_server(server, thread)
+
+    def test_control_route_reports_invalid_budget_as_bad_request(self):
+        class Controls:
+            def set_budget(self, budget, actor):
+                raise ValueError("budget must be a positive USD amount")
+
+        server, thread = _start_server(_snapshot(), control=Controls(), token="tok")
+        try:
+            port = server.server_address[1]
+            origin = f"http://127.0.0.1:{port}"
+            body = json.dumps({"action": "set-budget", "budget": "-1"}).encode()
+            status, _headers, payload = _request(
+                port, "POST", "/api/control", body=body,
+                headers={"Content-Type": "application/json",
+                         "X-Sofa-Control-Token": "tok", "Origin": origin})
+            self.assertEqual(status, 400, payload)
+            self.assertFalse(json.loads(payload)["ok"])
+            self.assertIn("positive USD amount", json.loads(payload)["error"])
+        finally:
+            _stop_server(server, thread)
+
+    def test_control_surface_set_budget_validates_and_delegates(self):
+        from decimal import Decimal
+        from sofa.dashboard_control import ControlSurface
+
+        class FakeLedger:
+            def __init__(self):
+                self.calls = []
+
+            def set_budget(self, amount, *, operator=None):
+                self.calls.append((amount, operator))
+                return {"hard_usd": float(amount), "soft_usd": float(amount), "paused": None,
+                        "resumed": True}
+
+        ledger = FakeLedger()
+        surface = ControlSurface("/repo", ledger_factory=lambda: ledger)
+        result = surface.set_budget("85", "alice")
+        self.assertEqual(result["hard_usd"], 85.0)
+        self.assertTrue(result["resumed"])
+        self.assertEqual(ledger.calls, [(Decimal("85"), "alice: budget updated")])
+        for bad in (0, -1, "0", "", "abc", None, True):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    surface.set_budget(bad)
+        self.assertEqual(len(ledger.calls), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
