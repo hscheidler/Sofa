@@ -192,6 +192,25 @@ class LedgerMetricsTests(unittest.TestCase):
             self.assertAlmostEqual(today["models"]["one"], 1.5)
             self.assertAlmostEqual(today["steps"]["implement"]["one"], 1.5)
 
+    def test_provider_spend_is_limited_to_current_month(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            self._ledger(path)
+            conn = sqlite3.connect(path)
+            try:
+                conn.execute("INSERT INTO runs VALUES(?,?,?,?,? ,1,0,10,1,?,?, '', '', ?, '', '', 0)",
+                             ("r-old", "sofa-old", "sofa-old", "implement", "{}", "done",
+                              "t-old", "2020-01-15 00:00:00"))
+                conn.execute("INSERT INTO requests VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                             ("q-old", "r-old", '{"provider":"openrouter","model":"old"}', 10, 10,
+                              "settled", "rc", "", 1, 1, 9 * 10**12))
+                conn.commit()
+            finally:
+                conn.close()
+            data = report.ledger_dashboard(path)
+        self.assertNotIn("old", {row["model"] for row in data["providers"]})
+        self.assertNotIn("old", data["series"][-1]["models"])
+
     def test_absent_and_corrupt_ledgers_degrade_to_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "missing.db"
@@ -1122,6 +1141,9 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn('<th class="num">remaining budget</th>', html)
         self.assertIn('<th class="num">remaining time</th>', html)
         self.assertIn("cost (current month)", html)
+        self.assertIn("requests (current month)", html)
+        self.assertIn("tokens (current month)", html)
+        self.assertIn('<th class="num">budget</th>', html)
         self.assertIn("<td>Sofa ledger pool</td>", html)
         self.assertLess(html.index("<th>provider</th>"), html.index("<th>configured model</th>"))
         for row in pools.values():
@@ -1129,6 +1151,12 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertEqual(pools["assistant"]["display_model"], "deepseek/deepseek-v4.1-flash-1214")
         self.assertEqual(pools["implementation"]["display_model"],
                          "deepseek/deepseek-v4.1-flash-1017")
+        self.assertEqual(pools["classification"]["display_model"], "qwen/qwen4-35b-a3b")
+        provider_section = html[html.index("<h2>Provider spend</h2>"):]
+        self.assertIn("$3.7500", provider_section)
+        chart_select = html[html.index('data-chart-target="provider-spend"'):
+                            html.index('data-chart-target="provider-spend"') + 500]
+        self.assertNotIn('value="line"', chart_select)
         self.assertNotIn('class="path">openrouter/deepseek', html)
         assistant = pools["assistant"]
         self.assertAlmostEqual(assistant["input_usd_per_million"], 0.034)
@@ -1284,6 +1312,7 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn(".controller-form input { flex: 1 1 0; width: auto; min-width: 0; height: auto;", css)
         self.assertIn(".controls form:not(.controller-form) label", css)
         self.assertIn(".sub-card {\n  min-width: 0; display: flex;", css)
+        self.assertIn(".chart-card { margin: 0;", css)
 
     def test_provider_spend_rows_are_relabelled_to_billing_provider(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1311,6 +1340,11 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                          {"openrouter"})
         self.assertEqual({row["provider"] for row in extras["cost_by_provider"]},
                          {"openrouter"})
+        models = {row["model"]: row for row in extras["settings"]["providers"]}
+        self.assertNotIn("strata", models)
+        self.assertIn("qwen/qwen4-35b-a3b", models)
+        self.assertAlmostEqual(models["qwen/qwen4-35b-a3b"]["cost_usd"], 0.25)
+        self.assertAlmostEqual(models["qwen/qwen4-35b-a3b"]["requests"], 1)
 
     def test_chart_library_loading_recovers_without_reload_message(self):
         script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"

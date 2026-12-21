@@ -377,6 +377,7 @@ def ledger_dashboard(path, *, days=14):
             from datetime import timedelta
             now = datetime.now(timezone.utc)
             cutoff = (now - timedelta(days=max(1, days))).strftime("%Y-%m-%d %H:%M:%S")
+            month_start = now.replace(day=1).strftime("%Y-%m-%d")
 
             run_rows: list[tuple[Any, Any, Any, Any]] = []
             if {"id", "item", "step", "state"} <= run_cols:
@@ -505,11 +506,21 @@ def ledger_dashboard(path, *, days=14):
             items = sorted(item_stats.values(), key=lambda row: (-row["pico_usd"], -row["runs"]))[:25]
             providers = []
             if {"state", "route", "input", "output", "cost"} <= req_cols:
-                for provider, model, count, tokens, cost in db.execute(
+                if {"run"} <= req_cols and {"id", "timestamp"} <= run_cols:
+                    provider_rows = db.execute(
+                        "SELECT COALESCE(json_extract(q.route,'$.provider'),'unknown'),"
+                        " COALESCE(json_extract(q.route,'$.model'),'unknown'), COUNT(*),"
+                        " COALESCE(SUM(q.input+q.output),0), COALESCE(SUM(q.cost),0)"
+                        " FROM requests q JOIN runs r ON r.id=q.run"
+                        " WHERE q.state='settled' AND substr(r.timestamp,1,10)>=?"
+                        " GROUP BY 1,2 ORDER BY 5 DESC LIMIT 20", (month_start,))
+                else:
+                    provider_rows = db.execute(
                         "SELECT COALESCE(json_extract(route,'$.provider'),'unknown'),"
                         " COALESCE(json_extract(route,'$.model'),'unknown'), COUNT(*),"
                         " COALESCE(SUM(input+output),0), COALESCE(SUM(cost),0) FROM requests"
-                        " WHERE state='settled' GROUP BY 1,2 ORDER BY 5 DESC LIMIT 20"):
+                        " WHERE state='settled' GROUP BY 1,2 ORDER BY 5 DESC LIMIT 20")
+                for provider, model, count, tokens, cost in provider_rows:
                     providers.append({"provider": str(provider), "model": str(model),
                                       "requests": int(count or 0), "tokens": int(tokens or 0),
                                       "pico_usd": int(cost or 0)})

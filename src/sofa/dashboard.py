@@ -1034,6 +1034,19 @@ def _format_currency(value: Any) -> str:
     return f"{sign}${abs(number):,.{places}f}"
 
 
+def _format_currency_fixed(value: Any, places: int = 4) -> str:
+    if isinstance(value, bool) or value is None:
+        return "—"
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return _text(value)
+    if not math.isfinite(number):
+        return _text(value)
+    sign = "-" if number < 0 else ""
+    return f"{sign}${abs(number):,.{places}f}"
+
+
 def _field_is_currency(field: str) -> bool:
     return field in CURRENCY_FIELDS or field.endswith("_usd") or field.endswith("_cost")
 
@@ -1430,6 +1443,8 @@ def _render_charts(charts: Sequence[Mapping[str, Any]]) -> list[str]:
         title = str(chart.get("title") or chart_id)
         wide = " wide" if chart.get("wide") else ""
         initial_type = str(chart.get("type") or "bar")
+        types = [str(kind) for kind in (chart.get("types") or ("line", "bar", "doughnut"))
+                 if isinstance(kind, str) and kind]
         config = {key: chart[key] for key in ("type", "data", "options", "overlays") if key in chart}
         data = _mapping_of(config.get("data"))
         raw_labels = data.get("labels")
@@ -1441,9 +1456,9 @@ def _render_charts(charts: Sequence[Mapping[str, Any]]) -> list[str]:
                      '<div class="card-sub">' + _esc(chart.get("sub") or "configurable Chart.js chart") + '</div></div>'
                      '<div class="chart-tools"><label class="card-sub">Type '
                      f'<select class="chart-type" data-chart-target="{_esc(chart_id)}">')
-        for kind in ("line", "bar", "doughnut"):
+        for kind in types:
             selected = " selected" if kind == initial_type else ""
-            lines.append(f'<option value="{kind}"{selected}>{kind}</option>')
+            lines.append(f'<option value="{_esc(kind)}"{selected}>{_esc(kind)}</option>')
         lines.append("</select></label></div></div>")
         stage = str(chart.get("stage") or "")
         lines.append(f'<div class="chart-stage {_esc(stage)}"><canvas data-chart="{_esc(chart_id)}" '
@@ -1563,6 +1578,7 @@ def _providers_chart(snapshot: Mapping[str, Any]) -> dict[str, Any] | None:
     palette = ["#22d3ee", "#818cf8", "#c084fc", "#34d399", "#fbbf24", "#fb7185", "#60a5fa", "#f472b6"]
     return {
         "id": "provider-spend", "title": "Spend by provider and model", "type": "doughnut",
+        "types": ["bar", "doughnut"],
         "sub": "Settled request cost from the ledger.",
         "data": {"labels": labels, "datasets": [{
             "label": "Spend ($)", "data": [row.get("cost_usd", 0) for row in rows],
@@ -2168,7 +2184,7 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
     lines.append('<section class="card"><div class="card-head"><div><h2>Provider and pool budgets</h2>'
                  '<div class="card-sub">Provider remaining, current spend, remaining budget and remaining '
                  'time per provider and for the Sofa ledger pool.</div></div></div>'
-                 '<div class="table-scroll"><table><thead><tr><th>budget</th><th class="num">limit</th>'
+                 '<div class="table-scroll"><table><thead><tr><th>provider / pool</th><th class="num">budget</th>'
                  '<th class="num">current spend</th><th class="num">remaining budget</th>'
                  '<th class="num">remaining time</th><th>state</th></tr></thead><tbody>')
     for name in provider_names:
@@ -2245,7 +2261,7 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
         lines += ['<section class="card"><div class="card-head"><div><h2>Provider spend</h2>'
                   '<div class="card-sub">Current-month ledger totals by provider and model.</div></div></div>'
                   '<div class="table-scroll"><table><thead><tr><th>provider</th><th>model</th>'
-                  '<th class="num">requests</th><th class="num">tokens</th>'
+                  '<th class="num">requests (current month)</th><th class="num">tokens (current month)</th>'
                   '<th class="num">cost (current month)</th>'
                   '</tr></thead><tbody>']
         for row in providers:
@@ -2253,7 +2269,8 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
                          f"<td>{_esc(row.get('model'))}</td>"
                          f"{_table_cell('requests', row.get('requests') or 0)}"
                          f"{_table_cell('tokens', row.get('tokens') or 0)}"
-                         f"{_table_cell('cost', row.get('cost_usd') or 0)}</tr>")
+                         f'<td class="num">{_esc(_format_currency_fixed(row.get("cost_usd") or 0))}</td>'
+                         "</tr>")
         lines.append("</tbody></table></div></section>")
     return lines
 

@@ -421,13 +421,15 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   showing measures, accepted merges, spend, unfinished/parked counts, quality cohorts and
   sample-size/run detail, with damaged checkpoints reported as error cards.
 - **Settings (shipped read-only):** paths/project table including the normalized git remote URL;
-  a dedicated Provider and pool budgets card with budget/limit/current spend/remaining
-  budget/remaining time/state columns for each provider and the Sofa ledger pool; a separate Model
-  pools card listing each registry pool (planner/controller checks,
+  a dedicated Provider and pool budgets card with provider/pool, budget, current spend, remaining
+  budget, remaining time and state columns for each provider and the Sofa ledger pool; a separate
+  Model pools card listing each registry pool (planner/controller checks,
   classification/decision/implementation/verification, Assistant) with provider before configured
   model, model names without the provider prefix, and fixed-decimal decimal-aligned list-price
-  costs per million input/output tokens; provider spend chart/table with billing-provider labels
-  and a current-month cost column. The project configuration inventory is removed. Mutation of
+  costs per million input/output tokens; provider spend chart/table with billing-provider labels,
+  resolved upstream model names, current-month requests/tokens/fixed-decimal cost columns, and no
+  line-chart option on the categorical provider/model chart. Chart cards align with the other
+  cards (no user-agent figure margins). The project configuration inventory is removed. Mutation of
   providers, budgets, models and workflow graphs still has no write contract.
 - **Assistant sidebar (shipped M3 bridge + UI):** the always-visible Sofa Assistant browser panel
   for the server-managed OpenCode session in `src/sofa/dashboard_agent.py`. It answers operator

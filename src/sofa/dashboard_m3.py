@@ -482,7 +482,6 @@ def build_extras(
                              int(ledger_figures.get("done") or 1)),
     }
     catalog = _gateway_catalog()
-    upstream = {model: info[0] for model, info in catalog.items() if info[0]}
     local_ids: set[str] = set()
     try:
         from . import model_pools
@@ -491,18 +490,34 @@ def build_extras(
     except Exception:
         local_ids = set()
     hosted_provider = str(budget.get("provider") or "openrouter") if isinstance(budget, Mapping) else "openrouter"
-    providers = []
+    merged: dict[tuple[str, str], dict[str, Any]] = {}
     for row in ledger.get("providers") or []:
         if not isinstance(row, Mapping):
             continue
         item = dict(row)
-        model = str(item.get("model") or "")
-        mapped = upstream.get(model)
-        if not mapped and str(item.get("provider") or "") == "strata" and "/" in model and model not in local_ids:
-            mapped = hosted_provider
-        if mapped:
-            item["provider"] = mapped
-        providers.append(item)
+        raw_provider = str(item.get("provider") or "")
+        raw_model = str(item.get("model") or "")
+        info = catalog.get(raw_model)
+        if info is not None:
+            provider = info[0] or raw_provider
+            model = info[3] or raw_model
+        elif raw_provider == "strata" and "/" in raw_model and raw_model not in local_ids:
+            provider, model = hosted_provider, raw_model
+        else:
+            provider, model = raw_provider, raw_model
+        key = (str(provider), str(model))
+        target = merged.get(key)
+        if target is None:
+            merged[key] = {**item, "provider": key[0], "model": key[1]}
+        else:
+            for field in ("requests", "tokens"):
+                target[field] = int(target.get(field) or 0) + int(item.get(field) or 0)
+            target["cost_usd"] = float(target.get("cost_usd") or 0) + float(item.get("cost_usd") or 0)
+            if "pico_usd" in target or "pico_usd" in item:
+                target["pico_usd"] = int(target.get("pico_usd") or 0) + int(item.get("pico_usd") or 0)
+    providers = sorted(merged.values(), key=lambda row: (-float(row.get("cost_usd") or 0),
+                                                         str(row.get("provider") or ""),
+                                                         str(row.get("model") or "")))
     settings = _collect_settings(repo, project, ledger_path, logs)
     settings["budgets"] = {"pool": pool, "provider": budget, "forecast": forecast}
     settings["providers"] = providers
