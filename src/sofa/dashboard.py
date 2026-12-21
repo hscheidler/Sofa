@@ -2567,7 +2567,7 @@ def _render_agent_panel() -> list[str]:
         '<div id="agent-context" class="agent-context">Syncing page context…</div>',
         '<div id="agent-messages" class="agent-messages">'
         '<div class="agent-empty">Ask about the current page, findings, budgets or next steps. '
-        'Proposed writes need your confirmation.</div></div>',
+        'Sofa Assistant has full project access; control proposals need your confirmation.</div></div>',
         '<form id="agent-form" class="agent-form">'
         '<textarea id="agent-input" rows="2" placeholder="Ask Sofa Assistant…"></textarea>'
         '<button type="submit" class="primary">Send</button></form>',

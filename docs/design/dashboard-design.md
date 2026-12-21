@@ -133,10 +133,11 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   id, and takes its default model route from the registry's `assistant` pool
   (`openrouter/deepseek/deepseek-v4.1-flash-1214`, declared by `assistant_pool` in
   `config/models/models.yaml` and resolved through `model_pools.resolve`); the provider is injected
-  into OpenCode from the operator gateway env file or environment key, with read-only project
-  tools (`read`, `glob`, `grep`, `list`) allowed so the assistant can inspect the checkout's source,
-  configuration and documentation while edits and shell commands stay denied, and
-  `SOFA_DASHBOARD_AGENT_MODEL` overrides the route. It passes the model name to the UI; its header
+  into OpenCode from the operator gateway env file or environment key. The assistant has full
+  project access (`permission: {"*": "allow"}`, launched with `--auto`) so it can read, edit, write
+  and run shell commands, tests and git operations in the checkout like an operator coding session;
+  `SOFA_DASHBOARD_AGENT_MODEL` overrides the route and `SOFA_DASHBOARD_AGENT_TIMEOUT` overrides the
+  default 3600-second turn timeout. It passes the model name to the UI; its header
   shows that model name (the green status dot alone signals live connection) and bubbles carry
   only message text without user name or date. OpenCode error events (for example a provider
   free-usage limit) surface their message instead of a generic exit-status error. The bridge
@@ -452,8 +453,9 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   green connection dot, renders bubbles without user names or dates, and puts proposed control
   actions in confirmation cards; only an explicit confirmation delegates a write through
   `ControlSurface`. Proposal actions are allow-listed and rejected proposals make no call. The
-  assistant can read the project's source, configuration and documentation through the read-only
-  OpenCode tools (`read`/`glob`/`grep`/`list`), while edits and shell commands remain denied.
+  assistant has full workspace access through the OpenCode tools (`read`/`write`/`edit`/`bash`/
+  `glob`/`grep`/`list` and the rest), so it can inspect the repository and carry out coding,
+  testing and git work directly, while dashboard control actions still use confirmation cards.
   OpenCode error events surface their actual message. It is named Assistant rather than Copilot to
   avoid trademark confusion.
 

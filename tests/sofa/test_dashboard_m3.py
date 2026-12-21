@@ -1213,15 +1213,13 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertEqual(provider["options"]["apiKey"], "test-key")
         self.assertIn("deepseek/deepseek-v4.1-flash-1214", provider["models"])
         self.assertEqual(config["model"], "openrouter/deepseek/deepseek-v4.1-flash-1214")
-        self.assertEqual(config["permission"]["*"], "deny")
-        for tool in ("read", "glob", "grep", "list"):
-            self.assertEqual(config["permission"][tool], "allow")
-        self.assertNotIn("write", config["permission"])
-        self.assertNotIn("bash", config["permission"])
+        self.assertEqual(config["permission"], {"*": "allow"})
         self.assertNotIn("free", runner.model)
+        self.assertGreaterEqual(runner.timeout, 3600)
         prompt = DashboardAgent(runner=OpenCodeRunner("/repo", model="opencode/demo"))._prompt("hi", {})
-        self.assertIn("read-only access", prompt)
+        self.assertIn("full access", prompt)
         self.assertIn("source code", prompt)
+        self.assertIn("shell commands", prompt)
 
     def test_update_installer_fallback_and_draining_status_report(self):
         from sofa import controller, deploy

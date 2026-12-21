@@ -352,7 +352,7 @@ def scan_retrospectives(repo, *, now=None):
         group = groups[group_key]
         store.memory_put(group_key, _memory_group_payload(group["step"], group["field"],
                                                           group["entries"]),
-                         source=["retrospective-scan"], links=())
+                         source=["retrospective-scan"], links=("process",))
     if fresh:
         seen.update(ident for ident, _path, _record in fresh)
         _save_state(repo, seen)
@@ -395,7 +395,7 @@ def remove_retrospective_learnings(store, identities):
         if entries_left:
             step, field = meta[note_key]
             store.memory_put(note_key, _memory_group_payload(step, field, entries_left),
-                             source=["retrospective-scan"], links=())
+                             source=["retrospective-scan"], links=("process",))
         elif hasattr(store, "forget_memory"):
             store.forget_memory(note_key)
         else:

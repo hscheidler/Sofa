@@ -134,9 +134,9 @@ def _opencode_config(route: Mapping[str, Any], model: str) -> dict[str, Any]:
         "small_model": model,
         "snapshot": False,
         "share": "disabled",
-        # Read-only project access: the operator's assistant can inspect the checkout's source,
-        # documentation and configuration, while edits and shell commands stay denied.
-        "permission": {"*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "list": "allow"},
+        # Full workspace access: the assistant can read, edit, write and run shell commands,
+        # tests and git in the project checkout, like an operator coding session.
+        "permission": {"*": "allow"},
         "compaction": {"auto": False},
         "agent": {"title": {"disable": True}, "summary": {"disable": True}},
     }
@@ -154,7 +154,7 @@ class OpenCodeRunner:
     DEFAULT_MODEL = "opencode/deepseek-v4.1-flash-free"
 
     def __init__(self, repo: Path | str | None = None, *, model: str | None = None,
-                 session: str = "ses_dashboard", timeout: int = 120):
+                 session: str = "ses_dashboard", timeout: int | None = None):
         self.repo = Path(repo) if repo else Path.cwd()
         self._route: dict[str, Any] | None = None
         chosen = model or os.environ.get("SOFA_DASHBOARD_AGENT_MODEL")
@@ -171,6 +171,13 @@ class OpenCodeRunner:
             except Exception:
                 self.model = self.DEFAULT_MODEL
         self.session = session
+        if timeout is None:
+            try:
+                timeout = int(os.environ.get("SOFA_DASHBOARD_AGENT_TIMEOUT", "3600"))
+            except ValueError:
+                timeout = 3600
+            if timeout <= 0:
+                timeout = 3600
         self.timeout = timeout
         self._process: subprocess.Popen[bytes] | None = None
         self._lock = threading.Lock()
@@ -228,7 +235,7 @@ class OpenCodeRunner:
         binary = shutil.which("opencode")
         if binary is None:
             raise RuntimeError("OpenCode is not installed on this host")
-        command = [binary, "run", "--standalone", "--format", "json",
+        command = [binary, "run", "--standalone", "--format", "json", "--auto",
                    "--session", self.session, "--title", "Sofa dashboard assistant"]
         if self.model:
             command += ["--model", self.model]
@@ -373,16 +380,16 @@ class DashboardAgent:
 
     def _prompt(self, text: str, context: Mapping[str, Any]) -> str:
         return (
-            "You are the Sofa dashboard assistant. Explain the current Sofa state to the operator, "
-            "draft issues or workflow suggestions, and never claim a change was performed. "
-            "You have read-only access to the Sofa project at " +
+            "You are the Sofa dashboard assistant. You have full access to the Sofa project at " +
             str(self.repo if self.repo is not None else Path.cwd()) +
-            ": use the read, glob, grep and list tools to inspect its source code, configuration and "
-            "documentation before answering questions about it. Do not try to modify files or run shell "
-            "commands. "
-            "A written change must wait for operator confirmation. If you want to propose one "
-            "control action, include one line `PROPOSE {\"action\": ..., \"payload\": {...}, "
-            "\"summary\": ...}` using only pause, resume, stop, restart, decide, guidance or "
+            ": you can read, edit, write and run shell commands, tests and git operations directly, "
+            "like an operator coding session. Complete the operator's request end to end when it is a "
+            "coding or investigation task, verify your work with the relevant checks, and report what "
+            "you actually changed or found; never claim a change or command result that did not happen. "
+            "Inspect the repository's instructions, source code, configuration and documentation before "
+            "acting. "
+            "For a dashboard control action, include one line `PROPOSE {\"action\": ..., \"payload\": "
+            "{...}, \"summary\": ...}` using only pause, resume, stop, restart, decide, guidance or "
             "retrospective; it is shown for confirmation and is not executed automatically.\n\n"
             "Current dashboard context (allow-listed):\n" + json.dumps(context, sort_keys=True,
                                                                       default=str) +
