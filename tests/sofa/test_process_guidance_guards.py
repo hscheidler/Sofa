@@ -25,6 +25,15 @@ class ProcessGuidanceTests(unittest.TestCase):
         self.assertIn("a revision records which revision the check was pinned to", text)
         self.assertIn("run_criteria still runs the check against the candidate tree", text)
 
+    def test_define_done_contract_carries_the_revision_pin_caveat(self):
+        """The define-done CONTRACTS entry states the pin is recorded, not yet enforced."""
+        from sofa import planning
+
+        contract = " ".join(planning.CONTRACTS["define-done"].split())
+        self.assertIn("recording the revision its check was pinned to", contract)
+        self.assertIn("the pin is recorded with the criterion but not yet enforced by run_criteria", contract)
+        self.assertIn("which still runs the check in the candidate tree", contract)
+
     def test_define_done_forbids_stubbing_another_items_surface(self):
         text = self._norm("config/skills/process/define-done/SKILL.md")
         self.assertIn("A change that only makes a string or a contract truthful resolves by matching the "
