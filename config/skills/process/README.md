@@ -19,6 +19,7 @@ and bands.
 | 1c: reproduce the defect (sensor) | [reproduce-defect](reproduce-defect/SKILL.md) |
 | 1c/1e: create an implementation plan and generate tasks (guide) | [plan-and-tasks](plan-and-tasks/SKILL.md) |
 | 1d step 2, and 1c/1h after reproduce: turn diagnostic gaps into Operations tasks | [diagnostic-improvements](diagnostic-improvements/SKILL.md) |
+| operations planning: group open operations tasks by touched code area | [group-operations](group-operations/SKILL.md) |
 | 1c/1e: define what done means — design, criteria, acceptance tests before code changes | [define-done](define-done/SKILL.md) |
 | 1f before implement: find tasks the same change could solve | [related-tasks](related-tasks/SKILL.md) |
 | 1f before implement: the current tests must be able to catch a wrong change here (sensor) | [protect-tests](protect-tests/SKILL.md) |
@@ -158,7 +159,8 @@ Decisions are recorded in [Process Definition.md](../Process%20Definition.md).
   stated in the process graphs, not in `plan-and-tasks`.
 - **`diagnostic-coverage` runs after `reproduce` in 1c and 1h**, and 1d's second step runs the same
   skill rather than re-deriving the improvements. `reproduce` records `diagnostic_gaps[]`; without
-  this step they have no consumer. Resulting Operations tasks enter implementation.
+  this step they have no consumer. Resulting Operations tasks enter `operations-planning`
+  (dedupe, group, classify, define-done) before `ready-for-implementation`.
 - **Internal enhancements are not a separate graph.** 1h separates and routes; the enhancement
   graph is 1e running on `internal-enhancements`. The internal variant differs in two points only:
   scope conflicts go to the operator and the internal source skips the external adapter.

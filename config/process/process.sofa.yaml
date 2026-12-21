@@ -159,6 +159,8 @@ steps:
   diagnostic-coverage: { mechanism: model, role: work, skill: diagnostic-improvements,
                          requires: [reproduction, reproduction.diagnostic_gaps],
                          emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s }
+  group-operations:    { mechanism: model, role: work, skill: group-operations,
+                         requires: [item, operations_tasks, source_defect, project_vocabulary], cost: s }
   # §1e/§1h enhancement design
   understand-problem:  { mechanism: model, role: work, skill: understand-problem, requires: [item], cost: m }
   scope-check:         { mechanism: model, role: route, skill: scope-check,
@@ -303,8 +305,8 @@ processes:
     routes:
       separate-defects: { clarification-needed: human-gate }
       dedupe: { duplicate: closed-duplicate, unresolved: human-gate }
-    # Intake never routes to `operations`: that queue is produced by diagnostic-coverage, not by the
-    # category classifier, and has no entry step of its own.
+    # Intake never routes to `operations`: that queue is produced by diagnostic-coverage and processed
+    # by operations-planning before ready-for-implementation.
     out_by_class: { defect: internal-defects, enhancement: internal-enhancements, refactoring: refactoring, ktlo: ktlo, other: closed-with-reason }
   - name: internal-defect              # §1c/§1h
     in: internal-defects
@@ -336,8 +338,15 @@ processes:
     out: ready-for-implementation
     routes:
       classify-indirect: { clarification-needed: human-gate }
+  - name: operations-planning          # diagnostic tasks: dedupe, group, prioritize, define done
+    in: operations
+    graph: dedupe -> group-operations -> classify -> define-done
+    out: ready-for-implementation
+    routes:
+      dedupe: { duplicate: closed-duplicate, unresolved: human-gate }
+      classify: { clarification-needed: human-gate }
   - name: implement                    # §1f
-    in: [ready-for-implementation, operations, rework]
+    in: [ready-for-implementation, rework]
     graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
            -> verify-done -> verify-quality -> review-prepare -> referee
     out: pull-request

@@ -38,7 +38,7 @@ triggers. Graphs below name queues, never positions.
 | `refactoring` | `refactoring-producer`, file-memory and low-value-candidate promotions, `internal-intake` distinct refactors | `imported-refactoring` | empty |
 | `ktlo` | the declared toolchain/BOM/CVE producer, a declared CVE event or a directly filed `ktlo` item | `imported-ktlo` | empty |
 | `unreproducible-defects` | `reproduce` signal `not-reproduced` | `unreproducible` (`diagnostic-coverage`, then close unsuccessful) | empty |
-| `operations` | `diagnostic-coverage` diagnostic tasks | `implement` | empty |
+| `operations` | `diagnostic-coverage` diagnostic tasks | `operations-planning` (`dedupe` -> `group-operations` -> `classify` -> `define-done`) | empty |
 | `ready-for-implementation` | planned tasks released by `plan-tasks`, `diagnostic-coverage`, or a classify evidence fast-track; never raw intake entries | `implement` | work-done; empty is fine after checking upstream, rework, operations and gates; `starvation: allowed`, `budget_refusal: pause` |
 | `rework` | failed review or merge checks route the same task back; priority urgent | `implement` (resumes at `implement`) | empty, Urgent priority |
 | `pull-request` | `implement` after review preparation/referee hand-off | `validate-and-merge` | empty |
@@ -132,6 +132,7 @@ factory does not by itself enable a step in M1.
 | `reproduce` | Reproduce the defect | model · sensor | `reproduce-defect` | `m` | reproduction record: status, reason/kind, test reference, scenario, expected/observed and `diagnostic_gaps`; the controller schedules `internal-defect.reproduce` as a delivery step (`implement.Worker.reproduce`) |
 | `bisect-blame` | Which change introduced the defect | model · sensor | `bisect-blame` | `m` | `blame` record (decision and evidence); recorded as evidence, does not route today |
 | `diagnostic-coverage` | File Operations tasks for diagnostic gaps | model · work | `diagnostic-improvements` | `s` | optional `operations` tasks, bounded by `operator.diagnostic_task_limit`; unreproducible gaps become file-memory observations |
+| `group-operations` | Group operations tasks by touched code area | model · work | `group-operations` | `s` | selected open operations task ids, combined touchpoints and grouping evidence |
 | `understand-problem` | Find the problem behind the request | model · work | `understand-problem` | `m` | `problem` statement |
 | `scope-check` | Is the problem within project scope | model · route | `scope-check` | `s` | `scope_check` `{in_scope, reason}` and evidence; out-of-scope internal items open a human gate |
 | `design` | Design the best solution | model · work | `design` | `l` | design text; approval-gated in the `spec` overlay |
@@ -338,6 +339,23 @@ diagnostic-coverage -> closed-unsuccessful
 `diagnostic_gaps` as file-memory observations for the scheduled review and then closes the issue
 unsuccessfully. Nothing forces an `operations` task for an unreproducible defect.
 
+Operations tasks enter `operations-planning` rather than implementation directly:
+
+```
+operations-planning (in operations):
+dedupe -> group-operations -> classify -> define-done -> ready-for-implementation
+```
+
+`dedupe` compares each task against open and recently closed operations tasks; a confirmed duplicate
+merges its criteria and parent provenance into the open original and closes with the duplicate link.
+`group-operations` folds supplied open operations tasks whose changes touch the same code area into
+the current task, unions criteria/touchpoints/parent links and closes absorbed members as grouped.
+`classify` uses the project vocabulary to assign an operations priority (diagnostic value, effort,
+risk) instead of leaving every task at normal. `define-done` writes the implementation design and
+executable criteria for the combined task, then the release moves it to
+`ready-for-implementation` (or opens the approval gate for high-risk work). Existing legacy
+operations tasks can be moved onto the pipeline entry with `sofa.operations.migrate_operations_queue`.
+
 ### 1e. Enhancement requests — internal variant
 
 ```
@@ -359,7 +377,7 @@ incremental-design]` and gates design steps on operator approval.
 ### 1f. Implementation
 
 ```
-implement (in ready-for-implementation, operations, rework — rework resumes at implement):
+implement (in ready-for-implementation, rework — rework resumes at implement):
 worktree -> related-tasks -> protect-tests -> implement -> check-build
   -> verify-done -> verify-quality -> review-prepare -> referee
 out: pull-request
@@ -387,7 +405,9 @@ human gate or parking. "A sensor fails" means a signal listed in §2 Sensor sign
 sensor's pass signal: an unavailable check reports `inconclusive` or `blocked`, which re-enters or
 escalates and is never read as a pass.
 
-Input queues: `ready-for-implementation`, `rework` (Urgent), `operations`.
+Input queues: `ready-for-implementation`, `rework` (Urgent). Diagnostic tasks reach
+`ready-for-implementation` through `operations-planning` after `dedupe -> group-operations ->
+classify -> define-done`.
 
 **Decision - bounded drive-by fixes are part of rework.** File-memory observations whose path is
 already in the task's touchpoints and whose severity/effort is small may be folded into the
@@ -811,7 +831,8 @@ action the operator takes.
 **Decision — an empty `ready-for-implementation` is not an alarm in this build.** Nor is it proof
 of completion. The `refill` rule drains eligible upstream work: `pull_ready_edge` fires one
 idempotent pull-intake item per empty episode and the controller runs the planning graphs;
-`operations` and urgent `rework` enter implementation directly. If only blocked items remain, the
+`operations-planning` feeds diagnostic tasks to `ready-for-implementation`, and urgent `rework`
+enters implementation directly. If only blocked items remain, the
 report names their blockers; if nothing remains, report healthy idle. Age-based promotion is off
 (`priority.yaml` `starvation.promote_on_age: never`) — Gap G6 stays open for the case where items
 really do wait behind each other.

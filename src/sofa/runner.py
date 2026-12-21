@@ -237,6 +237,16 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     budget = settings["budget_classes"][band["budget_class"]]
     contract = ("Mode: category-only. Return work_class, disposition, evidence (nonempty text)."
                 if step == "separate-defects" else (DELIVERY_CONTRACTS if delivery else CONTRACTS)[step])
+    if process == "operations-planning" and step == "classify":
+        contract += (" This is an operations diagnostic task: work_class stays operations and assessment.impact "
+                     "is indirect. Prioritize from the diagnostic value of the change: how likely the underlying "
+                     "failure is and how much the new diagnostic shortens detection, reporting or diagnosis, "
+                     "balanced against estimated effort and change risk. Vary priority across the queue instead "
+                     "of leaving every task at normal; use low or backlog for narrow, rare or expensive gaps and "
+                     "high or urgent where the diagnostic covers a frequent, severe or blocking failure.")
+    if process == "operations-planning" and step == "define-done":
+        contract += (" Preserve every grouped operations task's requirement in the design and criteria; a "
+                     "grouped task is one implementation unit, not a reason to drop any member's check.")
     # dedupe compares wording and scope-check decides scope; neither assigns a class, rank or band, and neither
     # gets the classification vocabulary, whose ratings their step contracts forbid.
     unrated = ("dedupe", "scope-check")
@@ -391,6 +401,9 @@ def answer_schema(bundle):
                              "evidence": string},
         "dedupe": {"decision": {"type": "string", "enum": ["unique", "duplicate", "unresolved"]},
                    "evidence": string, "original": string, "question": string},
+        "group-operations": {"members": {"type": "array", "items": string},
+                             "touchpoints": {"type": "array", "items": string},
+                             "evidence": string},
         "assess-finding": {"impact": string, "likelihood": string, "evidence-strength": string,
                            "source-trust": string, "disposition": string, "check": string, "risk": string},
         "classify": {"assessment": assessment},
@@ -419,6 +432,8 @@ def answer_schema(bundle):
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
     }.get(bundle.get("step"), {})
+    if bundle.get("step") == "classify" and bundle.get("process") == "operations-planning":
+        step_keys = {"assessment": indirect}
     # The common report blocks are wanted but non-load-bearing, so they are properties rather than
     # required keys: a model that omits or malforms one is normalized, never re-asked into failure.
     reports = tuple(fields)

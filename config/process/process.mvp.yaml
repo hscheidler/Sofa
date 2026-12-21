@@ -114,6 +114,8 @@ steps:
   diagnostic-coverage: { mechanism: model, role: work, skill: diagnostic-improvements,
                          requires: [reproduction, reproduction.diagnostic_gaps],
                          emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s }
+  group-operations:    { mechanism: model, role: work, skill: group-operations,
+                         requires: [item, operations_tasks, source_defect, project_vocabulary], cost: s }
   classify:            { mechanism: model, role: route, skill: classify-work-items,
                          requires: [item, reproduction, project_vocabulary.severity, project_vocabulary.priority, project_vocabulary.risk, project_vocabulary.cost_bands],
                          cost: s, retry: { max: 3, delays: [1m, 5m] } }
@@ -246,8 +248,15 @@ processes:
     routes:
       classify-indirect: { clarification-needed: human-gate }
     out: ready-for-implementation
+  - name: operations-planning          # diagnostic tasks: dedupe, group, prioritize, define done
+    in: operations
+    graph: dedupe -> group-operations -> classify -> define-done
+    out: ready-for-implementation
+    routes:
+      dedupe: { duplicate: closed-duplicate, unresolved: human-gate }
+      classify: { clarification-needed: human-gate }
   - name: implement                    # 1f
-    in: [ready-for-implementation, operations, rework]
+    in: [ready-for-implementation, rework]
     graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
            -> verify-done -> verify-quality -> review-prepare -> referee
     out: pull-request

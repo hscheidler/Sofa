@@ -20,7 +20,7 @@ from diwan import Refused, encode
 # Coverage below the top level is out of scope there, stated in that file's docstring.
 PLANNING_PROCESSES = {"internal-intake", "internal-defect", "unreproducible", "enhancement",
                       "imported-refactoring", "imported-ktlo", "improvement-review",
-                      "self-improvement"}
+                      "self-improvement", "operations-planning"}
 CLASSIFY = ("Return assessment with keys impact, likelihood, severity, change_risk, reversibility, "
             "cost_band, priority, source_trust, evidence_strength, disposition (project vocabulary keys), "
             "value, basis, rollback (evidence strings), performance_only (boolean), measurement "
@@ -48,6 +48,11 @@ CONTRACTS = {
                        "criteria).",
     "group-updates": "Return groups: array; each names the rule that formed it, its cost band, and tasks: array of "
                      "{title, description, criterion, check}. A task with no checkable criterion is a gap to report.",
+    "group-operations": "Return members (array of supplied open operations task IDs whose changes touch the same "
+                        "code area as this task; may be empty), touchpoints (array of repo-relative paths for the "
+                        "combined change), and evidence (nonempty text naming the shared area). Group only tasks "
+                        "whose changes overlap the same files or component so one implementation can satisfy them "
+                        "together. Do not invent task IDs or merge unrelated areas to reduce queue size.",
     "generate-refactoring": "Return refactorings: array; each has the issue, its tasks (work description, criterion, "
                             "check), its cost band, and the cost removed with the measurement window it rests on.",
     # §1j heatmap and §1g review scans. Declared here so a model step in the profile always has a registered
@@ -145,7 +150,7 @@ RUNNER_OWNED = frozenset({
     "decision", "decisions", "park_reason", "failed_run", "plan", "planned_tasks", "diagnostics",
     "done_criteria", "design", "design_revisions", "assessment", "classification_observation",
     "reproduction", "work_class", "disposition", "evidence", "scope_check", "problem", "research_carry",
-    "operator_guidance", "operator_retrospective",
+    "operator_guidance", "operator_retrospective", "grouping", "grouped_tasks", "grouped_into",
 })
 
 
@@ -402,6 +407,27 @@ def step_context(store, item, pin, observation):
              "assessment": ((row.get("metadata") or {}).get("sofa") or {}).get("assessment"),
              "work_class": ((row.get("metadata") or {}).get("sofa") or {}).get("work_class")}
             for row in store.list(labels=[LOW_VALUE_LABEL], status="open")]
+    if pin.get("process") == "operations-planning" and pin.get("step") in (
+            "group-operations", "classify", "define-done"):
+        m = item.get("metadata", {}).get("sofa", {})
+        parent = m.get("parent")
+        if isinstance(parent, str) and parent:
+            try:
+                parent_item = store.issue(parent)
+                parent_meta = (parent_item.get("metadata") or {}).get("sofa") or {}
+                ctx["source_defect"] = {
+                    "id": parent,
+                    "title": parent_item.get("title") or "",
+                    "description": (parent_item.get("description") or "")[:1500],
+                    "reproduction": parent_meta.get("reproduction"),
+                }
+                if parent_meta.get("reproduction") is not None:
+                    ctx["reproduction"] = parent_meta["reproduction"]
+            except Exception:  # noqa: BLE001 - optional historical parent context
+                ctx["source_defect"] = {"id": parent}
+        if pin["step"] == "group-operations":
+            from .operations import group_candidates
+            ctx["operations_tasks"] = group_candidates(store, item)
     # Local, not module level, and not because of a cycle: research imports nothing from planning. It stays
     # local for import cost - research.py pulls subprocess, shutil and tempfile for the sandbox
     # (src/sofa/research.py:3-11) and planning is imported by callers (storage projections, tests) that never
@@ -420,6 +446,8 @@ def step_context(store, item, pin, observation):
             if (r["id"] == item["id"] or
                     (sofa.get("source") or {}).get("path") != pin.get("source_path", "TODO.md") or
                     sofa.get("untrusted") or sofa.get("duplicate_of") or
+                    (pin.get("process") == "operations-planning"
+                     and (sofa.get("work_class") != "operations" or r.get("type") not in (None, "task"))) or
                     (r["status"] == "closed" and not _fresh_closed(closed_at, since))):
                 continue
             entry: dict[str, object] = pool_row(r)
@@ -738,6 +766,19 @@ def checked_output(pin, item, output, ctx, *, tree=None):
             t["assessment"] = assessment(policy, "operations", t["assessment"])
             need(plannable(t["assessment"]), "diagnostic lacks an assessed classification")
         need(len(set(matched)) == len(matched), "duplicate diagnostic gap")
+    elif step == "group-operations":
+        from .operations import GROUP_LIMIT
+        members = seq(output.get("members") or [], "group members", empty=True)
+        allowed = {row["id"] for row in (ctx.get("operations_tasks") or []) if isinstance(row, dict)}
+        need(all(isinstance(member, str) and member for member in members), "invalid group member")
+        need(all(member in allowed for member in members), "group names an unknown operations task")
+        need(len(set(members)) == len(members), "duplicate group member")
+        need(len(members) <= GROUP_LIMIT, "group member limit")
+        touchpoints = seq(output.get("touchpoints") or [], "group touchpoints", empty=True)
+        for touchpoint in touchpoints:
+            text(touchpoint, "touchpoint")
+        output["members"], output["touchpoints"] = members, touchpoints
+        output["evidence"] = text(output.get("evidence"), "group evidence")
     elif step == "review-file-memory":
         observation_ids = {entry["id"] for entry in ctx.get("file_observations") or []}
         promotions = seq(output.get("promotions") or [], "memory promotions", empty=True)
@@ -992,6 +1033,9 @@ def child_task(store, item, run, pin, t, defined, a, *, diagnostic):
             "work_class": "operations" if diagnostic else m["work_class"], "assessment": a, "pool": "chufu",
             "process_version": pin["version"], "done_criteria": selected, "required_links": links,
             "touchpoints": t.get("touchpoints", []), "next_step": "worktree"}
+    if diagnostic:
+        from .operations import source_for_task
+        meta["source"] = source_for_task(m, t["description"])
     ensure(store, id=tid, title=t["title"], description=t["description"], issue_type="task",
            acceptance_criteria="\n".join(c["check"] + " -> " + c["expected"] for c in selected),
            priority=pin["policy"]["ranks"]["priority"][a["priority"]], external_ref="sofa:task:" + tid,
@@ -1062,13 +1106,20 @@ def _project_finish(store, iid, m, pin, run, reason):
                     and m.get("planned_tasks"))
     if pin["step"] in ("plan-tasks", "diagnostic-coverage") or fast_tracked:
         from .decisions import release_task
+        from .operations import enqueue_task
         diag = pin["step"] == "diagnostic-coverage"
         tasks = m.get("diagnostics", []) if diag else m.get("planned_tasks", [])
         for tid in tasks:
             task = store.issue(tid)
-            if task["metadata"]["sofa"]["origin_run"] == run:
-                release_task(store, task, run, pin["policy"], "operations" if diag
-                             else "ready-for-implementation")
+            if task["metadata"]["sofa"]["origin_run"] != run:
+                continue
+            if diag:
+                enqueue_task(store, task)
+            else:
+                release_task(store, task, run, pin["policy"], "ready-for-implementation")
+    if pin.get("process") == "operations-planning" and pin["step"] == "define-done":
+        from .operations import release_operations_task
+        release_operations_task(store, iid, run, pin["policy"])
 
 
 def _project_dedupe_close(store, item, original, m, out):
@@ -1138,6 +1189,26 @@ def _project_dedupe_keep(store, item, original, m):
     return "duplicate", original
 
 
+def _project_group_operations(store, item, m, out, run):
+    """Fold grouped operations tasks into the current task and record the grouping evidence."""
+    from .operations import _unique_strings, group_into
+    merged = []
+    for member in out.get("members") or []:
+        if group_into(store, item, m, member, out["evidence"]):
+            merged.append(member)
+    m["touchpoints"] = _unique_strings(m.get("touchpoints"), out.get("touchpoints"))
+    m["grouping"] = {"evidence": out["evidence"], "members": merged, "run": run}
+
+
+def _project_operations_duplicate(store, original, item):
+    """Merge a duplicate operations task into its open pipeline original when one exists."""
+    from .operations import merge_duplicate
+    try:
+        merge_duplicate(store, store.issue(original["id"]), item)
+    except (KeyError, StoreError):
+        pass
+
+
 def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):
     """Apply the settled step's own branch of the planning ladder and report what it decided.
 
@@ -1160,12 +1231,16 @@ def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):
             decision, original = _project_dedupe_keep(store, item, original, m)
         if decision == "duplicate":
             reason = _project_dedupe_close(store, item, original, m, out)
+            if pin.get("process") == "operations-planning":
+                _project_operations_duplicate(store, original, item)
             if m.get("reversal_question"):
                 # The close repeats a reversed action; the operator's accepted justification is part of
                 # the action, so it lives in the close reason with the decision.
                 reason += " | Reversal accepted: " + str(m.get("operator_answer") or "no reason recorded")
         elif decision == "unresolved":
             question = out["question"]
+        elif pin.get("process") == "operations-planning":
+            q, nxt = pin["queue"], pin["next"]
         else:
             q = policy["class_queues"].get(m["work_class"])
             if q is None:
@@ -1206,6 +1281,8 @@ def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):
         if q == "unreproducible-defects":
             rep = m.get("reproduction") or {}
             reason = "Not reproduced: " + (rep.get("reason") or "no failing test on the current revision")
+    elif step == "group-operations":
+        _project_group_operations(store, item, m, out, run)
     elif step == "review-file-memory":
         from .improvements import remove_file_observation_ids
         consumed = set(out.get("stale") or [])
@@ -1333,6 +1410,8 @@ def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):
                 question = None
     elif step == "define-done":
         m.update(design=out["design"], done_criteria=out["criteria"])
+        if pin.get("process") == "operations-planning":
+            nxt = "planned"
     elif step == "understand-problem":
         m["problem"] = out["problem"]
     elif step == "scope-check":

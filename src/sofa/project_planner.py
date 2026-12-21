@@ -140,6 +140,7 @@ def steps(repo, cfg, template):
     result = {}
     quality_result = {}
     retrospective_result = {}
+    operations_result = {}
     for proc in p["processes"]:
         # The project controller schedules single-queue, model-only planning steps. The implementation
         # process is built below; validate-and-merge and the scheduled producers are not scheduled here.
@@ -180,6 +181,7 @@ def steps(repo, cfg, template):
                 type="chore", timeout_seconds=timeout, process=proc["name"], stamp=stamp,
                 command=command, next=None)
             continue
+        result_target = operations_result if proc["name"] == "operations-planning" else result
         for step in (s.strip() for s in proc["graph"].split("->")):
             spec = p["steps"].get(step)
             if compute_producer:
@@ -198,7 +200,7 @@ def steps(repo, cfg, template):
             extras = dict(slots)
             if extras and daily:
                 extras["daily_requests"] = daily
-            result[proc["name"] + "." + step] = dict(
+            result_target[proc["name"] + "." + step] = dict(
                 type="chore", timeout_seconds=op["timeout"]+30, queue=proc["in"], cursor=step,
                 process=proc["name"], stamp=stamp, model=classifier_op(op, step)["model"],
                 **({"first": True} if step == "separate-defects" else {}),
@@ -257,6 +259,10 @@ def steps(repo, cfg, template):
     # empty or malformed list leaves every emitted step undeclared, which must be refused
     # loudly rather than served in graph emission order.
     ordered_result = result if planning_order is None else ordered(result, planning_order)
+    for spec in operations_result.values():
+        spec["declared_profile"] = declared
+        spec["resolved_profile"] = resolved
+    ordered_result.update(operations_result)
     for spec in quality_result.values():
         spec["declared_profile"] = declared
         spec["resolved_profile"] = resolved
