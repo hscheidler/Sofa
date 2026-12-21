@@ -1,23 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d72jcbgfdbwgpjhh",
-  "rev": 21,
+  "rev": 24,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "29afd5c0000618e03f030273",
-    "expires": 1797755881.3590431
+    "token": "4b16a65dfd71b8658f0f948b",
+    "expires": 1797808252.0475807
   },
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:deferred:imported-refactoring.define-done:3",
-    "sofa:next-plan-tasks"
+    "sofa:deferred:imported-refactoring.define-done:3"
   ],
-  "updated": "2026-12-20T07:42:05Z",
+  "updated": "2026-12-20T22:12:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,11 +64,12 @@
         "8afd1c6bfa394b42b19ccb4a7fdc3a12",
         "ccb53ed2134041348e494462a682ffcd",
         "d0038ff622464e529380a4110d83be23",
-        "98fec14da17743db90731b0129c5e611"
+        "98fec14da17743db90731b0129c5e611",
+        "568d161d0a13460a9e47b3821bbb9f19"
       ],
-      "last_step_run": "0cf90438571a4435a8a483c327ec0a81",
+      "last_step_run": "10a262684b8d48509eb4aceed547b81a",
       "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
-      "next_step": "plan-tasks",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "5 candidates checked, none same fix.\nsofa-525i6ktqmsumgq62: tests/sofa/test_runner.py WorktreeTests/SnapshotBranchTests git+completion duplication; different file, file-scoped extraction leaves tests/sofa/test_runner_tree_wiring.py globals untouched.\nsofa-lnrevn3caygpa3on: same file DispatchTreeGuard.dispatch_once, but asks injected collaborators in src/sofa/runner.py:dispatch; fixture isolation fix does not deliver that seam.\nsofa-4xwfg5nurwsqs43i: tests/sofa/test_runner.py AccountingTests + test_runner_stall_seconds.py; different modules, split-tests change not per-test payload copies.\nsofa-yvns7sapbpjzy435: tests/sofa/test_runner.py WorktreeTests symlink skip; different file, different test.\nsofa-jjgrdbhbtvr2pksh: closed, tests/sofa/test_runner.py bundle helper; different file, closed 2026-12-17.\nShared traits only: runner component, test-structure refactor. No item names module-level PIN/ITEM/BUNDLE/CONTEXT/ANSWER/TEXT or dual slow deps git+sqlite in one suite.\nPrior step evidence: tests/sofa/test_runner_tree_wiring.py module-level dicts at lines 21-31 confirmed; DispatchTreeGuard.dispatch_once real git init/config/add/commit plus Ledger.create and sofa.research.snapshot confirmed. Reporter wrong on bare asserts; self.assertEqual used.",
@@ -188,6 +187,52 @@
           "id": "c9",
           "kind": "executable"
         }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3",
+            "c6"
+          ],
+          "depends_on": [],
+          "description": "tests/sofa/test_runner_tree_wiring.py module head: replace module dicts PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT with read-only templates and a module-level `payloads()` builder returning deepcopy per call; both test classes take payloads from builder (class setUp assigning self.pin etc. acceptable) so no test body names module constants. DispatchTreeGuard.dispatch_once: split repo/Ledger/snapshot bootstrap into one named helper that first checks `git --version` (and sqlite3 import) and raises unittest.SkipTest with a message naming git/sqlite; never bare CalledProcessError. Annotate literals: ledger begin_request/settle 10/5, Ledger.create 1/1, max_output_tokens 100, route input/output usd 0, git config steps, bootstrap tokens/iterations 100000/3/2 \u2014 one-line comment each stating what it pins. No behaviour change: same real git, sqlite Ledger, research snapshot per dispatch test; same seven test names; assertions unchanged in this task. Invariant after: suite green at this head; src/ untouched.",
+          "key": "fixture-isolation",
+          "title": "Per-test payload builder plus declared git/sqlite prerequisite for dispatch fixture",
+          "touchpoints": [
+            "tests/sofa/test_runner_tree_wiring.py module globals PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT",
+            "tests/sofa/test_runner_tree_wiring.py new module-level payloads() builder",
+            "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once",
+            "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard.test_* payload usage",
+            "src/sofa/runner.py:validate_step read-only reference (no edit)"
+          ]
+        },
+        {
+          "criteria": [
+            "c4",
+            "c5",
+            "c7",
+            "c8",
+            "c9"
+          ],
+          "depends_on": [
+            "fixture-isolation"
+          ],
+          "description": "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard.test_validate_step_still_surfaces_the_planning_refusal_as_valueerror and test_validate_step_forwards_the_tree_to_checked_output: drop `assertEqual(checked.call_args.args, (PIN, ITEM, ANSWER, CONTEXT))`; assert each positional field separately (pin/item/answer/context) with explicit messages, keep tree via kwargs.get(\"tree\") and add message. test_validate_step_falls_back_when_the_callee_takes_no_tree_keyword: field-wise assert on seen[0] with messages instead of whole-tuple equality, same strength. DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree: replace assertTrue(mounted)+assertEqual(calls[0], mounted) with message-carrying assertions on the tell-them-apart content (mounted path string, isdir, calls[0]==mounted) so it still fails when closure drops tree; do not weaken test_dispatch_resolves_the_final_output_against_the_mounted_tree. Invariant after: same seven names, no assertion weaker, src/ untouched, full suite and lint green.",
+          "key": "narrow-assertions",
+          "title": "Targeted forwarding assertions with messages",
+          "touchpoints": [
+            "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard.test_validate_step_still_surfaces_the_planning_refusal_as_valueerror",
+            "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output",
+            "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard.test_validate_step_falls_back_when_the_callee_takes_no_tree_keyword",
+            "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-f5c2b1bb43b246404298830058329e86",
+        "sofa-961d6b4ebc8519f315393c6e9538e917"
       ]
     }
   },
