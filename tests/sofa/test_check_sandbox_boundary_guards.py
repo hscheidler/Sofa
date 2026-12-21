@@ -17,7 +17,7 @@ from unittest import mock
 
 import diwan
 
-from sofa import controller, research
+from sofa import controller, project_planner, research
 
 
 class CheckSandboxBoundaryGuards(unittest.TestCase):
@@ -43,18 +43,20 @@ class CheckSandboxBoundaryGuards(unittest.TestCase):
             "controller ERRORS must keep catching diwan.Refused",
         )
         # check_research still refuses unapproved source research via diwan.Refused.
+        # check_research lives in project_planner ("from .research import ... check_sandbox"),
+        # so the seam pinned here is that module's, not research's.
         with self.assertRaises(diwan.Refused):
-            research.check_research({})
+            project_planner.check_research({})
         # A failing sandbox check still surfaces as diwan.Refused through
         # check_research, so the controller defers and retires the attempt
         # instead of crashing. Patched at the seam: no sandbox is spawned.
         with mock.patch.object(
-            research,
+            project_planner,
             "check_sandbox",
             side_effect=diwan.Refused("offline shell check failed"),
         ):
             with self.assertRaises(diwan.Refused):
-                research.check_research({"source_research": "offline-read-only-history"})
+                project_planner.check_research({"source_research": "offline-read-only-history"})
 
 
 if __name__ == "__main__":
