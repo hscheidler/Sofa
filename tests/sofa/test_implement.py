@@ -159,6 +159,14 @@ class TestInventoryTests(unittest.TestCase):
             encoding="utf-8")
         self.assertIn("os.environ.get('SOFA_TREE_ROOT') or os.getcwd()", source)
 
+    def test_inventory_keeps_the_types_safe_str_src_join(self):
+        # C6-build-clean: the collector must keep computing ``src`` with a str join. A Path/str
+        # slip (``root / "src"`` on a str) makes mypy report an unsupported operand in
+        # src/sofa/implement.py, so the configured types command stops exiting 0.
+        source = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "implement.py").read_text(
+            encoding="utf-8")
+        self.assertIn('src = os.path.join(root, "src")', source)
+
 
 class CancelTests(unittest.TestCase):
     def test_cancel_swallows_the_ledger_pause_and_keeps_the_original_failure(self):
