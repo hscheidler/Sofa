@@ -372,9 +372,9 @@ processes:
     routes:
       adversarial-review: { fail: rework, blocked: human-gate }
       merge: { fail: rework, conflict: rework }
-    before_merge: human-gate
+    before_merge: human-gate             # legacy key required by profile validation; runtime escalations route through referee
     on_correction_limit: human-gate
-    merge_queue: absent
+    merge_queue: absent                  # intentional: Sofa is small; merge one validated change at a time
   - name: ktlo-producer                # §1i scheduled/event producer
     in: []
     graph: scan-toolchain -> assess-finding -> group-updates
@@ -599,27 +599,29 @@ scheduling:
 absent:
   - >-
     external processes 1a-1e: no GitHub/Codeberg/Jira adapter, sanitizer or
-    quarantine. All input is trusted internal work; an internal item derived from
-    untrusted content still inherits sofa:untrusted.
+    quarantine. All input is trusted internal work; sofa:untrusted marks external
+    input that cannot be perfectly scanned for malicious content, and the policy
+    for when and how to process attachments is not defined yet.
   - >-
     the agent message board (Ask the Expert) and the Workbench human inbox: M2.
     Decisions and risk approvals are answered manually in Beads.
   - >-
-    merge queue and hosted CI (Gaps G3, G4): merge runs as one serialized compute
-    step; the merge metric is the local lint, type-check and unit-suite pass on the
-    candidate revision, then a manual approval.
+    merge queue and hosted CI (Gap G4): Sofa is small and does not need a merge queue;
+    merge runs as one serialized compute step; the merge metric is the local lint,
+    type-check and unit-suite pass on the candidate revision, then a manual approval.
   - >-
     the remaining legacy scheduled producers are declared but not scheduled here: the
     trigger engine stays partial for them, so no schedule fires for the legacy ktlo-producer,
-    refactoring-producer or self-improvement schedule entry and they remain declared but
-    unbound. The compute steps scan-toolchain and gather-statistics have no implementation
-    yet, so ktlo-producer and refactoring-producer bind no work until they do; the
-    self-improvement compare-actual-to-estimate leg and generate-retrospectives stay
-    unimplemented or not in a dispatched graph. The retrospective_schedules list wires the
-    self-improvement hourly retrospective scan leg into memory notes and the retrospective-review
-    process weekly to group those memories into issues and remove addressed memories. The quality
-    schedules are wired to the controller: monthly-heatmap
-    queues code-quality-heatmap, monthly-cross-cutting-scan queues
+    retired refactoring-producer or self-improvement schedule entry and they remain declared but
+    unbound. The compute step scan-toolchain has no implementation yet, so ktlo-producer binds
+    no work until it does (an intentional gap for now); refactoring sidesteps its standalone
+    producer because the quality-review perspectives now produce refactoring issues, and
+    gather-statistics is no longer required. The self-improvement compare-actual-to-estimate leg
+    remains a legacy declaration, and generate-retrospectives is a superseded legacy name: the
+    scheduling.retrospectives list wires the self-improvement hourly retrospective scan leg into
+    memory notes and the retrospective-review process weekly to group those memories into issues
+    and remove addressed memories. The quality schedules are wired to the controller:
+    monthly-heatmap queues code-quality-heatmap, monthly-cross-cutting-scan queues
     cross-cutting-review-scan right after it, and daily-quality-scan queues
     quality-review-scan to run every component/class/function/file review perspective
     for one component per day, starting from the heatmap's lowest-quality component. Their compute worker
