@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ro3nkstqgooubvyh",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "376265a1e8e0373c517e200f",
+    "expires": 1797843524.8010023
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:38:18Z",
+  "updated": "2026-12-21T08:02:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Run the two classes twice in parallel (or with a pre-seeded stale evidence file) and assert results are unchanged; after the change, assert the artifacts land under the case's TemporaryDirectory and no file is created in cwd.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "CompiledDelivery writes delivery-evidence.json and ReviewResumeAfterKill writes review-evidence.json with Path(...).write_text(...) into whatever directory the suite is launched from, and all four classes read fixture.json from the current working directory. These names are shared across invocations: a parallel or repeated run silently overwrites another run's evidence (or another class's fixture), and the tests assume a writable, isolated cwd. Because the artifacts are inputs to later assertions, a clobbered file changes what the test observes. Expected: artifacts are written under the test's TemporaryDirectory (or a per-run unique directory) and fixture.json is resolved from a path the test itself derives, so runs cannot observe each other's state."
-      }
+      },
+      "disposition": "not-worth-it",
+      "evidence": "Cited facts checked at revision f80fa52c.\n- Fixed-name writes real: tests/sofa/delivery_conformance.py CompiledDelivery `Path(\"delivery-evidence.json\").write_text(...)` and ReviewResumeAfterKill `Path(\"review-evidence.json\").write_text(...)`; four classes read `json.loads(Path(\"fixture.json\").read_text())`.\n- Reporter's cross-run-clobber premise refuted. tests/sofa/m12_sandbox.py `z.writestr(\"fixture.json\", json.dumps(bundle))`, stage extracts to `tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src`, then `subprocess.call([... 'discover','-s','tests','-p',sys.argv[1]], cwd=src)` and reads `os.path.join(src, ...-evidence.json)` / `os.path.join(src,'review-evidence.json')`. One fresh dir per drill, so parallel drills cannot share names.\n- Unstaged direct run fails loudly, not silently: tests/sofa/test_review_delta_execution.py docstring \"scenario reads a runner-staged fixture.json that does not exist in the unit-suite working directory\".\n- Suggested change contradicts contract. Module-relative fixture.json would miss the archive-root staging in m12_sandbox; m12_sandbox reads evidence at src root.\n- Suggested change collides with pinned guards. tests/sofa/test_review_resume_sandbox_guards.py pins literal strings `if not rc and sys.argv[1] == 'delivery_conformance.py' and not os.path.exists(review):` and `if pattern == \"delivery_conformance.py\" and not reviews:`, plus AST shape of the review write_text (receiver `Path(\"review-evidence.json\")`, dict keywords kind/perspectives/replayed/totals).\n- Same design repeated: tests/sofa/recovery_conformance.py:209 `recovery-evidence.json`, tests/sofa/experiment_conformance.py:133 `experiment-evidence.json`.\n- config/process/process.sofa.yaml lists conformance sandboxes under `extend_later`, outside gating checks.\nNot run: no test executed; parallel-drill sensor never executed.",
+      "step_runs": [
+        "71e86184f7404c03962dbcbe8e342ab2"
+      ],
+      "last_step_run": "efb4cc78a3b34d00b56eb1c00af754b7",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "732e6d7f324420a42125fe9185cd2f6a21ffaceecfecd0917d7732df77ab830f"

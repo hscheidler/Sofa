@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-j6zxo2bet7hwtr4b",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3f68c4685b170f9ad4e359b9",
+    "expires": 1797843738.8709018
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:39:42Z",
+  "updated": "2026-12-21T08:03:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "Add an integration test with a real diwan Ledger and a store: inject an exception after ledger.correction commits and before persist (and the reverse), reopen both, call Delivery.correct, and assert the cap cannot be reset or bypassed and cap_source names the surviving decision.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.correct records the correction round/history in task metadata and also calls ledger.correction, with local fallback when the ledger raises TypeError. The same cap decision is therefore durable in two places with different failure modes. A crash after ledger.correction commits but before persist, or the reverse, leaves the two counters disagreeing; the existing tests use permissive and TypeError ledgers to prove that delivery can decide locally, but no reconciliation rule is visible."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item premise partly stale. src/sofa/delivery.py Delivery.correct does write two stores: self.ledger.correction(task['id'], str(n), d['cap']) before persist(self.store, task), with CorrectionLimit/TypeError branches and history cap_source 'ledger'/'delivery'. But reconciliation machinery exists: src/sofa/recovery.py need(corrections.get(iid,0) == d['round'], 'correction count mismatch') compares SELECT count(*) FROM corrections GROUP BY item against metadata d['round'], so divergence is flagged loudly rather than silent. src/diwan/__init__.py Ledger.correction is idempotent (early return when round_id row exists) and refuses policy change, so replay after partial write does not double-count or reset the cap. tests/sofa/test_delivery.py CountingLedger/OrderingLedger/PermissiveLedger assert cap_source permissive-ordering only; no test drives a real diwan Ledger with injected failure between correction and persist. Remaining gap is structural (single authoritative store or explicit recovery reconciliation), not an observed contract violation; crash-scenario run not performed here.",
+      "step_runs": [
+        "9ea11dbeaa7f4fd9b1ee5805c8ae3716"
+      ],
+      "last_step_run": "2777a04b8bec49b784b20f30e809c39a",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7dc32d8c98a8cca01bdd3309c8e4eacd12fee1feb87d500caabc1b582a2aec5b"

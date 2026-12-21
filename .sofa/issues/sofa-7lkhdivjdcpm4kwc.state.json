@@ -1,19 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-7lkhdivjdcpm4kwc",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fbcc6729f72c60d00d2acfb3",
-    "expires": 1797843142.614879
+    "token": "d66b4e5a0ce5a509f8764390",
+    "expires": 1797843445.303526
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T07:52:22Z",
+  "updated": "2026-12-21T07:58:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,8 +65,17 @@
         "command": "Run two review turns on one Promoter instance with different heads and assert file_followup/probe_renamed use the second head; also assert that calling probe_renamed/file_followup before review() raises rather than yielding 'unprobed'/''.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Promoter.review assigns self._review_head = head and self._review_probes once per review turn, but those fields are read far from the assignment: perspectives, probe_base->probe_renamed (head = getattr(self, '_review_head', None)) and file_followup (head_revision = str(getattr(self, '_review_head', None) or '')). The data is only valid while one review turn runs, so the getattr(..., None) fallbacks exist precisely because the field is absent outside it. Scenario: a second review turn (rework round) or any call to file_followup/probe_renamed outside review silently reuses the previous head or substitutes 'unprobed'/'' for probes, so review attribution and the filed follow-up's head_revision can describe the wrong revision. Expected: the head and probe map travel as explicit arguments into reanchor/probe/file_followup, or are persisted in the carry record that already checkpoints the turn."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52: src/sofa/promote.py assigns self._review_head in Promoter.risk_audit and Promoter.review, and self._review_probes in review (after scope_by_base). Reads via getattr defaults: Promoter.perspectives (`head = getattr(self, \"_review_head\", None)`), Promoter.probe_base (same getattr before probe_renamed), Promoter.file_followup (`head_revision = str(getattr(self, \"_review_head\", None) or \"\")` and `probe = str((getattr(self, \"_review_probes\", None) or {}).get(key) or \"unprobed\")`). Reporter's quotes match the source; line hints shifted but symbols located. Own additions: the defaults are deliberate and documented in-source \u2014 comment near the review assignment \"keep it on the worker so scope_by_base keeps its two-argument contract\", and near file_followup \"never a fresh git read, which a rework would have moved\"; probe_renamed already takes head as an explicit parameter (`def probe_renamed(self, path, symbol, base, head)`) and returns 'unprobed' without a usable head. Tests depend on the instance attribute: tests/sofa/test_promote.py sets `w._review_head = head`, tests/sofa/test_improvements.py sets `p._review_head = \"new\"`/`\"other-new\"`, and test_promote.py comments that a filing outside review \"measured none\" and must say so. So threading the state is behavior-preserving (refactoring); the item's additional expectation that missing state raises instead of yielding 'unprobed'/'' changes tested behavior and is out of that scope. Unknown: no test or run shows a real path where file_followup/probe_base observe a head left by a previous turn \u2014 that reproduction is the item's own sensor and was not executed here.",
+      "step_runs": [
+        "a0a45125360d4b2a92b2d19c12657089"
+      ],
+      "last_step_run": "a0c3df00aaf3439ea48e9f03c2b5ef58",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "9c9f73100d691218efb36b25deb0f2e81bae11f3fac4a71581bd6d73f2409928"
+  "master_sha256": "9c9f73100d691218efb36b25deb0f2e81bae11f3fac4a71581bd6d73f2409928",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-btktpuiax5c3rzbl",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ea74162126c90132b721ff82",
+    "expires": 1797843885.7572455
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:40:16Z",
+  "updated": "2026-12-21T08:05:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "fed087a8a44e72d73c6c254ae97b9b4b49364c02f257019c9e3eb59b36643ba1"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add a test in tests/sofa/test_delivery_sources.py that commits a latin-1 or binary file under src/sofa and calls source_bodies; assert a controlled replacement/refusal instead of UnicodeDecodeError, and run python -m unittest tests.sofa.test_delivery_sources.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "source_bodies and the review-packet context repeatedly decode git cat-file blob output with .decode() and no error policy. A tracked source file containing non-UTF-8 bytes makes delivery._advance raise UnicodeDecodeError while assembling the packet, aborting a claimed delivery step. The promote refusal_body helper already uses decode(\"utf-8\", \"replace\"), so the correct pattern exists elsewhere in the delivery/promote surface."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter's claim verified in checkout at revision f80fa52. src/sofa/delivery.py source_bodies decodes blob bytes with bare `.decode()` (`body = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", entry[1]]).decode()`), same at commit_edits (`data = subprocess.check_output(...).decode()` before `data.count(old)`). _advance packet assembly builds `context[\"sources\"] = {p: git(tree, \"cat-file\", \"blob\", blobs[p][1]) ...}` and `context[\"base_sources\"] = source_bodies(...)`, plus `context[\"sources\"][path] = git(...)` in protect-tests, and `head_lines` uses `len(git(tree, \"cat-file\", \"blob\", entry[1]).splitlines())`. The imported helper src/sofa/candidate_checks.py:git ends `.decode().rstrip(\"\\n\")` with no errors= argument, so those sites are strict UTF-8 too. Non-UTF-8 tracked bytes therefore raise uncaught UnicodeDecodeError inside packet assembly, aborting a claimed delivery step \u2014 behavior differs from the module's own stated contract (source_bodies docstring: paths skipped for absent/non-text modes, \"a missing key is visible to the reader\"), so class is defect, not the reporter-labelled refactoring. Tolerant pattern already exists: src/sofa/promote.py `_text` returns `raw.decode(\"utf-8\", \"replace\")` and line 1328 `fp.read_bytes().decode(\"utf-8\", \"replace\")`. tests/sofa/test_delivery_sources.py only uses ASCII fixtures (BASE_BODY = \"VALUE = 1\\n\", HEAD_BODY = \"VALUE = 2\\n\", repository() writes via write_text), so no test can detect the crash. Not run: no test execution or non-UTF-8 reproduction in this step; the sensor test named in the item is the missing check.",
+      "step_runs": [
+        "294d41513430458bb1abe2f3bbf48b9f"
+      ],
+      "last_step_run": "4e1d4b552720448cbf19945e364b0f1f",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "b38921d7fe2d87b5f86c410f2a93d5ba7ea9b79f998c38251bbe0c1cc9675a24"

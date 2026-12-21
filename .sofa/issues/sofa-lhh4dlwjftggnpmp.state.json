@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-lhh4dlwjftggnpmp",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-21T06:57:47Z",
+  "updated": "2026-12-21T08:10:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,6 +59,9 @@
         "command": "`python -X importtime -c 'import sofa.implement'` before/after, and a test that patches `sofa.profile.load_profile` with a counter while constructing two Workers and asserts a single load.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`implement.py` resolves `_IMPLEMENT_STEPS`, `ORDER`, `CURSORS`, `MODEL`, `VALIDATE_MODEL` and `VALIDATE_STEPS` at import from the on-disk project profile, and `delivery.py` derives `SEVERITY_RANK` and carries `DELIVERY_CONTRACTS` at import. The module docstring states one worker runs one step, so every step process pays profile read + graph parsing + validation before any work \u2014 ~10 times per task. Resolve graph metadata once per controller run and pass it to workers (or make it an explicit loader call with a module-level cache), which also makes the pure helpers importable without a deployment profile."
+      },
+      "duplicate_sources": {
+        "sofa-wfnl5pux7gvfgvji": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/implement.py:1 (module import-time constants)\nObserved: Import-time I/O against config/profile; pure helpers (safe_path, apply_edits, touchpoint_path) cannot be exercised without a profile, and graph edits fail at import.\nExpected: Graph-derived vocabularies resolved lazily (as _profile already is, via lru_cache) or injected, so the module imports without a deployment profile.\nEvidence: _IMPLEMENT_STEPS = _graph_steps(\"implement\"); ORDER = _IMPLEMENT_STEPS[:-1]; CURSORS = _IMPLEMENT_STEPS; MODEL = _model_steps(\"implement\"); VALIDATE_MODEL = _model_steps(\"validate-and-merge\"); VALIDATE_STEPS = frozenset(_graph_steps(\"validate-and-merge\")). _model_steps' docstring records that an undefined step or missing 'mechanism' key 'surfaced as an unreadable import failure' / 'raised bare KeyError('mechanism') at import'.\nSuggested change: Convert ORDER/MODEL/VALIDATE_MODEL/VALIDATE_STEPS into lazily cached accessors (same pattern as _profile) or constructor-injected values, and validate the graph when the worker is built rather than at module import.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -c 'import sofa.implement' with an unset/empty profile root; python -m unittest tests.sofa.test_delivery\nAffected paths: src/sofa/implement.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nORDER, CURSORS, MODEL, VALIDATE_MODEL and VALIDATE_STEPS are computed at module import from the project profile on disk, so the module and its pure helpers cannot be imported without a valid deployment profile. A profile defect surfaces as an unreadable import failure rather than a diagnosable error at the point of use.\nFinding key: implement-import-time-profile"
       }
     }
   },

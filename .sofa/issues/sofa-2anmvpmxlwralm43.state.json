@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-2anmvpmxlwralm43",
-  "rev": 1,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "cc9c648dc5e2a1d9149b3aec",
+    "expires": 1797843959.6277897
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:39:26Z",
+  "updated": "2026-12-21T08:08:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +26,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "3c34648e8d996d939891e8b6fa6d62c18d2dfdfa081960ab59626677c648c7fa"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -60,8 +67,18 @@
         "command": "Add a fault-injection test: mock git update-ref or the store persist to raise after the first durable write, reopen the ledger/store and assert accept's recovery either completes the same acceptance or refuses with a specific half-committed-acceptance message; run under tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.accept advances the experiment ref with git update-ref, reads and updates the ledger's deliveries table, and the delivery state is persisted through the store metadata in a separate write. There is no visible transaction or write-ordering protocol across these three durable stores, so a crash between them leaves either the ref advanced while the delivery record still names the old head, or the delivery/ledger row committed while the ref did not move. The compare-and-swap on update-ref makes a simple retry fail rather than complete recovery."
-      }
+      },
+      "research_carry": "- `sed -n '1,50p' src/sofa/delivery.py; echo ---; grep -n \"def accept\" -A 80 src/sofa/delivery.py | head -120\n</parameter>\n</functionP\n<function=read_memory>\n<parameter=key>\narchitecture` -> \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from collections.abc import Mapping from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace from",
+      "disposition": "evidence-needed",
+      "evidence": "Reporter claim vs code: item says accept has no recorded intent and no reconciliation. src/sofa/delivery.py Delivery.accept already records one: first transaction inserts deliveries row with state 'prepared' ('INSERT INTO deliveries VALUES(?,?,?,?,\\'prepared\\',?)') before touching the ref; replay path returns early when row['state']=='accepted' and raises 'conflicting acceptance replay' on mismatched base/head/evidence; the ref update is guarded and idempotent ('if git(repo, \"rev-parse\", REF) != head: git(repo, \"update-ref\", REF, head, base)') followed by \"UPDATE deliveries SET state='accepted'\". So a crash after 'prepared' replays to completion, not to failure. Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 via git show of the same accept body. Remaining unverified: the third store, ottoman task metadata, is written by persist(self.store, task) in _advance after the accept call (delivery.py call sites near 'self.accept(task, tree)'); no test asserts reconciliation there. No fault-injection test found: grep for crash/fault/half-committed/recovery in tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py returns only an unrelated comment ('Controlled fault injection: this value fails only in the runner's merge-check mount'). tests/sofa/test_delivery_accept_receipts.py pins criterion_records head checks, not durability. Class is enhancement (durability protocol + crash-point sensor), not refactoring, since the requested behavior is a new guarantee; not defect, since the cited observed gap is contradicted by source. Deciding check: write the fault-injection test the item proposes \u2014 mock git update-ref to raise after the 'prepared' insert, re-run accept, and assert the acceptance completes (ref at head, state 'accepted') rather than refusing; a second case for persist failure after accept.",
+      "step_runs": [
+        "53da890265e2423cbeb6302d541cd636"
+      ],
+      "last_step_run": "0d8bfe72e998463bbbc472fbb9af92a2",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "940533eb6089daab0c3ee560a8cbe973fc27bc8290098697bfc25b9fbd96cb8b"
+  "master_sha256": "940533eb6089daab0c3ee560a8cbe973fc27bc8290098697bfc25b9fbd96cb8b",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

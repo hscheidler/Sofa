@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-jeaoljkzikwy2jba",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-21T06:51:48Z",
+  "updated": "2026-12-21T08:03:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +58,9 @@
         "command": "python -m unittest tests.sofa.delivery_conformance -v: after the split, a deliberately broken step or gate must fail exactly one small test that names the behaviour",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The main conformance test drives claiming, related-tasks, protect-tests, implement, checks, verification, quality, review-prepare, adversarial review, rework, human gate, merge, idempotency and a failure loop in one method, looping `for n in (1, 2, 3)` and changing expected transitions by loop counter, with dozens of message-less assertions. A failure only points at a line inside a long narrative, and the same temp-dir/env/git/PROJECT/initialize/serving/ledger/Delivery/plan_task setup and the same advance sequence are repeated in three further classes. A shared fixture builder plus one test per behaviour would make each contract independently readable and localisable."
+      },
+      "duplicate_sources": {
+        "sofa-w7vey7nhrqxp53l5": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/delivery_conformance.py:CompiledDelivery, DeliveryGatePersonContract, MergeApprovalRouting, ReviewResumeAfterKill\nObserved: Setup and advance sequence are copy-pasted; each test exercises many behaviours and multiple workflows, so a change to the fixture must be replicated and failures are unattributed.\nExpected: A shared fixture builder/factory plus small tests that isolate one delivery contract each, with named assertions.\nEvidence: DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate, MergeApprovalRouting.test_merge_approval_gate_stays_direct_and_records_approval_gate and ReviewResumeAfterKill.test_killed_review_child_replays_only_unsettled_perspectives each rebuild the project fixture and advance through related-tasks, protect-tests, implement, check-build, verify-done, verify-quality, review-prepare. CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge additionally loops `for n in (1, 2, 3)` with branches on n and dozens of assertions without messages.\nSuggested change: Extract a fixture helper (project repo + store + ledger + Delivery + plan/advance helpers), then split each class's scenario into focused cases and add assertion messages for the multi-round transitions.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.delivery_conformance\nAffected paths: tests/sofa/delivery_conformance.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nFour test classes in delivery_conformance.py repeat the same temp-dir/env/git/PROJECT/initialize/serving/Ledger/StepResults/Delivery/plan_task setup and the same related-tasks..review-prepare advance sequence, and several run the whole workflow before making a single assertion. Fixture drift is copied everywhere, and a failure gives no localised signal.\nFinding key: conformance-duplication-eager"
       }
     }
   },

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-tgkrvugtlu2g5lak",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d4d1bf8083a383a3d35357be",
+    "expires": 1797843350.4375196
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:38:02Z",
+  "updated": "2026-12-21T07:56:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Patch stop_here() to raise in the child and assert the case fails fast with the original exception (and no leaked pid) rather than raising RuntimeError or hanging; run the suite with a global timeout to catch the unbounded wait.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "tests/sofa/delivery_conformance.py:stopped_child catches BaseException in the forked child, prints a traceback and calls os._exit(88); the parent then waits with os.waitpid(pid, os.WUNTRACED) and, if the child did not stop, raises a generic RuntimeError. Only the child sets signal.alarm(90). Scenario: the child fails or hangs before stop_here(), the parent blocks in waitpid indefinitely (no timeout) while holding a stopped or dead process; the recorded child exception is converted into a fixture-boundary failure so the real cause and its traceback are lost from the runner. Repeated kills also leave children unreaped if the assertion path short-circuits. Expected: the parent waits with a bounded timeout, SIGKILLs and reaps the child on every path (success, timeout, assertion failure), and re-raises the child's captured exception instead of a generic RuntimeError."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/delivery_conformance.py:283-299 stopped_child verified in checkout: parent calls os.waitpid(pid, os.WUNTRACED) with no deadline, raises generic RuntimeError(\"fixture child missed interruption point: \"+str(status)) if not WIFSTOPPED; child sets signal.alarm(90), wraps action() in except BaseException, traceback.print_exc(), then os._exit(88) \u2014 so child failure becomes exit 88 / RuntimeError, not original traceback. SIGKILL+waitpid(pid,0) exist only in the finally after yield, so a pre-yield failure path leaks the child. Caller: tests/sofa/delivery_conformance.py stopped_after_first -> with stopped_child(lambda: worker.advance(iid)) inside test test_review_resume... class DeliveryGatePersonContract; stop_here() at ~line 304 does os.kill(os.getpid(), signal.SIGSTOP), so behavior contract is 'child stops at injected boundary, kill leaves cursor durable'. No timeout/reap is an internal harness-quality gap, not a change to product behavior -> refactoring. Other consumer: tests/sofa/test_review_resume_sandbox_guards.py references stopped_child. Not run: sensor (patch stop_here() to raise, assert fail-fast + no leaked pid, suite with global timeout) was not executed here.",
+      "step_runs": [
+        "00a5f888a9a548cfa328fe12593e561f"
+      ],
+      "last_step_run": "b4b2a7d061304eeaa99e1f74a4e99386",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "11a3d054153171ef67a26e1cae8d846c75ff5e966e5869fc7b094b9fa5f08d7f"

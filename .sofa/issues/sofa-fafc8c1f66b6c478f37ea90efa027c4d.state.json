@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-  "rev": 56,
+  "rev": 62,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "8bbcf3bf5ddaf80a9bf94586",
-    "expires": 1797842688.5800753
+    "token": "01208200917d46f1320ffc87",
+    "expires": 1797843934.3575642
   },
   "priority": 2,
   "labels": [
@@ -16,7 +16,7 @@
     "sofa:deferred:implement.check-build:2",
     "sofa:next-check-build"
   ],
-  "updated": "2026-12-21T07:44:48Z",
+  "updated": "2026-12-21T08:05:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -305,7 +305,8 @@
         "guard_repair_seen": [
           "7020babb3e08733d0330b7ab222aa13f0c9332083c05781759d1502dd4210e44",
           "784b7f774d19ffd9aecef387f9dbde77a4fc9248a2754984078c6a3c5e5e5b26",
-          "4293292802d2ad5c02966df936e7de4aeb461f2c9aacaeee029b6e57f70859c7"
+          "4293292802d2ad5c02966df936e7de4aeb461f2c9aacaeee029b6e57f70859c7",
+          "18d73484450e75725536fe3dae10d6b8914781d829e84ec685bb0d438785ea7e"
         ],
         "guard_pending": "unit-tests: ERROR: test_dispatch_honors_the_injected_collaborators (tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators) | TypeError: dispatch() got an unexpected keyword argument 'collaborators' | ERROR: test_validate_step_uses_the_injected_checked_output (tests.sofa.test_runner_collaborators_seam.ValidateStepInjectionGuard.test_val",
         "pending_guard_cases": [
@@ -2838,21 +2839,21 @@
             "path": "tests/sofa/test_runner_collaborators_seam.py",
             "case": "ValidateStepInjectionGuard.test_validate_step_uses_the_injected_checked_output",
             "wrong_change": "validate_step drops the keyword-only checked_output parameter or ignores the injected value and always late-imports planning.checked_output",
-            "evidence": "Differential proof recorded: case fails with runner.py reverted to base 5bf4667a (no checked_output keyword) and passes at head cd8d519c. Carries C9 seam-additivity half."
+            "evidence": "Differential proof: case fails with src/sofa/runner.py reverted to base 5bf4667a (no checked_output keyword) and passes at head cd8d519c. Carries C9 seam-additivity half."
           },
           {
             "criterion": "C9-signature-and-callers-unchanged",
             "path": "tests/sofa/test_runner_collaborators_seam.py",
             "case": "DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators",
-            "wrong_change": "dispatch ignores the collaborators parameter, either validate_step hop late-imports checked_output instead of receiving the injection, or the entry dict resolves from the wrong module / at import time so the sofa.runner.planning_input and bridge patches stop biting",
-            "evidence": "Differential proof recorded: case fails at reverted base (unexpected keyword 'collaborators'; ambient double raises) and passes at head. Asserts both hops receive the injection, the stub bridge and patched planning_input are reached. Carries C9 caller-compatibility half."
+            "wrong_change": "dispatch ignores the collaborators parameter, either validate_step hop late-imports checked_output instead of receiving the injection, or the entry dict resolves from the wrong module or at import time so the sofa.runner.planning_input and bridge patches stop biting",
+            "evidence": "Differential proof: case fails at reverted base (unexpected keyword 'collaborators'; ambient checked_output double raises) and passes at head. Asserts both validate hops receive the injection; stub bridge and patched planning_input reached. Carries C9 caller-compatibility half."
           },
           {
             "criterion": "C6-tree-wiring-guards-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
             "case": "TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output",
             "wrong_change": "the seam edit drops validate_step's tree forwarding to checked_output, so the citation gate resolves without the mounted snapshot",
-            "evidence": "Mutation proof: preimage from head runner.py, applies exactly once; case fails (Mock double receives no tree kwarg), sibling TreeWiringGuard cases unaffected. Without mutation the differential revert is green by construction (case predates the seam and passed at base), so head execution (2516/2516 suite green at head, checks.unit-tests exit 0) pins unchanged-green and the mutation proves discrimination.",
+            "evidence": "Mutation proof: preimage applies exactly once at head; case fails (Mock double receives no tree kwarg), sibling TreeWiringGuard cases unaffected. At head case passes (2516/2516); differential revert green by construction (case predates seam), so mutation proves discrimination.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "            return _tree_checked_output(checked_output, pin, item, value, context, tree)",
@@ -2864,7 +2865,7 @@
             "path": "tests/sofa/test_runner_tree_wiring.py",
             "case": "DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree",
             "wrong_change": "dispatch's validate closure drops tree=answer_tree, so the mounted snapshot never reaches checked_output on the corrective-loop hop",
-            "evidence": "Mutation proof: preimage from head runner.py, applies exactly once; case fails (calls[0] is None, expected the mounted snapshot path). At head the case passes (2516/2516); it also exercises the issue_detail_suppliers, CLASSIFIERS and snapshot dict entries on every research dispatch. No mutation declared for the refusal-precedence sibling (test_an_unsettled_turn_is_refused_before_the_answer_is_parsed) - it stays a head sensor.",
+            "evidence": "Mutation proof: preimage applies exactly once at head; case fails (calls[0] is None, expected mounted snapshot path). At head case passes (2516/2516); also exercises issue_detail_suppliers, CLASSIFIERS and snapshot dict entries. Refusal-precedence sibling stays a head sensor; no mutation declared.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "            return validate_step(pin, item, bundle, context, text, tree=answer_tree,\n                                 checked_output=resolved[\"checked_output\"])",
@@ -2876,7 +2877,7 @@
             "path": "tests/sofa/test_gates.py",
             "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
             "wrong_change": "the collaborators keyword is added without a None default or the ledger/store/traces/gateway/bundle positional order changes, breaking every existing unchanged positional dispatch caller",
-            "evidence": "Mutation proof: preimage from head runner.py, applies exactly once; case fails (TypeError: missing required keyword-only argument 'collaborators'), which is exactly the caller-breakage C8 pins. At head the case passes unchanged (2516/2516) and records counts/prose for the gate call. projects_planner/decisions dispatch callers are additionally pinned by C9's differential guards.",
+            "evidence": "Mutation proof: preimage applies exactly once at head; case fails (TypeError missing required keyword-only argument 'collaborators') \u2014 the caller breakage C8 pins. At head case passes unchanged (2516/2516), records counts/prose for the gate call. src/sofa/decisions.py:789 and src/sofa/project_planner.py:664 callers additionally pinned by C9 differential guards.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "             classifier_slot=None, collaborators=None):",
@@ -2887,8 +2888,8 @@
             "criterion": "C10-lint-gate",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "the seam edit leaves an unused, undefined or redefined name (F401/F821/F811) in src/sofa/runner.py, a new diagnostic versus base",
-            "evidence": "Mutation proof: preimage from head runner.py, applies exactly once; case fails (ruff reports F401 unused import collections, exit 1). Head execution is the no-new-diagnostic evidence for the actual seam edit: lint exit 0 in checks.lint at head and base. Mutation was not previously declared and is the named missing guard.",
+            "wrong_change": "the seam edit leaves an unused, undefined or redefined name (F401/F821/F811) in src/sofa/runner.py \u2014 a new diagnostic versus base",
+            "evidence": "Mutation proof: preimage applies exactly once at head; case fails (ruff F401 unused import, exit 1). Head execution is the no-new-diagnostic evidence for the actual seam edit: lint exit 0 at head and base (checks.lint). Mutation previously undeclared; is the named missing guard.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "import hashlib\nimport inspect",
@@ -2899,8 +2900,8 @@
             "criterion": "C11-mypy-gate",
             "path": "tests/sofa/test_mypy_config_guard.py",
             "case": "MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "the checked_output rebind inside validate_step or the resolved dict at dispatch entry reintroduces a no-redef/unused-parameter diagnostic or a type error on the [tool.mypy] files list",
-            "evidence": "Mutation proof: preimage from head runner.py, applies exactly once; case fails (mypy call-chain error: None not callable, exit 1) - a realistic type slip of the class C11 pins. Head execution of the actual seam edit: types exit 0 in checks.types at head and base. Mutation was not previously declared and is the named missing guard.",
+            "wrong_change": "the checked_output rebind inside validate_step or the resolved dict at dispatch entry reintroduces a mypy diagnostic (call-chain None, no-redef or unused parameter) on the [tool.mypy] files list",
+            "evidence": "Mutation proof: preimage applies exactly once at head; case fails (mypy call-chain error: None not callable, exit 1) \u2014 realistic slip of the class C11 pins. Head execution of actual seam edit: types exit 0 at head and base (checks.types). Mutation answers prior weak differential: bare revert is green by construction for a no-new-diagnostic gate.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "        \"bridge\": bridge,",
@@ -2911,8 +2912,8 @@
             "criterion": "C12-full-suite",
             "path": "tests/sofa/test_c6_candidate_suite_integrity.py",
             "case": "CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean",
-            "wrong_change": "the new collaborators-seam module stops importing/collecting in the full unfiltered discovery, or the tree goes lint-dirty, so the gate suite goes red silently",
-            "evidence": "Mutation proof: preimage from head runner.py, applies exactly once; case fails (import sweep reports ModuleNotFoundError: sofa.research, on the module every dispatch collaborator comes from). At head the full unfiltered suite ran 2516/2516 exit 0 (checks.unit-tests), including both seam guards; the case's own needle pins the lint/types/full-suite command text. Mutation was not previously declared and is the named missing guard.",
+            "wrong_change": "the collaborators-seam module stops importing or collecting in the full unfiltered discovery, or the candidate tree goes lint-dirty, so the gate suite goes red silently",
+            "evidence": "Mutation proof: preimage applies exactly once at head; case fails (import sweep ModuleNotFoundError on sofa.research, the module every dispatch collaborator comes from). At head full unfiltered suite ran 2516/2516 exit 0 (checks.unit-tests), including both seam guards; case needle pins the lint/types/full-suite command text. Mutation previously undeclared; is the named missing guard.",
             "mutation": {
               "path": "src/sofa/runner.py",
               "old": "    from . import planning as planning_module\n    from . import research as research_module",
@@ -2924,7 +2925,7 @@
             "path": "tests/sofa/test_runner.py",
             "case": "AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step",
             "wrong_change": "dispatch imports or directly calls checked_output, so planning.checked_output runs at a second site and the corrective loop and final answer apply two policy copies",
-            "evidence": "Registered case, re-bound via declared scope_expansion, green at head (2516/2516). Head sensor: prohibits the import/direct call in the dispatch body while permitting the resolved[\"checked_output\"] forwarding. Revert-to-base green by construction; discrimination for C9 is carried by the two differential guards above."
+            "evidence": "Registered case, re-bound under recorded referee exception, green at head (2516/2516). Head sensor: prohibits planning import or direct checked_output call in the dispatch body while permitting the resolved[\"checked_output\"] forwarding. Revert-to-base green by construction; C9 discrimination carried by the two differential guards above. No assertion weakened; dispatch prohibition added."
           }
         ],
         "implement_head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
@@ -3009,7 +3010,7 @@
         },
         "guard_proof_carry": {
           "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-          "digest": "c519b862045e2074bb131b68f3d70c13f1c83b95f9b87ba1de2acc4decb9abd8",
+          "digest": "1350365db1c3144a56a41272c5f663e8b111fadffb5d29ffb439d9effb63594d",
           "proofs": [
             {
               "criterion": "C9-signature-and-callers-unchanged",
@@ -3028,6 +3029,42 @@
               "proof": "pass",
               "method": "differential",
               "detail": "the guard case failed with the implementation reverted to 5bf4667a1899"
+            },
+            {
+              "criterion": "C6-tree-wiring-guards-green",
+              "case": "TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d"
+            },
+            {
+              "criterion": "C7-dispatch-tree-cases-green",
+              "case": "DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d"
+            },
+            {
+              "criterion": "C8-gate-cases-green",
+              "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d"
+            },
+            {
+              "criterion": "C10-lint-gate",
+              "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d"
             }
           ]
         },
@@ -3053,78 +3090,60 @@
           {
             "criterion": "C6-tree-wiring-guards-green",
             "case": "TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output",
-            "path": null,
-            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "C6-tree-wiring-guards-green",
-            "case": "TreeWiringGuard.test_validate_step_callers_without_a_tree_stay_green",
-            "path": null,
-            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d"
           },
           {
             "criterion": "C7-dispatch-tree-cases-green",
             "case": "DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree",
-            "path": null,
-            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "C7-dispatch-tree-cases-green",
-            "case": "DispatchTreeGuard.test_dispatch_resolves_the_final_output_against_the_mounted_tree",
-            "path": null,
-            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "C7-dispatch-tree-cases-green",
-            "case": "DispatchTreeGuard.test_an_unsettled_turn_is_refused_before_the_answer_is_parsed",
-            "path": null,
-            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d"
           },
           {
             "criterion": "C8-gate-cases-green",
             "case": "RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
-            "path": null,
-            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d"
           },
           {
             "criterion": "C10-lint-gate",
             "case": "TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "path": null,
-            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d"
           },
           {
             "criterion": "C11-mypy-gate",
             "case": "MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "path": null,
+            "path": "src/sofa/runner.py",
             "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
             "proof": "weak",
             "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken; mutation fast path: the suite failed, but not on the guard's own case"
           },
           {
             "criterion": "C12-full-suite",
             "case": "CandidateSuiteIntegrity.test_every_unit_module_imports_and_the_tree_stays_lint_clean",
+            "path": "src/sofa/runner.py",
+            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken; mutation fast path: the suite failed, but not on the guard's own case"
+          },
+          {
+            "criterion": "C9-signature-and-callers-unchanged",
+            "case": "AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step",
             "path": null,
             "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
             "proof": "weak",
@@ -3134,34 +3153,41 @@
         ],
         "guard_rejections": [],
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "C6-tree-wiring-guards-green",
-              "evidence": "src/sofa/runner.py:validate_step signature `def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):` keeps the tree=None default and the four-argument fallback in `_tree_checked_output`, so tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard cases (no tree, refusal surfaced as ValueError, tree forwarded, four-argument fallback) hold at head."
+              "path": "tests/sofa/test_runner_tree_wiring.py",
+              "excerpt": "class TreeWiringGuard(unittest.TestCase):"
             },
             {
               "id": "C7-dispatch-tree-cases-green",
-              "evidence": "src/sofa/runner.py:dispatch forwards the live snapshot on both hops: the validate closure body `return validate_step(pin, item, bundle, context, text, tree=answer_tree,\n checked_output=resolved[\"checked_output\"])` and the in-block `output = validate_step(..., tree=answer_tree, checked_output=resolved[\"checked_output\"])`, resolved while the snapshot is still mounted; the `if not turn[\"charged\"]: raise Refused(\"assistant output without a settled request\")` check stays above the final resolution, keeping the unmetered-turn precedence tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard pins."
+              "path": "tests/sofa/test_runner_tree_wiring.py",
+              "excerpt": "    def test_dispatch_validates_the_answer_against_the_mounted_tree(self):"
             },
             {
               "id": "C8-gate-cases-green",
-              "evidence": "tests/sofa/test_gates.py:RunnerDoesNotReopenGateTests calls `runner_module.dispatch(\n ledger, store, mock.MagicMock(), mock.MagicMock(), bundle, routes=[route], output_cap=10, ...)` with the unchanged positional order ledger/store/traces/gateway/bundle; src/sofa/runner.py:dispatch keeps that order and adds only the trailing keyword-only `collaborators=None`, so no gate case needs an edit."
+              "path": "tests/sofa/test_gates.py",
+              "excerpt": "                routes=[route], output_cap=10, checkout=Path(root), state=Path(root),"
             },
             {
               "id": "C9-signature-and-callers-unchanged",
-              "evidence": "src/sofa/runner.py:dispatch head is `classifier_slot=None, collaborators=None):` after the unchanged `routes, output_cap, checkout, state, transport` keywords; src/sofa/decisions.py:refill calls `dispatch(ledger, store, traces, gateway, bundle, routes=select_routes(bundle), **options)`, src/sofa/project_planner.py:plan calls `dispatch(Ledger(...), store, LocalTraces(private), model, bundle, routes=..., ...)`, tests/sofa/planning_conformance.py calls `dispatch(ledger, store, model, model, bundle, routes=..., **opts)` - all keyword-compatible, no caller edit."
+              "path": "src/sofa/runner.py",
+              "excerpt": "             classifier_slot=None, collaborators=None):"
             },
             {
               "id": "C10-lint-gate",
-              "evidence": "src/sofa/runner.py:dispatch imports whole modules `from . import planning as planning_module` and `from . import research as research_module` and reads attributes from them in the `resolved` dict, so no unused import and no late import of removed names; the only remaining late import in the changed region is `from .planning import checked_output` inside validate_step, bound then conditionally rebound to the injected value, so no F811/F401 in the changed code. Declaration only: this step did not execute ruff."
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
             },
             {
               "id": "C11-mypy-gate",
-              "evidence": "pyproject.toml:[tool.mypy] still lists `files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]` with `check_untyped_defs = false`; src/sofa/runner.py:validate_step reads `injected = checked_output` before the late import and rebinds it, which defeats a no-redef diagnostic, and the collaborator modules are imported as modules rather than names. Declaration only: this step did not execute mypy."
+              "path": "pyproject.toml",
+              "excerpt": "files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]"
             },
             {
               "id": "C12-full-suite",
-              "evidence": "tests/sofa/test_runner_collaborators_seam.py exists at head with ValidateStepInjectionGuard and DispatchCollaboratorsGuard driving the real dispatch over mocked ledger/store, asserting the injected checked_output serves both hops and the ambient planning.checked_output double never runs; tests/sofa/test_runner.py:AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step is already rebound to count one import inside validate_step and prohibit `from .planning import checked_output` / `checked_output(` inside dispatch, matching src/sofa/runner.py head. Declaration only: this step did not execute unittest discovery."
+              "path": "tests/sofa/test_runner_collaborators_seam.py",
+              "excerpt": "    def test_dispatch_honors_the_injected_collaborators(self):"
             }
           ]
         },
@@ -3174,17 +3200,17 @@
           {
             "id": "C7-dispatch-tree-cases-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
-            "excerpt": "class DispatchTreeGuard(unittest.TestCase):"
+            "excerpt": "    def test_dispatch_validates_the_answer_against_the_mounted_tree(self):"
           },
           {
             "id": "C8-gate-cases-green",
             "path": "tests/sofa/test_gates.py",
-            "excerpt": "class RunnerDoesNotReopenGateTests(unittest.TestCase):"
+            "excerpt": "                routes=[route], output_cap=10, checkout=Path(root), state=Path(root),"
           },
           {
             "id": "C9-signature-and-callers-unchanged",
             "path": "src/sofa/runner.py",
-            "excerpt": "classifier_slot=None, collaborators=None):"
+            "excerpt": "             classifier_slot=None, collaborators=None):"
           },
           {
             "id": "C10-lint-gate",
@@ -3198,8 +3224,8 @@
           },
           {
             "id": "C12-full-suite",
-            "path": "config/process/process.sofa.yaml",
-            "excerpt": "{ name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            "path": "tests/sofa/test_runner_collaborators_seam.py",
+            "excerpt": "    def test_dispatch_honors_the_injected_collaborators(self):"
           }
         ]
       }

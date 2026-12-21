@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-7bdkhyyvupuynoh2",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "25f48e61a68a76e0c2d327be",
+    "expires": 1797843809.2904048
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:39:59Z",
+  "updated": "2026-12-21T08:05:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "grep -R \"CREATE TABLE\\|SELECT paused FROM pool\\|FROM deliveries\" src/sofa src/diwan; add a migration test that opens a ledger database created before the deliveries table and asserts delivery fails cleanly or the ledger migrates it.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.__init__ runs CREATE TABLE IF NOT EXISTS deliveries(...), claim reads pool/runs tables with raw SQL, and accept reads SELECT * FROM deliveries. The delivery component therefore owns schema fragments and migration behavior for the spend ledger. CREATE TABLE IF NOT EXISTS does not add columns to an existing table, so any future schema change in delivery either silently fails on old databases or requires a manual migration that the ledger component does not know about. Runs/pool ownership is also split between delivery and ledger with no interface."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "- src/sofa/delivery.py:544 Delivery.__init__ runs CREATE TABLE IF NOT EXISTS deliveries(item,base,head,repo,state,evidence) inside ledger.transaction() \u2014 confirmed at HEAD f80fa52.\n- src/sofa/delivery.py:560 claim reads SELECT paused FROM pool; :562 SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled'); :766 accept reads SELECT * FROM deliveries WHERE item=?; :774/:779 INSERT/UPDATE deliveries. All raw SQL against ledger.db.\n- src/diwan/__init__.py:92-102 Ledger.create owns pool/runs/requests/corrections/events; Ledger.__init__ :122-139 owns holds plus the only migration path (ALTER TABLE runs ADD COLUMN error/error_class/progress, duplicate-column tolerance). No schema_version, no migration for deliveries. Confirmed.\n- Reporter's durability risk is forward-looking, not observed: no failure path. git log -S \"CREATE TABLE IF NOT EXISTS deliveries\" shows one commit (src-layout reorg d8e90a7/d6e754e) touching that DDL; columns never changed, so CREATE TABLE IF NOT EXISTS has never had to migrate.\n- Expected contract in item (\"all ledger tables owned by diwan\") does not match the codebase: src/sofa/backup.py:315 creates raw_copies, src/sofa/experiment.py:205-207 creates experiment/followup, src/sofa/recovery.py:193 creates its own tables, project_gc.py:69 and controller.py:752 use ledger.transaction() raw. Memory note schema-diwan already documents experiment/followup/raw_copies as component bookkeeping. Component-owned ledger tables are the established pattern; delivery is not an exception.\n- No migration test exists for the deliveries table: tests/sofa/test_project_gc.py:20 recreates the table by hand in fixtures; no test asserts clean failure on a pre-deliveries ledger.\n- Missing check named: grep for ALTER TABLE deliveries (none found) and any ledger schema_version pragma; neither exists, so today there is nothing to migrate.",
+      "step_runs": [
+        "e59f5e31d8234d368ef1aad10076105e"
+      ],
+      "last_step_run": "fd3ad55e391e44b7aa890b0cf5db37fd",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d202857e6155798dc9c2acf6564a93f85ca78d49f8e70499c566d45e0d579eb3"

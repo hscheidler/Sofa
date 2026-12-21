@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-nsbwu2vnupglbjwh",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-21T06:52:21Z",
+  "updated": "2026-12-21T08:08:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,6 +59,10 @@
         "command": "python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery (criterion/records/unverifiable contracts)",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "check_verification, criterion_failures and verification_unverifiable each re-interpret the same verify-done reply shape (integrity plus output['criteria']). A reader who wants to know how a criterion row is understood must reconcile three traversals, and a rule change (for example the new records cross-check) has to be applied in each. One parse producing criterion rows, consumed by all three, keeps the semantics in one place."
+      },
+      "duplicate_sources": {
+        "sofa-l7jz4q5szsinwljj": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:check_verification, criterion_failures, verification_unverifiable\nObserved: Three functions interpret the same reply contract with no shared type or parser.\nExpected: One parsed verification reply (criteria rows, integrity, verdicts) consumed by the gate, the failure list and the park rule.\nEvidence: check_verification validates integrity/criteria/records; criterion_failures traverses output['criteria'] and integrity again; verification_unverifiable rescans the same criteria rows for unverifiable verdicts. test_delivery_records.py's VerificationUnverifiable docstring notes 'a later tightening on one path alone would otherwise drift from the rule the other path applies, invisibly'.\nSuggested change: Parse the verify-done reply once into a small record (e.g. Verification with criteria/integrity), then derive failures, unverifiable status and the gate result from it.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_records.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ncheck_verification, criterion_failures and verification_unverifiable each independently parse the same verify-done reply shape (integrity plus criteria rows), so the rule for a bad verdict exists three times. A tightening on one path can drift from the others.\nFinding key: verification-reply-duplication",
+        "sofa-pczaofvrxyvilp4n": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:check_verification,criterion_failures,verification_unverifiable\nObserved: One reply shape is normalized/validated by three helpers with separate rules.\nExpected: One normalizer/validator should produce a canonical verification result, and gate/park helpers should consume that result.\nEvidence: Recorded observation: check_verification() validates integrity/criteria/records, criterion_failures() traverses output['criteria'] and integrity again, and verification_unverifiable() scans the same criteria rows for unverifiable verdicts.\nSuggested change: Introduce one canonical verification-result parser and have check_verification, criterion_failures, and verification_unverifiable consume its output instead of re-reading the reply.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Table/property test feeding the same reply (missing integrity, empty criteria, pass with nonzero record, unverifiable only) through all three helpers and asserting consistent classification; run the existing tests/sofa/test_delivery_records.py cases after refactoring.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_records.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ncheck_verification, criterion_failures, and verification_unverifiable each independently walk the verify-done reply's integrity/criteria fields. A change to one interpretation can make the gate and park decision disagree.\nFinding key: verify-reply-triplicate"
       }
     }
   },

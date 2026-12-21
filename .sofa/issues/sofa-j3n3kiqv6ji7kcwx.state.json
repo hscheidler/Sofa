@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-j3n3kiqv6ji7kcwx",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "51397f8716966291a80e2868",
+    "expires": 1797844038.153346
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:40:33Z",
+  "updated": "2026-12-21T08:08:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "2cfaf5d525c0f1c470e60607862f997f33701a0f1ecdd42000d7b15e8f3823a4"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -60,7 +66,15 @@
         "command": "Add a test that inserts a run with a legacy delivery_key shape, changes the pin mapping (add one harmless field), and asserts recovery either finds the prior run through a versioned key or refuses with a named incompatible-key message; run python -m unittest tests.sofa.test_delivery_pin_actor.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.model admits a run with delivery_key = digest(pin) and the replay lookup matches stored publishing/done runs by json_extract(pin,'$.delivery_key'). tests/sofa/test_delivery_pin_actor.py reconstructs the key input by excluding delivery_key, recovery_event and claim_actor, proving the digest recipe is an implicit persisted format. There is no version marker in the key or stored run, so adding, removing or reordering pin fields silently changes replay identity and can orphan reserved/publishing rows or collide with unrelated ones."
-      }
+      },
+      "disposition": "evidence-needed",
+      "evidence": "src/sofa/delivery.py Delivery.model builds pin=dict(delivery=True, step=..., version=self.version, tokens=..., iterations=..., allowance=1, routes=[route], skill_version=..., context=digest(context), ...) then key=digest(pin) and admits dict(pin, delivery_key=key, recovery_event=..., claim_actor=PROJECT_ACTOR). Replay lookup is db.execute(\"SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? AND state IN ('publishing','done')\"); second query same shape for ('failed','cancelled'). Comment in model: \"delivery_key must remain byte-identical or the replay lookup above stops matching stored publishing/done runs and this run re-admits a second metered turn.\" tests/sofa/test_delivery_pin_actor.py DeliveryPinAdmission.test_delivery_pin_key_input_has_no_claim_actor_and_admitted_actor_is_project reconstructs key_input by filtering out delivery_key, recovery_event, claim_actor and asserts candidate[\"delivery_key\"]==digest(key_input). Confirmed: no version/schema field in pin nor in delivery_key, so the digest recipe is an implicit persisted format. Requested change (versioned canonical projection + stored schema version + adopt/migrate/refuse path) adds new capability and changes recovery behavior, so enhancement, not refactoring. Reporter's orphaning/collision claim is unverified: no test or data check shows a real stored row under a differing projection. src/diwan/__init__.py project_flat_rate_pin at diwan/__init__.py:62 also touches delivery_key; not yet read. src/sofa/experiment.py also references delivery_key; not yet read.",
+      "step_runs": [
+        "1793b24618524ce5929255d4ea119252"
+      ],
+      "last_step_run": "0b0219db9b62457a991238944389fa7b",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "002828a5231349d1e4e509c6ac44626e2487c001cb02784093aef0e5721bd2cf"
