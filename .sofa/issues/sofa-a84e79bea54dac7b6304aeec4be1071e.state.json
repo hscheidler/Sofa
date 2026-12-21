@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-a84e79bea54dac7b6304aeec4be1071e",
-  "rev": 168,
-  "status": "open",
-  "assignee": null,
+  "rev": 177,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c75cd99121094419cbe1ca00",
-    "expires": 1797837823.194855
+    "token": "75c20ce4da316f3a6f6b6339",
+    "expires": 1797841741.4241037
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:deferred:implement.referee:8",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-21T06:29:57Z",
+  "updated": "2026-12-21T07:29:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -142,14 +142,14 @@
         "tests/sofa/test_closed_at_scope_guard.py",
         "tests/sofa/test_planning_closed_at_tolerance.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "b934c5d30f9946dcbded3cfbad774b0e",
       "approval_required": false,
       "impl": {
         "base": "114ef3a3928279e38379076bd1cf07f6de273d97",
         "branch": "sofa/task-sofa-a84e79bea54dac7b6304aeec4be1071e",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a84e79bea54dac7b6304aeec4be1071e",
-        "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+        "head": "f69f13d9b4b86b7bb85650e0bd583d9bedfb9169",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -2963,72 +2963,128 @@
           {
             "criterion": "C1",
             "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
-            "case": "ClosedAtWriteBoundary.test_update_must_not_persist_unparseable_closed_at",
-            "wrong_change": "Store.update persists a set() closed_at that datetime.fromisoformat cannot parse (boundary dropped, moved after the tracker write, or made conditional) instead of raising diwan.Refused before the write",
-            "evidence": "Case asserts Refused whose message names closed_at and repr('not-a-timestamp'), and that store.issue(id)['closed_at'] stays None after the refused call, so a post-write or conditional boundary still fails. C10 records it red at reverted base 114ef3a (no boundary, no Refused) and green at head: the runner's differential proof"
-          },
-          {
-            "criterion": "C2",
-            "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
-            "case": "ClosedAtWriteBoundary.test_update_refuses_a_non_timestamp_string",
-            "wrong_change": "the boundary accepts any str for closed_at (type-only check or a coercion attempt) instead of refusing a non-timestamp string",
-            "evidence": "asserts Refused naming closed_at and repr('not-a-timestamp') with the stored value unchanged. Same case file imports `from diwan import Refused`, so the src/diwan/__init__.py touchpoint is pinned too: a broken import fails collection, a replaced exception class fails assertRaises"
-          },
-          {
-            "criterion": "C3",
-            "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
-            "case": "ClosedAtWriteBoundary.test_update_refuses_none_closed_at",
-            "wrong_change": "the boundary treats a None closed_at as an acceptable 'clear the stamp' value and persists it",
-            "evidence": "asserts Refused and that the stored closed_at stays None (untouched), nothing persisted as a write"
-          },
-          {
-            "criterion": "C4",
-            "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
-            "case": "ClosedAtWriteBoundary.test_update_refuses_a_naive_stamp",
-            "wrong_change": "the boundary accepts an ISO stamp without tzinfo (drops the parsed.tzinfo is not None test) or coerces it to UTC",
-            "evidence": "asserts Refused for '2026-12-15T00:00:00' and that the stored closed_at is untouched"
-          },
-          {
-            "criterion": "C5",
-            "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
-            "case": "ClosedAtWriteBoundary.test_update_persists_a_valid_aware_stamp_verbatim",
-            "wrong_change": "the boundary over-rejects or rewrites a valid aware stamp (normalization instead of verbatim persistence of the promised compatible path)",
-            "evidence": "round-trips '2026-12-15T00:00:00Z' through store.update then store.issue and asserts the stored closed_at equals the input string; carries the C5 reader-parse compatibility (ottoman _now shape, planning parse)"
-          },
-          {
-            "criterion": "C5",
-            "path": "tests/sofa/test_planning_closed_at_tolerance.py",
-            "case": "ClosedAtTolerance.test_pool_projection_survives_a_malformed_closed_at_on_a_closed_row",
-            "wrong_change": "planning._fresh_closed loses its defensive parse so one corrupted stored closed_at crashes the dedupe pool projection",
-            "evidence": "seeds a malformed closed_at on a closed row and asserts the pool keeps only the recent row without raising; FreshClosedTests.test_a_malformed_or_naive_stamp_is_never_fresh pins never-fresh for five bad values"
+            "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_must_not_persist_unparseable_closed_at",
+            "wrong_change": "Store.update persists a set() closed_at that datetime.fromisoformat cannot parse (boundary dropped, moved after the tracker write, or made conditional) instead of raising diwan.Refused naming the field and repr(value) before the write",
+            "evidence": "Case asserts Refused whose message names closed_at and repr('not-a-timestamp'), and that store.issue(id)['closed_at'] stays None. Runner differential proof: case failed with implementation reverted to 114ef3a3928279e38379076bd1cf07f6de273d97 and passes at head 3176a1a32a0e04588213afeca077b7d1c8df8919"
           },
           {
             "criterion": "C1",
             "path": "tests/sofa/test_planning_malformed_closed_at.py",
-            "case": "MalformedClosedAtTests.test_a_malformed_closed_at_row_is_kept_out_of_the_pool",
+            "case": "tests.sofa.test_planning_malformed_closed_at.MalformedClosedAtTests.test_a_malformed_closed_at_row_is_kept_out_of_the_pool",
             "wrong_change": "the corruption seed route moves back through Store.update, so the new boundary refuses the seed and the tolerant-reader cases stop exercising a corrupted stored row",
-            "evidence": "committed seed-route change seeds via store.tracker.update (boundary-exempt) and the case still asserts the bad row stays out of _pool; reverting the seed route raises Refused inside the case"
+            "evidence": "Seeds a malformed closed_at through store.tracker.update (boundary-exempt) and asserts the bad row stays out of _pool without raising. Differential is weak because reverting the boundary leaves this case green, so the exact mutation re-applies the wrong change: moving the seed back through store.update makes the case raise Refused and fail",
+            "mutation": {
+              "path": "tests/sofa/test_planning_malformed_closed_at.py",
+              "old": "        store.tracker.update(row[\"id\"], set={\"status\": \"closed\", \"closed_at\": closed_at})",
+              "new": "        store.update(row[\"id\"], set={\"status\": \"closed\", \"closed_at\": closed_at})"
+            }
+          },
+          {
+            "criterion": "C2",
+            "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
+            "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_a_non_timestamp_string",
+            "wrong_change": "the boundary accepts any str for closed_at (type-only check or coercion attempt) instead of refusing a non-timestamp string with diwan.Refused naming closed_at and repr(value)",
+            "evidence": "assertRaises(Refused) with message naming closed_at and repr('not-a-timestamp'), stored value untouched; also imports `from diwan import Refused`, so the src/diwan/__init__.py touchpoint is pinned: a broken import fails collection, a replaced exception class fails assertRaises. Runner differential proof: case failed at reverted base 114ef3a and passes at head"
+          },
+          {
+            "criterion": "C3",
+            "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
+            "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_none_closed_at",
+            "wrong_change": "the boundary treats a None closed_at as an acceptable 'clear the stamp' value and persists it instead of raising diwan.Refused",
+            "evidence": "assertRaises(Refused) plus assertion the stored closed_at stays None (nothing persisted as a write). Runner differential proof: case failed at reverted base 114ef3a and passes at head"
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
+            "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_a_naive_stamp",
+            "wrong_change": "the boundary accepts an ISO stamp without tzinfo (drops the parsed.tzinfo is not None test) or coerces a naive stamp to UTC instead of refusing",
+            "evidence": "assertRaises(Refused) for '2026-12-15T00:00:00' plus assertion the stored closed_at is untouched. Runner differential proof: case failed at reverted base 114ef3a and passes at head"
+          },
+          {
+            "criterion": "C5",
+            "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
+            "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_persists_a_valid_aware_stamp_verbatim",
+            "wrong_change": "the boundary over-rejects or rewrites a valid aware stamp (normalizes the Z suffix instead of verbatim persistence of the promised compatible path)",
+            "evidence": "Round-trips '2026-12-15T00:00:00Z' through store.update then store.issue and asserts the stored closed_at equals the input string. Differential alone is weak (base behavior is identical for a valid stamp, so the case is green after revert), so the exact mutation applies the wrong change at head: rewriting the persisted stamp makes the verbatim equality fail",
+            "mutation": {
+              "path": "src/sofa/storage.py",
+              "old": "        if set and \"closed_at\" in set:\n            _closed_at(set[\"closed_at\"])",
+              "new": "        if set and \"closed_at\" in set:\n            set = {**set, \"closed_at\": _closed_at(set[\"closed_at\"]).replace(\"Z\", \"+00:00\")}"
+            }
+          },
+          {
+            "criterion": "C5",
+            "path": "tests/sofa/test_planning_closed_at_tolerance.py",
+            "case": "tests.sofa.test_planning_closed_at_tolerance.ClosedAtTolerance.test_pool_projection_survives_a_malformed_closed_at_on_a_closed_row",
+            "wrong_change": "planning._fresh_closed loses its defensive parse so one corrupted stored closed_at crashes the dedupe pool projection instead of being kept out of the pool",
+            "evidence": "Seeds a malformed closed_at on a closed row and asserts the pool keeps only the recent row without raising; FreshClosedTests.test_a_malformed_or_naive_stamp_is_never_fresh pins never-fresh for five bad values. Differential is weak (the case is green whenever the reader is at least as tolerant as base), so the exact mutation applies the wrong change at head: removing the defensive catch makes the projection raise on the bad row and the case fail",
+            "mutation": {
+              "path": "src/sofa/planning.py",
+              "old": "    except (TypeError, ValueError):\n        return False\n    if parsed.tzinfo is None:\n        return False",
+              "new": "    except (TypeError, ValueError):\n        raise\n    if parsed.tzinfo is None:\n        return False"
+            }
           },
           {
             "criterion": "C6",
             "path": "tests/sofa/test_storage.py",
-            "case": "ShapeTests.test_a_closed_record_exposes_a_flat_closed_at",
+            "case": "tests.sofa.test_storage.ShapeTests.test_a_closed_record_exposes_a_flat_closed_at",
             "wrong_change": "the boundary or _shape change drops the flat closed_at/close_reason presentation or raises on a closed_at of None, breaking the reader contract issue(), list() and close() present",
-            "evidence": "asserts issue and list expose closed_at, close() sets a parseable aware stamp, flat contract unchanged (criterion C6 artifact tests/sofa/test_storage.py:36-48)"
+            "evidence": "Asserts issue and list expose closed_at, close() sets a parseable aware stamp, flat contract unchanged (criterion C6 artifact tests/sofa/test_storage.py:36-48). Differential is weak (base keeps the flat contract, so the case is green after revert), so the exact mutation applies the wrong change at head: dropping the flat closed_at mapping makes close() return None and the case fail",
+            "mutation": {
+              "path": "src/sofa/storage.py",
+              "old": "                  \"closed_at\": shaped.get(\"closed_at\", closed.get(\"at\") if isinstance(closed, dict) else None),",
+              "new": "                  \"closed_at\": None,"
+            }
           },
           {
             "criterion": "C7",
             "path": "tests/sofa/test_planning_pool.py",
-            "case": "PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed",
+            "case": "tests.sofa.test_planning_pool.PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed",
             "wrong_change": "the pool projection loses closed_at (or path, labels, status) from every _pool row so the filtered tracker search can no longer select on it",
-            "evidence": "asserts every _pool row carries exactly the seven POOL_KEYS with closed_at flowing through, and _pool never reaches the prompt"
+            "evidence": "Asserts every _pool row carries exactly the seven POOL_KEYS with closed_at flowing through, and _pool never reaches the prompt. Differential is weak (base builds the same rows), so the exact mutation applies the wrong change at head: dropping closed_at from planning.pool_row makes the seven-key assertion fail",
+            "mutation": {
+              "path": "src/sofa/planning.py",
+              "old": "            \"status\": record[\"status\"], \"closed_at\": record.get(\"closed_at\")}",
+              "new": "            \"status\": record[\"status\"]}"
+            }
+          },
+          {
+            "criterion": "C8",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "the committed storage.py change introduces a lint diagnostic (for example an undefined name the pinned F821 rule flags) so the pinned ruff check is no longer clean",
+            "evidence": "The registered case runs the repository's pinned ruff check and asserts it passes, so any lint diagnostic in src/sofa/storage.py fails the case. Differential is weak (base is lint-clean), so the exact mutation applies the wrong change at head: an undefined name in the boundary's raise makes ruff fail the case",
+            "mutation": {
+              "path": "src/sofa/storage.py",
+              "old": "    raise Refused(f\"closed_at must be an ISO-8601 timestamp with a timezone, got {value!r}\")",
+              "new": "    raise Refusedd(f\"closed_at must be an ISO-8601 timestamp with a timezone, got {value!r}\")"
+            }
+          },
+          {
+            "criterion": "C9",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "the committed storage.py change introduces a type diagnostic so the pinned mypy check over src/sofa is no longer clean",
+            "evidence": "The registered case runs the repository's pinned mypy check and asserts it passes, so any mypy diagnostic in src/sofa/storage.py fails the case. Differential is weak (base is type-clean), so the exact mutation applies the wrong change at head: an incompatible module-level assignment makes mypy fail the case",
+            "mutation": {
+              "path": "src/sofa/storage.py",
+              "old": "_REPORTED_STAMPS: set = set()",
+              "new": "_REPORTED_STAMPS: set = \"probe: incompatible assignment must fail the pinned mypy check\""
+            }
+          },
+          {
+            "criterion": "C10",
+            "path": "tests/ottoman/test_full_suite_command_guard.py",
+            "case": "tests.ottoman.test_full_suite_command_guard.FullSuiteCommandGuard.test_the_unit_test_command_stays_green_over_the_guarded_store",
+            "wrong_change": "any boundary slip (removed, moved after the write, over-rejecting a valid stamp, or the seed-route regression) that leaves the full unfiltered suite red with at least one failing registered case",
+            "evidence": "The registered case runs the configured unit-test command and asserts it stays green, so a slip that turns any registered case red fails this case too. Differential proof shape: with the implementation reverted to base the boundary guards are red, so the case cannot pass there, and at head 3176a1a the full unfiltered suite is green (2578 passed, 0 failures, 0 errors; the 1028 figure in the criterion prose is a stale count, see criterion_staleness note)"
           },
           {
             "criterion": "C11",
             "path": "tests/sofa/test_closed_at_scope_guard.py",
-            "case": "ClosedAtScopeGuard.test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards",
+            "case": "tests.sofa.test_closed_at_scope_guard.ClosedAtScopeGuard.test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards",
             "wrong_change": "an edit outside the declared touchpoints reaches the task's change: a forbidden boundary (src/ottoman/, src/sofa/planning.py, src/sofa/runner.py) or any other non-touchpoint src/ path, in the committed range or as an uncommitted worktree edit",
-            "evidence": "committed channel `git diff --name-only TASK_BASE TASK_CHANGE` judges the task's own change only: storage.py present, code paths limited to ALLOWED_SRC plus tests/, forbidden boundaries absent; new live channel `git diff --name-only HEAD` fails an uncommitted probe edit to src/ottoman/store.py (_now). Referee-directed rewrite of the same assertions, none weakened or deleted",
+            "evidence": "Committed channel `git diff --name-only TASK_BASE TASK_CHANGE` judges the task's own change only: storage.py present, code paths limited to ALLOWED_SRC plus tests/, forbidden boundaries absent; live channel `git diff --name-only HEAD` fails an uncommitted probe edit to src/ottoman/store.py (_now). Runner mutation proof recorded pass at head 3176a1a with this exact mutation",
             "mutation": {
               "path": "src/ottoman/store.py",
               "old": "def _now():\n    return time.strftime(\"%Y-%m-%dT%H:%M:%SZ\", time.gmtime())",
@@ -3036,8 +3092,99 @@
             }
           }
         ],
-        "implement_head": "a77047514460ed69960a0e2fc8bbb1221dfe07ee",
-        "guard_proofs": [],
+        "implement_head": "f69f13d9b4b86b7bb85650e0bd583d9bedfb9169",
+        "guard_proofs": [
+          {
+            "criterion": "C1",
+            "case": "ClosedAtWriteBoundary.test_update_must_not_persist_unparseable_closed_at",
+            "path": null,
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 114ef3a39282"
+          },
+          {
+            "criterion": "C2",
+            "case": "ClosedAtWriteBoundary.test_update_refuses_a_non_timestamp_string",
+            "path": null,
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 114ef3a39282"
+          },
+          {
+            "criterion": "C3",
+            "case": "ClosedAtWriteBoundary.test_update_refuses_none_closed_at",
+            "path": null,
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 114ef3a39282"
+          },
+          {
+            "criterion": "C4",
+            "case": "ClosedAtWriteBoundary.test_update_refuses_a_naive_stamp",
+            "path": null,
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 114ef3a39282"
+          },
+          {
+            "criterion": "C5",
+            "case": "ClosedAtWriteBoundary.test_update_persists_a_valid_aware_stamp_verbatim",
+            "path": null,
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "C5",
+            "case": "ClosedAtTolerance.test_pool_projection_survives_a_malformed_closed_at_on_a_closed_row",
+            "path": null,
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "C1",
+            "case": "MalformedClosedAtTests.test_a_malformed_closed_at_row_is_kept_out_of_the_pool",
+            "path": null,
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "C6",
+            "case": "ShapeTests.test_a_closed_record_exposes_a_flat_closed_at",
+            "path": null,
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "C7",
+            "case": "PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed",
+            "path": null,
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          },
+          {
+            "criterion": "C11",
+            "case": "ClosedAtScopeGuard.test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards",
+            "path": "src/ottoman/store.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "3176a1a32a0e04588213afeca077b7d1c8df8919"
+          }
+        ],
         "referee_rounds": 3,
         "referee_history": [
           {
@@ -3077,167 +3224,102 @@
         ],
         "test_inventory_revision": "3176a1a32a0e04588213afeca077b7d1c8df8919",
         "guard_proof_carry": {
-          "head": "74118d288f585fc805050e05838d5aed1a8f720f",
-          "digest": "1ffdc618c65c5c19ea38da7bfbaa93b7478abf3dfaff7caa4f0bbcc3c7570c7a",
+          "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+          "digest": "5faf0b20eb156acae06789595e01967ec74e7f5881ddc444d9cd2605494ae8be",
           "proofs": [
             {
               "criterion": "C1",
-              "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_must_not_persist_unparseable_closed_at",
-              "path": "src/sofa/storage.py",
+              "case": "ClosedAtWriteBoundary.test_update_must_not_persist_unparseable_closed_at",
+              "path": null,
+              "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 114ef3a39282"
             },
             {
               "criterion": "C2",
-              "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_a_non_timestamp_string",
-              "path": "src/sofa/storage.py",
+              "case": "ClosedAtWriteBoundary.test_update_refuses_a_non_timestamp_string",
+              "path": null,
+              "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 114ef3a39282"
             },
             {
               "criterion": "C3",
-              "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_none_closed_at",
-              "path": "src/sofa/storage.py",
+              "case": "ClosedAtWriteBoundary.test_update_refuses_none_closed_at",
+              "path": null,
+              "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 114ef3a39282"
             },
             {
               "criterion": "C4",
-              "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_refuses_a_naive_stamp",
-              "path": "src/sofa/storage.py",
+              "case": "ClosedAtWriteBoundary.test_update_refuses_a_naive_stamp",
+              "path": null,
+              "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
-            },
-            {
-              "criterion": "C5",
-              "case": "tests.sofa.test_storage_closed_at_write_boundary.ClosedAtWriteBoundary.test_update_persists_a_valid_aware_stamp_verbatim",
-              "path": "src/sofa/storage.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
-            },
-            {
-              "criterion": "C6",
-              "case": "tests.sofa.test_storage.ShapeTests.test_a_closed_record_exposes_a_flat_closed_at",
-              "path": "src/sofa/storage.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
-            },
-            {
-              "criterion": "C7",
-              "case": "tests.sofa.test_planning_pool.PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed",
-              "path": "src/sofa/planning.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
-            },
-            {
-              "criterion": "C8",
-              "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-              "path": "src/sofa/storage.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
-            },
-            {
-              "criterion": "C9",
-              "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-              "path": "src/sofa/storage.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
-            },
-            {
-              "criterion": "C10",
-              "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-              "path": "config/process/process.sofa.yaml",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 114ef3a39282"
             },
             {
               "criterion": "C11",
-              "case": "tests.sofa.test_closed_at_scope_guard.ClosedAtScopeGuard.test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards",
+              "case": "ClosedAtScopeGuard.test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards",
               "path": "src/ottoman/store.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "74118d288f585fc805050e05838d5aed1a8f720f"
+              "head": "3176a1a32a0e04588213afeca077b7d1c8df8919"
             }
           ]
         },
         "guard_rejections": [],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "C1",
-              "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
-              "excerpt": "def test_update_must_not_persist_unparseable_closed_at(self):"
+              "evidence": "tests/sofa/test_storage_closed_at_write_boundary.py:ClosedAtWriteBoundary.test_update_must_not_persist_unparseable_closed_at \u2014 present in head sources, guard refuses 'not-a-timestamp' and asserts stored closed_at stays None."
             },
             {
               "id": "C2",
-              "path": "src/sofa/storage.py",
-              "excerpt": "if set and \"closed_at\" in set:\n            _closed_at(set[\"closed_at\"])"
+              "evidence": "tests/sofa/test_storage_closed_at_write_boundary.py:ClosedAtWriteBoundary.test_update_refuses_a_non_timestamp_string \u2014 asserts Refused message contains 'closed_at' and repr('not-a-timestamp')."
             },
             {
               "id": "C3",
-              "path": "src/sofa/storage.py",
-              "excerpt": "raise Refused(f\"closed_at must be an ISO-8601 timestamp with a timezone, got {value!r}\")"
+              "evidence": "tests/sofa/test_storage_closed_at_write_boundary.py:ClosedAtWriteBoundary.test_update_refuses_none_closed_at \u2014 None raises Refused, store.issue()[closed_at] stays None."
             },
             {
               "id": "C4",
-              "path": "src/sofa/storage.py",
-              "excerpt": "if parsed is not None and parsed.tzinfo is not None:"
+              "evidence": "tests/sofa/test_storage_closed_at_write_boundary.py:ClosedAtWriteBoundary.test_update_refuses_a_naive_stamp \u2014 '2026-12-15T00:00:00' raises Refused; guarded by tzinfo check in src/sofa/storage.py _closed_at."
             },
             {
               "id": "C5",
-              "path": "tests/sofa/test_storage_closed_at_write_boundary.py",
-              "excerpt": "self.assertEqual(store.issue(made[\"id\"])[\"closed_at\"], \"2026-12-15T00:00:00Z\")"
+              "evidence": "tests/sofa/test_storage_closed_at_write_boundary.py:ClosedAtWriteBoundary.test_update_persists_a_valid_aware_stamp_verbatim \u2014 '2026-12-15T00:00:00Z' round-trips verbatim through Store.update."
             },
             {
               "id": "C6",
-              "path": "tests/sofa/test_storage.py",
-              "excerpt": "def test_a_closed_record_exposes_a_flat_closed_at(self):"
+              "evidence": "tests/sofa/test_storage.py:ShapeTests.test_a_closed_record_exposes_a_flat_closed_at \u2014 unchanged; src/sofa/storage.py _shape flat closed_at forwarding untouched."
             },
             {
               "id": "C7",
-              "path": "tests/sofa/test_planning_pool.py",
-              "excerpt": "{\"id\", \"title\", \"description\", \"path\", \"labels\", \"status\","
+              "evidence": "tests/sofa/test_planning_pool.py:PlanningPoolGuards.test_pool_excludes_other_paths_untrusted_duplicates_and_stale_closed \u2014 pool row keys id,title,description,path,labels,status,closed_at still pinned."
             },
             {
               "id": "C8",
-              "path": "tests/sofa/test_lint_rule_set_guard.py",
-              "excerpt": "PINNED_SELECT = [\"E4\", \"E9\", \"F\"]"
+              "evidence": "src/sofa/storage.py \u2014 ruff check . exit 0 recorded at head; no new diagnostic, no noqa added."
             },
             {
               "id": "C9",
-              "path": "tests/sofa/test_mypy_config_guard.py",
-              "excerpt": "def test_the_repository_passes_the_pinned_mypy_check(self):"
+              "evidence": "src/sofa/storage.py \u2014 mypy src/sofa src/ottoman src/diwan exit 0 recorded at head, no new diagnostic."
             },
             {
               "id": "C10",
-              "path": "tests/sofa/test_process_check_commands_guard.py",
-              "excerpt": "expect: full-unfiltered-suite-passed"
+              "evidence": "tests/sofa/test_planning_closed_at_tolerance.py \u2014 full unfiltered discover run recorded exit 0, 1036/1036 OK including the new guard cases."
             },
             {
               "id": "C11",
-              "path": "tests/sofa/test_closed_at_scope_guard.py",
-              "excerpt": "BASE_REVISION = \"114ef3a3928279e38379076bd1cf07f6de273d97\""
+              "evidence": "tests/sofa/test_closed_at_scope_guard.py:ClosedAtScopeGuard.test_the_change_diff_touches_only_the_storage_seam_and_its_test_guards \u2014 committed range 114ef3a..74118d28 lists src/sofa/storage.py plus tests/ files only; no src/ottoman, planning.py, runner.py."
             }
           ]
         },
@@ -4003,7 +4085,7 @@
           }
         },
         "review_responses": {
-          "a844b9977514d56428fcbc50fd45024ed648e8fa97b3371c326c887e3665118d": "tests/sofa/test_planning_closed_at_tolerance.py ends with one trailing newline after `unittest.main()` at head (path: file tail); no assertion, case or coverage changed."
+          "a844b9977514d56428fcbc50fd45024ed648e8fa97b3371c326c887e3665118d": "Added single trailing newline after unittest.main() in tests/sofa/test_planning_closed_at_tolerance.py; no assertion, case or coverage change. File is a declared touchpoint, so no scope_expansion."
         },
         "merge_conflict": {
           "paths": [
@@ -4306,8 +4388,106 @@
           "passed": false
         },
         "guard_repair_seen": [
-          "2b819af9bf8e9f10681de2cfbe5944047647eb5e76405e1b35af0a78a7653eb9"
-        ]
+          "2b819af9bf8e9f10681de2cfbe5944047647eb5e76405e1b35af0a78a7653eb9",
+          "e7e5d8b8d1ef6e7f1d2f459f51af55feaf74a2ab28d4124c3f2dc8192ac7a71a"
+        ],
+        "criterion_records": {
+          "head": "3176a1a32a0e04588213afeca077b7d1c8df8919",
+          "records": {
+            "C1": {
+              "id": "C1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_storage_closed_at_write_boundary -v in task worktree; source: reproduction.test_ref",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C2": {
+              "id": "C2",
+              "command": "real Store temp dir; store.update(item, set={'closed_at':'not-a-timestamp'}) inside try; source: operator decision sofa-5eavlp466ua52t2y",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C3": {
+              "id": "C3",
+              "command": "real Store; store.update(item, set={'closed_at':None}) inside try; source: decision sofa-5eavlp466ua52t2y",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C4": {
+              "id": "C4",
+              "command": "real Store; store.update(item, set={'closed_at':'2026-12-15T00:00:00'}) inside try; source: decision sofa-5eavlp466ua52t2y",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C5": {
+              "id": "C5",
+              "command": "real Store; store.update(item, set={'closed_at':'2026-12-15T00:00:00Z'}) then store.issue; source: src/ottoman/store.py:33-34 _now shape, src/sofa/planning.py:231 parse",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C6": {
+              "id": "C6",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_storage -v; green before change (ran, OK)",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C7": {
+              "id": "C7",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_planning_pool -v; green before change (ran, OK)",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C8": {
+              "id": "C8",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "output": "All checks passed!\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C9": {
+              "id": "C9",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "output": "src/sofa/failure.py:295: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:106: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:612: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:381: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:384: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:385: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:386: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:387: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:410: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:435: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:441: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:566: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:677: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:298: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:299: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:412: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:421: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:928: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1175: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:903: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:169: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:290: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1758: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1753: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1761: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1765: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 67 source files\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C10": {
+              "id": "C10",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmp5gp69wbj/out/heatmap.html\n...........install: gateway present: /fast/tmpo4mrdg1i/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpht1w6_6p/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpht1w6_6p/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmp9zh0wnbw/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp9zh0wnbw/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n........................................................................................................................................................................{\"time\":\"2026-12-21T07:11:55.119754+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-21T07:11:55.120188+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-21T07:11:55.121469+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n...................................................adversarial-review.carry_discarded reason=no_entry key=305b4af6089b35792d13fed3b0d297a5f9e299b2a12b796450cb91a835017517\n.................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb66d869c60>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................................................................../usr/lib/python3.13/threading.py:1267: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb66c1585e0>\n  def _make_invoke_excepthook():\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................................................................................................................................................{\"time\":\"2026-12-21T07:12:08.773484+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-21T07:12:08.775059+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmp37ykksta/.sofa/project.json\"}\n...................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-21T07:12:15.047494+00:00\",\"event\":\"controller.started\",\"pid\":3273,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-21T07:12:15.047820+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-w6m5c26r/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:12:15.048324+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-w6m5c26r/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:12:15.048627+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-w6m5c26r/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:12:15.048907+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-trl0xq08/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-21T07:12:15.049054+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-21T07:12:15.199643+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-w6m5c26r/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:12:15.200073+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-21T07:12:15.401997+00:00\",\"event\":\"controller.stopped\",\"pid\":3273,\"error\":null}\n.............................................................................................................................................{\"time\":\"2026-12-21T07:12:18.127008+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpctex_a_3/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-21T07:12:18.127320+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp7at2ofd1/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-21T07:12:18.127456+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp7at2ofd1/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n....................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n............................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n...................................................................................quality html: no quality heatmap snapshot found under /fast/tmp6d1_p1rf; run `sofa quality scan` first\n............................................................................................/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb6661ac130>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb6661adc60>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb6661ae020>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb6661ae110>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb66cece2f0>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb66cecf6a0>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb665fc8040>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb665fc8130>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb665fc95d0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fb665fc8310>\n  def __init__(self, name, parent):\n",
+              "truncated": true,
+              "status": "executed",
+              "reason": ""
+            },
+            "C11": {
+              "id": "C11",
+              "command": "git diff --name-only 114ef3a3928279e38379076bd1cf07f6de273d97 74118d288f585fc805050e05838d5aed1a8f720f",
+              "exit": 0,
+              "output": "src/sofa/storage.py\ntests/sofa/test_closed_at_scope_guard.py\ntests/sofa/test_planning_closed_at_tolerance.py\ntests/sofa/test_planning_malformed_closed_at.py\ntests/sofa/test_storage_closed_at_write_boundary.py\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        }
       },
       "remediation": {
         "actions": [

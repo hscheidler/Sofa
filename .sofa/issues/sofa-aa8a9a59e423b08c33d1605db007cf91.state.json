@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-aa8a9a59e423b08c33d1605db007cf91",
-  "rev": 40,
+  "rev": 52,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "49da854560860a42a9249f28",
-    "expires": 1797838009.2052033
+    "token": "ca4254423b26cf934a3da42e",
+    "expires": 1797841835.4047759
   },
   "priority": 3,
   "labels": [
@@ -17,7 +17,7 @@
     "sofa:retry:implement.protect-tests:1",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-21T06:30:18Z",
+  "updated": "2026-12-21T07:32:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -48,39 +48,39 @@
       "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
       "done_criteria": [
         {
-          "artifact": "src/sofa/research.py:41-52",
-          "check": "PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"closed\" in d; assert \"closed\" in d'",
-          "expected": "exit 0; description names closed-within-window rows and carries no open-only claim. Now exit 1 (`src/sofa/research.py:43` says 'Search the other open issues in this tracker').",
           "id": "c1",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "src/sofa/research.py:41-52",
+          "check": "PYTHONPATH=src python -c \"from sofa.research import SEARCH; d=SEARCH['function']['description'].lower(); assert 'open issues' not in d or 'closed' in d; assert 'closed' in d\"",
+          "expected": "exit 0; description names closed-within-window rows and carries no open-only claim (base 82249f46 exits 1: 'Search the other open issues in this tracker')."
         },
         {
+          "id": "c2",
+          "kind": "executable",
           "artifact": "tests/sofa/test_research_search_description_guard.py",
           "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard",
-          "expected": "2 tests green after fixing key path to SEARCH['function']['description']. Before: red, but red for wrong reason (keys function,type) - sensor defect recorded, not accepted as proof.",
-          "id": "c2",
-          "kind": "executable"
+          "expected": "2 tests green after fixing key path to SEARCH['function']['description']. Before: red, but red for wrong reason (keys function,type) - sensor defect recorded, not accepted as proof."
         },
         {
+          "id": "c5",
+          "kind": "checklist",
           "artifact": "src/sofa/planning.py:221-227, src/sofa/runner.py:413-421",
           "check": "git diff --stat plus grep: only description text changed; no `status` key added; `src/sofa/planning.py:221-226` untouched.",
-          "expected": "diff limited to src/sofa/research.py description text (and guard key path); pool predicate and match projection byte-identical.",
-          "id": "c5",
-          "kind": "checklist"
+          "expected": "diff limited to src/sofa/research.py description text (and guard key path); pool predicate and match projection byte-identical."
         },
         {
+          "id": "c6",
+          "kind": "executable",
           "artifact": "config/process/process.sofa.yaml:331-332",
           "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
-          "expected": "both exit 0; ruff select E4,E9,F pinned in pyproject.toml:16; no new diagnostic. Applies to every task regardless of risk.",
-          "id": "c6",
-          "kind": "executable"
+          "expected": "both exit 0; ruff select E4,E9,F pinned in pyproject.toml:16; no new diagnostic. Applies to every task regardless of risk."
         },
         {
+          "id": "c7",
+          "kind": "executable",
           "artifact": "config/process/process.sofa.yaml:333",
           "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-          "expected": "full unfiltered suite passes; before fix: 771 passed, 2 failed (the two guard cases), per last_check.",
-          "id": "c7",
-          "kind": "executable"
+          "expected": "full unfiltered suite passes; before fix: 771 passed, 2 failed (the two guard cases), per last_check."
         }
       ],
       "required_links": [
@@ -2768,8 +2768,8 @@
             "criterion": "c1",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning",
-            "wrong_change": "the SEARCH tool description stops warning that a matching closed row answers like an open one (the added closed-row disclaimer sentence is dropped or reworded away)",
-            "evidence": "case asserts both halves of the added sentence through SEARCH['function']['description']; sentence absent at base 82249f46, so case red on reverted implementation, green at head a706c587; proven in prior round by exact mutation",
+            "wrong_change": "The SEARCH description stops warning that a matching closed row answers like an open one, so a caller could again assume every returned match is open; reverting src/sofa/research.py's description to the base wording (no disclaimer sentence) turns this case red.",
+            "evidence": "Case asserts 'answers like an open one' and 'never assume a returned match is open' through SEARCH['function']['description']; base wording (diff minus line) carries neither, so the case is red on revert and green at head 2deaf0f0. Referee record: all five guard proofs pass at head; the two pre-task cases stayed green on revert, which is why this case was added. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2780,8 +2780,8 @@
             "criterion": "c2",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path",
-            "wrong_change": "the guard module regresses to reading a key SEARCH does not carry (KeyError, red for wrong reason) or the caller-visible description lacks the closed-row disclaimer",
-            "evidence": "case reads the description exactly as the caller does (SEARCH['function']['description']) and asserts the disclaimer; sentence absent at base makes the case red at base and green at head; proven in prior round by exact mutation",
+            "wrong_change": "The caller-visible description loses the open-match disclaimer, or the guard regresses to a key SEARCH does not carry (a wrong key lookup would fail loudly as KeyError instead of silently passing over fewer checks).",
+            "evidence": "Case reads raw = SEARCH['function']['description'] exactly as callers do and asserts both disclaimer fragments; reverting the implementation description to base drops both fragments and fails the case. Guard module ran 7/7 exit 0 at head 2deaf0f0 per referee record. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2792,8 +2792,8 @@
             "criterion": "c5",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_change_leaves_the_pool_projection_wording_untouched",
-            "wrong_change": "the description edit drifts past the one added sentence and drops or alters the pool-projection wording ('searchable dedupe pool', 'never sees open issues alone'), reaching toward the pool predicate the change must leave byte-identical",
-            "evidence": "strengthened case now asserts the added sentence first plus the projection wording, so reverting the implementation turns this case red (prior weak proof fixed: old body only asserted base-stable phrases); pool predicate and row keys stay pinned by tests/sofa/test_planning_pool.py and tests/sofa/test_pool_row.py",
+            "wrong_change": "The description-only change drifts into the pool projection: the searchable dedupe pool stops being described as open issues plus closed-within-window rows (open-only pool claim returns), while src/sofa/planning.py's pool predicate and the runner match projection must stay byte-identical.",
+            "evidence": "Case asserts the added disclaimer sentence first (red on revert) then pins 'searchable dedupe pool' and 'never sees open issues alone' so pool wording cannot drift toward the projection. c5 check verified the diff touches only research.py description text plus the guard module; planning/runner projections byte-identical. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2804,8 +2804,8 @@
             "criterion": "c6",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_edit_introduces_no_lint_or_type_drift",
-            "wrong_change": "the description sentence is delivered as a mangled string literal (embedded newline, empty or non-string description) instead of the clean one-sentence addition, or the sentence is dropped so the lint/type guard loses its discriminating target",
-            "evidence": "strengthened case asserts the added sentence, then that the description is a nonempty single-line string; sentence absent at base makes the case red at base and green at head (prior weak proof fixed)",
+            "wrong_change": "The description edit mangles the string literal (embedded newline, empty or non-str description) or introduces a new ruff/mypy diagnostic, breaking python -m ruff check . or python -m mypy src/sofa src/ottoman src/diwan.",
+            "evidence": "Case asserts the added sentence, then description is a nonempty str with no embedded newline, so a mangled literal or diagnostic-introducing edit fails the case. c6 (ruff exit 0, mypy exit 0, no new diagnostic) verified green at head 2deaf0f0. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2816,8 +2816,8 @@
             "criterion": "c7",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_module_stays_in_the_full_unfiltered_suite",
-            "wrong_change": "the guard module is retired or narrowed out of the full unfiltered discover run, or the module survives while its sensor is no longer wired to the change it protects (assertion no longer keyed to the description content)",
-            "evidence": "strengthened case keeps the discover-visible module-name assertions and adds the sentence assertion, so reverting the implementation makes the case red inside the unfiltered run (prior weak proof fixed); registration of lint, types and the unfiltered suite stays pinned by tests/sofa/test_process_check_commands_guard.py",
+            "wrong_change": "The guard module drops out of the full unfiltered gate (discover pattern narrowed in config/process/process.sofa.yaml:333 or module renamed off tests/sofa/test_*.py), so the full-suite criterion stops running the description sensor; reverting the description also makes this case red inside that run.",
+            "evidence": "Case asserts the disclaimer sentence plus that its module stays tests.-prefixed and test_-named under the configured discover pattern 'test_*.py'. Full unfiltered unit-tests command recorded 2497/2497 passed, exit 0, at head 2deaf0f0. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2827,12 +2827,307 @@
         ],
         "corrections": 1,
         "implement_head": "47b99a8274b8428f4576790068f112a1fffcd4ff",
+        "guard_proofs": [],
+        "guard_rejections": [],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "src/sofa/research.py",
+              "excerpt": "A matching closed row therefore answers like an open one, so never assume a returned match is open."
+            },
+            {
+              "id": "c2",
+              "path": "tests/sofa/test_research_search_description_guard.py",
+              "excerpt": "def test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path(self):"
+            },
+            {
+              "id": "c5",
+              "path": "src/sofa/planning.py",
+              "excerpt": "(r[\"status\"] == \"closed\" and not _fresh_closed(closed_at, since)))"
+            },
+            {
+              "id": "c6",
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+            },
+            {
+              "id": "c7",
+              "path": "tests/sofa/test_research_search_description_guard.py",
+              "excerpt": "def test_the_search_description_module_stays_in_the_full_unfiltered_suite(self):"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "src/sofa/research.py",
+            "excerpt": "A matching closed row therefore answers like an open one, so never assume a returned match is open."
+          },
+          {
+            "id": "c2",
+            "path": "tests/sofa/test_research_search_description_guard.py",
+            "excerpt": "def test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path(self):"
+          },
+          {
+            "id": "c5",
+            "path": "src/sofa/planning.py",
+            "excerpt": "(r[\"status\"] == \"closed\" and not _fresh_closed(closed_at, since)))"
+          },
+          {
+            "id": "c6",
+            "path": "pyproject.toml",
+            "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+          },
+          {
+            "id": "c7",
+            "path": "tests/sofa/test_research_search_description_guard.py",
+            "excerpt": "def test_the_search_description_module_stays_in_the_full_unfiltered_suite(self):"
+          }
+        ],
+        "guard_proof_carry": {
+          "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f",
+          "digest": "bb30e8f30e1de2ae82385011f264b7dd96b8b31f0e03050f6bf9c508db0847a5",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            },
+            {
+              "criterion": "c2",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            },
+            {
+              "criterion": "c5",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_change_leaves_the_pool_projection_wording_untouched",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            },
+            {
+              "criterion": "c6",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_edit_introduces_no_lint_or_type_drift",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            },
+            {
+              "criterion": "c7",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_module_stays_in_the_full_unfiltered_suite",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "unverifiable",
+              "evidence": "criterion record status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'; no executed exit for the one-liner exists in my inputs. No shell here, so a pass would rest on a declarative claim and the guard coverage cannot stand in for the criterion's own bound check. Missing evidence: executed run of the recorded one-liner (PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"closed\" in d; assert \"closed\" in d') with exit 0. Note for the runner: the check text is a real command; the prose detector misfired, so rerunning it in a next round should settle c1. Executed evidence that supports the substance but is not this criterion's check: guard module green (c2 record, 7 tests OK, exit 0), full suite green (c7, 2497/2497), mutation proof pass for SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning (case red under the sentence-removal mutation at head 2deaf0f0). Staleness notes for src/sofa/research.py:43/41-52 reported; line numbers are hints, head defines SEARCH at :52 and closed at :137."
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "Executed record: PYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard, exit 0, 'Ran 7 tests in 0.000s OK'. Guard module green at head after the caller key path SEARCH['function']['description'] fix; module reads the description exactly as the caller does (docstring plus both original cases unchanged, 5 sensor cases added). Expected text says '2 tests green' \u2014 stale count, module now collects 7; count drift reported, never flips the verdict; no absolute count is pinned."
+            },
+            {
+              "id": "c5",
+              "verdict": "pass",
+              "evidence": "Checklist criterion judged from the supplied change diff (base 82249f46 -> head 2deaf0f0). Diff touches exactly two files: src/sofa/research.py one hunk inside the SEARCH description literal (adds one sentence: 'A matching closed row therefore answers like an open one, so never assume a returned match is open. ') and tests/sofa/test_research_search_description_guard.py (five added guard cases, pure insertion, index d5bb1771..04527de5). No planning.py, no runner.py hunk: pool predicate (planning.py pool_row/_fresh_closed/step_context pool build) and match projection (runner.py search_row/tracker_for) byte-identical. No `status` key added anywhere in the diff. Matches expected 'diff limited to src/sofa/research.py description text (and guard key path)'. Note: task description also names src/sofa/gateway.py:538 as an expected touched file; the diff does not touch gateway.py \u2014 reported as an unreached touchpoint, not a scope violation."
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "Executed record: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan, exit 0, 'All checks passed!' + 'Success: no issues found in 64 source files'. Project checks agree: lint exit 0, types exit 0, diagnostics none. mypy 'annotation-unchecked' note lines name pre-existing untyped sites (src/sofa/failure.py:295, controller.py:1758, implement.py:1745 etc.) \u2014 none in research.py or gateway.py, none new versus baseline configuration (check_untyped_defs=false per pyproject.toml [tool.mypy], the documented note source); head parsed diagnostics list is empty like baseline."
+            },
+            {
+              "id": "c7",
+              "verdict": "pass",
+              "evidence": "Executed record: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py', exit 0, counts 2497/2497 passed, full unfiltered discovery. Baseline suite 2492/2492; head adds exactly the 5 new guard cases (2492+5=2497), no case lost \u2014 head inventory (revision 2deaf0f0) lists all 7 SearchDescriptionContractGuard cases and the suite is green. Staleness note reported: criterion prose claims 'before fix: 771 passed, 2 failed', records count 2497; the 771 figure is a stale historical last_check claim, the operative bar (full unfiltered suite passes) holds."
+            }
+          ],
+          "guard_notes": "All five guards are proven sensors: guard_proofs for c1/c2/c5/c6/c7 show method=mutation, proof=pass, detail 'the guard case failed under the mutation' \u2014 the declared textual mutation (src/sofa/research.py: 'too. A matching closed row therefore answers like an open one, so never assume a returned match is open. ' -> 'too. ') turned each case red, so each discriminates the change it protects; none passed on a green-on-revert shape. Prior weak proofs (cases green on reverted base) were repaired this round, per guards[].evidence.",
+          "integrity_detail": "Protected set check: guard file tests/sofa/test_research_search_description_guard.py existed at base (blob d5bb1771) with test_the_search_description_carries_no_open_only_claim and test_the_search_description_names_the_recently_closed_pool; the diff inserts five new methods between them, deleting or editing nothing, no skipped case, no relaxed assertion, no widened tolerance, no changed fixture, no test passing only because its text changed. Other tests: suite count 2492 -> 2497 exactly equals the additions; no other test file in the diff. scope_expansions empty; no path needed one.",
+          "scope": {
+            "verdict": "in-scope",
+            "changed_files": [
+              "src/sofa/research.py",
+              "tests/sofa/test_research_search_description_guard.py"
+            ],
+            "outside_touchpoints": [],
+            "unreached_touchpoints": [
+              "src/sofa/gateway.py:538 (named in task description and touchpoints, not touched by the diff)"
+            ]
+          },
+          "reproduction": {
+            "obligation": "none defined for this change",
+            "before": "not applicable: no reproduction sensor bound to this task; guard additions were red at base (added sentence absent at 82249f46) and green at head, matching the mutation proofs",
+            "after": "not applicable"
+          },
+          "diagnostics": {
+            "before": "baseline 82249f46: ruff exit 0 diagnostics none; mypy exit 0 diagnostics none; unittest 2492/2492 exit 0",
+            "after": "head 2deaf0f0: ruff exit 0 diagnostics none; mypy exit 0 diagnostics none; unittest 2497/2497 exit 0",
+            "build_configuration_compared": "same three configured commands (python -m ruff check . with ruff select E4,E9,F pinned in pyproject.toml [tool.ruff.lint]; python -m mypy src/sofa src/ottoman src/diwan with files pin and check_untyped_defs=false; PYTHONPATH=src unittest discover full unfiltered pattern). No flag, suppression, select/narrowing or pyproject change in the diff, so no diagnostic can have been silenced rather than fixed."
+          },
+          "design_promises": [
+            {
+              "promise": "pool predicate and match projection byte-identical (c5 / diff scope)",
+              "kept_by": "diff contains no hunk in src/sofa/planning.py or src/sofa/runner.py; only the research.py description literal and the guard test change"
+            },
+            {
+              "promise": "no public API or wire change: the SEARCH tool schema keeps name search_issues and the same parameters block; only the description string gains one sentence",
+              "kept_by": "diff hunk is inside the description value; parameters/required/additionalProperties untouched (src/sofa/research.py SEARCH)"
+            },
+            {
+              "promise": "no status key added, no format or dependency change",
+              "kept_by": "diff adds no key to any dict, no requirements.txt line, no pyproject.toml edit"
+            }
+          ],
+          "not_verified": [
+            {
+              "criterion": "c1",
+              "reason": "bound check not executed by the runner (record status not-run, reason 'no shell command to run: check is empty or prose'); no shell available here; needs an executed exit-0 run of the recorded one-liner"
+            }
+          ],
+          "coverage": {
+            "read": "supplied change diff (2 files), src/sofa/research.py (SEARCH/INSPECT schema, search()), src/sofa/planning.py (pool_row, _fresh_closed, step_context pool build, POOL_KEYS), src/sofa/runner.py (search_row, tracker_for projection), src/sofa/gateway.py (research wiring), tests/sofa/test_research_search_description_guard.py full head content, pyproject.toml pins, process.sofa.yaml project_checks block",
+            "runner_checks_executed": "lint (ruff, exit 0), types (mypy, exit 0), unit-tests (discover, 2497/2497, exit 0), guard module run (7 tests OK, exit 0), five guard mutation proofs (pass); baseline recorded at 82249f46: lint/types exit 0, 2492/2492",
+            "not_reached": "c1 one-liner execution (not-run record); gateway.py:538 change named by the task description is absent from the diff, so nothing to inspect there; no live tracker or gateway run (none required by criteria)"
+          },
+          "retrospective": {
+            "fit": "right-sized: one diff, five criteria, no shell needed beyond reading records",
+            "missing": "no executed record for c1 one-liner; runner prose detector refused a valid command",
+            "wanted": "runner executing c1's python -c check so the round could close green",
+            "cost": "mostly re-reading criterion records and staleness notes; little guessing",
+            "friction": "c1 record reason says 'check is empty or prose' while check text is a real command; contradiction cost a re-derivation",
+            "cheaper": "yes",
+            "notes": "c2/c7 expected texts carry stale counts (2 tests, 771 passed) versus records (7 tests, 2497); reported, not graded on them"
+          },
+          "handover": {
+            "done": "verified c2, c5, c6, c7 pass with executed evidence; all five guard mutation proofs pass; integrity sensors-intact; diff limited to src/sofa/research.py description sentence plus five added guard cases in tests/sofa/test_research_search_description_guard.py",
+            "remains": "c1 unverifiable: bound check not executed (record status not-run); round cannot close as fully met until c1's one-liner runs exit 0",
+            "next": "rerun c1's recorded check at head 2deaf0f03f4b827c34c1b9377d70519c50951a9f: PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"closed\" in d; assert \"closed\" in d' and record exit status",
+            "decided": "c1 scored unverifiable not pass: runner record not-run outranks guard coverage argument; alternative (passing c1 off the green c2/c7 runs) rejected because a criterion's own bound check must be the executed evidence",
+            "invariants": "three gate commands stay byte-identical (config/process/process.sofa.yaml project_checks); ruff select E4,E9,F and mypy files pin untouched; no status key added; planning pool predicate and runner projection byte-identical",
+            "verified": "c2 guard module run exit 0 (7 tests OK); c6 ruff+mypy exit 0; c7 full unfiltered suite exit 0, 2497/2497; five mutation proofs pass; baseline 2492/2492 at 82249f46 compared",
+            "assumed": "criterion_records are complete for this head; no criterion record was omitted by the runner beyond c5, which is checklist-kind and judged from the diff"
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-aa8a9a59e423b08c33d1605db007cf91",
+            "notes": [
+              {
+                "kind": "range",
+                "criterion": "c1",
+                "path": "src/sofa/research.py",
+                "range": "43",
+                "symbol": "SEARCH",
+                "line": 52,
+                "message": "src/sofa/research.py:43 cites SEARCH, which head defines at line 52",
+                "head": "SEARCH = {\"type\": \"function\", \"function\": {"
+              },
+              {
+                "kind": "range",
+                "criterion": "c1",
+                "path": "src/sofa/research.py",
+                "range": "41-52",
+                "symbol": "closed",
+                "line": 137,
+                "message": "src/sofa/research.py:41-52 cites closed, which head defines at line 137",
+                "head": "closed = args.get(\"closed\")"
+              },
+              {
+                "kind": "range",
+                "criterion": "c5",
+                "path": "src/sofa/planning.py",
+                "range": "221-226",
+                "symbol": "text",
+                "line": 158,
+                "message": "src/sofa/planning.py:221-226 cites text, which head defines at line 158",
+                "head": "def text(value, field):"
+              },
+              {
+                "kind": "range",
+                "criterion": "c5",
+                "path": "src/sofa/planning.py",
+                "range": "221-227",
+                "symbol": "text",
+                "line": 158,
+                "message": "src/sofa/planning.py:221-227 cites text, which head defines at line 158",
+                "head": "def text(value, field):"
+              },
+              {
+                "kind": "range",
+                "criterion": "c5",
+                "path": "src/sofa/runner.py",
+                "range": "413-421",
+                "symbol": "git",
+                "line": 228,
+                "message": "src/sofa/runner.py:413-421 cites git, which head defines at line 228",
+                "head": "def git(*args):"
+              },
+              {
+                "kind": "count",
+                "criterion": "c7",
+                "claimed": 771,
+                "counts": 2497,
+                "message": "criterion claims 771 passed, records count 2497",
+                "head": "passed=2497"
+              }
+            ],
+            "checked": 6,
+            "skipped": []
+          }
+        },
+        "referee_rounds": 1,
+        "referee_questions": [
+          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: criterion record status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'; no executed exit for the one-liner exists in my inputs. no shell here, so a pass would rest on a declarative claim and the guard coverage cannot stand in for the criterion's own bound check. missing evidence: executed run of the recorded one-liner (pythonpath=src python -c 'from sofa.research import search; d=search[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"cl"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "Prose detector misfired on c1: its check field is a runnable command (PYTHONPATH=src python -c 'from sofa.research import SEARCH; ...'), but the runner recorded status=not-run with reason 'check is empty or prose, a human must confirm it'. Everything else at head 2deaf0f0 is verified: c2 guard module 7/7 exit 0, c5 diff limited to the research.py SEARCH description sentence plus guard tests, c6 ruff+mypy exit 0, c7 full unfiltered suite 2497/2497 exit 0, and all five mutation guard proofs pass. Base 82249f46 would fail c1 (description said 'Search the other open issues in this tracker' at research.py:43, stale line hint); head adds the closed-row sentence, so the check should exit 0. Root cause is a detector misclassification of a valid executable binding, not a product or scope failure.",
+            "instruction": "Rerun verify-done and execute criterion c1's amended check verbatim \u2014 PYTHONPATH=src python -c \"from sofa.research import SEARCH; d=SEARCH['function']['description'].lower(); assert 'open issues' not in d or 'closed' in d; assert 'closed' in d\" \u2014 recording its exit code as the c1 verdict.",
+            "at": "2026-12-21T07:25:45Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "Prose detector misfired on c1: its check field is a runnable command (PYTHONPATH=src python -c 'from sofa.research import SEARCH; ...'), but the runner recorded status=not-run with reason 'check is empty or prose, a human must confirm it'. Everything else at head 2deaf0f0 is verified: c2 guard module 7/7 exit 0, c5 diff limited to the research.py SEARCH description sentence plus guard tests, c6 ruff+mypy exit 0, c7 full unfiltered suite 2497/2497 exit 0, and all five mutation guard proofs pass. Base 82249f46 would fail c1 (description said 'Search the other open issues in this tracker' at research.py:43, stale line hint); head adds the closed-row sentence, so the check should exit 0. Root cause is a detector misclassification of a valid executable binding, not a product or scope failure.",
+            "instruction": "Rerun verify-done and execute criterion c1's amended check verbatim \u2014 PYTHONPATH=src python -c \"from sofa.research import SEARCH; d=SEARCH['function']['description'].lower(); assert 'open issues' not in d or 'closed' in d; assert 'closed' in d\" \u2014 recording its exit code as the c1 verdict.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "verify-done failed: c1 unverifiable: criterion record status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'; no executed exit for the one-liner exists in my inputs. No shell here, so a pass would rest on a declarative claim and the guard coverage cannot stand in for the criterion's own bound check. Missing evidence: executed run of the recorded one-liner (PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"cl",
+            "at": "2026-12-21T07:25:45Z"
+          }
+        ],
         "criterion_records": {
-          "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
+          "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f",
           "records": {
             "c1": {
               "id": "c1",
-              "command": "PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"closed\" in d; assert \"closed\" in d'",
+              "command": "PYTHONPATH=src python -c \"from sofa.research import SEARCH; d=SEARCH['function']['description'].lower(); assert 'open issues' not in d or 'closed' in d; assert 'closed' in d\"",
               "output": "",
               "truncated": false,
               "status": "not-run",
@@ -2860,146 +3155,16 @@
               "id": "c7",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmpcy2v5umc/out/heatmap.html\n........install: gateway present: /fast/tmpqgo9i6n5/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmppmzzxu4s/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmppmzzxu4s/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmplsdp1av6/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmplsdp1av6/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.............................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-20T22:30:40.216943+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T22:30:40.217236+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T22:30:40.217610+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7916457e6020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x791644cd7010>\n  def __init__(self, start_mark, end_mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................{\"time\":\"2026-12-20T22:30:46.435066+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-20T22:30:46.437286+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpezw_isbu/.sofa/project.json\"}\n..................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-20T22:30:53.558740+00:00\",\"event\":\"controller.started\",\"pid\":3010,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T22:30:53.559160+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-quby3ktg/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:30:53.559733+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-quby3ktg/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:30:53.560073+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-quby3ktg/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:30:53.560359+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-ik9cx7wh/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T22:30:53.560514+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T22:30:53.710270+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-quby3ktg/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:30:53.710533+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T22:30:53.911329+00:00\",\"event\":\"controller.stopped\",\"pid\":3010,\"error\":null}\n.......................................................................................................................................{\"time\":\"2026-12-20T22:30:56.474204+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpiqcaccxh/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T22:30:56.474572+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpdefa9vyu/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T22:30:56.474754+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpdefa9vyu/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n...............................................................................quality html: no quality heatmap snapshot found under /fast/tmp76xz3vzm; run `sofa quality scan` first\n............................................................................................/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb04f0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb0c70>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb1030>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb1120>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x791644f92110>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x791644f934c0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb32e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb2020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb34c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb3d30>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n",
+              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmptzqq9_p8/out/heatmap.html\n........install: gateway present: /fast/tmps03y3kp3/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpf7wvstve/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpf7wvstve/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmpko2jzx_8/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpko2jzx_8/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.............................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-21T07:28:41.573400+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-21T07:28:41.573828+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-21T07:28:41.574260+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d92142020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d918371f0>\n  def __init__(self, start_mark, end_mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................{\"time\":\"2026-12-21T07:28:47.558139+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-21T07:28:47.559731+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpsomj5lnj/.sofa/project.json\"}\n..................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-21T07:28:54.184792+00:00\",\"event\":\"controller.started\",\"pid\":3009,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-21T07:28:54.185258+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-cen7pjaq/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:28:54.185978+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-cen7pjaq/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:28:54.186288+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-cen7pjaq/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:28:54.186572+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-cqb5vxi_/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-21T07:28:54.186722+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-21T07:28:54.336249+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-cen7pjaq/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:28:54.336480+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-21T07:28:54.537240+00:00\",\"event\":\"controller.stopped\",\"pid\":3009,\"error\":null}\n.......................................................................................................................................{\"time\":\"2026-12-21T07:28:57.156158+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpc7cfv31f/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-21T07:28:57.156447+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpphu0n3gv/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-21T07:28:57.156579+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpphu0n3gv/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n...............................................................................quality html: no quality heatmap snapshot found under /fast/tmpr30pk_rb; run `sofa quality scan` first\n............................................................................................/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d90d584f0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d90d58c70>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d90d59030>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d90d59120>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d91b0a110>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d91b0b4c0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d90d5b2e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d90d5a020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d90d5b4c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x762d90d5bd30>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
             }
           }
         },
-        "guard_proofs": [
-          {
-            "criterion": "c1",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning",
-            "path": "src/sofa/research.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56"
-          },
-          {
-            "criterion": "c2",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path",
-            "path": "src/sofa/research.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56"
-          },
-          {
-            "criterion": "c5",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_change_leaves_the_pool_projection_wording_untouched",
-            "path": null,
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "c6",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_edit_introduces_no_lint_or_type_drift",
-            "path": null,
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "c7",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_module_stays_in_the_full_unfiltered_suite",
-            "path": null,
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          }
-        ],
-        "guard_rejections": [],
         "guard_repair_seen": [
-          "790a5d1f8a5dc428e3cd73bcaf24ec53fdd2a0a239429b0d9c25bb9cb463ebc0",
-          "9174c8cd880eb46263c2644fa9e6ba4fad6a2f9fd77a562b0f8eb4811cf3e1e0",
-          "79509a35427629cdf6aeb9fd7e0256d8134e53aa92fc508817138c4fc092056d"
-        ],
-        "acknowledgement": {
-          "noop": [
-            {
-              "id": "c1",
-              "path": "src/sofa/research.py",
-              "excerpt": "The pool is open issues plus issues closed within the pool window; a search never sees open issues alone, because a closed issue inside the pool window is searchable too. A matching closed row therefore answers like an open one, so never assume a returned match is open."
-            },
-            {
-              "id": "c2",
-              "path": "tests/sofa/test_research_search_description_guard.py",
-              "excerpt": "raw = SEARCH[\"function\"][\"description\"]"
-            },
-            {
-              "id": "c5",
-              "path": "src/sofa/planning.py",
-              "excerpt": "(r[\"status\"] == \"closed\" and not _fresh_closed(closed_at, since))):"
-            },
-            {
-              "id": "c6",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
-            },
-            {
-              "id": "c7",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
-            }
-          ]
-        },
-        "noop": [
-          {
-            "id": "c1",
-            "path": "src/sofa/research.py",
-            "excerpt": "The pool is open issues plus issues closed within the pool window; a search never sees open issues alone, because a closed issue inside the pool window is searchable too. A matching closed row therefore answers like an open one, so never assume a returned match is open."
-          },
-          {
-            "id": "c2",
-            "path": "tests/sofa/test_research_search_description_guard.py",
-            "excerpt": "raw = SEARCH[\"function\"][\"description\"]"
-          },
-          {
-            "id": "c5",
-            "path": "src/sofa/planning.py",
-            "excerpt": "(r[\"status\"] == \"closed\" and not _fresh_closed(closed_at, since))):"
-          },
-          {
-            "id": "c6",
-            "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
-          },
-          {
-            "id": "c7",
-            "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
-          }
-        ],
-        "guard_proof_carry": {
-          "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
-          "digest": "4ebf3249a28613c7ea75902efea1ca7df40ff23355b345263af417c07df598f1",
-          "proofs": [
-            {
-              "criterion": "c1",
-              "case": "SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning",
-              "path": "src/sofa/research.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56"
-            },
-            {
-              "criterion": "c2",
-              "case": "SearchDescriptionContractGuard.test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path",
-              "path": "src/sofa/research.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56"
-            }
-          ]
-        }
+          "0b6b265d4236893aadb3580ab1adb33fef48baacef7b96c867a3b35105a9fc46"
+        ]
       }
     }
   },

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-elfa6zgspqub3d7p",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b5027d71dea2b08cdb66b175",
+    "expires": 1797840976.971348
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:32:43Z",
+  "updated": "2026-12-21T07:18:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Call freeze_delivery with an unknown step like \"not-a-step\" and assert Refused; currently it returns \"implement\". Run after adding the map.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "freeze_delivery maps a step to a process with nested conditionals and falls back to \"implement\" for any step not in the two explicit sets. _advance separately branches on step names, and DELIVERY_CONTRACTS is another copy of the vocabulary. A new or misspelled step is silently mis-routed instead of refused."
-      }
+      },
+      "disposition": "evidence-needed",
+      "evidence": "- Class: shape-only change. Reporter's stated fix (src/sofa/delivery.py, freeze_delivery + Delivery._advance + DELIVERY_CONTRACTS) is a mapping/dispatch-table consolidation with no requested behavior change.\n- Verified freeze_delivery: `for step in DELIVERY_CONTRACTS:` then `process=(\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\")` (src/sofa/delivery.py, freeze_delivery). Fallback default is a code fact, not just a claim.\n- Verified DELIVERY_CONTRACTS keys: related-tasks, risk-audit, reproduce, protect-tests, implement, referee, merge-conflict, verify-done, verify-quality, adversarial-review (src/sofa/delivery.py). So \"referee\"/\"verify-done\"/\"verify-quality\"/\"adversarial-review\" bundles are all frozen as process=\"implement\".\n- Reporter says _advance branches with `if step == \"related-tasks\"` / `elif step == \"protect-tests\"` / `elif step == \"implement\"`: confirmed those branches exist in Delivery._advance (src/sofa/delivery.py); it also branches on review-prepare and merge, which the item does not mention.\n- Test check exists and is passing-shaped, not run here: tests/sofa/test_improvements.py::test_freeze_delivery_binds_risk_audit_to_the_validation_process asserts processes[\"risk-audit\"]==\"validate-and-merge\", [\"adversarial-review\"]==\"validate-and-merge\", [\"implement\"]==\"implement\", [\"reproduce\"]==\"internal-defect\", and set(bundles)==set(DELIVERY_CONTRACTS). It pins today's mapping but says nothing about an unknown step.\n- No test anywhere asserts refusal on an unmapped step (grep for \"not-a-step\" hits only tests/sofa/test_spec_workflow.py, about approval_gates, not delivery).\n- Memory note `component-delivery` names the step sequence only; no note declares which process each delivery step belongs to.\n- Decisive missing check: does raising Refused on an unmapped step preserve observable behavior? The default currently swallows non-work steps, and whether each key should bind to implement or another process is a mapping decision, not a code fact. Run tests/sofa/test_improvements.py plus a freeze_delivery(\"not-a-step\") case to settle it before rating.",
+      "step_runs": [
+        "820fa457b13f4d80a4da882697f2f81b"
+      ],
+      "last_step_run": "2e31a833f3894717b8014091261c7e5c",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c9290331c842747842bc987cd60f053c93edf61dfbbfeaaf7ec90133ec0a7a4f"

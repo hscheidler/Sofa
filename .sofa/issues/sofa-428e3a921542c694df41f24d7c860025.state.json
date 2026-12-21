@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-428e3a921542c694df41f24d7c860025",
-  "rev": 86,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 91,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c5de55b64a1b6b4d17e84f5d",
+    "expires": 1797842141.3650036
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-428e3a921542c694df41f24d7c860025",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.referee:11",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-20T06:47:36Z",
+  "updated": "2026-12-21T07:35:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -76,7 +80,7 @@
         "src/sofa/implement.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "819269016c854dc0a92ccdd222e6227d",
       "approval_required": false,
       "impl": {
@@ -1388,7 +1392,35 @@
           }
         ],
         "implement_head": "b2dcf5d055bd5e6a3afe5fee4828ffc157c948e1",
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "C3-inventory-parity",
+            "case": "test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "6c9af5b6f67c71044ac3d62d41ff1c90b3b575d9"
+          },
+          {
+            "criterion": "C4-guard-in-tree-green",
+            "case": "test_inventory_lists_real_cases_not_failed_placeholders",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "6c9af5b6f67c71044ac3d62d41ff1c90b3b575d9"
+          },
+          {
+            "criterion": "C6-build-clean",
+            "case": "test_the_repository_passes_the_pinned_mypy_check",
+            "path": "src/sofa/implement.py",
+            "head": "6c9af5b6f67c71044ac3d62d41ff1c90b3b575d9",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken; mutation fast path: the suite failed, but not on the guard's own case"
+          }
+        ],
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
@@ -1457,20 +1489,11 @@
         "test_inventory_revision": "6c9af5b6f67c71044ac3d62d41ff1c90b3b575d9",
         "guard_proof_carry": {
           "head": "6c9af5b6f67c71044ac3d62d41ff1c90b3b575d9",
-          "digest": "306d21d3833c01a056eb77e94eb3294762104d1d7657cc18e62b5f9be5ef895f",
+          "digest": "b6a478eb37b64de5a588b754dd8a20833aa221df15eec6ba8b883e3ece2aaf35",
           "proofs": [
             {
               "criterion": "C3-inventory-parity",
-              "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
-              "path": "src/sofa/implement.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "6c9af5b6f67c71044ac3d62d41ff1c90b3b575d9"
-            },
-            {
-              "criterion": "C3-inventory-parity",
-              "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
+              "case": "test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
               "path": "src/sofa/implement.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -1479,17 +1502,8 @@
             },
             {
               "criterion": "C4-guard-in-tree-green",
-              "case": "TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
+              "case": "test_inventory_lists_real_cases_not_failed_placeholders",
               "path": "src/sofa/implement.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "6c9af5b6f67c71044ac3d62d41ff1c90b3b575d9"
-            },
-            {
-              "criterion": "C6-build-clean",
-              "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-              "path": "config/process/process.sofa.yaml",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
@@ -1503,22 +1517,20 @@
             {
               "id": "C3-inventory-parity",
               "path": "src/sofa/implement.py",
-              "excerpt": "os.environ.get('SOFA_TREE_ROOT') or os.getcwd()"
-            },
-            {
-              "id": "C3-inventory-parity",
-              "path": "src/sofa/implement.py",
-              "excerpt": "sys.path[:0] = [root, os.path.join(root, 'src')]"
+              "excerpt": "root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd())",
+              "line": 968
             },
             {
               "id": "C4-guard-in-tree-green",
               "path": "tests/sofa/test_implement.py",
-              "excerpt": "class TestInventoryTests(unittest.TestCase):"
+              "excerpt": "class TestInventoryTests(unittest.TestCase):",
+              "line": 137
             },
             {
               "id": "C6-build-clean",
               "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
+              "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
+              "line": 340
             }
           ]
         },
@@ -1526,22 +1538,20 @@
           {
             "id": "C3-inventory-parity",
             "path": "src/sofa/implement.py",
-            "excerpt": "os.environ.get('SOFA_TREE_ROOT') or os.getcwd()"
-          },
-          {
-            "id": "C3-inventory-parity",
-            "path": "src/sofa/implement.py",
-            "excerpt": "sys.path[:0] = [root, os.path.join(root, 'src')]"
+            "excerpt": "root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd())",
+            "line": 968
           },
           {
             "id": "C4-guard-in-tree-green",
             "path": "tests/sofa/test_implement.py",
-            "excerpt": "class TestInventoryTests(unittest.TestCase):"
+            "excerpt": "class TestInventoryTests(unittest.TestCase):",
+            "line": 137
           },
           {
             "id": "C6-build-clean",
             "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
+            "excerpt": "- { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
+            "line": 340
           }
         ],
         "referee_questions": [
@@ -1570,7 +1580,7 @@
               "id": "C4-guard-in-tree-green",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v",
               "exit": 0,
-              "output": "test_inventory_lists_real_cases_not_failed_placeholders (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders) ... ok\ntest_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root (tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root) ... ok\n\n----------------------------------------------------------------------\nRan 2 tests in 0.045s\n\nOK\n",
+              "output": "test_inventory_lists_real_cases_not_failed_placeholders (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders) ... ok\ntest_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root (tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root) ... ok\n\n----------------------------------------------------------------------\nRan 2 tests in 0.041s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -1587,8 +1597,10 @@
           }
         },
         "guard_repair_seen": [
-          "93d7acf65bdea7ff908c5c37d8da03d43ed6a2f5c15d657d04f28d3a0d507b7d"
-        ]
+          "93d7acf65bdea7ff908c5c37d8da03d43ed6a2f5c15d657d04f28d3a0d507b7d",
+          "3e476cfe7344dbd393a81c914bf234077fa191e1d7364d6a4293601eb95a8984"
+        ],
+        "last_correction": "guard proof failed: C6-build-clean (test_the_repository_passes_the_pinned_mypy_check, src/sofa/implement.py): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken; mutation fast path: the suite failed, but not on the guard's own case"
       },
       "remediation": {
         "actions": [

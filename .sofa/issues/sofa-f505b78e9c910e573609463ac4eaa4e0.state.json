@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-f505b78e9c910e573609463ac4eaa4e0",
-  "rev": 56,
+  "rev": 72,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "970dffbe7826248beba766ed",
-    "expires": 1797838152.3627837
+    "token": "e660b8fc1524d9a6fab31d3e",
+    "expires": 1797842198.6840935
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-f505b78e9c910e573609463ac4eaa4e0",
-    "sofa:q-ready-for-implementation",
     "sofa:retry:implement.protect-tests:2",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:2"
+    "sofa:deferred:implement.implement:2",
+    "sofa:next-risk-audit",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-21T06:29:13Z",
+  "updated": "2026-12-21T07:36:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -85,7 +85,7 @@
         "tests/sofa/test_runner.py ProjectBriefTests._repo",
         "tests/sofa/test_runner.py"
       ],
-      "next_step": "implement",
+      "next_step": "risk-audit",
       "released_by": "81a73f782dd14c1f9de64641d81eae09",
       "approval_required": false,
       "impl": {
@@ -2773,46 +2773,76 @@
         "test_inventory_revision": "f461ef648e4d14124dc5132d46e890582259354a",
         "guards": [
           {
-            "criterion": "C1",
-            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
             "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_shared_repo_helper_bootstraps_a_committed_fixture",
-            "wrong_change": "the shared repo() bootstrap drops a documented step - user.email fixture@example.invalid, user.name Fixture or commit.gpgsign false config missing, files never written, or the fixture commit never made - so migrated tests build a fixture that differs from the documented bootstrap contract",
-            "evidence": "Green at head f461ef648e4d14124dc5132d46e890582259354a in the recorded 2504/2504 suite: asserts repo path root/repo, 40-hex revision, config values read back through the shared git(), clean status, README content, commit subject fixture. Red when tests/sofa/test_runner.py is reverted to base af4de599a608137dcc7c759351e1974a1c21ced0, where the module-level repo helper is absent (hasattr leg fails). Runner differential proof; no mutation needed."
+            "criterion": "C1",
+            "evidence": "green at head f461ef6: reads back user.email/user.name/commit.gpgsign through the shared git(), clean status, README content, subject fixture, 40-hex revision. Existing case in the registered inventory: referenced, not duplicated. Existing set is silent on the bootstrap contract, so this case carries C1.",
+            "mutation": {
+              "new": "",
+              "old": "    git(path, \"config\", \"commit.gpgsign\", \"false\")\n",
+              "path": "tests/sofa/test_runner.py"
+            },
+            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
+            "wrong_change": "the shared repo() bootstrap drops a documented step - config user.email fixture@example.invalid, user.name Fixture or commit.gpgsign false missing, files never written, or the fixture commit never made - so the eight migrated tests build a fixture that differs from the documented bootstrap contract"
           },
           {
-            "criterion": "C1",
-            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
             "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_shared_repo_helper_accepts_an_allow_empty_bootstrap",
-            "wrong_change": "repo() loses the --allow-empty commit branch, so an empty-files bootstrap raises instead of committing an empty tree and the migrated empty-listing fixture in ProjectBriefTests breaks",
-            "evidence": "Green at head f461ef6: empty bootstrap commits, returns 40-hex revision, clean status, subject fixture. Red at reverted base af4de599 (module-level repo absent, hasattr leg). Runner differential proof."
+            "criterion": "C1",
+            "evidence": "green at head f461ef6: empty bootstrap commits, subject fixture, clean status, 40-hex revision; the red leg reverts tests/sofa/test_runner.py to base af4de599 where the module-level helpers are absent. Existing case in the registered inventory: referenced, not duplicated.",
+            "mutation": {
+              "new": "        git(path, \"commit\", \"-m\", \"fixture\")",
+              "old": "        git(path, \"commit\", \"--allow-empty\", \"-m\", \"fixture\")",
+              "path": "tests/sofa/test_runner.py"
+            },
+            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
+            "wrong_change": "repo() loses the --allow-empty commit branch, so the empty-files bootstrap of ProjectBriefTests.test_an_empty_listing_returns_empty_text raises instead of committing an empty tree"
           },
           {
-            "criterion": "C1",
-            "path": "tests/sofa/test_git_repo_helper_boundary_guard.py",
             "case": "tests.sofa.test_git_repo_helper_boundary_guard.FixtureHelperBoundaryTests.test_a_path_dict_value_is_written_as_a_symlink_to_its_target",
-            "wrong_change": "repo() writes a Path dict value as a regular file holding the target name instead of a symlink, so the committed TODO.md symlink disappears and WorktreeTests.test_symlinked_source_file_is_refused stops exercising the checked-out-symlink refusal",
-            "evidence": "Green at head f461ef6: TODO.md is a symlink resolving to repo/README.md, committed with clean status. Red at reverted base af4de599 (module-level repo absent). Runner differential proof."
-          },
-          {
             "criterion": "C1",
+            "evidence": "green at head f461ef6: TODO.md is a symlink resolving to repo/README.md, committed with clean status. Existing case in the registered inventory: referenced, not duplicated.",
+            "mutation": {
+              "new": "            target.write_text(str(body))",
+              "old": "            target.symlink_to(body)",
+              "path": "tests/sofa/test_runner.py"
+            },
             "path": "tests/sofa/test_git_repo_helper_boundary_guard.py",
+            "wrong_change": "repo() writes a Path dict value as a regular file holding the target name instead of a symlink, so the committed TODO.md symlink disappears and WorktreeTests.test_symlinked_source_file_is_refused stops exercising the checked-out-symlink refusal"
+          },
+          {
             "case": "tests.sofa.test_git_repo_helper_boundary_guard.FixtureHelperBoundaryTests.test_the_shared_git_wrapper_raises_on_a_failing_command",
-            "wrong_change": "the shared git() wrapper drops check=True, so a failing bootstrap git call silently returns empty stripped text instead of raising subprocess.CalledProcessError and a half-built fixture looks committed",
-            "evidence": "Green at head f461ef6: git(repo, rev-parse, HEAD^) in a single-commit fixture raises CalledProcessError. Red at reverted base af4de599 (module-level git absent, hasattr leg). Runner differential proof."
+            "criterion": "C1",
+            "evidence": "green at head f461ef6: git(repo, rev-parse, HEAD^) in a single-commit fixture raises CalledProcessError. Existing case in the registered inventory: referenced, not duplicated.",
+            "mutation": {
+              "new": "    return subprocess.run([\"git\", *args], cwd=repo,\n                          capture_output=True, text=True).stdout.strip()",
+              "old": "    return subprocess.run([\"git\", *args], cwd=repo, check=True,\n                          capture_output=True, text=True).stdout.strip()",
+              "path": "tests/sofa/test_runner.py"
+            },
+            "path": "tests/sofa/test_git_repo_helper_boundary_guard.py",
+            "wrong_change": "the shared git() wrapper drops check=True, so a failing bootstrap git call silently returns empty stripped text instead of raising subprocess.CalledProcessError and a half-built fixture looks committed"
           },
           {
-            "criterion": "C2",
-            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
             "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_no_per_test_git_closure_remains_in_the_migrated_module",
-            "wrong_change": "a migrated test keeps its own nested def git(*args) closure instead of calling the shared module-level helper, so the migration is partial and the helper contract stops being exercised on that test",
-            "evidence": "Green at head f461ef6: source count of the def git(*args) needle in tests/sofa/test_runner.py is 0; the same count is 8 at base af4de599, so the case reds on the reverted implementation. Runner differential proof."
+            "criterion": "C2",
+            "evidence": "green at head f461ef6: the needle count in tests/sofa/test_runner.py is 0; under the mutation the needle appears once while the test still runs green, so only this guard discriminates the partial migration. Existing case in the registered inventory: referenced, not duplicated.",
+            "mutation": {
+              "new": "            def git(*args):\n                return subprocess.run([\"git\", *args], cwd=checkout, check=True,\n                                      capture_output=True, text=True).stdout.strip()\n            checkout, revision = repo(root, {\"README.md\": \"fixture\\n\", \"TODO.md\": \"- fixture\\n\"})",
+              "old": "            checkout, revision = repo(root, {\"README.md\": \"fixture\\n\", \"TODO.md\": \"- fixture\\n\"})",
+              "path": "tests/sofa/test_runner.py"
+            },
+            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
+            "wrong_change": "a migrated test keeps its own nested def git(*args) closure beside the shared helper, so the migration is partial and the bootstrap contract stops being exercised on that test"
           },
           {
-            "criterion": "C5",
-            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
             "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_migrated_classes_keep_their_registered_case_names",
-            "wrong_change": "the migration drops or renames a registered test method while moving its body onto the shared helper, so the full unfiltered suite's pass set is not identical before and after",
-            "evidence": "Names leg asserts every registered case of WorktreeTests, SnapshotBranchTests and ProjectBriefTests is still present, plus the repo(allow_empty) signature the ProjectBriefTests._repo delegation keeps. Red at reverted base af4de599 through its repo-helper-presence leg; the names leg discriminates a dropped or renamed case at head. Runner differential proof; C5's own executable check additionally runs the full unfiltered suite."
+            "criterion": "C5",
+            "evidence": "green at head f461ef6: every registered name present; the repo(allow_empty) signature leg keeps the ProjectBriefTests._repo delegation. Existing case in the registered inventory: referenced, not duplicated; C5's own executable check additionally runs the full unfiltered suite.",
+            "mutation": {
+              "new": "    def test_symlinked_source_file_is_refused_migrated(self):",
+              "old": "    def test_symlinked_source_file_is_refused(self):",
+              "path": "tests/sofa/test_runner.py"
+            },
+            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
+            "wrong_change": "the migration drops or renames a registered test method while moving its body onto the shared helper, so the full unfiltered suite's pass set is not identical before and after"
           }
         ],
         "scope_expansions": [
@@ -2844,44 +2874,56 @@
           {
             "criterion": "C1",
             "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_shared_repo_helper_bootstraps_a_committed_fixture",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "tests/sofa/test_runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f461ef648e4d14124dc5132d46e890582259354a"
           },
           {
             "criterion": "C1",
             "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_shared_repo_helper_accepts_an_allow_empty_bootstrap",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "tests/sofa/test_runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f461ef648e4d14124dc5132d46e890582259354a"
           },
           {
             "criterion": "C1",
             "case": "tests.sofa.test_git_repo_helper_boundary_guard.FixtureHelperBoundaryTests.test_a_path_dict_value_is_written_as_a_symlink_to_its_target",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "tests/sofa/test_runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f461ef648e4d14124dc5132d46e890582259354a"
           },
           {
             "criterion": "C1",
             "case": "tests.sofa.test_git_repo_helper_boundary_guard.FixtureHelperBoundaryTests.test_the_shared_git_wrapper_raises_on_a_failing_command",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "tests/sofa/test_runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f461ef648e4d14124dc5132d46e890582259354a"
           },
           {
             "criterion": "C2",
             "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_no_per_test_git_closure_remains_in_the_migrated_module",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "tests/sofa/test_runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f461ef648e4d14124dc5132d46e890582259354a"
           },
           {
             "criterion": "C5",
             "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_migrated_classes_keep_their_registered_case_names",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "tests/sofa/test_runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f461ef648e4d14124dc5132d46e890582259354a"
           }
         ],
         "guard_rejections": [],
@@ -2889,31 +2931,29 @@
           "criteria": [
             {
               "id": "C1",
-              "path": "tests/sofa/test_runner.py",
-              "symbol": "module-level repo()/git() helpers",
-              "excerpt": "def repo(root, files=None, allow_empty=False):",
-              "line": "~30",
-              "evidence": "Head carries both helpers: git(repo,*args) with check=True, capture_output=True, text=True; repo() does mkdir, git init, user.email fixture@example.invalid, user.name Fixture, commit.gpgsign false, writes text or Path symlink, add -A + commit -m fixture or --allow-empty, returns (path, rev-parse HEAD). Prior runner record: bound classes Ran 11 tests OK exit 0."
+              "evidence": "tests/sofa/test_runner.py module level defines `def git(repo, *args)` returning `subprocess.run([\"git\", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()`, and `def repo(root, files=None, allow_empty=False)` which mkdirs root/\"repo\", git init, sets user.email fixture@example.invalid / user.name Fixture / commit.gpgsign false, writes str or Path-symlink files, commits `fixture` (or --allow-empty) and returns `return path, git(path, \"rev-parse\", \"HEAD\")`. Pinned by tests/sofa/test_git_repo_fixture_helper_guard.py::FixtureHelperContractTests.test_the_shared_repo_helper_bootstraps_a_committed_fixture and tests/sofa/test_git_repo_helper_boundary_guard.py::FixtureHelperBoundaryTests. Runner-executed record: bound classes exit 0, 'Ran 11 tests ... OK'."
             },
             {
               "id": "C2",
-              "path": "tests/sofa/test_runner.py",
-              "symbol": "migrated closures",
-              "excerpt": "def git(repo, *args):",
-              "line": "~17",
-              "evidence": "Only one git definition in head, module-level, signature git(repo, *args); no nested `def git(*args)` closure remains. Prior runner record: grep -c 'def git(\\*args)' returned 0; guard test_no_per_test_git_closure_remains_in_the_migrated_module green."
+              "evidence": "tests/sofa/test_runner.py has zero per-test `def git(*args)` closures (the eight closures were rewired onto the module-level helper; remaining calls read `git(checkout, ...)`). Guard tests/sofa/test_git_repo_fixture_helper_guard.py::FixtureHelperContractTests.test_no_per_test_git_closure_remains_in_the_migrated_module asserts `source.count(\"def git(*args\" + \")\") == 0`. Runner-executed record: grep count output '0'."
             },
             {
               "id": "C5",
-              "path": "tests/sofa/test_runner.py",
-              "symbol": "WorktreeTests.test_empty_source_and_profile_source and SnapshotBranchTests/ProjectBriefTests._repo",
-              "excerpt": "checkout, revision = repo(root, {\"README.md\": \"fixture\\n\", \"TODO.md\": \"- fixture\\n\"})",
-              "line": "~86",
-              "evidence": "All eight sites migrated onto the helper: two WorktreeTests methods, five SnapshotBranchTests methods (branch refs and asserts kept, symlink case writes TODO.md->README.md), ProjectBriefTests._repo delegates keeping name and allow_empty. Prior runner record: full unfiltered suite exit 0 2504/2504, 2498+6 new guard cases only, name-set guard green."
+              "evidence": "Migrated classes keep every registered case name: WorktreeTests.test_empty_source_and_profile_source, WorktreeTests.test_symlinked_source_file_is_refused, five SnapshotBranchTests methods and ProjectBriefTests._repo delegating `return repo(root, files, allow_empty=allow_empty)` remain in tests/sofa/test_runner.py. Guard tests/sofa/test_git_repo_fixture_helper_guard.py::FixtureHelperContractTests.test_the_migrated_classes_keep_their_registered_case_names. Runner-executed record: full unfiltered suite exit 0, 2504/2504 (baseline 2498 + six new guard cases)."
             }
           ]
         },
         "noop": [
+          {
+            "id": "C1",
+            "path": "tests/sofa/test_runner.py",
+            "excerpt": "def git(repo, *args):"
+          },
+          {
+            "id": "C1",
+            "path": "tests/sofa/test_runner.py",
+            "excerpt": "git(path, \"config\", \"user.email\", \"fixture@example.invalid\")"
+          },
           {
             "id": "C1",
             "path": "tests/sofa/test_runner.py",
@@ -2922,27 +2962,47 @@
           {
             "id": "C1",
             "path": "tests/sofa/test_runner.py",
-            "excerpt": "    if allow_empty:\n        git(path, \"commit\", \"--allow-empty\", \"-m\", \"fixture\")\n    else:\n        git(path, \"add\", \"-A\")\n        git(path, \"commit\", \"-m\", \"fixture\")\n    return path, git(path, \"rev-parse\", \"HEAD\")"
+            "excerpt": "return path, git(path, \"rev-parse\", \"HEAD\")"
+          },
+          {
+            "id": "C1",
+            "path": "tests/sofa/test_git_repo_helper_boundary_guard.py",
+            "excerpt": "self.assertEqual(link.resolve(),"
           },
           {
             "id": "C2",
             "path": "tests/sofa/test_runner.py",
-            "excerpt": "def git(repo, *args):"
+            "excerpt": "git(checkout, \"checkout\", \"-q\", \"-b\", branch)"
+          },
+          {
+            "id": "C2",
+            "path": "tests/sofa/test_runner.py",
+            "excerpt": "return repo(root, files, allow_empty=allow_empty)"
+          },
+          {
+            "id": "C2",
+            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
+            "excerpt": "self.assertEqual(source.count(\"def git(*args\" + \")\"), 0,"
           },
           {
             "id": "C5",
             "path": "tests/sofa/test_runner.py",
-            "excerpt": "checkout, revision = repo(root, {\"README.md\": \"fixture\\n\", \"TODO.md\": \"- fixture\\n\"})"
+            "excerpt": "def test_empty_source_and_profile_source(self):"
           },
           {
             "id": "C5",
             "path": "tests/sofa/test_runner.py",
-            "excerpt": "    def _repo(self, root, files, allow_empty=False):\n        return repo(root, files, allow_empty=allow_empty)"
+            "excerpt": "def test_symlinked_source_file_is_refused(self):"
+          },
+          {
+            "id": "C5",
+            "path": "tests/sofa/test_git_repo_fixture_helper_guard.py",
+            "excerpt": "self.assertTrue(names <= present,"
           }
         ],
         "guard_proof_carry": {
           "head": "f461ef648e4d14124dc5132d46e890582259354a",
-          "digest": "3f0bc48a8187c44a3bba46046dcf72b26f0eb8fdae2435966da72e7699251015",
+          "digest": "69159ecd835dbc4edf252286ffa8b71d012d0dc49646c61b41a7caefcfc3f85c",
           "proofs": [
             {
               "criterion": "C1",
@@ -2956,24 +3016,6 @@
             {
               "criterion": "C1",
               "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_shared_repo_helper_accepts_an_allow_empty_bootstrap",
-              "path": "tests/sofa/test_runner.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "f461ef648e4d14124dc5132d46e890582259354a"
-            },
-            {
-              "criterion": "C2",
-              "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_no_per_test_git_closure_remains_in_the_migrated_module",
-              "path": "tests/sofa/test_runner.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "f461ef648e4d14124dc5132d46e890582259354a"
-            },
-            {
-              "criterion": "C5",
-              "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_migrated_classes_keep_their_registered_case_names",
               "path": "tests/sofa/test_runner.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -2997,6 +3039,24 @@
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
               "head": "f461ef648e4d14124dc5132d46e890582259354a"
+            },
+            {
+              "criterion": "C2",
+              "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_no_per_test_git_closure_remains_in_the_migrated_module",
+              "path": "tests/sofa/test_runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "f461ef648e4d14124dc5132d46e890582259354a"
+            },
+            {
+              "criterion": "C5",
+              "case": "tests.sofa.test_git_repo_fixture_helper_guard.FixtureHelperContractTests.test_the_migrated_classes_keep_their_registered_case_names",
+              "path": "tests/sofa/test_runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "f461ef648e4d14124dc5132d46e890582259354a"
             }
           ]
         },
@@ -3006,39 +3066,36 @@
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "Executed record: env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests tests.sofa.test_runner.SnapshotBranchTests tests.sofa.test_runner.ProjectBriefTests \u2014 exit 0, output 'Ran 11 tests ... OK', zero failures/errors on candidate tree f461ef64. All six C1 mutation proofs (user.email corruption, --allow-empty drop, check=True flip to check=False, symlink marker to regular file, plus reverted-base differential) failed their own guard case under mutation, so the helpers are live sensors. Staleness note: cited path tests/sofa/test_runner.py skipped for staleness inspection over size cap \u2014 note only, does not flip the executed pass.",
-              "task": "sofa-f505b78e9c910e573609463ac4eaa4e0"
+              "evidence": "Task sofa-f505b78e9c910e573609463ac4eaa4e0. Executed record C1 exit 0: Ran 11 tests OK - WorktreeTests 2 + SnapshotBranchTests 5 + ProjectBriefTests 4, matching the collected inventory. No new diagnostic. All four C1 guard cases (two in tests/sofa/test_git_repo_fixture_helper_guard.py, two in tests/sofa/test_git_repo_helper_boundary_guard.py) green at head f461ef6 and each failed under its declared mutation of tests/sofa/test_runner.py (proof pass). Staleness scan skipped tests/sofa/test_runner.py for C1 (cited source over size cap); reported, does not flip the pass - score rests on the executed record."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "Executed record: grep -c 'def git(\\*args)' tests/sofa/test_runner.py \u2014 exit 1 with output '0'; exit 1 is grep's no-match convention and the expected count is 0 after migration, so the record confirms the criterion. Guard case test_no_per_test_git_closure_remains_in_the_migrated_module green in the suite; its mutation proof re-inserted one per-test closure and the guard went red.",
-              "task": "sofa-f505b78e9c910e573609463ac4eaa4e0"
+              "evidence": "Task sofa-f505b78e9c910e573609463ac4eaa4e0. Executed record C2 exit 0: grep count of per-test 'def git(*args)' closures in tests/sofa/test_runner.py is 0 (base had 8). Guard test_no_per_test_git_closure_remains_in_the_migrated_module green; its mutation re-inserting a nested closure into WorktreeTests failed the guard (proof pass), so only this guard discriminates a partial migration."
             },
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "Executed record: full unfiltered discover suite exit 0 at head; head checks 2504/2504 passed vs baseline 2498/2498 \u2014 delta exactly the six new guard cases, no case dropped or renamed (executed green guard test_the_migrated_classes_keep_their_registered_case_names; rename mutation failed under it). Assertions read from the diff: every migrated hunk keeps its asserts; only fixture setup moved onto repo()/git(). Suite composition compared, not green counts alone.",
-              "task": "sofa-f505b78e9c910e573609463ac4eaa4e0"
+              "evidence": "Task sofa-f505b78e9c910e573609463ac4eaa4e0. Executed record C5 exit 0 for the full unfiltered suite command; checks.unit-tests counts 2504/2504 vs baseline 2498/2498 - delta exactly the six new guard cases, no case removed. Name-pinning guard case green; its mutation renaming test_symlinked_source_file_is_refused failed it (proof pass). Candidate lint and mypy exit 0 with empty diagnostics, same three configured commands both sides."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. Diff, records and counts covered in one pass.",
-            "missing": "None. All deciding evidence was supplied and executed.",
-            "wanted": "None. Staleness size-cap skip on C1 was harmless because C1 ran directly.",
-            "cost": "Effort went to integrity nuance: migrated-test edits vs protected guard classes, and grep exit-1 convention. No re-reading.",
-            "friction": "None. Criteria, records and proofs aligned.",
+            "fit": "One turn. Diff read, records judged. Three criteria scored. No fix needed.",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "none",
+            "friction": "none",
             "cheaper": "unsure",
-            "notes": "Suite-count arithmetic (2498+6=2504) was the cheapest pass-set check and matched the name-set guard."
+            "notes": "none"
           },
           "handover": {
-            "done": "verify-done complete for sofa-f505b78e9c910e573609463ac4eaa4e0 at head f461ef648e4d14124dc5132d46e890582259354a. Integrity sensors-intact. Criteria C1, C2, C5 all pass on executed records. Lint, types and full suite green at head; six guard mutation proofs discriminating.",
-            "remains": "Downstream steps only: verify-quality, review-prepare, referee, then the validate-and-merge graph. No rework item to fix.",
-            "next": "Runner advances per the implement graph; referee reads this result with no correction to open.",
-            "decided": "Integrity reported sensors-intact, not sensors-touched: migrated WorktreeTests/SnapshotBranchTests/ProjectBriefTests._repo edits are the task's sanctioned subject via scope_expansions (reasons recorded at protect-tests and both implement rounds), coverage preserved (asserts unchanged, names pinned, suite +6 = new guards only); rejected alternative was treating test_runner.py edits as touched, which would contradict the executed name-set guard.",
-            "invariants": "Three check commands byte-identical to process.sofa.yaml; guard files test_git_repo_fixture_helper_guard.py and test_git_repo_helper_boundary_guard.py protected; no per-test def git(*args) closure may return (count stays 0).",
-            "verified": "C1 bound classes exit 0 ('Ran 11 tests ... OK'); C2 grep output '0'; full suite exit 0 2504/2504; lint and mypy exit 0 both revisions \u2014 all from runner-executed records.",
-            "assumed": "grep exit 1 with count 0 read as no-match convention, matching the criterion's expected value. Staleness skip of tests/sofa/test_runner.py treated as note-only per step rule 5."
+            "done": "none",
+            "remains": "none",
+            "next": "none",
+            "decided": "none",
+            "invariants": "none",
+            "verified": "none",
+            "assumed": "none"
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-f505b78e9c910e573609463ac4eaa4e0",
@@ -3052,25 +3109,12 @@
               }
             ]
           },
-          "integrity_evidence": "Two acceptance guard files (tests/sofa/test_git_repo_fixture_helper_guard.py, tests/sofa/test_git_repo_helper_boundary_guard.py) are new at head \u2014 additions intact. Implement diff hunks touch only module-level helper insertion plus the eight migrated closures; no hunk edits DispatchCarriedRefGuard, DispatchRefWiringTests, BundleSiteGuard, ScopeCheckVocabularyGuard, TestPlanning, CitationRefusalReaskGuard, ValidateStepCitationGate or any earlier guard assertion. Migrated test methods are the task's declared subject, sanctioned by three scope_expansions entries with reasons; coverage preserved: asserts unchanged in every hunk, suite 2498->2504 (+6 = six new guard cases only), name-set pinned by executed green guard test_the_migrated_classes_keep_their_registered_case_names with rename-mutation proof failing under the mutation.",
-          "diagnostics": {
-            "before": "python -m ruff check . exit 0; python -m mypy src/sofa src/ottoman src/diwan exit 0; unittest discover 2498/2498 \u2014 at base af4de599.",
-            "after": "Same three commands, same flags: lint exit 0, types exit 0, unittest 2504/2504 \u2014 at head f461ef64. Diagnostics fields empty at both revisions; build configuration unchanged (no pyproject suppression change; suite guards test_lint_rule_set_guard and test_mypy_config_guard green at head).",
-            "comparison": "No new compiler, analyzer or sanitizer diagnostic. ResourceWarnings in unittest output are pre-existing test noise, not ruff/mypy diagnostics, and ruff/mypy are clean on both revisions. No reproduction scenario named by the criteria \u2014 no defect, refactoring task."
-          },
-          "design_promises": [
-            "No src change: diff touches only tests/sofa/test_runner.py plus two new test files \u2014 promise kept.",
-            "Pass set and test names identical before and after: suite arithmetic 2498+6=2504 and executed name-set guard \u2014 promise kept.",
-            "Helper contract (fixture@example.invalid / Fixture / commit.gpgsign false / (repo, rev-parse HEAD) / message 'fixture' / Path symlink marker / check=True): pinned by six executed mutation proofs, all discriminating \u2014 promise kept.",
-            "No assertion change, no test added or renamed by the migration itself: read from diff hunks; additions are the protection step's guard files, not migration edits."
-          ],
-          "reproduction": "None supplied. Refactoring task, no defect criterion, so rule 6 has no obligation to check.",
-          "unverifiable": [],
-          "coverage": {
-            "read": "Full supplied diff (all test_runner.py migration hunks and both new guard files), guard proof records, criterion records, staleness notes, scope_expansions, project vocabulary.",
-            "runner_executed": "lint exit 0; mypy exit 0; bound C1 classes 'Ran 11 tests ... OK' exit 0; C2 grep exit 1 output '0'; full unfiltered suite exit 0, 2504/2504; six guard mutation proofs at head f461ef64.",
-            "not_reached": "No shell \u2014 every verdict rests on runner-executed records only; full head content of tests/sofa/test_runner.py not read (staleness skip: cited source over size cap), judged on diff plus executed records."
-          }
+          "missing": "Full tests/sofa/test_runner.py head source truncated in inputs. Baseline raw suite output absent, only structured counts.",
+          "wanted": "Supply complete head source of tests/sofa/test_runner.py, or raise the staleness file cap above C1's cited file size.",
+          "cost": "Effort went to diff reading. Matching eight closures. Confirming six mutation proofs. No re-runs; no shell available by design.",
+          "friction": "C1 staleness scan skipped tests/sofa/test_runner.py: cited source over size cap. Scored on executed records instead.",
+          "cheaper": "yes",
+          "notes": "ResourceWarning lines in C5 captured output are fixture stderr from unclosed sqlite connections in mock and yaml sites, not recorded diagnostics: the check's diagnostics list is empty and exit is 0. No reproduction scenario in this task, so no red-green reproduction check applies."
         },
         "referee_rounds": 1,
         "referee_questions": [
@@ -3104,7 +3148,7 @@
               "id": "C1",
               "command": "env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests tests.sofa.test_runner.SnapshotBranchTests tests.sofa.test_runner.ProjectBriefTests",
               "exit": 0,
-              "output": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.455s\n\nOK\n",
+              "output": "...........\n----------------------------------------------------------------------\nRan 11 tests in 0.416s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3122,17 +3166,196 @@
               "id": "C5",
               "command": "env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmpqh1zt_pf/out/heatmap.html\n........install: gateway present: /fast/tmpco7k1b0h/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmporytl3g_/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmporytl3g_/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmphgp9u8ya/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmphgp9u8ya/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-20T22:34:12.259920+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T22:34:12.260399+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T22:34:12.261721+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460d36a020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460c868b80>\n  def __init__(self, start_mark, end_mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................{\"time\":\"2026-12-20T22:34:18.466761+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-20T22:34:18.469479+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmp94ph4rbh/.sofa/project.json\"}\n.........................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-20T22:34:26.076218+00:00\",\"event\":\"controller.started\",\"pid\":3364,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T22:34:26.077288+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-3yz34bp4/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:34:26.078058+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-3yz34bp4/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:34:26.078387+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-3yz34bp4/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:34:26.078763+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-qvohkfvs/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T22:34:26.078880+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T22:34:26.229333+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-3yz34bp4/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:34:26.229616+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T22:34:26.430358+00:00\",\"event\":\"controller.stopped\",\"pid\":3364,\"error\":null}\n.......................................................................................................................................{\"time\":\"2026-12-20T22:34:29.660877+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpthoo87mp/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T22:34:29.661283+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpkdc5663b/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T22:34:29.661475+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpkdc5663b/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n.................................................................................quality html: no quality heatmap snapshot found under /fast/tmpx5s_pfaj; run `sofa quality scan` first\n............................................................................................/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460a48c220>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460a48d5d0>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460a48d990>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460a48da80>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460cb5b6a0>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460cb5b4c0>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460a344130>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460a344040>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460a344f40>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...../usr/lib/python3.13/json/encoder.py:252: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7a460a48e020>\n  _iterencode = c_make_encoder(\n",
+              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmptieqtz5u/out/heatmap.html\n........install: gateway present: /fast/tmpt03ayww8/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpyk2cr3q1/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpyk2cr3q1/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmp_7_u3glz/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp_7_u3glz/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-21T07:22:42.293419+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-21T07:22:42.293653+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-21T07:22:42.294878+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c907d9e020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c90729c6d0>\n  def __init__(self, start_mark, end_mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................{\"time\":\"2026-12-21T07:22:47.893435+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-21T07:22:47.895076+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmp127bgzx_/.sofa/project.json\"}\n.........................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-21T07:22:54.313427+00:00\",\"event\":\"controller.started\",\"pid\":3364,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-21T07:22:54.313747+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-xtcmenfk/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:22:54.314246+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-xtcmenfk/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:22:54.314565+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-xtcmenfk/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:22:54.314819+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-7r0x50t3/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-21T07:22:54.314959+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-21T07:22:54.464967+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-xtcmenfk/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:22:54.465457+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-21T07:22:54.666490+00:00\",\"event\":\"controller.stopped\",\"pid\":3364,\"error\":null}\n.......................................................................................................................................{\"time\":\"2026-12-21T07:22:57.030704+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpb8hac868/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-21T07:22:57.031302+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp_rkmzugh/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-21T07:22:57.031739+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp_rkmzugh/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n.................................................................................quality html: no quality heatmap snapshot found under /fast/tmpndoihcxp; run `sofa quality scan` first\n............................................................................................/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c904e58220>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c904e595d0>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c904e59990>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c904e59a80>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c90758f6a0>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:98: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c90758f4c0>\n  def __init__(self, value, plain, start_mark, end_mark, style=None):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c904f4c130>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c904f4c040>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c904f4cf40>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...../usr/lib/python3.13/unittest/mock.py:799: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x74c904e5a020>\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
             }
           }
         },
-        "guard_repair_seen": [
-          "458ab5c08dc1803a78539255da1dc0e66060bb7df2078a50c35a64da36ea2aff",
-          "00d8627bd9d5c0eed4e70f258f761ad6d0c3d0a33fdab8f5481a5fcf8cbd6138"
-        ]
+        "prediction": {
+          "probability": 0.9,
+          "checklist": {
+            "review-behavior": "tests/sofa/test_runner.py `git`+`repo` helpers reproduce removed bootstraps exactly: init, user.email fixture@example.invalid, user.name Fixture, commit.gpgsign false, files+Path-symlink marker, add -A, commit; eight rewires rename repo->checkout only, assertions and files unchanged; fixture commit message becomes 'fixture' (was 'main'/'base') but no migrated test asserts it",
+            "review-test-evidence": "diff removes all 8 nested def git(*args) closures (WorktreeTests x2, SnapshotBranchTests x5, ProjectBriefTests._repo); C2 pattern 'def git(*args)' cannot match helper 'def git(repo, *args)'; guards test_git_repo_fixture_helper_guard.py + test_git_repo_helper_boundary_guard.py pin helper contract and boundaries, red at base by design; C1/C5 criteria execution results not supplied in input, static review only",
+            "review-readability": "docstrings on `git` (check=True rationale) and `repo` (Path value = symlink marker); ProjectBriefTests._repo now one-line delegate keeping name and allow_empty parameter; 8 duplicate bootstraps collapsed into 2 module helpers above WorktreeTests",
+            "review-error-handling": "`git` keeps check=True, capture_output, text=True; failing bootstrap step raises CalledProcessError so half-built fixture cannot look committed; pinned by FixtureHelperBoundaryTests.test_the_shared_git_wrapper_raises_on_a_failing_command via rev-parse HEAD^; old closures had identical error behavior"
+          },
+          "summary": "Round 1. No previous_findings supplied. No open findings found. New helper surface executed by C1 classes and C5 suite discovery incl. both guard modules. Converged pending criteria runs. Missing evidence: C1 C2 C5 run results absent.",
+          "retrospective": {
+            "fit": "right-sized; small test-only diff, one file plus two guard files, reviewable in one pass",
+            "missing": "runner-executed criteria results; C1 C2 C5 expected exit 0 unconfirmed anywhere in input",
+            "wanted": "criteria run outputs attached to review input alongside diff",
+            "cost": "reading diff hunk by hunk; comparing helper sequence against each removed closure line by line",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "per skill verdict would be LGTM if criteria pass, decide-step decides; probability prediction only here"
+          },
+          "handover": {
+            "done": "full read of candidate f461ef6 diff vs base af4de59; static verification of `git`/`repo` helpers and all 8 rewires complete; no open findings",
+            "remains": "execute criteria C1 C2 C5 on candidate tree; later step issues final verdict",
+            "next": "run env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests tests.sofa.test_runner.SnapshotBranchTests tests.sofa.test_runner.ProjectBriefTests (C1), then C2 grep on tests/sofa/test_runner.py, then C5 discover",
+            "decided": "judged behavior-preserving: helper bootstrap matches every removed closure step for step; rejected alternative: file finding on fixture commit message change, nothing asserts the message",
+            "invariants": "no src/ change; eight test method names unchanged (pinned by fixture guard class-name test); helper returns (repo path, HEAD sha); check=True stays",
+            "verified": "diff hunks cross-checked against C1/C2 contract; C2 pattern vs 'def git(repo, *args)' non-match confirmed statically; helper branches checked against old _repo allow_empty behavior (files written, not staged)",
+            "assumed": "criteria pass on candidate tree; tests.sofa.test_runner importable as module under PYTHONPATH=src for guard imports; symlink creation supported in CI environment"
+          }
+        },
+        "review": {
+          "base": "af4de599a608137dcc7c759351e1974a1c21ced0",
+          "head": "f461ef648e4d14124dc5132d46e890582259354a",
+          "stat": "tests/sofa/test_git_repo_fixture_helper_guard.py  | 115 +++++++++++\n tests/sofa/test_git_repo_helper_boundary_guard.py |  67 ++++++\n tests/sofa/test_runner.py                         | 241 +++++++---------------\n 3 files changed, 262 insertions(+), 161 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2504,
+                  "passed": 2504
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1",
+                "verdict": "pass",
+                "evidence": "Task sofa-f505b78e9c910e573609463ac4eaa4e0. Executed record C1 exit 0: Ran 11 tests OK - WorktreeTests 2 + SnapshotBranchTests 5 + ProjectBriefTests 4, matching the collected inventory. No new diagnostic. All four C1 guard cases (two in tests/sofa/test_git_repo_fixture_helper_guard.py, two in tests/sofa/test_git_repo_helper_boundary_guard.py) green at head f461ef6 and each failed under its declared mutation of tests/sofa/test_runner.py (proof pass). Staleness scan skipped tests/sofa/test_runner.py for C1 (cited source over size cap); reported, does not flip the pass - score rests on the executed record."
+              },
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "Task sofa-f505b78e9c910e573609463ac4eaa4e0. Executed record C2 exit 0: grep count of per-test 'def git(*args)' closures in tests/sofa/test_runner.py is 0 (base had 8). Guard test_no_per_test_git_closure_remains_in_the_migrated_module green; its mutation re-inserting a nested closure into WorktreeTests failed the guard (proof pass), so only this guard discriminates a partial migration."
+              },
+              {
+                "id": "C5",
+                "verdict": "pass",
+                "evidence": "Task sofa-f505b78e9c910e573609463ac4eaa4e0. Executed record C5 exit 0 for the full unfiltered suite command; checks.unit-tests counts 2504/2504 vs baseline 2498/2498 - delta exactly the six new guard cases, no case removed. Name-pinning guard case green; its mutation renaming test_symlinked_source_file_is_refused failed it (proof pass). Candidate lint and mypy exit 0 with empty diagnostics, same three configured commands both sides."
+              }
+            ],
+            "retrospective": {
+              "fit": "One turn. Diff read, records judged. Three criteria scored. No fix needed.",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "none",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "none"
+            },
+            "handover": {
+              "done": "none",
+              "remains": "none",
+              "next": "none",
+              "decided": "none",
+              "invariants": "none",
+              "verified": "none",
+              "assumed": "none"
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-f505b78e9c910e573609463ac4eaa4e0",
+              "notes": [],
+              "checked": 4,
+              "skipped": [
+                {
+                  "path": "tests/sofa/test_runner.py",
+                  "criterion": "C1",
+                  "reason": "cited source over size cap"
+                }
+              ]
+            },
+            "missing": "Full tests/sofa/test_runner.py head source truncated in inputs. Baseline raw suite output absent, only structured counts.",
+            "wanted": "Supply complete head source of tests/sofa/test_runner.py, or raise the staleness file cap above C1's cited file size.",
+            "cost": "Effort went to diff reading. Matching eight closures. Confirming six mutation proofs. No re-runs; no shell available by design.",
+            "friction": "C1 staleness scan skipped tests/sofa/test_runner.py: cited source over size cap. Scored on executed records instead.",
+            "cheaper": "yes",
+            "notes": "ResourceWarning lines in C5 captured output are fixture stderr from unclosed sqlite connections in mock and yaml sites, not recorded diagnostics: the check's diagnostics list is empty and exit is 0. No reproduction scenario in this task, so no red-green reproduction check applies."
+          },
+          "prediction": {
+            "probability": 0.9,
+            "checklist": {
+              "review-behavior": "tests/sofa/test_runner.py `git`+`repo` helpers reproduce removed bootstraps exactly: init, user.email fixture@example.invalid, user.name Fixture, commit.gpgsign false, files+Path-symlink marker, add -A, commit; eight rewires rename repo->checkout only, assertions and files unchanged; fixture commit message becomes 'fixture' (was 'main'/'base') but no migrated test asserts it",
+              "review-test-evidence": "diff removes all 8 nested def git(*args) closures (WorktreeTests x2, SnapshotBranchTests x5, ProjectBriefTests._repo); C2 pattern 'def git(*args)' cannot match helper 'def git(repo, *args)'; guards test_git_repo_fixture_helper_guard.py + test_git_repo_helper_boundary_guard.py pin helper contract and boundaries, red at base by design; C1/C5 criteria execution results not supplied in input, static review only",
+              "review-readability": "docstrings on `git` (check=True rationale) and `repo` (Path value = symlink marker); ProjectBriefTests._repo now one-line delegate keeping name and allow_empty parameter; 8 duplicate bootstraps collapsed into 2 module helpers above WorktreeTests",
+              "review-error-handling": "`git` keeps check=True, capture_output, text=True; failing bootstrap step raises CalledProcessError so half-built fixture cannot look committed; pinned by FixtureHelperBoundaryTests.test_the_shared_git_wrapper_raises_on_a_failing_command via rev-parse HEAD^; old closures had identical error behavior"
+            },
+            "summary": "Round 1. No previous_findings supplied. No open findings found. New helper surface executed by C1 classes and C5 suite discovery incl. both guard modules. Converged pending criteria runs. Missing evidence: C1 C2 C5 run results absent.",
+            "retrospective": {
+              "fit": "right-sized; small test-only diff, one file plus two guard files, reviewable in one pass",
+              "missing": "runner-executed criteria results; C1 C2 C5 expected exit 0 unconfirmed anywhere in input",
+              "wanted": "criteria run outputs attached to review input alongside diff",
+              "cost": "reading diff hunk by hunk; comparing helper sequence against each removed closure line by line",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "per skill verdict would be LGTM if criteria pass, decide-step decides; probability prediction only here"
+            },
+            "handover": {
+              "done": "full read of candidate f461ef6 diff vs base af4de59; static verification of `git`/`repo` helpers and all 8 rewires complete; no open findings",
+              "remains": "execute criteria C1 C2 C5 on candidate tree; later step issues final verdict",
+              "next": "run env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests tests.sofa.test_runner.SnapshotBranchTests tests.sofa.test_runner.ProjectBriefTests (C1), then C2 grep on tests/sofa/test_runner.py, then C5 discover",
+              "decided": "judged behavior-preserving: helper bootstrap matches every removed closure step for step; rejected alternative: file finding on fixture commit message change, nothing asserts the message",
+              "invariants": "no src/ change; eight test method names unchanged (pinned by fixture guard class-name test); helper returns (repo path, HEAD sha); check=True stays",
+              "verified": "diff hunks cross-checked against C1/C2 contract; C2 pattern vs 'def git(repo, *args)' non-match confirmed statically; helper branches checked against old _repo allow_empty behavior (files written, not staged)",
+              "assumed": "criteria pass on candidate tree; tests.sofa.test_runner importable as module under PYTHONPATH=src for guard imports; symlink creation supported in CI environment"
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_runner.py WorktreeTests, SnapshotBranchTests, ProjectBriefTests test methods and helper `repo`",
+              "check": "env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests tests.sofa.test_runner.SnapshotBranchTests tests.sofa.test_runner.ProjectBriefTests",
+              "expected": "exit 0, all tests pass, zero failures/errors, no new diagnostic (candidate tree, not a pinned sha)",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_runner.py content `def git(*args)` occurrences / helper `git(repo, *args)`",
+              "check": "test \"$(grep -c 'def git(\\*args)' tests/sofa/test_runner.py)\" -eq 0",
+              "expected": "exit 0 iff the count of per-test `def git(*args)` closures is 0 after migration (currently 8): no per-test git closure remains, helper called once per test; nonzero count or missing file must exit nonzero",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "project unit-tests command (config/process/process.sofa.yaml project_checks.sofa commands unit-tests)",
+              "check": "env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "full unfiltered suite passes, exit 0, zero failures, no new diagnostics",
+              "id": "C5",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-f505b78e9c910e573609463ac4eaa4e0",
+          "head": "f461ef648e4d14124dc5132d46e890582259354a",
+          "base": "af4de599a608137dcc7c759351e1974a1c21ced0",
+          "opened": true,
+          "number": 433,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/433"
+        }
       }
     }
   },

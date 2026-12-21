@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-crurahd47njznpn3",
-  "rev": 1,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-21T06:32:27Z",
-  "closed": null,
+  "updated": "2026-12-21T07:36:36Z",
+  "closed": {
+    "at": "2026-12-21T07:36:36Z",
+    "reason": "Duplicate of sofa-sloinfxmhie3xdez: Confirmed duplicate of sofa-sloinfxmhie3xdez. Same component (src/sofa/delivery.py), same four sites, same fix. Code read at /source: source_bodies `body = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", entry[1]]).decode()`; commit_edits `data = subprocess.check_output([...\"cat-file\", \"blob\", blob]).decode()`; _advance `context[\"sources\"] = {p: git(tree, \"cat-file\", \"blob\", blobs[p][1]) ...}`; implement-branch `head_lines` closure `len(git(tree, \"cat-file\", \"blob\", entry[1]).splitlines()) or 1`. `grep -n cat-file src/sofa/delivery.py` = 6 hits. One helper extracted once resolves both items; neither needs the other kept open. Shared stale detail in both: candidate_checks.git (src/sofa/candidate_checks.py `def git(...)`) already returns `.decode().rstrip(\"\\n\")`, so the \"latter two omit .decode() \u2192 bytes\" claim is wrong; residual real divergence is that git() strips trailing newlines, direct subprocess sites do not. Same wrong detail strengthens the merge, does not distinguish them.\n\nSearch: pool query \"Duplicated git blob-read recipe in delivery.py cat-file blob decode\", 8 hits in 30-day window (open plus recently closed). Rejected: sofa-irn2ddkvlxfqopn6 \u2014 adds typed return and None-for-missing contract, wider API change; related, not same fix. sofa-hkqxxfwutvpd6ehc \u2014 same extraction but readability framing plus more sites claimed; related, close behind. sofa-nar4kawcwipppmue \u2014 size limit; different fix. sofa-btktpuiax5c3rzbl and sofa-phvjmx43d6wvt5j3 \u2014 encoding policy/skip rule; different fix. sofa-nddd7s33732lpfc7 \u2014 single `git cat-file --batch` process, memoization; different fix. sofa-dechoawvomzpqwpj and sofa-rf4omlr6enbovo6f \u2014 test-coverage gaps; different work. sofa-rlgsumslhxtx5iuz and sofa-rwm34zwuek236dfm \u2014 _advance step decomposition; different component concern.\n\nInformation merged (all already present in sloinfx, nothing new to add): fourth site is the head_lines closure return, not just the source_bodies/commit_edits/_advance trio; sensor names tests/sofa/test_delivery_sources.py cases `test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable` and `test_base_body_is_read_from_the_pinned_base_commit`; unknown consumer of trailing-newline stripping (git() rstrips, subprocess sites do not). Link proposed: sofa-crurahd47njznpn3 duplicate-of sofa-sloinfxmhie3xdez; original stays open."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -59,8 +63,38 @@
         "command": "Unit test that source_bodies(repo, head, [TOUCHED])[TOUCHED] is str, plus a review-packet case asserting context['sources'] values are str/JSON-serializable; grep for `cat-file` and `blob` to ensure one site.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The same git cat-file blob recipe appears in source_bodies, commit_edits, _advance's context[\"sources\"], and head_lines; the latter two omit .decode(). That can put bytes into a review-packet context that is later JSON-serialized, producing a type error or an unexpected representation, while other paths return text."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed duplication: src/sofa/delivery.py has four blob-read sites \u2014 source_bodies (`subprocess.check_output([... \"cat-file\", \"blob\", entry[1]]).decode()`), commit_edits (same shape with `blob`), Delivery._advance `context[\"sources\"]` comprehension, and the head_lines closure (`len(git(tree, \"cat-file\", \"blob\", entry[1]).splitlines()) or 1`). Reporter's bytes claim is wrong: the latter two use `git` imported from src/sofa/candidate_checks.py:23, which already returns `.decode().rstrip(\"\\n\")`, so all four sites yield str today; no bytes-in-JSON path observed. Real residual divergence: candidate_checks.git strips trailing newlines and sets core.hooksPath/commit.gpgSign flags, direct subprocess sites do not \u2014 unifying changes context[\"sources\"] trailing bytes and source_bodies body text. tests/sofa/test_delivery_sources.py exists (its docstring names files_at plus `git cat-file blob`); not run. Unknown: whether any consumer requires unmodified trailing newline.",
+      "step_runs": [
+        "fcd78e411a214977af41053035a86539",
+        "e5a2e903e3824b9190630c08f652bb1b"
+      ],
+      "last_step_run": "50a34459196a49db855d305f8d7733f4",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Confirmed duplicate of sofa-sloinfxmhie3xdez. Same component (src/sofa/delivery.py), same four sites, same fix. Code read at /source: source_bodies `body = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", entry[1]]).decode()`; commit_edits `data = subprocess.check_output([...\"cat-file\", \"blob\", blob]).decode()`; _advance `context[\"sources\"] = {p: git(tree, \"cat-file\", \"blob\", blobs[p][1]) ...}`; implement-branch `head_lines` closure `len(git(tree, \"cat-file\", \"blob\", entry[1]).splitlines()) or 1`. `grep -n cat-file src/sofa/delivery.py` = 6 hits. One helper extracted once resolves both items; neither needs the other kept open. Shared stale detail in both: candidate_checks.git (src/sofa/candidate_checks.py `def git(...)`) already returns `.decode().rstrip(\"\\n\")`, so the \"latter two omit .decode() \u2192 bytes\" claim is wrong; residual real divergence is that git() strips trailing newlines, direct subprocess sites do not. Same wrong detail strengthens the merge, does not distinguish them.\n\nSearch: pool query \"Duplicated git blob-read recipe in delivery.py cat-file blob decode\", 8 hits in 30-day window (open plus recently closed). Rejected: sofa-irn2ddkvlxfqopn6 \u2014 adds typed return and None-for-missing contract, wider API change; related, not same fix. sofa-hkqxxfwutvpd6ehc \u2014 same extraction but readability framing plus more sites claimed; related, close behind. sofa-nar4kawcwipppmue \u2014 size limit; different fix. sofa-btktpuiax5c3rzbl and sofa-phvjmx43d6wvt5j3 \u2014 encoding policy/skip rule; different fix. sofa-nddd7s33732lpfc7 \u2014 single `git cat-file --batch` process, memoization; different fix. sofa-dechoawvomzpqwpj and sofa-rf4omlr6enbovo6f \u2014 test-coverage gaps; different work. sofa-rlgsumslhxtx5iuz and sofa-rwm34zwuek236dfm \u2014 _advance step decomposition; different component concern.\n\nInformation merged (all already present in sloinfx, nothing new to add): fourth site is the head_lines closure return, not just the source_bodies/commit_edits/_advance trio; sensor names tests/sofa/test_delivery_sources.py cases `test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable` and `test_base_body_is_read_from_the_pinned_base_commit`; unknown consumer of trailing-newline stripping (git() rstrips, subprocess sites do not). Link proposed: sofa-crurahd47njznpn3 duplicate-of sofa-sloinfxmhie3xdez; original stays open.",
+        "compared": [
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-btktpuiax5c3rzbl",
+          "sofa-dechoawvomzpqwpj",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-irn2ddkvlxfqopn6",
+          "sofa-nar4kawcwipppmue",
+          "sofa-nddd7s33732lpfc7",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-rf4omlr6enbovo6f",
+          "sofa-rfxyvlcsb6upreha",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-rwm34zwuek236dfm",
+          "sofa-sloinfxmhie3xdez"
+        ]
+      },
+      "duplicate_of": "sofa-sloinfxmhie3xdez"
     }
   },
-  "master_sha256": "c70f1e5393ff32753f6b4b00bcea435686bd219c0acaf18fc27db59852f4eef7"
+  "master_sha256": "72bf7426301dde35f257c36371562f3a73a2e20398c24e7dc64d9010401d3252",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

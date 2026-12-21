@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-dxuazeszwpxcgtfh",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "14ef8ac8a2864e084b38647c",
+    "expires": 1797841042.7227578
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:32:59Z",
+  "updated": "2026-12-21T07:20:44Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Remove records from check_verification's signature in a scratch copy and run the file; the case should fail or be explicitly skipped, not flip to assertTrue.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "tests/sofa/test_delivery_records.py computes ACCEPTS_RECORDS at import and branches each records case so expected polarity flips with the shipped signature. A missing records parameter makes the test assert True where it asserts False when present; a red run does not identify which contract is violated."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source rev f80fa52 by reading, not just the item's text.\n\n- tests/sofa/test_delivery_records.py:23 `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` exists as claimed.\n- Four guards under `class VerifyRecords` branch on it (ACCEPTS_RECORDS hits at 345, 355, 364, 371).\n- Polarity actually flips in exactly one: `test_pass_contradicted_by_nonzero_exit` asserts False with `records=records`, else `assertTrue(check_verification(out, {\"c1\"}))`.\n- `test_unverifiable_on_executed_record_is_not_pass` asserts False on both branches, so it is vacuous under a removed parameter, not flipped.\n- `test_records_argument_is_optional` and `test_pass_on_executed_zero_exit_and_not_run` assert True on both branches, also vacuous when the parameter is gone.\n- Net effect: deleting `records` from `check_verification` leaves VerifyRecords green while asserting the pre-change contract. Reporter's observation confirmed by reading.\n- src/sofa/delivery.py:315 `def check_verification(output, defined, records=None)` currently carries the parameter; docstring at 316-320 documents the records cross-check as the contract, so the current contract is the three-argument one.\n- Module docstring (lines 1-11) states the guards were written to be \"green before the change\", which is the origin of the branch; that rationale is now stale because the change has landed.\n- Ran the file: `python -m unittest tests.sofa.test_delivery_records` -> Ran 30 tests, OK (with records present).\n\nClass: the deliverable rewrites test structure to pin one contract unconditionally. No production behavior changes. Hence refactoring, not defect; the defect reading was rejected because nothing in shipped behavior is wrong, only the guard's tolerance of a wrong contract.\n\nNot reproduced by me: the reporter's scratch-copy check. Three attempts to copy /source/src to a temp tree failed (see retrospective); the conclusion rests on reading plus the green run.",
+      "step_runs": [
+        "57c9a4b6344143cd908b9c9426999acd"
+      ],
+      "last_step_run": "5f8c4d089bc04ea6b538a0fc431b9bec",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "3f440bf28ae0df102fc9db6772b96e46fa5a7badab9e45e2acc22ef7471e1561"

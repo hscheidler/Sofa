@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-sloinfxmhie3xdez",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-21T06:35:10Z",
+  "updated": "2026-12-21T07:36:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +58,9 @@
         "command": "grep -n 'cat-file' src/sofa/delivery.py; python -m unittest tests.sofa.test_delivery_sources",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The same `subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", blob]).decode()` operation is reimplemented four times with slight variations, two of which omit .decode(), so revision-body reads have inconsistent text handling and a fix must be made in several places."
+      },
+      "duplicate_sources": {
+        "sofa-crurahd47njznpn3": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:source_bodies / commit_edits / Delivery._advance / head_lines\nObserved: Four near-identical variants of one operation, with inconsistent str/bytes handling.\nExpected: A single helper should read a blob at a revision and return decoded text; all callers use it.\nEvidence: Recorded observation: the blob-read recipe `subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", <blob>]).decode()` is repeated in source_bodies, commit_edits, _advance's context[\"sources\"] comprehension, and the head_lines closure; the latter two omit .decode().\nSuggested change: Extract one blob_at(tree, revision, path) helper that decodes to text and replace all four recipes.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Unit test that source_bodies(repo, head, [TOUCHED])[TOUCHED] is str, plus a review-packet case asserting context['sources'] values are str/JSON-serializable; grep for `cat-file` and `blob` to ensure one site.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_sources.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe same git cat-file blob recipe appears in source_bodies, commit_edits, _advance's context[\"sources\"], and head_lines; the latter two omit .decode(). That can put bytes into a review-packet context that is later JSON-serialized, producing a type error or an unexpected representation, while other paths return text.\nFinding key: git-blob-read-decode"
       }
     }
   },
