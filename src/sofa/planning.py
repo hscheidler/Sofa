@@ -72,6 +72,9 @@ CONTRACTS = {
                           "problem is already filed, return no issue and name the item that covers it.",
     "generate-retrospectives": "Return findings: array; each names one observed inefficiency or model-usability "
                                "signal, the step run it came from, and its evidence.",
+    "review-retrospectives": "Return issues (array of grouped friction findings with title, description, "
+                             "work_class, memory_ids, existing_issue and update), remove (array of addressed "
+                             "retrospective memory ids), and evidence.",
     "diagnostic-coverage": "Return tasks: array, possibly empty; each has title, description, assessment "
                            "(same as classify), criteria (see below), gap (one recorded diagnostic gap, copied "
                            "or quoted from reproduction.diagnostic_gaps). Every diagnostic task is operations "

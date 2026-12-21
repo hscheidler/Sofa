@@ -60,6 +60,11 @@ def quality_scan_command():
     return [sys.executable, "-I", str(Path(__file__).with_name("quality_scan.py")), "--scan"]
 
 
+def retrospective_review_command():
+    '''The subprocess the weekly retrospective memory review producer runs.'''
+    return [sys.executable, "-I", str(Path(__file__).with_name("self_improvement.py")), "--review"]
+
+
 def quality_review_command(mode):
     '''The subprocess a scheduled quality review producer runs (project-wide or daily component).'''
     return [sys.executable, "-I", str(Path(__file__).with_name("quality_scan.py")),
@@ -134,6 +139,7 @@ def steps(repo, cfg, template):
               for key, path in files.items() if key.endswith("/SKILL.md")}
     result = {}
     quality_result = {}
+    retrospective_result = {}
     for proc in p["processes"]:
         # The project controller schedules single-queue, model-only planning steps. The implementation
         # process is built below; validate-and-merge and the scheduled producers are not scheduled here.
@@ -142,11 +148,20 @@ def steps(repo, cfg, template):
         # scanner module beside this file; the module itself reads SOFA_PROJECT_ROOT and the state dir at run time.
         compute_producer = (proc["name"] == "self-improvement"
                             and isinstance(proc.get("in"), list))
+        retrospective_producer = (proc["name"] == "retrospective-review"
+                                  and isinstance(proc.get("in"), list))
         from .quality import QUALITY_PROCESS_ENTRY_STEPS, QUALITY_PROCESS_MODES
         quality_producer = (proc["name"] in QUALITY_PROCESS_MODES
                             and isinstance(proc.get("in"), list))
         if (proc["name"] not in template["processes"] or proc["name"] in ("implement", "validate-and-merge")
-                or not (isinstance(proc.get("in"), str) or compute_producer or quality_producer)):
+                or not (isinstance(proc.get("in"), str) or compute_producer or quality_producer
+                        or retrospective_producer)):
+            continue
+        if retrospective_producer:
+            entry_step = proc["graph"].split("->")[0].strip()
+            retrospective_result[proc["name"] + "." + entry_step] = dict(
+                type="chore", timeout_seconds=max(8 * op["timeout"], 1800), process=proc["name"],
+                stamp=stamp, command=retrospective_review_command(), next=None)
             continue
         if quality_producer:
             mode = QUALITY_PROCESS_MODES[proc["name"]]
@@ -246,6 +261,10 @@ def steps(repo, cfg, template):
         spec["declared_profile"] = declared
         spec["resolved_profile"] = resolved
     ordered_result.update(quality_result)
+    for spec in retrospective_result.values():
+        spec["declared_profile"] = declared
+        spec["resolved_profile"] = resolved
+    ordered_result.update(retrospective_result)
     return ordered_result
 
 

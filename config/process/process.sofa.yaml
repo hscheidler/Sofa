@@ -192,6 +192,8 @@ steps:
   # §2a self-improvement
   scan-retrospectives: { mechanism: compute, role: sensor, requires: [step_run_traces], writes_to: internal-issues,
                          command: "PYTHONPATH=src python -m sofa.self_improvement scan-retrospectives" }
+  review-retrospectives: { mechanism: model, role: work, skill: review-retrospectives,
+                           requires: [retrospective_memories, project_memory], cost: s }
   generate-retrospectives: { mechanism: model, role: work, skill: observer-retrospective, requires: [step_runs], cost: s }
   compare-actual-to-estimate: { mechanism: compute, role: sensor, requires: [ledger, estimate_vs_actual] }
   # §1j heatmap producer and §1g review scans
@@ -380,6 +382,10 @@ processes:
     in: []
     graph: scan-retrospectives -> compare-actual-to-estimate
     out: internal-enhancements
+  - name: retrospective-review         # weekly grouping of retrospective memory into friction issues
+    in: []
+    graph: review-retrospectives
+    out: closed-successful
   - name: code-quality-heatmap          # monthly smell scan + quality report; no work issues
     in: []
     graph: compute-heatmap
@@ -570,6 +576,12 @@ scheduling:
     - { kind: schedule, at: '06:00', name: daily-quality-scan, processes: [quality-review-scan], note: daily until next heatmap }
     - { kind: interval, every: 30d, name: improvement-review, processes: [improvement-review], note: monthly by default; use 90d for quarterly }
     - { kind: event, name: cve-match, processes: [ktlo-producer], note: a matching CVE files a ktlo item labelled sofa:cve at once }
+  # Retrospective self-improvement cadence. Kept in its own list so the legacy trigger block and
+  # its schedule contract stay intact: hourly scans merge new retrospectives into memory notes;
+  # the weekly review groups the accumulated memories into friction issues and removes addressed ones.
+  retrospectives:
+    - { kind: interval, every: 1h, name: retrospective-scan, processes: [self-improvement] }
+    - { kind: interval, every: 7d, name: retrospective-review, processes: [retrospective-review] }
   pause: manual
   resource_limits: operator.host_limits
   retention_and_backup: operator.recovery_limits
@@ -588,12 +600,16 @@ absent:
     step; the merge metric is the local lint, type-check and unit-suite pass on the
     candidate revision, then a manual approval.
   - >-
-    the remaining scheduled producers are declared but not scheduled here: the trigger
-    engine stays partial, so no schedule fires for them and no declared producer is
-    dispatched. The compute steps scan-toolchain and gather-statistics have no
-    implementation yet, so ktlo-producer and refactoring-producer bind no work until
-    they do, and the self-improvement producer is not dispatched until the trigger
-    engine lands. The quality schedules are wired to the controller: monthly-heatmap
+    the remaining legacy scheduled producers are declared but not scheduled here: the
+    trigger engine stays partial for them, so no schedule fires for the legacy ktlo-producer,
+    refactoring-producer or self-improvement schedule entry and they remain declared but
+    unbound. The compute steps scan-toolchain and gather-statistics have no implementation
+    yet, so ktlo-producer and refactoring-producer bind no work until they do; the
+    self-improvement compare-actual-to-estimate leg and generate-retrospectives stay
+    unimplemented or not in a dispatched graph. The retrospective_schedules list wires the
+    self-improvement hourly retrospective scan leg into memory notes and the retrospective-review
+    process weekly to group those memories into issues and remove addressed memories. The quality
+    schedules are wired to the controller: monthly-heatmap
     queues code-quality-heatmap, monthly-cross-cutting-scan queues
     cross-cutting-review-scan right after it, and daily-quality-scan queues
     quality-review-scan to run every component/class/function/file review perspective

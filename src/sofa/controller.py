@@ -1517,7 +1517,10 @@ class Controller:
             processes = template.get("processes") or []
             from .quality import QUALITY_PROCESS_ENTRY_STEPS
             quality_processes = [name for name in processes if name in QUALITY_PROCESS_ENTRY_STEPS]
-            if "improvement-review" not in processes and not quality_processes:
+            retrospective_processes = [name for name in processes
+                                       if name in ("self-improvement", "retrospective-review")]
+            if ("improvement-review" not in processes and not quality_processes
+                    and not retrospective_processes):
                 return
             # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
             # time, so a test that patches sofa.profile.declared_profile_name sees this site consult the shared
@@ -1537,6 +1540,10 @@ class Controller:
                 from .quality import fire_due_heatmap_scans
                 created.extend(fire_due_heatmap_scans(store, self.repo, profile, revision,
                                                       processes=quality_processes))
+            if retrospective_processes:
+                from .self_improvement import fire_due_retrospective_items
+                created.extend(fire_due_retrospective_items(
+                    store, self.repo, profile, revision, processes=retrospective_processes))
             if created:
                 activity("review.scheduled", items=created)
         except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch
