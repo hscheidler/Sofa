@@ -53,8 +53,10 @@ CONTROLLER_STOPPED = "controller stopped"
 CONTROLLER_RUNNING = "controller running"
 CONTROLLER_DRAINING = "controller draining"
 CONTROLLER_UNREACHABLE = "controller unreachable"
-DEFAULT_PAGE_SIZE = 25
+DEFAULT_PAGE_SIZE = 10
 MAX_PAGE_SIZE = 100
+PAGE_SIZE_OPTIONS = (10, 25, 50, 100)
+PAGER_WINDOW = 10
 TABS = (
     ("status", "System Status", "/"),
     ("inputs", "Inputs", "/inputs"),
@@ -557,6 +559,66 @@ def _paginate_rows(rows: Sequence[Any], query: Mapping[str, Any] | None):
 def _url_for(path: str, params: Mapping[str, Any]) -> str:
     clean = {str(key): str(value) for key, value in params.items() if value not in (None, "")}
     return path + ("?" + urlencode(sorted(clean.items())) if clean else "")
+
+
+def _pager_window(page: int, pages: int, width: int = PAGER_WINDOW) -> tuple[int, int]:
+    """Inclusive page-number window of at most `width`, keeping the current page near the center."""
+    if pages <= width:
+        return 1, pages
+    start = max(1, min(page - (width // 2), pages - width + 1))
+    return start, start + width - 1
+
+
+def _render_page_size_form(path: str, params: Mapping[str, Any], page_size: int) -> list[str]:
+    """Popup menu to change the page size while preserving filters, sort and hierarchy state."""
+    lines = [f'<form class="page-size-form" method="get" action="{_esc(path)}">']
+    for name, value in params.items():
+        if name in ("page", "page_size") or value in (None, ""):
+            continue
+        lines.append(f'<input type="hidden" name="{_esc(str(name))}" value="{_esc(str(value))}">')
+    options = list(PAGE_SIZE_OPTIONS)
+    if page_size not in options:
+        options.append(page_size)
+        options.sort()
+    lines.append('<label class="page-size-control">Show '
+                 '<select name="page_size" aria-label="Items per page">')
+    for option in options:
+        selected = " selected" if option == page_size else ""
+        lines.append(f'<option value="{option}"{selected}>{option}</option>')
+    lines.append("</select> items per page</label></form>")
+    return lines
+
+
+def _render_pager(path: str, page: int, pages: int, params: Mapping[str, Any],
+                  page_size: int) -> list[str]:
+    """Numeric pager with arrow navigation and the page-size popup menu."""
+    lines = ['<div class="pager-row">', '<nav class="pager" aria-label="Pagination">']
+    if page > 1:
+        href = _url_for(path, {**params, "page": page - 1})
+        lines.append(f'<a class="pager-arrow" href="{_esc(href)}" aria-label="Previous page" '
+                     f'title="Previous page">&lt;</a>')
+    else:
+        lines.append('<span class="pager-arrow disabled" aria-disabled="true" '
+                     'aria-label="Previous page">&lt;</span>')
+    start, end = _pager_window(page, pages)
+    for number in range(start, end + 1):
+        if number == page:
+            lines.append(f'<span class="pager-page current" aria-current="page">{number}</span>')
+        else:
+            href = _url_for(path, {**params, "page": number})
+            lines.append(f'<a class="pager-page" href="{_esc(href)}" '
+                         f'aria-label="Page {number}">{number}</a>')
+    if page < pages:
+        href = _url_for(path, {**params, "page": page + 1})
+        lines.append(f'<a class="pager-arrow" href="{_esc(href)}" aria-label="Next page" '
+                     f'title="Next page">&gt;</a>')
+    else:
+        lines.append('<span class="pager-arrow disabled" aria-disabled="true" '
+                     'aria-label="Next page">&gt;</span>')
+    lines.append("</nav>")
+    lines.extend(_render_page_size_form(path, params, page_size))
+    lines.append("</div>")
+    return lines
 
 
 MISSING_SCHEMA_MARKERS = ("no such table",)
@@ -1825,11 +1887,11 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
     columns = IN_PROGRESS_COLUMNS if tab == "in-progress" else ITEM_COLUMNS
     sort, order = _sort_state(query, "priority", "asc")
     matched = _sort_rows(matched, sort, order, execution_tie=(sort == "priority"))
-    page_rows, page, _page_size, total, pages = _paginate_rows(matched, query)
-    page_size = _query_value(query, "page_size")
+    page_rows, page, page_size, total, pages = _paginate_rows(matched, query)
+    page_size_param = _query_value(query, "page_size")
     filter_params = {key: filters[key] for key in filter_keys if filters.get(key)}
-    if page_size:
-        filter_params["page_size"] = page_size
+    if page_size_param:
+        filter_params["page_size"] = page_size_param
     charts = _charts_for_tab(snapshot, tab)
     lines = _render_charts(charts)
     lines.append('<section class="card">')
@@ -1840,7 +1902,7 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
     else:
         lines.append(f'<div class="card-sub">{_format_count(total)} matching item(s) in this view.</div>')
     lines.append("</div></div>")
-    lines.extend(_render_filter_form(path, filters, page_size, _filter_options(rows, filter_keys),
+    lines.extend(_render_filter_form(path, filters, page_size_param, _filter_options(rows, filter_keys),
                                      keys=filter_keys))
     lines.append(
         f"<p>Showing {len(page_rows):,} of {total:,} item(s); page {page:,} of {pages:,}.</p>"
@@ -1849,13 +1911,7 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
                                      base_params=filter_params, sort=sort, order=order,
                                      columns=columns))
     pager_params = {**filter_params, "sort": sort, "order": order}
-    pager = []
-    if page > 1:
-        pager.append(f'<a href="{_esc(_url_for(path, {**pager_params, "page": page - 1}))}">Previous</a>')
-    if page < pages:
-        pager.append(f'<a href="{_esc(_url_for(path, {**pager_params, "page": page + 1}))}">Next</a>')
-    if pager:
-        lines.append('<p class="pager">' + " ".join(pager) + "</p>")
+    lines.extend(_render_pager(path, page, pages, pager_params, page_size))
     lines.append("</section>")
     if tab == "in-progress":
         lines.extend(_render_item_controls(page_rows, token))
@@ -1940,14 +1996,14 @@ def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
     ]
     sort, order = _sort_state(query, "closed_at", "desc")
     matched = _sort_rows(matched, sort, order)
-    page_rows, page, _page_size, total, pages = _paginate_rows(matched, query)
-    page_size = _query_value(query, "page_size")
+    page_rows, page, page_size, total, pages = _paginate_rows(matched, query)
+    page_size_param = _query_value(query, "page_size")
     filter_params = {key: filters[key] for key in COMPLETED_FILTER_KEYS if filters.get(key)}
     filter_params["level"] = level
     if window:
         filter_params["time"] = window
-    if page_size:
-        filter_params["page_size"] = page_size
+    if page_size_param:
+        filter_params["page_size"] = page_size_param
     lines = _render_charts(_charts_for_tab(snapshot, "completed"))
     lines.append('<section class="card"><div class="card-head"><div><h2>Completed Work</h2>'
                  '<div class="card-sub">Closing reason, outcome totals and parent-task progress.</div>'
@@ -1979,7 +2035,7 @@ def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
             )
         lines.append("</div>")
     lines.extend(_render_filter_form(
-        path, filters, page_size,
+        path, filters, page_size_param,
         _filter_options(rows, COMPLETED_FILTER_KEYS), keys=COMPLETED_FILTER_KEYS,
         hidden={"level": level},
         extras=[("time", "Time", window, COMPLETED_TIMES)],
@@ -2021,13 +2077,7 @@ def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
             )
         lines.append("</tbody></table></div>")
     pager_params = {**filter_params, "sort": sort, "order": order}
-    pager = []
-    if page > 1:
-        pager.append(f'<a href="{_esc(_url_for(path, {**pager_params, "page": page - 1}))}">Previous</a>')
-    if page < pages:
-        pager.append(f'<a href="{_esc(_url_for(path, {**pager_params, "page": page + 1}))}">Next</a>')
-    if pager:
-        lines.append('<p class="pager">' + " ".join(pager) + "</p>")
+    lines.extend(_render_pager(path, page, pages, pager_params, page_size))
     lines.append("</section>")
     return lines
 

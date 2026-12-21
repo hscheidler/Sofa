@@ -452,6 +452,14 @@
     return timezone;
   }
 
+  function initPageSizeControls() {
+    document.querySelectorAll("form.page-size-form select[name='page_size']").forEach((select) => {
+      select.addEventListener("change", () => {
+        if (select.form) select.form.submit();
+      });
+    });
+  }
+
   function initBudgetEditors() {
     document.querySelectorAll("[data-budget-form]").forEach((form) => {
       const cell = form.closest("[data-budget-cell]");
@@ -511,6 +519,7 @@
     initCharts();
     initAgent();
     initBudgetEditors();
+    initPageSizeControls();
   });
   window.addEventListener("pageshow", () => {
     if (typeof window.Chart !== "undefined") initCharts();

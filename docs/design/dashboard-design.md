@@ -469,9 +469,13 @@ Cross-cutting UI gaps that must be resolved before these screens are designed in
   also URL state from the start; still define post-mutation history rules so browser Back/refresh
   after edits, gate answers or launches never repeats a non-idempotent POST (use explicit
   redirect/GET boundaries).
-- **Pagination and selection (decided).** List screens use server-side page/filter query
-  parameters from the start, with page and filter state in the URL even for the current
-  hundred-item scale.
+- **Pagination and selection (shipped).** List screens use server-side page/filter query
+  parameters, with page and filter state in the URL even for the current hundred-item scale.
+  Pagers show arrow links for previous/next (disabled spans at the ends) around a numbered window
+  of at most 10 pages with the current page near the center (`< 15 16 17 18 19 20 21 22 23 24 >`
+  for page 20 of 25); the current page is marked `aria-current="page"`. A "Show <select> items
+  per page" popup selects 10 (default), 25, 50 or 100 items per page, resets to page 1, and
+  preserves active filters, sort and hierarchy parameters.
 - **Control security (shipped in M2).** The loopback listener has no remote authentication and
   assumes one trusted local operator; the control route requires a per-process token plus
   same-origin `Origin`/`Sec-Fetch-Site` checks and sends no CORS headers, so another web page
