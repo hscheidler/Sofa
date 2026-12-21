@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-2anmvpmxlwralm43",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:39:26Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3c34648e8d996d939891e8b6fa6d62c18d2dfdfa081960ab59626677c648c7fa"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.accept",
+        "finding_key": "accept-multi-store-crash-window"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.accept",
+        "finding_key": "accept-multi-store-crash-window",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "medium",
+        "observed": "accept performs a Git ref compare-and-swap, ledger-table access, and store metadata persistence as independent writes; a crash after any one of them has no recorded intent or reconciliation path in the shown code.",
+        "expected": "The acceptance path records an in-progress intent or a single authoritative state before the Git ref update, orders the ref update and ledger/store writes idempotently, and has a recovery path that detects a half-committed acceptance and completes or refuses it by name.",
+        "evidence": "The recorded observation shows accept mutating the repository ref directly via git(repo, \"update-ref\", REF, head, base), reading SELECT * FROM deliveries WHERE item=?, and mutating delivery state. tests/sofa/delivery_conformance.py drives accept/merge and asserts ledger/history side effects, and tests/sofa/test_delivery.py:CorrectionBranches asserts persist.call_count and delivery.ledger.calls, confirming the store persistence, ledger accounting and ref update are separate observable operations. No recovery or transaction wrapper spanning them is visible in the supplied slice.",
+        "sensor": "Add a fault-injection test: mock git update-ref or the store persist to raise after the first durable write, reopen the ledger/store and assert accept's recovery either completes the same acceptance or refuses with a specific half-committed-acceptance message; run under tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py.",
+        "suggested_change": "Persist an acceptance intent or receipt keyed by item/head/base inside the delivery/ledger transaction before updating the Git ref, then make update-ref and the final delivery state reconcile from that intent on restart; add crash-point tests for each ordering.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery.py",
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.accept",
+        "expected": "The acceptance path records an in-progress intent or a single authoritative state before the Git ref update, orders the ref update and ledger/store writes idempotently, and has a recovery path that detects a half-committed acceptance and completes or refuses it by name.",
+        "observed": "accept performs a Git ref compare-and-swap, ledger-table access, and store metadata persistence as independent writes; a crash after any one of them has no recorded intent or reconciliation path in the shown code.",
+        "command": "Add a fault-injection test: mock git update-ref or the store persist to raise after the first durable write, reopen the ledger/store and assert accept's recovery either completes the same acceptance or refuses with a specific half-committed-acceptance message; run under tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery.accept advances the experiment ref with git update-ref, reads and updates the ledger's deliveries table, and the delivery state is persisted through the store metadata in a separate write. There is no visible transaction or write-ordering protocol across these three durable stores, so a crash between them leaves either the ref advanced while the delivery record still names the old head, or the delivery/ledger row committed while the ref did not move. The compare-and-swap on update-ref makes a simple retry fail rather than complete recovery."
+      }
+    }
+  },
+  "master_sha256": "940533eb6089daab0c3ee560a8cbe973fc27bc8290098697bfc25b9fbd96cb8b"
+}

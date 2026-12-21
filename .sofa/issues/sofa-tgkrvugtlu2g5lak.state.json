@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-tgkrvugtlu2g5lak",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:38:02Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a12b31c71be6d20e4936782ebdff2176b02ad653e2c70e762d93b1c3ddc4f98e"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:stopped_child",
+        "finding_key": "conformance-child-no-timeout"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:stopped_child",
+        "finding_key": "conformance-child-no-timeout",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Process control is unbounded on the parent side and the child's failure is swallowed into an opaque fixture error.",
+        "expected": "Bounded parent wait, unconditional kill+reap, and the child's exception surfaced to the test runner.",
+        "evidence": "Helper uses os.fork, os.kill with SIGSTOP/SIGKILL and os.waitpid(pid, os.WUNTRACED); the child wraps its body in `except BaseException`, prints a traceback and `os._exit(88)`; only the child calls signal.alarm(90); the parent raises a generic RuntimeError when the child did not stop.",
+        "sensor": "Patch stop_here() to raise in the child and assert the case fails fast with the original exception (and no leaked pid) rather than raising RuntimeError or hanging; run the suite with a global timeout to catch the unbounded wait.",
+        "suggested_change": "Wait with a deadline (poll waitpid with WNOHANG plus a sleep budget), kill and waitpid after every path in a finally, and have the child report its exception through a pipe or its exit status so the parent re-raises it with the traceback.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:stopped_child",
+        "expected": "Bounded parent wait, unconditional kill+reap, and the child's exception surfaced to the test runner.",
+        "observed": "Process control is unbounded on the parent side and the child's failure is swallowed into an opaque fixture error.",
+        "command": "Patch stop_here() to raise in the child and assert the case fails fast with the original exception (and no leaked pid) rather than raising RuntimeError or hanging; run the suite with a global timeout to catch the unbounded wait.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "tests/sofa/delivery_conformance.py:stopped_child catches BaseException in the forked child, prints a traceback and calls os._exit(88); the parent then waits with os.waitpid(pid, os.WUNTRACED) and, if the child did not stop, raises a generic RuntimeError. Only the child sets signal.alarm(90). Scenario: the child fails or hangs before stop_here(), the parent blocks in waitpid indefinitely (no timeout) while holding a stopped or dead process; the recorded child exception is converted into a fixture-boundary failure so the real cause and its traceback are lost from the runner. Repeated kills also leave children unreaped if the assertion path short-circuits. Expected: the parent waits with a bounded timeout, SIGKILLs and reaps the child on every path (success, timeout, assertion failure), and re-raises the child's captured exception instead of a generic RuntimeError."
+      }
+    }
+  },
+  "master_sha256": "11a3d054153171ef67a26e1cae8d846c75ff5e966e5869fc7b094b9fa5f08d7f"
+}

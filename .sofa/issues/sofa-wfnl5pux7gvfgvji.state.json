@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-wfnl5pux7gvfgvji",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:36:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "ec20e361c577089b733a41de7aaf15e0252fd6f3e82e69c7808a2904016d07f1"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/implement.py:1 (module import-time constants)",
+        "finding_key": "implement-import-time-profile"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/implement.py:1 (module import-time constants)",
+        "finding_key": "implement-import-time-profile",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Import-time I/O against config/profile; pure helpers (safe_path, apply_edits, touchpoint_path) cannot be exercised without a profile, and graph edits fail at import.",
+        "expected": "Graph-derived vocabularies resolved lazily (as _profile already is, via lru_cache) or injected, so the module imports without a deployment profile.",
+        "evidence": "_IMPLEMENT_STEPS = _graph_steps(\"implement\"); ORDER = _IMPLEMENT_STEPS[:-1]; CURSORS = _IMPLEMENT_STEPS; MODEL = _model_steps(\"implement\"); VALIDATE_MODEL = _model_steps(\"validate-and-merge\"); VALIDATE_STEPS = frozenset(_graph_steps(\"validate-and-merge\")). _model_steps' docstring records that an undefined step or missing 'mechanism' key 'surfaced as an unreadable import failure' / 'raised bare KeyError('mechanism') at import'.",
+        "sensor": "python -c 'import sofa.implement' with an unset/empty profile root; python -m unittest tests.sofa.test_delivery",
+        "suggested_change": "Convert ORDER/MODEL/VALIDATE_MODEL/VALIDATE_STEPS into lazily cached accessors (same pattern as _profile) or constructor-injected values, and validate the graph when the worker is built rather than at module import.",
+        "affected_paths": [
+          "src/sofa/implement.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/implement.py:1 (module import-time constants)",
+        "expected": "Graph-derived vocabularies resolved lazily (as _profile already is, via lru_cache) or injected, so the module imports without a deployment profile.",
+        "observed": "Import-time I/O against config/profile; pure helpers (safe_path, apply_edits, touchpoint_path) cannot be exercised without a profile, and graph edits fail at import.",
+        "command": "python -c 'import sofa.implement' with an unset/empty profile root; python -m unittest tests.sofa.test_delivery",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "ORDER, CURSORS, MODEL, VALIDATE_MODEL and VALIDATE_STEPS are computed at module import from the project profile on disk, so the module and its pure helpers cannot be imported without a valid deployment profile. A profile defect surfaces as an unreadable import failure rather than a diagnosable error at the point of use."
+      }
+    }
+  },
+  "master_sha256": "c85694e78abf04643bc2bc832c08fd6a91caba43bbb3902cf55d249fbeb89271"
+}

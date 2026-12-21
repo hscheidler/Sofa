@@ -555,6 +555,9 @@ def answer_schema(bundle):
                              "evidence": string},
         "dedupe": {"decision": {"type": "string", "enum": ["unique", "duplicate", "unresolved"]},
                    "evidence": string, "original": string, "question": string},
+        "group-operations": {"members": {"type": "array", "items": string},
+                             "touchpoints": {"type": "array", "items": string},
+                             "evidence": string},
         "assess-finding": {"impact": string, "likelihood": string, "evidence-strength": string,
                            "source-trust": string, "disposition": string, "check": string, "risk": string},
         "classify": {"assessment": assessment},
@@ -631,6 +634,7 @@ def result(text, bundle):
                          f"({exc.msg}, line {exc.lineno}, column {exc.colno}); see the step transcript") from None
     if not isinstance(value, dict):
         raise ValueError(f"{step}: expected a JSON object in the assistant reply, got {type(value).__name__}")
+    canonicalize_step_output(step, value)
     if bundle.get("delivery"):
         # An implementation step's evidence is its own step keys (edits, verdicts, guards); the retrospective
         # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-nsbwu2vnupglbjwh",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:52:21Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a42a18ef7897dcf3a596bd1aa4d718e772538a2ecf01184381d93471a4751bc3"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:check_verification, criterion_failures, verification_unverifiable",
+        "finding_key": "delivery-verify-reply-triplicated"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:check_verification, criterion_failures, verification_unverifiable",
+        "finding_key": "delivery-verify-reply-triplicated",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The same reply structure is decoded three times with separately maintained rules.",
+        "expected": "A single parse of the reply into (integrity, criterion rows) that the gate, the failure lister and the unverifiable check all consume.",
+        "evidence": "check_verification() validates integrity/criteria/records, criterion_failures() traverses output['criteria'] and integrity again (with its own `[:400]`/`[:200]` evidence truncation), and verification_unverifiable() scans the same criteria rows for unverifiable verdicts; the three are called on the same reply within the verify-done branch.",
+        "sensor": "python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery (criterion/records/unverifiable contracts)",
+        "suggested_change": "Introduce `parse_verification(output, records)` returning integrity + normalized criterion rows, and implement check_verification, criterion_failures and verification_unverifiable on top of it.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification, criterion_failures, verification_unverifiable",
+        "expected": "A single parse of the reply into (integrity, criterion rows) that the gate, the failure lister and the unverifiable check all consume.",
+        "observed": "The same reply structure is decoded three times with separately maintained rules.",
+        "command": "python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery (criterion/records/unverifiable contracts)",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "check_verification, criterion_failures and verification_unverifiable each re-interpret the same verify-done reply shape (integrity plus output['criteria']). A reader who wants to know how a criterion row is understood must reconcile three traversals, and a rule change (for example the new records cross-check) has to be applied in each. One parse producing criterion rows, consumed by all three, keeps the semantics in one place."
+      }
+    }
+  },
+  "master_sha256": "1a579867f9e23fcca7121ed10f90c4443b4a6d33b90ae82f9bc323c3324aac3c"
+}

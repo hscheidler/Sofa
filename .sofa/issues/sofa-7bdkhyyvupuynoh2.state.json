@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-7bdkhyyvupuynoh2",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:39:59Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b16d020454e48a87d8cedaa0e1ea1f666967bc3d12c506b5961705ca5c7a254b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.__init__",
+        "finding_key": "delivery-owns-ledger-sql"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.__init__",
+        "finding_key": "delivery-owns-ledger-sql",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "delivery defines a ledger table and reads/writes ledger-owned tables via inline SQL instead of calling a ledger API; no schema version or migration hook is visible for the deliveries table.",
+        "expected": "All ledger tables, indexes and migrations are owned by diwan; delivery uses ledger methods for admission, run state, pool pause and delivery records, so schema evolution is centralized and old databases are migrated or rejected with a named error.",
+        "evidence": "The recorded smell evidence for src/sofa/delivery.py:Delivery.__init__, claim and accept lists CREATE TABLE IF NOT EXISTS deliveries(...), SELECT paused FROM pool, SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled'), and SELECT * FROM deliveries WHERE item=?. The module import header shows diwan is the ledger component, yet delivery issues raw SQL against its database.",
+        "sensor": "grep -R \"CREATE TABLE\\|SELECT paused FROM pool\\|FROM deliveries\" src/sofa src/diwan; add a migration test that opens a ledger database created before the deliveries table and asserts delivery fails cleanly or the ledger migrates it.",
+        "suggested_change": "Move the deliveries table definition and all delivery-related SQL into diwan with a schema-versioned migration; replace delivery's raw execute calls with ledger methods and add a migration test for an existing ledger database.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.__init__",
+        "expected": "All ledger tables, indexes and migrations are owned by diwan; delivery uses ledger methods for admission, run state, pool pause and delivery records, so schema evolution is centralized and old databases are migrated or rejected with a named error.",
+        "observed": "delivery defines a ledger table and reads/writes ledger-owned tables via inline SQL instead of calling a ledger API; no schema version or migration hook is visible for the deliveries table.",
+        "command": "grep -R \"CREATE TABLE\\|SELECT paused FROM pool\\|FROM deliveries\" src/sofa src/diwan; add a migration test that opens a ledger database created before the deliveries table and asserts delivery fails cleanly or the ledger migrates it.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery.__init__ runs CREATE TABLE IF NOT EXISTS deliveries(...), claim reads pool/runs tables with raw SQL, and accept reads SELECT * FROM deliveries. The delivery component therefore owns schema fragments and migration behavior for the spend ledger. CREATE TABLE IF NOT EXISTS does not add columns to an existing table, so any future schema change in delivery either silently fails on old databases or requires a manual migration that the ledger component does not know about. Runs/pool ownership is also split between delivery and ledger with no interface."
+      }
+    }
+  },
+  "master_sha256": "d202857e6155798dc9c2acf6564a93f85ca78d49f8e70499c566d45e0d579eb3"
+}

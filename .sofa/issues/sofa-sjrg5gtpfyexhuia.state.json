@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-sjrg5gtpfyexhuia",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:54:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "7dd5d90352c0fc51a496e0f630b96b0d6ddbda7b024add13a5d3c2852ed9aaa7"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/delivery_conformance.py:stopped_child",
+        "finding_key": "stopped-child-error-propagation"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/delivery_conformance.py:stopped_child",
+        "finding_key": "stopped-child-error-propagation",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Original failure context is dropped at the process boundary; no bounded wait exists on the parent side, so a child that never reaches the stop point blocks the test indefinitely.",
+        "expected": "The child's exception is carried back (pipe or file, then re-raised with traceback) and the parent's wait is a timed loop that kills the child and fails with an explicit timeout diagnosis.",
+        "evidence": "Recorded observations: \"The helper catches `BaseException` in the forked child, prints a traceback, and exits with `os._exit(88)`. The parent only raises a generic `RuntimeError` when the child did not stop\" and \"The helper uses `os.fork`, `SIGSTOP`/`SIGKILL`, and `os.waitpid(pid, os.WUNTRACED)`. Only the child sets `signal.alarm(90)`; the parent wait has no timeout.\"",
+        "sensor": "Raise an exception in the child before `stop_here()` and run `python -m unittest tests.sofa.delivery_conformance.ReviewResumeAfterKill -v`; the failure must name the original exception (today: generic RuntimeError), and a deliberately hanging child must fail within a bounded time instead of blocking.",
+        "suggested_change": "Write the child's traceback to an inherited pipe/file and re-raise it in the parent after waitpid; replace the single WUNTRACED wait with a deadline loop that SIGKILLs and reports the timeout.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:stopped_child",
+        "expected": "The child's exception is carried back (pipe or file, then re-raised with traceback) and the parent's wait is a timed loop that kills the child and fails with an explicit timeout diagnosis.",
+        "observed": "Original failure context is dropped at the process boundary; no bounded wait exists on the parent side, so a child that never reaches the stop point blocks the test indefinitely.",
+        "command": "Raise an exception in the child before `stop_here()` and run `python -m unittest tests.sofa.delivery_conformance.ReviewResumeAfterKill -v`; the failure must name the original exception (today: generic RuntimeError), and a deliberately hanging child must fail within a bounded time instead of blocking.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The fork-based replay fixture loses the failing error and has no parent-side timeout. The child swallows BaseException, prints a traceback and exits 88; the parent only raises a generic RuntimeError, so a production defect inside the child surfaces as a fixture-boundary failure with no original exception or traceback attached to the test result. Because only the child sets `signal.alarm(90)` and the parent's `waitpid(pid, os.WUNTRACED)` has no deadline, a child that hangs or stops before `stop_here()` leaves the suite blocked, turning an error-path regression into an unbounded hang for the whole run."
+      }
+    }
+  },
+  "master_sha256": "75d624b0fab39fb9e2bbaf499ed7ad80f12e70abd5dc9f9743813f7fd86fbfcd"
+}

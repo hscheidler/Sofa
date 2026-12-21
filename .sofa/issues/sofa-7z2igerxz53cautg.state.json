@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-7z2igerxz53cautg",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:58:47Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "69aedf2f9de06737ea14bf0738a0e302bfa348b20da11dc3ad8631e908702d53"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:DELIVERY_CONTRACTS / apply_scope_expansion",
+        "finding_key": "scope-expansion-self-authorization"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:DELIVERY_CONTRACTS / apply_scope_expansion",
+        "finding_key": "scope-expansion-self-authorization",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Path admission outside the trusted permitted set is decided by the untrusted reply itself: scope_expansion (a model-authored {path, reason} list) is written into m['touchpoints'] with no code path that classifies the declared path against the protected-test/pin inventory or routes it to a human gate. The 'never weaken an assertion' rule is prose in the prompt only.",
+        "expected": "The permitted write set is derived from trusted task data; any expansion into a path that holds a protected test, a pin, or a criterion-binding artifact is either refused in code or escalated to an open_decision/human gate with the declared reason recorded in the history, and the guard that a weakened assertion cannot be accepted is enforced by the acceptance check rather than by prompt text.",
+        "evidence": "DELIVERY_CONTRACTS['protect-tests'] states: \"Editing an existing protected test or pin is allowed only when declared in scope_expansion ([{path, reason}]) and explained, and must never weaken or delete an assertion.\" DELIVERY_CONTRACTS['implement'] states: \"Declare any needed path outside the permitted files in scope_expansion: an array of {path, reason} objects.\" Smell observation for apply_scope_expansion: it \"mutates nested task metadata in place: m['touchpoints'], impl['scope_expansions'], and d['inputs']\".",
+        "sensor": "A unit test that drives a protect-tests/implement advance whose reply carries scope_expansion for a touchpoint that contains a declared guard case, asserting (a) m['touchpoints'] is unchanged without an approval decision, or (b) Refused/gate is raised. Complement with a grep gate: `grep -n \"scope_expansion\" src/sofa/delivery.py src/sofa/implement.py` must show a classification against the protected inventory next to the merge into touchpoints.",
+        "suggested_change": "Introduce one admission function that takes (declared edits, declared scope_expansion, trusted touchpoints, protected inventory) and returns allowed paths or raises Refused; route any declared path that covers a protected test/pin through open_decision so a person, not the model, widens the scope, and persist the decision in delivery history.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/implement.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:DELIVERY_CONTRACTS / apply_scope_expansion",
+        "expected": "The permitted write set is derived from trusted task data; any expansion into a path that holds a protected test, a pin, or a criterion-binding artifact is either refused in code or escalated to an open_decision/human gate with the declared reason recorded in the history, and the guard that a weakened assertion cannot be accepted is enforced by the acceptance check rather than by prompt text.",
+        "observed": "Path admission outside the trusted permitted set is decided by the untrusted reply itself: scope_expansion (a model-authored {path, reason} list) is written into m['touchpoints'] with no code path that classifies the declared path against the protected-test/pin inventory or routes it to a human gate. The 'never weaken an assertion' rule is prose in the prompt only.",
+        "command": "A unit test that drives a protect-tests/implement advance whose reply carries scope_expansion for a touchpoint that contains a declared guard case, asserting (a) m['touchpoints'] is unchanged without an approval decision, or (b) Refused/gate is raised. Complement with a grep gate: `grep -n \"scope_expansion\" src/sofa/delivery.py src/sofa/implement.py` must show a classification against the protected inventory next to the merge into touchpoints.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The implementer/protect-tests reply is the only source that decides which paths the model may edit. The contract tells the model it may widen its own permitted set by declaring scope_expansion entries, and nothing in the visible code turns that declaration into an approval; the declared paths are merged straight into the task's touchpoints. Because the same model both proposes the edit and supplies the justification, the rule that a protected test or pin 'must never weaken or delete an assertion' is a natural-language instruction rather than a control. A model that is mistaken, prompt-injected by repository content, or hostile can therefore edit the regression sensors the factory depends on."
+      }
+    }
+  },
+  "master_sha256": "c2891fac3a31e31ab52e1ea5169f403ab66ef618cd011a36baf8c55f6c99dda2"
+}

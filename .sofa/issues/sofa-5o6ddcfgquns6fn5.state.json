@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-5o6ddcfgquns6fn5",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:47:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2f7bc7dcca0117b3d9417e56f12a22c9562067b0e600f6a2017b5d208c242519"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:DELIVERY_CONTRACTS; src/sofa/implement.py:STEP_KEYS/MODEL/VERIFY; src/sofa/promote.py:REVIEW/MERGE/CONFLICT",
+        "finding_key": "step-vocabulary-ownership-undocumented"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:DELIVERY_CONTRACTS; src/sofa/implement.py:STEP_KEYS/MODEL/VERIFY; src/sofa/promote.py:REVIEW/MERGE/CONFLICT",
+        "finding_key": "step-vocabulary-ownership-undocumented",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Three concurrent step vocabularies with no documented owner; the only documented derivation rationale is inside the private helpers _graph_steps/_model_steps, not at the level a consumer reads.",
+        "expected": "A documented, single-source step vocabulary (graph steps + contract text + cursor names), with the module docstrings stating which table is authoritative and what must be updated together; ideally the literal tables derived from the graph rather than restated.",
+        "evidence": "delivery.py DELIVERY_CONTRACTS is keyed by literals \"related-tasks\", \"risk-audit\", \"reproduce\", \"protect-tests\", \"implement\", \"referee\", \"merge-conflict\". implement.py builds MODEL = _model_steps(\"implement\"), VALIDATE_MODEL = _model_steps(\"validate-and-merge\"), ORDER/CURSORS from _graph_steps (profile-driven) while STEP_KEYS is a literal dict; VERIFY is a literal frozenset. promote.py declares REVIEW = \"adversarial-review\", MERGE = \"merge\", CONFLICT = \"merge-conflict\" locally and imports QUEUE from .implement. No docstring in any of the three states the relationship between these tables.",
+        "sensor": "grep -n 'DELIVERY_CONTRACTS\\|STEP_KEYS\\|^REVIEW\\|^MERGE\\|^CONFLICT\\|^VERIFY' src/sofa/*.py; a test asserting set(DELIVERY_CONTRACTS) / set(STEP_KEYS) cover the profile graph steps would then detect drift.",
+        "suggested_change": "Document the derivation chain in implement.py's module docstring and in DELIVERY_CONTRACTS/promote cursors, and add a check (or module-level assertion) that contract/step tables match the profile graph.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/implement.py",
+          "src/sofa/promote.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:DELIVERY_CONTRACTS; src/sofa/implement.py:STEP_KEYS/MODEL/VERIFY; src/sofa/promote.py:REVIEW/MERGE/CONFLICT",
+        "expected": "A documented, single-source step vocabulary (graph steps + contract text + cursor names), with the module docstrings stating which table is authoritative and what must be updated together; ideally the literal tables derived from the graph rather than restated.",
+        "observed": "Three concurrent step vocabularies with no documented owner; the only documented derivation rationale is inside the private helpers _graph_steps/_model_steps, not at the level a consumer reads.",
+        "command": "grep -n 'DELIVERY_CONTRACTS\\|STEP_KEYS\\|^REVIEW\\|^MERGE\\|^CONFLICT\\|^VERIFY' src/sofa/*.py; a test asserting set(DELIVERY_CONTRACTS) / set(STEP_KEYS) cover the profile graph steps would then detect drift.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Step identity is the component's core shared vocabulary, yet it is declared independently in three modules with no docstring or comment stating which declaration is authoritative or how they must stay in sync: DELIVERY_CONTRACTS in delivery.py, STEP_KEYS/MODEL/VERIFY in implement.py (the last two derived from the on-disk profile graph at import), and REVIEW/MERGE/CONFLICT in promote.py, while promote imports QUEUE from implement. freeze_delivery and _advance branch on the same strings. A maintainer adding or renaming a step cannot tell from the code or docs where the contract lives. Document the derivation (profile graph -> implement.MODEL/VERIFY -> delivery.DELIVERY_CONTRACTS prompt text -> promote cursors) and ideally derive the local tables from one source."
+      }
+    }
+  },
+  "master_sha256": "7c09530b841902da971c9d0299f6aef6df51e30f6084658069093e6dd9c7f1e1"
+}

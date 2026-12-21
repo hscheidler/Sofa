@@ -15,13 +15,15 @@ import re
 import shutil
 import subprocess
 import threading
+from contextlib import suppress
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from diwan import Refused
 
-CONTEXT_KEYS = frozenset({"tab", "path", "title", "filters", "selected", "visible", "counts", "summary"})
+CONTEXT_KEYS = frozenset({"tab", "path", "title", "filters", "selected", "visible", "counts",
+                          "summary", "timezone"})
 PROPOSAL_ACTIONS = frozenset({"pause", "resume", "stop", "restart", "decide", "guidance", "retrospective"})
 PROPOSE_LINE = re.compile(r"^\s*PROPOSE\s+(\{.*\})\s*$", re.MULTILINE)
 MAX_TEXT = 4000
@@ -54,6 +56,92 @@ def _clean_context(value: Any, depth: int = 0) -> Any:
     return str(value)[:300]
 
 
+def _route_model(route: Mapping[str, Any]) -> str:
+    """The OpenCode ``provider/model`` string for a resolved registry route."""
+    provider = str(route.get("provider") or "")
+    upstream = str(route.get("upstream") or route.get("model") or "")
+    if route.get("kind") == "hosted" and provider and upstream:
+        return f"{provider}/{upstream}"
+    return upstream or str(route.get("model") or "")
+
+
+def _route_for_openrouter_model(model: str) -> dict[str, Any] | None:
+    """Resolve an explicit ``openrouter/<upstream>`` override through the registry provider table."""
+    provider_name, sep, upstream = model.partition("/")
+    if not sep or not provider_name or not upstream:
+        return None
+    from . import model_pools
+    from .project_config import registry_document
+    provider = model_pools.providers(registry_document()).get(provider_name)
+    if not isinstance(provider, Mapping):
+        return None
+    return {
+        "model": upstream,
+        "provider": provider_name,
+        "kind": provider.get("kind"),
+        "base": provider.get("base_url"),
+        "key_ref": provider.get("key_ref"),
+        "upstream": upstream,
+    }
+
+
+def _assistant_route() -> dict[str, Any]:
+    """The configured default route from the registry's assistant pool."""
+    from . import model_pools
+    from .project_config import registry_document
+    return model_pools.resolve(registry_document(), model_pools.ASSISTANT_POOL)
+
+
+def _route_secret(route: Mapping[str, Any]) -> str:
+    """Read the provider key from the environment or the operator-owned gateway env file."""
+    key_ref = str(route.get("key_ref") or "env:OPENROUTER_API_KEY")
+    env_name = key_ref.split(":", 1)[1] if key_ref.startswith("env:") else ""
+    if not env_name:
+        raise RuntimeError("assistant model route has no supported key reference")
+    value = os.environ.get(env_name)
+    if value:
+        return value
+    try:
+        from . import gateway_admin
+        binding = gateway_admin.load_binding()
+        values = gateway_admin.read_env_file(binding.get("env_file", ""))
+        value = values.get(env_name)
+        if value:
+            return value
+    except Exception:
+        pass
+    raise RuntimeError(f"assistant model needs {env_name} in the dashboard environment or gateway env file")
+
+
+def _opencode_config(route: Mapping[str, Any], model: str) -> dict[str, Any]:
+    """OpenCode configuration for a registry model route, without relying on interactive auth."""
+    provider = str(route.get("provider") or "")
+    upstream = str(route.get("upstream") or route.get("model") or "")
+    base = str(route.get("base") or "")
+    if not provider or not upstream or not base:
+        raise RuntimeError("assistant model route needs a provider endpoint")
+    key = _route_secret(route)
+    display = f"{provider}/{upstream}"
+    return {
+        "enabled_providers": [provider],
+        "provider": {provider: {
+            "npm": "@ai-sdk/openai-compatible",
+            "name": provider,
+            "options": {"baseURL": base.rstrip("/"), "apiKey": key, "includeUsage": True},
+            "models": {upstream: {"name": display}},
+        }},
+        "model": model,
+        "small_model": model,
+        "snapshot": False,
+        "share": "disabled",
+        # Read-only project access: the operator's assistant can inspect the checkout's source,
+        # documentation and configuration, while edits and shell commands stay denied.
+        "permission": {"*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "list": "allow"},
+        "compaction": {"auto": False},
+        "agent": {"title": {"disable": True}, "summary": {"disable": True}},
+    }
+
+
 class OpenCodeRunner:
     """Managed OpenCode CLI session used by the dashboard sidebar.
 
@@ -63,10 +151,25 @@ class OpenCodeRunner:
     to the bridge instead of raising through the HTTP handler.
     """
 
+    DEFAULT_MODEL = "opencode/deepseek-v4.1-flash-free"
+
     def __init__(self, repo: Path | str | None = None, *, model: str | None = None,
                  session: str = "ses_dashboard", timeout: int = 120):
         self.repo = Path(repo) if repo else Path.cwd()
-        self.model = model or os.environ.get("SOFA_DASHBOARD_AGENT_MODEL")
+        self._route: dict[str, Any] | None = None
+        chosen = model or os.environ.get("SOFA_DASHBOARD_AGENT_MODEL")
+        if chosen:
+            self.model = chosen
+            if chosen.startswith("openrouter/"):
+                with suppress(Exception):
+                    self._route = _route_for_openrouter_model(chosen)
+        else:
+            try:
+                route = _assistant_route()
+                self._route = route
+                self.model = _route_model(route)
+            except Exception:
+                self.model = self.DEFAULT_MODEL
         self.session = session
         self.timeout = timeout
         self._process: subprocess.Popen[bytes] | None = None
@@ -89,6 +192,38 @@ class OpenCodeRunner:
                 except Exception:
                     pass
 
+    @staticmethod
+    def _decode_output(raw: bytes | str) -> str:
+        text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw or "")
+        fragments: list[str] = []
+        errors: list[str] = []
+        for line in text.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            if event.get("type") == "error":
+                error = event.get("error")
+                if isinstance(error, dict):
+                    raw_data = error.get("data")
+                    data = raw_data if isinstance(raw_data, dict) else {}
+                    message = error.get("message") or data.get("message") or error.get("type")
+                    if message:
+                        errors.append(" ".join(str(message).split())[:500])
+                elif error:
+                    errors.append(" ".join(str(error).split())[:500])
+            part = event.get("part")
+            if event.get("type") == "text" and isinstance(part, dict) and isinstance(part.get("text"), str):
+                fragments.append(part["text"])
+        if errors:
+            raise RuntimeError(errors[0])
+        result = "".join(fragments).strip()
+        if not result:
+            raise RuntimeError("OpenCode returned no assistant text")
+        return result
+
     def __call__(self, prompt: str, context: Mapping[str, Any]) -> Any:
         binary = shutil.which("opencode")
         if binary is None:
@@ -102,13 +237,20 @@ class OpenCodeRunner:
         env = dict(os.environ)
         env["OPENCODE_DISABLE_AUTOUPDATE"] = "1"
         env["OPENCODE_DISABLE_FILEWATCHER"] = "1"
+        if self._route is not None:
+            env["OPENCODE_CONFIG_CONTENT"] = json.dumps(_opencode_config(self._route, self.model))
+            env["OPENCODE_CONFIG_PROJECT_DISABLE"] = "1"
+            env["OPENCODE_DISABLE_MODELS_FETCH"] = "1"
+            env["OPENCODE_DISABLE_FREE_MODELS"] = "1"
+            env["OPENCODE_DISABLE_FFF"] = "1"
+            env["OPENCODE_DISABLE_CLAUDE_CODE"] = "1"
         with self._lock:
             process = subprocess.Popen(command, cwd=str(cwd), env=env,
                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                       stderr=subprocess.DEVNULL)
+                                       stderr=subprocess.PIPE)
             self._process = process
         try:
-            raw, _ = process.communicate(timeout=self.timeout)
+            raw, stderr = process.communicate(timeout=self.timeout)
         except subprocess.TimeoutExpired:
             self.stop()
             raise RuntimeError("OpenCode sidebar turn timed out") from None
@@ -116,23 +258,15 @@ class OpenCodeRunner:
             with self._lock:
                 if self._process is process:
                     self._process = None
-        if process.returncode:
-            raise RuntimeError("OpenCode exited with status " + str(process.returncode))
-        fragments: list[str] = []
-        for line in (raw or b"").decode("utf-8", "replace").splitlines():
-            try:
-                event = json.loads(line)
-            except ValueError:
-                continue
-            if not isinstance(event, dict):
-                continue
-            part = event.get("part")
-            if event.get("type") == "text" and isinstance(part, dict) and isinstance(part.get("text"), str):
-                fragments.append(part["text"])
-        text = "".join(fragments).strip()
-        if not text:
-            raise RuntimeError("OpenCode returned no assistant text")
-        return text
+        try:
+            return self._decode_output(raw or b"")
+        except RuntimeError as exc:
+            if process.returncode:
+                detail = " ".join((stderr or b"").decode("utf-8", "replace").split())[:200]
+                if str(exc) == "OpenCode returned no assistant text":
+                    raise RuntimeError("OpenCode exited with status " + str(process.returncode)
+                                       + ("(" + detail + ")" if detail else "")) from None
+            raise
 
 
 class DashboardAgent:
@@ -144,6 +278,7 @@ class DashboardAgent:
         self.repo = Path(repo) if repo else None
         self.session = session
         self.runner = runner or OpenCodeRunner(self.repo, session=session)
+        self.model = str(getattr(self.runner, "model", "") or "OpenCode default")
         self.messages: list[dict[str, Any]] = []
         self.proposals: dict[str, dict[str, Any]] = {}
         self.context: dict[str, Any] = {}
@@ -204,6 +339,7 @@ class DashboardAgent:
             return {
                 "ok": True,
                 "session": self.session,
+                "model": self.model,
                 "running": not self._closed,
                 "busy": self._busy,
                 "messages": list(self.messages[-100:]),
@@ -239,6 +375,11 @@ class DashboardAgent:
         return (
             "You are the Sofa dashboard assistant. Explain the current Sofa state to the operator, "
             "draft issues or workflow suggestions, and never claim a change was performed. "
+            "You have read-only access to the Sofa project at " +
+            str(self.repo if self.repo is not None else Path.cwd()) +
+            ": use the read, glob, grep and list tools to inspect its source code, configuration and "
+            "documentation before answering questions about it. Do not try to modify files or run shell "
+            "commands. "
             "A written change must wait for operator confirmation. If you want to propose one "
             "control action, include one line `PROPOSE {\"action\": ..., \"payload\": {...}, "
             "\"summary\": ...}` using only pause, resume, stop, restart, decide, guidance or "

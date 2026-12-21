@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-p3pfcexwfr32si7w",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:41:51Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "6c53a7f0381520a01330e1fd4c0167a66db3c756e922e3c628e611818899b465"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:_advance / DELIVERY_CONTRACTS / freeze_delivery; src/sofa/implement.py:STEP_KEYS, MODEL, VERIFY; src/sofa/promote.py:Promoter.validate",
+        "finding_key": "step-vocabulary-no-registry"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:_advance / DELIVERY_CONTRACTS / freeze_delivery; src/sofa/implement.py:STEP_KEYS, MODEL, VERIFY; src/sofa/promote.py:Promoter.validate",
+        "finding_key": "step-vocabulary-no-registry",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "medium",
+        "observed": "Step identity is a primitive string repeated in at least seven places, dispatch is repeated string comparison, and an unknown cursor is diagnosed in one module but has no visible named refusal in delivery's branch chain (file truncated, default branch unverified).",
+        "expected": "One declared step table that owns each step's contract, mechanism and behaviour, with a single validated entry point so an unknown step is refused by name everywhere and adding a step is one edit.",
+        "evidence": "_advance branches with `if step == \"closed-successful\"`, `if step == \"related-tasks\"`, `elif step == \"protect-tests\"`, `elif step == \"implement\"`; freeze_delivery re-encodes the same vocabulary as `\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\"`; implement.py duplicates it in STEP_KEYS/MODEL/VERIFY built from _model_steps/_graph_steps; promote.Promoter.validate ends with `raise Refused(\"not a validate-and-merge cursor: \" + repr(step))`.",
+        "sensor": "New test iterating src/sofa/implement.py's ORDER/CURSORS and asserting every step has a DELIVERY_CONTRACTS entry and a dispatch target, plus a case asserting an unknown step raises a named refusal (not a silent fall-through): python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records.",
+        "suggested_change": "Introduce a StepSpec/registry keyed by step name holding the contract text, required reply keys, mechanism and the handler method; build DELIVERY_CONTRACTS, STEP_KEYS, MODEL/VERIFY and the _advance dispatch from it, and refuse an unknown step in one place.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/implement.py",
+          "src/sofa/promote.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:_advance / DELIVERY_CONTRACTS / freeze_delivery; src/sofa/implement.py:STEP_KEYS, MODEL, VERIFY; src/sofa/promote.py:Promoter.validate",
+        "expected": "One declared step table that owns each step's contract, mechanism and behaviour, with a single validated entry point so an unknown step is refused by name everywhere and adding a step is one edit.",
+        "observed": "Step identity is a primitive string repeated in at least seven places, dispatch is repeated string comparison, and an unknown cursor is diagnosed in one module but has no visible named refusal in delivery's branch chain (file truncated, default branch unverified).",
+        "command": "New test iterating src/sofa/implement.py's ORDER/CURSORS and asserting every step has a DELIVERY_CONTRACTS entry and a dispatch target, plus a case asserting an unknown step raises a named refusal (not a silent fall-through): python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "A step name is the primary API key for delivery, implement and promote, but there is no single registry: prompt contracts live in DELIVERY_CONTRACTS, expected reply keys in implement.STEP_KEYS, model steps in implement.MODEL, verification steps in implement.VERIFY, review dispatch in Promoter.validate and behaviour in Delivery._advance. A new or renamed step must be threaded through every site, and the failure mode for an unknown step differs: promote.validate refuses by name, while the delivery branch chain has no visible default handler. Expected: one step registry (name -> contract keys, mechanism, dispatch callable) validated at claim time and consumed by all three modules."
+      }
+    }
+  },
+  "master_sha256": "bf94bd320fd73ad676ac021683dfa60204c10e92b19caaab86f025ff77384027"
+}

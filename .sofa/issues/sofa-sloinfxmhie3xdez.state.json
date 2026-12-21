@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-sloinfxmhie3xdez",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:35:10Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d7d87bbb3a6c4d8db7f48a4331dcbac94edf0a2acfdcb90c11784ad554fbb4c2"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:source_bodies, commit_edits, Delivery._advance, head_lines closure",
+        "finding_key": "blob-read-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:source_bodies, commit_edits, Delivery._advance, head_lines closure",
+        "finding_key": "blob-read-duplication",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Four near-identical variants of one git operation; inconsistent decoding changes whether callers get bytes or str.",
+        "expected": "One `blob_at(tree, blob) -> str` helper used by every source read.",
+        "evidence": "source_bodies and commit_edits decode the check_output result; the `context[\"sources\"]` comprehension in _advance and the `head_lines` closure in the implement branch repeat the same command without .decode().",
+        "sensor": "grep -n 'cat-file' src/sofa/delivery.py; python -m unittest tests.sofa.test_delivery_sources",
+        "suggested_change": "Add a single blob_at() (or source_bodies routine) that owns the git cat-file call and decoding, and route source_bodies, commit_edits, _advance and head_lines through it.",
+        "affected_paths": [
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:source_bodies, commit_edits, Delivery._advance, head_lines closure",
+        "expected": "One `blob_at(tree, blob) -> str` helper used by every source read.",
+        "observed": "Four near-identical variants of one git operation; inconsistent decoding changes whether callers get bytes or str.",
+        "command": "grep -n 'cat-file' src/sofa/delivery.py; python -m unittest tests.sofa.test_delivery_sources",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The same `subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", blob]).decode()` operation is reimplemented four times with slight variations, two of which omit .decode(), so revision-body reads have inconsistent text handling and a fix must be made in several places."
+      }
+    }
+  },
+  "master_sha256": "7b2bfdd68d5c3947b69cd40cb9d85396f637a0ed97326fc250d8539895b37d58"
+}

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-vdaga4dgxni4qpii",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:55:12Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "1c72ebf3b63268b58f469fc4628e0a786695cc5b8abaaccf1375b6c488d332b8"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:check_verification / Delivery.accept",
+        "finding_key": "check-verification-mixed-failure-signal"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:check_verification / Delivery.accept",
+        "finding_key": "check-verification-mixed-failure-signal",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "One failure class (a verdict the executed run contradicts) is signalled as a plain False, and accept converts it into the missing-evidence refusal text, losing which criterion and record caused it.",
+        "expected": "check_verification returns or raises a single, cause-carrying result (e.g. Refused naming criterion id + record exit) so every call site reports the same, correct reason; accept's refusal then distinguishes missing evidence from a contradicted run.",
+        "evidence": "tests/sofa/test_delivery_records.py documents \"An executed record with a nonzero exit contradicts ``pass`` and ``unverifiable`` verdicts (the gate returns False, never Refused)\"; tests/sofa/test_delivery.py requires `Refused` for `check_verification({\"integrity\": ...})` and pins the message \"missing independent verification, protected sensor or LGTM on this candidate\" inside accept; tests/sofa/test_delivery_accept_receipts.py pins that accept gates on `check_verification(d[\"verification\"], criteria(m[\"done_criteria\"]` under that message.",
+        "sensor": "Feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction (today the message reports missing independent verification).",
+        "suggested_change": "Give the contradicted-record path its own named refusal (carrying criterion id and record exit) instead of a bare False, and update _advance/accept to key routing on the refusal kind rather than on falsiness.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery.py",
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification / Delivery.accept",
+        "expected": "check_verification returns or raises a single, cause-carrying result (e.g. Refused naming criterion id + record exit) so every call site reports the same, correct reason; accept's refusal then distinguishes missing evidence from a contradicted run.",
+        "observed": "One failure class (a verdict the executed run contradicts) is signalled as a plain False, and accept converts it into the missing-evidence refusal text, losing which criterion and record caused it.",
+        "command": "Feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction (today the message reports missing independent verification).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The verification gate has two different failure signals for the same class of bad input: a reply with missing load-bearing fields raises Refused, while a verdict contradicted by an executed nonzero-exit record returns False with no cause. _advance routes the False to correct/park, but accept gates the candidate on the same call and reports the existing \"missing independent verification, protected sensor or LGTM\" message, so a recorded contradiction is reported to the operator as absent evidence and the specific criterion is never named."
+      }
+    }
+  },
+  "master_sha256": "04d74996ef90597bc6ef7205375bc79a366d5a62b407324f927a429f6eec25ca"
+}

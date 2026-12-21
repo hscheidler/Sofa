@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-cpzmcmozfre2wsbj",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:51:15Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a2a944d6a9192deabbe717c69c10548ce6214e1289023c49d2c799b0aecf6d2a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:Delivery._advance / freeze_delivery; src/sofa/implement.py:validate_model_output / Worker.route; src/sofa/promote.py:Promoter.validate",
+        "finding_key": "delivery-step-vocabulary-scatter"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:Delivery._advance / freeze_delivery; src/sofa/implement.py:validate_model_output / Worker.route; src/sofa/promote.py:Promoter.validate",
+        "finding_key": "delivery-step-vocabulary-scatter",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "The same step names are re-spelled in DELIVERY_CONTRACTS, STEP_KEYS, MODEL, VERIFY, VALIDATE_MODEL and in five separate dispatch sites; nothing in the code states the whole set once.",
+        "expected": "One declarative step table that owns the vocabulary and the per-step hooks, with dispatch sites looking a step up rather than re-testing literals.",
+        "evidence": "_advance branches on `step == \"closed-successful\"`, `if step == \"related-tasks\"`, `elif step == \"protect-tests\"`, `elif step == \"implement\"`; freeze_delivery maps step names with `\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\"`; implement.validate_model_output is a ~14-branch ladder over the same names; Worker.route branches on `step in VERIFY` and `step == \"merge-conflict\"`; promote.Promoter.validate dispatches on `step == \"risk-audit\" | REVIEW | MERGE | CONFLICT` and re-raises `Refused(\"not a validate-and-merge cursor: \" + repr(step))`.",
+        "sensor": "python -m unittest tests.sofa.delivery_conformance tests.sofa.test_delivery (workflow end-to-end); grep for `step == \"` in src/sofa to confirm branch sites collapse to a lookup",
+        "suggested_change": "Introduce a step registry (mapping step name -> {process, mechanism, contract, validator, route}) in one module and replace the equality chains in _advance, freeze_delivery, validate_model_output, Worker.route and Promoter.validate with registry lookups, using explicit errors for unknown steps.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/implement.py",
+          "src/sofa/promote.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery._advance / freeze_delivery; src/sofa/implement.py:validate_model_output / Worker.route; src/sofa/promote.py:Promoter.validate",
+        "expected": "One declarative step table that owns the vocabulary and the per-step hooks, with dispatch sites looking a step up rather than re-testing literals.",
+        "observed": "The same step names are re-spelled in DELIVERY_CONTRACTS, STEP_KEYS, MODEL, VERIFY, VALIDATE_MODEL and in five separate dispatch sites; nothing in the code states the whole set once.",
+        "command": "python -m unittest tests.sofa.delivery_conformance tests.sofa.test_delivery (workflow end-to-end); grep for `step == \"` in src/sofa to confirm branch sites collapse to a lookup",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Step identity is a bare string, and behaviour for the same vocabulary is selected by independent if/elif ladders and conditional expressions in at least three modules. A reader cannot learn from one place which steps exist, which are model steps, which need validation or routing, and which prompt contract applies; adding or renaming a step means finding several separate branch sites. A single step table (name -> contract, mechanism, validator, router, process) would make the vocabulary navigable."
+      }
+    }
+  },
+  "master_sha256": "cb052570cc0748136191e58bee55ab70da892c2d9df87c3c70c0573098d0b00d"
+}

@@ -1,21 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
-  "rev": 83,
+  "rev": 113,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7c95167d32faf586b961f147",
-    "expires": 1797755756.5324118
+    "token": "08e48ebce079b804dc3ead22",
+    "expires": 1797838140.8001597
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:deferred:implement.implement:2",
+    "sofa:next-verify-done",
+    "sofa:deferred:implement.verify-done:1"
   ],
-  "updated": "2026-12-20T07:40:32Z",
+  "updated": "2026-12-21T06:29:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -49,9 +51,9 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "wc -l src/sofa/runner.py && python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring",
-          "expected": "wc -l reports a line count for src/sofa/runner.py substantially below the 1050-line base module, and all three named unittest modules pass with zero failures. Cohesive modules for prompt/bundle policy, result/schema validation, worktree provisioning, issue tool suppliers, and dispatch orchestration, with runner.py as a thin coordinator facade. (observed: At least ten separable responsibility clusters share one module, so changes for different reasons collide and the module is a high-fan-out hub.)",
-          "artifact": "After"
+          "artifact": "After",
+          "check": "wc -l src/sofa/runner.py && PYTHONPATH=src python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring",
+          "expected": "wc -l reports a line count for src/sofa/runner.py substantially below the 1050-line base module, and all three named unittest modules pass with zero failures when run under PYTHONPATH=src, matching the project's configured suite environment. Cohesive modules for prompt/bundle policy, result/schema validation, worktree provisioning, issue tool suppliers, and dispatch orchestration, with runner.py as a thin coordinator facade. (observed: At least ten separable responsibility clusters share one module, so changes for different reasons collide and the module is a high-fan-out hub.)"
         }
       ],
       "required_links": [
@@ -68,7 +70,7 @@
         "src/sofa/runner_worktree.py",
         "tests/sofa/test_runner_facade_surface.py"
       ],
-      "next_step": "implement",
+      "next_step": "verify-done",
       "released_by": "ad40d0b75d184cef89a7c059eb84b7c8",
       "approval_required": true,
       "decision": {
@@ -2726,9 +2728,14 @@
           {
             "criterion": "c1",
             "path": "tests/sofa/test_runner_thin_facade.py",
-            "case": "test_runner_module_stays_a_thin_coordinator_facade",
-            "wrong_change": "A moved cluster's body regains residence in runner.py (an extraction silently reverted: answer-schema builder, search projection class and caps, tracker search body, or worktree git provisioning pasted back), so runner.py stops forwarding, regrows past the 1050-line base module, and is no longer a thin coordinator facade.",
-            "evidence": "Structural differential. At base 5e48db9 runner.py owns every body: 'def obj(' schema builder, 'class SearchResults', tracker '\"_pool\" not in context', worktree 'core.hooksPath', 1050 lines -- every assertion fails. At head each marker is absent and the facade forwards via 'return _answer_schema_body(', 'return _search_row_body(', 'return _tracker_for_body(', 'return _worktree_body(', 'return _bundle_for_step_body(' with ~570 lines < 800 budget. Runner re-proves deterministically by running the case against the implementation reverted to base and at head. No exact old/new preimage exists for a body paste-back, so no mutation fast path; differential proof applies."
+            "case": "tests.sofa.test_runner_thin_facade.ThinFacadeGuard.test_runner_module_stays_a_thin_coordinator_facade",
+            "wrong_change": "An extracted responsibility cluster is pasted back into src/sofa/runner.py, so the thin coordinator regains a moved body (answer-schema builder, search projection, tracker scan or worktree git provisioning) and the module line count climbs back toward the 1050-line god-module hub.",
+            "evidence": "Case pins len(RUNNER_SOURCE.splitlines()) < 800, absence of moved bodies ('def obj(', 'class SearchResults', 'SEARCH_LIST_CAP = ', '\"_pool\" not in context', 'core.hooksPath') and presence of forwarding calls ('return _answer_schema_body(', 'return _search_row_body(', 'return _tracker_for_body(', 'return _worktree_body(', 'return _bundle_for_step_body(') in runner.py. Reverted base 5e48db9 holds the 1050-line god module, so assertLess fails and the case goes red; at head 12253beb the facade reads 631 lines and the case is green (referee record); suite 2453/2453 green at head (runner-executed checks). Covers the wc -l half of c1; the three-module half is covered by the configured unit-tests command running tests.sofa.test_runner, tests.sofa.test_output_contract, tests.sofa.test_runner_tree_wiring (all in inventory, green).",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "    return _answer_schema_body(bundle)",
+              "new": "    def obj(properties, optional=()):\n        return dict(type=\"object\", properties=properties,\n                    required=[k for k in properties if k not in optional],\n                    additionalProperties=False)\n    return _answer_schema_body(bundle)"
+            }
           }
         ],
         "scope_expansions": [
@@ -2799,46 +2806,37 @@
         "implement_head": "3ee88897a3d22c04b9391377a7cb823a2a041cd7",
         "corrections": 3,
         "guard_proof_carry": {
-          "head": "3ee88897a3d22c04b9391377a7cb823a2a041cd7",
-          "digest": "d2a74d54230514d2740e71188534e678063b8bdcb17a7c2a639be56672fccfcc",
+          "head": "12253beb25706f6996cb92976d18da25d9902e1e",
+          "digest": "824042d07666de7d830750843a7786df35e5247f776d79025a2946b6d9856fbe",
           "proofs": [
             {
               "criterion": "c1",
-              "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_every_public_runner_name_stays_importable_from_the_facade",
+              "case": "tests.sofa.test_runner_thin_facade.ThinFacadeGuard.test_runner_module_stays_a_thin_coordinator_facade",
               "path": "src/sofa/runner.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "3ee88897a3d22c04b9391377a7cb823a2a041cd7"
-            },
-            {
-              "criterion": "c1",
-              "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_classification_schema_alias_stays_the_answer_schema",
-              "path": "src/sofa/runner.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "3ee88897a3d22c04b9391377a7cb823a2a041cd7"
-            },
-            {
-              "criterion": "c1",
-              "case": "tests.sofa.test_runner_facade_surface.FacadeSurfaceGuard.test_search_row_projection_stays_bounded_and_complete",
-              "path": "src/sofa/runner_tools.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "3ee88897a3d22c04b9391377a7cb823a2a041cd7"
+              "head": "12253beb25706f6996cb92976d18da25d9902e1e"
             }
           ]
         },
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_runner_thin_facade.ThinFacadeGuard.test_runner_module_stays_a_thin_coordinator_facade",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "12253beb25706f6996cb92976d18da25d9902e1e"
+          }
+        ],
         "guard_rejections": [],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "c1",
-              "path": "src/sofa/runner.py",
-              "excerpt": "from .runner_worktree import worktree as _worktree_body"
+              "evidence": "Head already satisfies c1. src/sofa/runner.py is a 631-line coordinator facade: __all__ re-exports the moved names and thin forwarders return _answer_schema_body(bundle), _bundle_for_step_body(...), _tracker_for_body(context), _search_row_body(row), _worktree_body(state, checkout, revision, name, source_file); bodies live in src/sofa/runner_prompt.py, src/sofa/runner_answers.py, src/sofa/runner_tools.py, src/sofa/runner_worktree.py. tests/sofa/test_runner_thin_facade.py bounds runner.py under THIN_FACADE_LINE_BUDGET 800 and asserts the moved bodies are absent (no 'def obj(', no 'class SearchResults', no 'SEARCH_LIST_CAP = ', no 'core.hooksPath'). tests/sofa/test_runner_facade_surface.py keeps PUBLIC_SURFACE importable and classification_schema == answer_schema."
             }
           ]
         },
@@ -2846,7 +2844,7 @@
           {
             "id": "c1",
             "path": "src/sofa/runner.py",
-            "excerpt": "from .runner_worktree import worktree as _worktree_body"
+            "excerpt": "def answer_schema(bundle):\n    \"\"\"Facade over runner_answers.answer_schema.\"\"\"\n    return _answer_schema_body(bundle)"
           }
         ],
         "verification": {
@@ -2854,27 +2852,27 @@
           "criteria": [
             {
               "id": "c1",
-              "verdict": "unverifiable",
-              "evidence": "Bound check not executed. criterion_records.c1: status not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it' \u2014 check string wraps `wc -l src/sofa/runner.py` in prose, executor declined. criterion_staleness skipped c1 too ('cited path absent at base revision: runner.py'; citation parsed without directory). Executed evidence covers only the unittest half: full unfiltered suite at head 3ee8889 exit 0, 2451/2451 (baseline 2447; delta +4 = new FacadeSurfaceGuard cases), inventory holds tests.sofa.test_runner.*, tests.sofa.test_output_contract.*, tests.sofa.test_runner_tree_wiring.*; ruff and mypy clean, no new diagnostic vs baseline, same three-check build configuration. Diff base 5e48db9\u21923ee8889 visibly extracts runner_prompt.py/runner_answers.py/runner_tools.py/runner_worktree.py and leaves runner.py a forwarding facade whose __all__ keeps all 30 public names \u2014 static reading is not an executed check, so the 'wc -l drops substantially' half is unverified. Missing evidence: executed `wc -l src/sofa/runner.py` output at head. Exact change that makes it pass: rewrite c1's check as a pure shell command with no prose wrapper \u2014 check: `wc -l src/sofa/runner.py && python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring`, artifact 'After', expected stating substantial line drop plus green suite \u2014 then re-run verify-done against its executed record."
+              "verdict": "fail",
+              "evidence": "task sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061.\nExecuted record: status executed, exit 1. Not refutable: nonzero exit refuses pass; executed record refutes unverifiable.\nOutput: '631 src/sofa/runner.py', then 'EEE', ModuleNotFoundError 'diwan' (test_runner, test_runner_tree_wiring), 'sofa' (test_output_contract), 'Ran 3 tests in 0.000s', 'FAILED (errors=3)'.\nwc half met: 631 lines, well under 1050-line base (guard budget 800).\nunittest half failed: 0 of 3 modules ran; all three errors are import errors, zero assertions reached.\nCause read from record + configured commands: bound command lacks PYTHONPATH=src; configured suite is 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py'.\nSame head full checks green: lint exit 0, types exit 0, unit-tests 2453/2453 exit 0; baseline 2447/2447; +6 = two new guard files; no new diagnostic.\nAll three named modules present in collected inventory at head 12253beb (test_runner, test_output_contract, test_runner_tree_wiring).\nGuard sensor valid: differential proof, case test_runner_module_stays_a_thin_coordinator_facade failed at reverted base 5e48db9, proof pass at head.\nDesign promise kept: public surface unchanged via __all__ re-exports; suite green at head.\nStaleness note reported, verdict-neutral: skip 'cited path absent at base revision: runner.py'.\nTo make pass: re-run the bound check under PYTHONPATH=src, or rewrite criterion check to 'PYTHONPATH=src python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring', require zero failures; wc half already satisfied."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One criterion, one record, one diff.",
-            "missing": "No shell. c1 check not runnable \u2014 prose wrapper. wc -l output absent from inputs.",
-            "wanted": "c1 check as bare backtick command. Runner executor would have run it.",
-            "cost": "Effort went to diff reading, facade cross-checks, guard proof parsing.",
-            "friction": "c1 prose+backtick mix blocked execution. Staleness scanner parsed 'runner.py' without directory \u2014 wasted skip.",
+            "fit": "Right-sized. One criterion, one executed record; verdict mechanical from record plus configured commands.",
+            "missing": "No environment metadata for the criterion run (cwd, env, launch mode). Without it, missing PYTHONPATH=src stays inference, not fact.",
+            "wanted": "Runner to execute criterion checks under the project's configured check environment (PYTHONPATH=src), so a green full suite cannot coexist with a red criterion record.",
+            "cost": "Effort went to cross-checking the failing record against green head checks, test inventory and guard proof; diff read once.",
+            "friction": "Staleness pass skipped c1 with 'cited path absent at base revision: runner.py' although src/sofa/runner.py exists at base; token prefix stripped. Cost a re-read; no verdict effect.",
             "cheaper": "yes",
-            "notes": "Guard proofs 3/3 pass: mutation failed each guard's own case at 3ee8889 \u2014 all three FacadeSurfaceGuard cases are sensors. Suite delta +4 matches new guard file exactly. Staleness note reported; flipped nothing (no pass standing)."
+            "notes": "No reproduction-test obligation applies (refactoring, no reproduction scenario). Staleness skip note recorded; verdict decided by executed record alone."
           },
           "handover": {
-            "done": "criterion c1 scored: unverifiable, bound check not executed (criterion_records.c1 not-run). Integrity sensors-intact. Full checks green at head 3ee8889: ruff 0 diagnostics, mypy 0, unittest 2451/2451.",
-            "remains": "c1 unverified \u2014 wc -l half of its check never ran. Round not met until check rewritten and executed.",
-            "next": "Rewrite c1 check as pure shell: `wc -l src/sofa/runner.py && python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring`; re-run verify-done on its record.",
-            "decided": "Unverifiable over pass: record not-run (prose check); declarative diff reading cannot substitute for an executed check. Rejected: pass on full-suite green \u2014 suite covers only the unittest half, not the wc -l half.",
-            "invariants": "tests/sofa/test_runner_facade_surface.py intact \u2014 one guard case added via declared scope_expansions, no assertion weakened or removed. runner.py __all__ must keep all 30 public names; classification_schema alias stays.",
-            "verified": "Read supplied diff base 5e48db9\u21923ee8889 plus head sources of all six touched files. Full suite executed exit 0 (2451/2451), lint/mypy clean, no new diagnostic. Three guard mutation proofs each failed their own guard case at 3ee8889.",
-            "assumed": "wc -l drop substantial, inferred from diff hunks (module bodies moved to four extracted files) \u2014 unmeasured. Assumed runner computes integrity from implement diff; only protected-test touch is the declared expansion adding coverage."
+            "done": "Extraction implemented at head 12253beb, task sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061: src/sofa/runner.py now a 631-line facade re-exporting runner_prompt.py, runner_answers.py, runner_tools.py, runner_worktree.py. New guards tests/sofa/test_runner_thin_facade.py and tests/sofa/test_runner_facade_surface.py collect and pass in full suite. Head checks green: ruff 0, mypy 0, 2453/2453. Guard proof recorded: differential, test_runner_module_stays_a_thin_coordinator_facade failed at reverted base 5e48db9. verify-done scored c1 fail on its executed record.",
+            "remains": "c1 unmet. Bound check 'wc -l src/sofa/runner.py && python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring' exited 1: three import errors, zero tests ran. Code not implicated; full suite green at same head. Criterion stands unmet until re-run or rewrite, then re-verify.",
+            "next": "Rewrite c1 check to 'PYTHONPATH=src python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring' (or re-run existing check with PYTHONPATH=src); require zero failures and wc -l below 1050; then re-run verify-done for sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061.",
+            "decided": "Verdict fail, not pass, not unverifiable: executed record exit 1 refutes pass; executed status refutes unverifiable. Root cause read as environment (command lacks PYTHONPATH=src), not code defect. Rejected alternative: scoring pass because the full suite is green at the same head; forbidden by the executed-record rule.",
+            "invariants": "Facade contract: every PUBLIC_SURFACE name importable from sofa.runner; classification_schema alias equals answer_schema; SEARCH_TEXT_CAP 800, SEARCH_LIST_CAP 20; delivery chain binds runner_answers.validate_report (runner_prompt._report_block for the per-field rule). Protected paths: tests/sofa/test_runner_thin_facade.py, tests/sofa/test_runner_facade_surface.py. THIN_FACADE_LINE_BUDGET 800. Suite command: 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py'.",
+            "verified": "Compared supplied diff base 5e48db9..head 12253beb against supplied sources and touchpoints; read executed criterion record c1 and the guard proof record; compared baseline checks (2447/2447) with head checks (2453/2453, ruff and mypy exit 0); confirmed the three named modules in the head test inventory.",
+            "assumed": "Assumed c1 import errors stem from missing PYTHONPATH=src in the bound command's environment, inferred from record output plus the configured suite command; no execution of my own (verifier has no shell). Assumed no protection-relative test weakening: only declared scope expansions, coverage added."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061",
@@ -3168,11 +3166,12 @@
           }
         },
         "review_responses": {
-          "0f4621ccf9fc3844f1ca292546c90c6b304280cec1fe2b276b43770c0a319fd1": "Non-interception pinned machine-readably: new guard case asserts sofa.runner_answers.validate_report intercepts runner._delivery_result while patching sofa.runner.validate_report does not; bind target documented in runner_answers import comment and runner.py facade comment."
+          "0f4621ccf9fc3844f1ca292546c90c6b304280cec1fe2b276b43770c0a319fd1": "Already pinned at head. tests/sofa/test_runner_facade_surface.py::FacadeSurfaceGuard.test_validate_report_patch_binds_where_the_delivery_chain_reads_it patches sofa.runner_answers.validate_report (assert_called_once) and sofa.runner.validate_report (assert_not_called) around runner._delivery_result({'edits': []}, 'implement'), fixing the non-interception semantics machine-readably; src/sofa/runner_answers.py module comment names runner_answers.validate_report and runner_prompt._report_block as the patch targets. No new case needed."
         },
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_questions": [
-          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: bound check not executed. criterion_records.c1: status not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it' \u2014 check string wraps `wc -l src/sofa/runner.py` in prose, executor declined. criterion_staleness skipped c1 too ('cited path absent at base revision: runner.py'; citation parsed without directory). executed evidence covers only the unittest half: full unfiltered suite at head 3ee8889 exit 0, 2451/2451 (baseline 2447; delta +4 = new facadesurfaceguard"
+          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: bound check not executed. criterion_records.c1: status not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it' \u2014 check string wraps `wc -l src/sofa/runner.py` in prose, executor declined. criterion_staleness skipped c1 too ('cited path absent at base revision: runner.py'; citation parsed without directory). executed evidence covers only the unittest half: full unfiltered suite at head 3ee8889 exit 0, 2451/2451 (baseline 2447; delta +4 = new facadesurfaceguard",
+          "correction_limit | implement | correction limit 4 reached: verify-done failed: c1 fail: task sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061. executed record: status executed, exit 1. not refutable: nonzero exit refuses pass; executed record refutes unverifiable. output: '631 src/sofa/runner.py', then 'eee', modulenotfounderror 'diwan' (test_runner, test_runner_tree_wiring), 'sofa' (test_output_contract), 'ran 3 tests in 0.000s', 'failed (errors=3)'. wc half met: 631 lines, well under 1050-line base (guard budget 800). unittest half failed: 0 of 3 modules ran; all three errors are import err"
         ],
         "criteria_amendments": [
           {
@@ -3180,6 +3179,12 @@
             "root_cause": "c1 check is prose, not command.\nExecutor declined: 'no shell command to run: check is empty or prose'.\nBackticks wrap `wc -l src/sofa/runner.py` inside narrative sentence.\nStaleness scan also failed: parsed bare 'runner.py', missing src/sofa directory \u2014 skip, not evidence.\nNot a code failure: extraction complete, unittest half green at head 3ee8889 \u2014 2451/2451, ruff+mypy clean, delta +4 matches new FacadeSurfaceGuard cases.\nMalformed criterion binding only; repair mechanical.",
             "instruction": "Record the amended c1 criterion below, then in verify-done run `wc -l src/sofa/runner.py && python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring` at head and record the wc -l line count plus the green-suite result as c1's executed evidence.",
             "at": "2026-12-20T07:32:36Z"
+          },
+          {
+            "round": 2,
+            "root_cause": "c1 bound command lacks PYTHONPATH=src. 'python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring' cannot import 'diwan' or 'sofa': record shows 'EEE', ModuleNotFoundError x3, 'Ran 3 tests in 0.000s', exit 1 \u2014 zero assertions reached. Same head 12253beb, configured environment, all green: lint exit 0, mypy exit 0, 'PYTHONPATH=src python -m unittest discover -s tests' 2453/2453, baseline 2447; all three named modules present in inventory. wc half met: 631 < 1050-line base (guard budget 800). Not a code defect; extraction complete and facade promise kept. Round-1 retry failed because its own instruction repeated the command without the prefix \u2014 the directive, not the implementer, was the defect. Mechanical repair: amend the check to carry the configured prefix; assertion strength unchanged.",
+            "instruction": "Record the amended c1 criterion supplied by this referee, then in verify-done run 'wc -l src/sofa/runner.py && PYTHONPATH=src python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring' at head and record the wc -l line count plus the zero-failure suite result as c1's executed evidence.",
+            "at": "2026-12-20T22:24:39Z"
           }
         ],
         "referee_history": [
@@ -3193,25 +3198,33 @@
             "criteria_changed": true,
             "request": "verify-done failed: c1 unverifiable: Bound check not executed. criterion_records.c1: status not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it' \u2014 check string wraps `wc -l src/sofa/runner.py` in prose, executor declined. criterion_staleness skipped c1 too ('cited path absent at base revision: runner.py'; citation parsed without directory). Executed evidence covers only the unittest half: full unfiltered suite at head 3ee8889 exit 0, 2451/2451 (baseline 2447; delta +4 = new FacadeSurfaceGuard ",
             "at": "2026-12-20T07:32:36Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "c1 bound command lacks PYTHONPATH=src. 'python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring' cannot import 'diwan' or 'sofa': record shows 'EEE', ModuleNotFoundError x3, 'Ran 3 tests in 0.000s', exit 1 \u2014 zero assertions reached. Same head 12253beb, configured environment, all green: lint exit 0, mypy exit 0, 'PYTHONPATH=src python -m unittest discover -s tests' 2453/2453, baseline 2447; all three named modules present in inventory. wc half met: 631 < 1050-line base (guard budget 800). Not a code defect; extraction complete and facade promise kept. Round-1 retry failed because its own instruction repeated the command without the prefix \u2014 the directive, not the implementer, was the defect. Mechanical repair: amend the check to carry the configured prefix; assertion strength unchanged.",
+            "instruction": "Record the amended c1 criterion supplied by this referee, then in verify-done run 'wc -l src/sofa/runner.py && PYTHONPATH=src python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring' at head and record the wc -l line count plus the zero-failure suite result as c1's executed evidence.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 4 reached: verify-done failed: c1 fail: task sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061. Executed record: status executed, exit 1. Not refutable: nonzero exit refuses pass; executed record refutes unverifiable. Output: '631 src/sofa/runner.py', then 'EEE', ModuleNotFoundError 'diwan' (test_runner, test_runner_tree_wiring), 'sofa' (test_output_contract), 'Ran 3 tests in 0.000s', 'FAILED (errors=3)'. wc half met: 631 lines, well under 1050-line base (guard budget 800). unittest half failed: 0 of 3 modules ran; all three errors are import err",
+            "at": "2026-12-20T22:24:39Z"
           }
         ],
         "criterion_records": {
-          "head": "3ee88897a3d22c04b9391377a7cb823a2a041cd7",
+          "head": "12253beb25706f6996cb92976d18da25d9902e1e",
           "records": {
             "c1": {
               "id": "c1",
-              "command": "wc -l src/sofa/runner.py && python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring",
-              "exit": 1,
-              "output": "631 src/sofa/runner.py\nEEE\n======================================================================\nERROR: test_runner (unittest.loader._FailedTest.test_runner)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_runner\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061/tests/sofa/test_runner.py\", line 13, in <module>\n    from diwan import Ledger, PROJECT_ACTOR, Refused, identity, units\nModuleNotFoundError: No module named 'diwan'\n\n\n======================================================================\nERROR: test_output_contract (unittest.loader._FailedTest.test_output_contract)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_output_contract\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061/tests/sofa/test_output_contract.py\", line 7, in <module>\n    from sofa.runner import FIELDS, REPORT_CONTRACT, validate_report\nModuleNotFoundError: No module named 'sofa'\n\n\n======================================================================\nERROR: test_runner_tree_wiring (unittest.loader._FailedTest.test_runner_tree_wiring)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_runner_tree_wiring\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-cbc7bfeb5e1ca749e0d7bd1f813f8061/tests/sofa/test_runner_tree_wiring.py\", line 16, in <module>\n    from diwan import Refused\nModuleNotFoundError: No module named 'diwan'\n\n\n----------------------------------------------------------------------\nRan 3 tests in 0.000s\n\nFAILED (errors=3)\n",
+              "command": "wc -l src/sofa/runner.py && PYTHONPATH=src python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring",
+              "exit": 0,
+              "output": "631 src/sofa/runner.py\n................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df1990>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df13f0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df2020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df2e30>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.../usr/lib/python3.13/contextlib.py:112: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df13f0>\n  doc = getattr(func, \"__doc__\", None)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2df27a0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2b8cc70>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x790ab2b8c5e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................................\n----------------------------------------------------------------------\nRan 132 tests in 9.006s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
             }
           }
-        },
-        "guard_repair_seen": [
-          "f80baf895ea60f665406d0a12290dbb527539d4a2bb9425a9810d108c091696f"
-        ]
+        }
       },
       "step_carry": {
         "adversarial-review": {
@@ -3228,5 +3241,5 @@
   },
   "acceptance_criteria": "After extraction, `wc -l src/sofa/runner.py` should drop substantially and `python -m unittest tests.sofa.test_runner tests.sofa.test_output_contract tests.sofa.test_runner_tree_wiring` must stay green. -> Cohesive modules for prompt/bundle policy, result/schema validation, worktree provisioning, issue tool suppliers, and dispatch orchestration, with runner.py as a thin coordinator facade. (observed: At least ten separable responsibility clusters share one module, so changes for different reasons collide and the module is a high-fan-out hub.)",
   "master_sha256": "0415d09251a6b54afddf17226ba38ab1daab211b931f6e858565d5f0a3bca1b2",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: src/sofa/runner.py; deferred 7; no retry charged\nSofa step implement.verify-done exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.verify-done exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.verify-done exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: the proposed edit did not apply: invalid edit: src/sofa/runner.py; deferred 7; no retry charged\nSofa step implement.verify-done exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.verify-done exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.verify-done exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nProvider fault (provider_budget): provider budget-exhausted; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged"
 }

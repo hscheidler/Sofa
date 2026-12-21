@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-fprj3wd5b2grnt4b",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:52:38Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "45fe3b8a2ea3989905960a70767cfe6a1630f00b63a97b0f5992a911c755a154"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept",
+        "finding_key": "delivery-mysterious-locals"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept",
+        "finding_key": "delivery-mysterious-locals",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.",
+        "expected": "Locals named for their role, so a branch can be read without a legend.",
+        "evidence": "`m` is task[\"metadata\"][\"sofa\"], `d` is m[\"delivery\"], `b` is the step bundle, `p` is the policy; e.g. `p = self.bundles[\"implement\"][\"policy\"]; risk = p[\"risk\"][m[\"assessment\"][\"change_risk\"]]`. Reviewer rows, findings and guards appear as `r`, `f`, `g` in the same methods.",
+        "sensor": "Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift",
+        "suggested_change": "Rename m/d/b/p/r/f/g to task_meta, delivery, bundle, policy, report, finding, guard (or the more specific name each site uses) in the methods that use them.",
+        "affected_paths": [
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept",
+        "expected": "Locals named for their role, so a branch can be read without a legend.",
+        "observed": "Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.",
+        "command": "Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "In _claim, _advance, model, correct and accept the nested delivery state is navigated through `m`, `d`, `b`, `p`, `r`, `f`, `g`. A reader has to hold the meaning of every letter while following a branch, and expressions such as `p[\"risk\"][m[\"assessment\"][\"change_risk\"]]` cannot be read without reconstructing that mapping. Naming the same values task_meta/delivery/bundle/policy/report/finding/guard (or wrapping the nested dict in a tiny accessor) makes the control flow legible."
+      }
+    }
+  },
+  "master_sha256": "538ee06e182e2b3517a298351e65ed39202c0d43860f83d61e175797acdf627d"
+}

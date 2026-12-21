@@ -9,6 +9,7 @@ a page render.
 from __future__ import annotations
 
 import json
+import os
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -171,6 +172,166 @@ def collect_experiments(repo: Path | str | None) -> list[dict[str, Any]]:
     return rows[:20]
 
 
+def _git_remote(repo: Path | str | None) -> str:
+    """The checkout's origin remote URL, from .git/config, normalized for display."""
+    if repo is None:
+        return ""
+    try:
+        text = (Path(repo) / ".git" / "config").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+    in_origin = False
+    url = ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line.startswith("["):
+            in_origin = line.lower() == '[remote "origin"]'
+            continue
+        if in_origin and line.startswith("url") and "=" in line:
+            url = line.split("=", 1)[1].strip()
+            break
+    if not url:
+        return ""
+    if url.startswith("git@") and ":" in url:
+        host, path = url[4:].split(":", 1)
+        url = f"https://{host}/{path}"
+    elif url.startswith("ssh://git@"):
+        url = "https://" + url[len("ssh://git@"):]
+    return url[:-4] if url.endswith(".git") else url
+
+
+def _gateway_catalog() -> dict[str, tuple[Any, Any, Any, str]]:
+    """Alias to (billing provider, input rate, output rate, upstream model) from the catalog."""
+    try:
+        from .project_config import gateway_rows, model_entry
+        rows = gateway_rows()
+    except Exception:
+        return {}
+    catalog: dict[str, tuple[Any, Any, Any, str]] = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, Mapping):
+            continue
+        name = row.get("model_name")
+        params = row.get("litellm_params")
+        if isinstance(name, str) and isinstance(params, Mapping):
+            try:
+                provider = model_entry(row)[0]
+            except Exception:
+                provider = None
+            route = params.get("model")
+            upstream = str(route).split("/", 1)[1] if isinstance(route, str) and "/" in route else (
+                str(route) if isinstance(route, str) else "")
+            catalog[name] = (provider, params.get("input_cost_per_token"),
+                             params.get("output_cost_per_token"), upstream)
+    return catalog
+
+
+def _model_pool_rows(repo: Path | str | None,
+                     config: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Registry pools with their configured member and cost, for the read-only Settings page."""
+    from . import model_pools
+    from .project_config import registry_document, state_dir
+    try:
+        doc = registry_document()
+        table = model_pools.pools(doc)
+    except Exception:
+        return []
+    overrides: dict[str, str] = {}
+    models = config.get("models") if isinstance(config, Mapping) else None
+    if isinstance(models, Mapping):
+        declared = models.get("pools")
+        if isinstance(declared, Mapping):
+            for name, members in declared.items():
+                if (isinstance(name, str) and isinstance(members, list) and members
+                        and isinstance(members[0], str)):
+                    overrides[name] = members[0]
+        for role, key in (("planner", "planner"), ("implementation", "planner"),
+                          ("verification", "verifier")):
+            value = models.get(key)
+            if isinstance(value, str) and value:
+                overrides.setdefault(role, value)
+        for key in ("classifier_model", "classifier"):
+            value = models.get(key)
+            if isinstance(value, str) and value:
+                overrides.setdefault("classification", value)
+                break
+    if repo is not None:
+        try:
+            binding = _read_json(state_dir(Path(repo)) / "operator.json")
+        except Exception:
+            binding = None
+        if isinstance(binding, Mapping):
+            pools = binding.get("pools")
+            if isinstance(pools, Mapping):
+                for name, members in pools.items():
+                    if (isinstance(name, str) and isinstance(members, list) and members
+                            and isinstance(members[0], str)):
+                        overrides.setdefault(name, members[0])
+            for role, key in (("planner", "model"), ("implementation", "model"),
+                              ("verification", "verifier_model"),
+                              ("classification", "classifier_model")):
+                value = binding.get(key)
+                if isinstance(value, str) and value:
+                    overrides.setdefault(role, value)
+    catalog = _gateway_catalog()
+    rows: list[dict[str, Any]] = []
+    for name, members in table.items():
+        chosen = overrides.get(name)
+        if not isinstance(chosen, str) or chosen not in members:
+            chosen = str(members[0])
+        try:
+            record = model_pools.resolve(doc, name, chosen)
+        except Exception:
+            continue
+        if record.get("kind") == "hosted":
+            route = f"{record.get('provider')}/{record.get('upstream')}"
+        else:
+            route = str(record.get("upstream") or record.get("model") or chosen)
+        display_model = str(record.get("upstream") or record.get("model") or chosen)
+        input_rate, output_rate = record.get("input_rate"), record.get("output_rate")
+        catalog_provider, catalog_input, catalog_output, catalog_model = catalog.get(
+            chosen, (None, None, None, ""))
+        if catalog_model:
+            display_model = catalog_model
+        if name == model_pools.ASSISTANT_POOL and os.environ.get("SOFA_DASHBOARD_AGENT_MODEL"):
+            route = os.environ["SOFA_DASHBOARD_AGENT_MODEL"]
+            display_model = route.split("/", 1)[1] if "/" in route else route
+        provider = catalog_provider or record.get("provider")
+        if input_rate is None:
+            input_rate = catalog_input
+        if output_rate is None:
+            output_rate = catalog_output
+        display_members = []
+        for member in members:
+            info = catalog.get(member)
+            display_members.append(str(info[3]) if info is not None and info[3] else str(member))
+        rows.append({
+            "pool": name,
+            "model": chosen,
+            "display_model": display_model,
+            "route": route,
+            "provider": provider,
+            "upstream": record.get("upstream"),
+            "members": display_members,
+            "input_usd_per_million": input_rate * 1e6 if isinstance(input_rate, (int, float))
+            and not isinstance(input_rate, bool) else None,
+            "output_usd_per_million": output_rate * 1e6 if isinstance(output_rate, (int, float))
+            and not isinstance(output_rate, bool) else None,
+        })
+    return rows
+
+
+def _model_provider_kinds() -> dict[str, str]:
+    from . import model_pools
+    from .project_config import registry_document
+    try:
+        providers = model_pools.providers(registry_document())
+    except Exception:
+        return {}
+    return {str(name): str(settings.get("kind") or "")
+            for name, settings in providers.items() if isinstance(settings, Mapping)}
+
+
 def _collect_settings(repo: Path | str | None, project: Any, ledger_path: Any,
                       logs: Any) -> dict[str, Any]:
     config: dict[str, Any] = {}
@@ -187,8 +348,11 @@ def _collect_settings(repo: Path | str | None, project: Any, ledger_path: Any,
             budget = None
     return {
         "project_config": config,
-        "paths": {"ledger": str(ledger_path), "logs": str(logs), "repo": str(repo or "")},
+        "paths": {"ledger": str(ledger_path), "logs": str(logs), "repo": str(repo or ""),
+                  "git_remote": _git_remote(repo)},
         "provider_budget": budget,
+        "model_pools": _model_pool_rows(repo, config),
+        "model_providers": _model_provider_kinds(),
     }
 
 
@@ -213,6 +377,30 @@ def _quality_summary(repo: Path | str | None) -> dict[str, Any]:
         "reused": len(last.get("reused") or []),
         "leads": last.get("leads", 0),
     }
+
+
+def _intake_series(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Daily intake counts for the last seven days, split by queue and by work type."""
+    from datetime import timedelta
+    now = datetime.now(timezone.utc)
+    days = [(now - timedelta(days=6 - offset)).strftime("%Y-%m-%d") for offset in range(7)]
+    index = {day: idx for idx, day in enumerate(days)}
+    queues: dict[str, list[int]] = {}
+    types: dict[str, list[int]] = {}
+    for row in items:
+        created = _parse_time(row.get("created_at"))
+        if created is None:
+            continue
+        day = created.astimezone(timezone.utc).strftime("%Y-%m-%d")
+        if day not in index:
+            continue
+        pos = index[day]
+        queue = str(row.get("queue") or "default")
+        kind = str(row.get("type") or "unknown")
+        queues.setdefault(queue, [0] * 7)[pos] += 1
+        types.setdefault(kind, [0] * 7)[pos] += 1
+    return {"days": days, "queues": {key: queues[key] for key in sorted(queues)},
+            "types": {key: types[key] for key in sorted(types)}}
 
 
 def _item_ages(issues: list[Any]) -> dict[str, Any]:
@@ -297,19 +485,57 @@ def build_extras(
         "spend_per_closed": (float(ledger_figures.get("spend") or 0.0) /
                              int(ledger_figures.get("done") or 1)),
     }
+    catalog = _gateway_catalog()
+    local_ids: set[str] = set()
+    try:
+        from . import model_pools
+        from .project_config import registry_document
+        local_ids = set(model_pools.local_ids(registry_document()))
+    except Exception:
+        local_ids = set()
+    hosted_provider = str(budget.get("provider") or "openrouter") if isinstance(budget, Mapping) else "openrouter"
+    merged: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in ledger.get("providers") or []:
+        if not isinstance(row, Mapping):
+            continue
+        item = dict(row)
+        raw_provider = str(item.get("provider") or "")
+        raw_model = str(item.get("model") or "")
+        info = catalog.get(raw_model)
+        if info is not None:
+            provider = info[0] or raw_provider
+            model = info[3] or raw_model
+        elif raw_provider == "strata" and "/" in raw_model and raw_model not in local_ids:
+            provider, model = hosted_provider, raw_model
+        else:
+            provider, model = raw_provider, raw_model
+        key = (str(provider), str(model))
+        target = merged.get(key)
+        if target is None:
+            merged[key] = {**item, "provider": key[0], "model": key[1]}
+        else:
+            for field in ("requests", "tokens"):
+                target[field] = int(target.get(field) or 0) + int(item.get(field) or 0)
+            target["cost_usd"] = float(target.get("cost_usd") or 0) + float(item.get("cost_usd") or 0)
+            if "pico_usd" in target or "pico_usd" in item:
+                target["pico_usd"] = int(target.get("pico_usd") or 0) + int(item.get("pico_usd") or 0)
+    providers = sorted(merged.values(), key=lambda row: (-float(row.get("cost_usd") or 0),
+                                                         str(row.get("provider") or ""),
+                                                         str(row.get("model") or "")))
     settings = _collect_settings(repo, project, ledger_path, logs)
     settings["budgets"] = {"pool": pool, "provider": budget, "forecast": forecast}
-    settings["providers"] = ledger.get("providers") or []
+    settings["providers"] = providers
     return {
         "series": series,
         "events": ledger.get("events") or [],
         "ledger_steps": steps,
         "ledger_items": cost_items,
-        "cost_by_provider": ledger.get("providers") or [],
+        "cost_by_provider": providers,
         "budget": {"provider": budget, "pool": pool, "forecast": forecast},
         "alarms": collect_alarms(issues),
         "experiments": collect_experiments(repo),
         "settings": settings,
         "metrics": metrics,
         "quality": _quality_summary(repo),
+        "intake_series": _intake_series(items),
     }

@@ -9,9 +9,9 @@ Points where the requirements leave a choice are marked **Decision** with the re
 requirements do not settle are marked **Gap** and collected in §7. The shipped profiles are:
 
 - [process.sofa.yaml](../../config/process/process.sofa.yaml) — the Sofa-native process: 13 queues,
-  41 steps, 15 processes.
+  43 steps, 17 processes.
 - [process.mvp.yaml](../../config/process/process.mvp.yaml) — the Chufu Milestone 1 experiment
-  profile: 11 queues and the subset of steps and processes Appendix B runs against Chufu.
+  profile: 11 queues, 20 steps and 9 processes, the subset Appendix B runs against Chufu.
 - [process.spec.yaml](../../config/process/process.spec.yaml) — an overlay that extends `sofa`
   with two design steps and approval gates; it loads as profile `spec`.
 
@@ -35,11 +35,11 @@ triggers. Graphs below name queues, never positions.
 | `internal-issues` | operators, agents, alarms, CI/deployment adapters, the self-improvement producer; Chufu TODO import in M1 | `internal-intake` (`separate-defects` then `dedupe`) | empty |
 | `internal-defects` | `internal-intake` routes distinct defects; `reproduce` returns an unreproducible item here when re-attempting | `internal-defect` (`reproduce` through `plan-tasks`) | empty |
 | `internal-enhancements` | `internal-intake` routes distinct enhancements; self-improvement findings | `enhancement` (Sofa: understand-problem through plan-tasks; Chufu MVP: classify through plan-tasks) | empty |
-| `refactoring` | `refactoring-producer`, file-memory and low-value-candidate promotions, `internal-intake` distinct refactors | `imported-refactoring` | empty |
+| `refactoring` | scheduled code-review perspectives, file-memory and low-value-candidate promotions, `internal-intake` distinct refactors | `imported-refactoring` | empty |
 | `ktlo` | the declared toolchain/BOM/CVE producer, a declared CVE event or a directly filed `ktlo` item | `imported-ktlo` | empty |
 | `unreproducible-defects` | `reproduce` signal `not-reproduced` | `unreproducible` (`diagnostic-coverage`, then close unsuccessful) | empty |
-| `operations` | `diagnostic-coverage` diagnostic tasks | `implement` | empty |
-| `ready-for-implementation` | planned tasks released by `plan-tasks`, `diagnostic-coverage`, or a classify evidence fast-track; never raw intake entries | `implement` | work-done; empty is fine after checking upstream, rework, operations and gates; `starvation: allowed`, `budget_refusal: pause` |
+| `operations` | `diagnostic-coverage` diagnostic tasks | `operations-planning` (`dedupe` -> `group-operations` -> `classify` -> `define-done`) | empty |
+| `ready-for-implementation` | planned tasks released by `plan-tasks`, `operations-planning` (`define-done`), or a classify evidence fast-track; never raw intake entries | `implement` | work-done; empty is fine after checking upstream, rework, operations and gates; `starvation: allowed`, `budget_refusal: pause` |
 | `rework` | failed review or merge checks route the same task back; priority urgent | `implement` (resumes at `implement`) | empty, Urgent priority |
 | `pull-request` | `implement` after review preparation/referee hand-off | `validate-and-merge` | empty |
 | `low-value-candidates` | `classify`/`classify-indirect` disposition `not-worth-it` | scheduled improvement review (`review-low-value-candidates`) | grouped-or-dropped |
@@ -72,10 +72,12 @@ state:
   `sofa:planning-rerun:<process>.<step>:N` for retry/deferral counters;
 - `sofa:notify` on an expired gate's waiter and `sofa:alarm` on an alarm issue.
 
-`metadata.sofa.untrusted` is the boolean trusted-intake flag enforced by the store/runner
-(`src/sofa/planning.py`, `src/sofa/runner.py`, `src/sofa/decisions.py`); the profile's
-`sandbox.untrusted_label_inherited: true` and the skill contracts name the inherited marker
-`sofa:untrusted` (Gap G17).
+`sofa:untrusted` marks work derived from external input that cannot be perfectly scanned for
+malicious content; the policy for when and how to process attachments is not defined yet (Gap G17).
+The shipped profiles have no external adapter, so internal input is trusted: `metadata.sofa.untrusted`
+is the boolean flag enforced by the store/runner (`src/sofa/planning.py`, `src/sofa/runner.py`,
+`src/sofa/decisions.py`), and the profile's `sandbox.untrusted_label_inherited: true` carries the
+external-input marker through derived work.
 
 **Decision — selection order.** `Store.ready_from` accepts open, unassigned items with the
 required labels, without excluded labels, of the requested type when the step keeps a delivery
@@ -132,6 +134,7 @@ factory does not by itself enable a step in M1.
 | `reproduce` | Reproduce the defect | model · sensor | `reproduce-defect` | `m` | reproduction record: status, reason/kind, test reference, scenario, expected/observed and `diagnostic_gaps`; the controller schedules `internal-defect.reproduce` as a delivery step (`implement.Worker.reproduce`) |
 | `bisect-blame` | Which change introduced the defect | model · sensor | `bisect-blame` | `m` | `blame` record (decision and evidence); recorded as evidence, does not route today |
 | `diagnostic-coverage` | File Operations tasks for diagnostic gaps | model · work | `diagnostic-improvements` | `s` | optional `operations` tasks, bounded by `operator.diagnostic_task_limit`; unreproducible gaps become file-memory observations |
+| `group-operations` | Group operations tasks by touched code area | model · work | `group-operations` | `s` | selected open operations task ids, combined touchpoints and grouping evidence |
 | `understand-problem` | Find the problem behind the request | model · work | `understand-problem` | `m` | `problem` statement |
 | `scope-check` | Is the problem within project scope | model · route | `scope-check` | `s` | `scope_check` `{in_scope, reason}` and evidence; out-of-scope internal items open a human gate |
 | `design` | Design the best solution | model · work | `design` | `l` | design text; approval-gated in the `spec` overlay |
@@ -142,12 +145,13 @@ factory does not by itself enable a step in M1.
 | `scan-toolchain` | Compare tool chain, BOM, CVEs, API contracts | compute · sensor | none | `none` | `writes_to: ktlo` candidates; declared but unimplemented and unscheduled |
 | `assess-finding` | Assess one toolchain finding | model · work | `assess-finding` | `s` | finding assessment fields (impact, likelihood, evidence-strength, source-trust, disposition, check, risk); untrusted release notes |
 | `group-updates` | Group updates and generate issues | model · work | `group-updates` | `s` | grouped updates and task proposals |
-| `gather-statistics` | Statistics over changes and defects | compute · sensor | none | `none` | `writes_to: refactoring` statistics; declared but unimplemented and unscheduled |
-| `generate-refactoring` | Generate refactoring issues and tasks | model · work | `generate-refactoring` | `s` | refactoring proposals with criteria and evidence |
+| `gather-statistics` | Statistics over changes and defects | compute · sensor | none | `none` | legacy producer step; not required (scheduled code-review perspectives produce refactoring issues) |
+| `generate-refactoring` | Generate refactoring issues and tasks | model · work | `generate-refactoring` | `s` | refactoring proposals with criteria and evidence; the skill powers `file-quality-issue`, the standalone producer is retired |
 | `review-file-memory` | Scheduled review of file-memory observations | model · work | `review-file-memory` | `s` | promotions of saved observations and stale IDs; unselected observations stay in memory and consumed IDs are removed |
 | `review-low-value-candidates` | Scheduled grouping of rejected low-value candidates | model · work | `review-low-value-candidates` | `s` | complete work-order groups; groups become refactoring intake items and consumed candidates close |
-| `scan-retrospectives` | Scan published retrospectives | compute · sensor | none (`PYTHONPATH=src python -m sofa.self_improvement scan-retrospectives`) | `none` | findings from published `.retro.jsonl` records; scanner and planning contract exist, producer is not dispatched in this build |
-| `generate-retrospectives` | Retrospective of this step run | model · work | `observer-retrospective` | `s` | declared model step; not in the current self-improvement graph |
+| `scan-retrospectives` | Scan published retrospectives | compute · sensor | none (`PYTHONPATH=src python -m sofa.self_improvement scan-retrospectives`) | `none` | hourly scheduled compute worker: public `.retro.jsonl` learnings aggregated into retrospective memory notes; the historical pure `scan()` contract remains |
+| `review-retrospectives` | Weekly review of retrospective memories | model · work | `review-retrospectives` | `s` | scheduled weekly worker: groups accumulated memories into new or existing open issues, removes addressed memories |
+| `generate-retrospectives` | Legacy retrospective step name | model · work | `observer-retrospective` | `s` | legacy inert name; superseded by `scan-retrospectives` and `review-retrospectives` |
 | `compare-actual-to-estimate` | Compare actual cost against estimate | compute · sensor | none | `none` | findings on cost-band misses; declared in the self-improvement graph, not dispatched in this build |
 | `compute-heatmap` | Compute quality heatmap | compute · sensor | none | `none` | `writes_to: internal-enhancements`; declared but unimplemented and unbound |
 | `rank-quality-areas` | Rank quality areas | model · work | `review-change-coordinator` | `m` | ranked areas with evidence; declared and unbound |
@@ -338,6 +342,23 @@ diagnostic-coverage -> closed-unsuccessful
 `diagnostic_gaps` as file-memory observations for the scheduled review and then closes the issue
 unsuccessfully. Nothing forces an `operations` task for an unreproducible defect.
 
+Operations tasks enter `operations-planning` rather than implementation directly:
+
+```
+operations-planning (in operations):
+dedupe -> group-operations -> classify -> define-done -> ready-for-implementation
+```
+
+`dedupe` compares each task against open and recently closed operations tasks; a confirmed duplicate
+merges its criteria and parent provenance into the open original and closes with the duplicate link.
+`group-operations` folds supplied open operations tasks whose changes touch the same code area into
+the current task, unions criteria/touchpoints/parent links and closes absorbed members as grouped.
+`classify` uses the project vocabulary to assign an operations priority (diagnostic value, effort,
+risk) instead of leaving every task at normal. `define-done` writes the implementation design and
+executable criteria for the combined task, then the release moves it to
+`ready-for-implementation` (or opens the approval gate for high-risk work). Existing legacy
+operations tasks can be moved onto the pipeline entry with `sofa.operations.migrate_operations_queue`.
+
 ### 1e. Enhancement requests — internal variant
 
 ```
@@ -359,7 +380,7 @@ incremental-design]` and gates design steps on operator approval.
 ### 1f. Implementation
 
 ```
-implement (in ready-for-implementation, operations, rework — rework resumes at implement):
+implement (in ready-for-implementation, rework — rework resumes at implement):
 worktree -> related-tasks -> protect-tests -> implement -> check-build
   -> verify-done -> verify-quality -> review-prepare -> referee
 out: pull-request
@@ -387,7 +408,9 @@ human gate or parking. "A sensor fails" means a signal listed in §2 Sensor sign
 sensor's pass signal: an unavailable check reports `inconclusive` or `blocked`, which re-enters or
 escalates and is never read as a pass.
 
-Input queues: `ready-for-implementation`, `rework` (Urgent), `operations`.
+Input queues: `ready-for-implementation`, `rework` (Urgent). Diagnostic tasks reach
+`ready-for-implementation` through `operations-planning` after `dedupe -> group-operations ->
+classify -> define-done`.
 
 **Decision - bounded drive-by fixes are part of rework.** File-memory observations whose path is
 already in the task's touchpoints and whose severity/effort is small may be folded into the
@@ -415,14 +438,16 @@ failure is not a correction to the candidate.
 
 **Decision — failure taxonomy and retry ownership.** Every failed attempt has one recorded cause:
 `provider_pre_inference` (429/5xx/connection or paused pool), `provider_configuration` (401/403/404,
-model route/deployment mismatch), `provider_budget` (402, credit or daily budget), `provider_timeout`
-(provider/step deadline), `output_contract` (malformed or incomplete model reply), or `work_contract`
-(the candidate failed checks, criteria, review or integration). Only `work_contract` consumes the
-task's correction/retry budget. Retryable provider/timeout/output-contract failures release the item
-with no retry charged, keep the model backoff exponential, and never hold the item. Provider
-configuration and budget failures fail fast at the controller/provider level: dispatch pauses and an
-alarm names the provider fault instead of retrying every queued item against the same broken route
-or exhausted key.
+model route/deployment mismatch), `provider_budget` (402, credit or daily budget), `ledger_budget`
+(Sofa's own project-ledger hard limit), `provider_timeout` (provider/step deadline),
+`output_contract` (malformed or incomplete model reply), or `work_contract` (the candidate failed
+checks, criteria, review or integration). Only `work_contract` consumes the task's correction/retry
+budget. Retryable provider/timeout/output-contract and local-ledger refusals release the item with no
+retry charged and never hold the item. Provider configuration and budget failures fail fast at the
+controller/provider level: dispatch pauses and an alarm names the provider fault (including the
+provider name and model in the log) instead of retrying every queued item against the same broken
+route or exhausted key. A Sofa ledger hard-limit pause is reported separately from provider credit,
+naming both the ledger spend/limit and the provider's separate budget in launch diagnostics.
 
 **Decision — output contracts are soft where non-load-bearing and repaired in-session.** The shared
 `retrospective` and `handover` blocks are bookkeeping, not the step's load-bearing answer: missing,
@@ -477,7 +502,7 @@ merge-conflict -> risk-audit -> adversarial-review -> merge -> closed-successful
 routes:
   adversarial-review: { fail -> rework, blocked -> human-gate }
   merge: { fail -> rework, conflict -> rework }
-before_merge: human-gate
+before_merge: human-gate  # legacy declaration required by profile validation; runtime escalations use referee
 on_correction_limit: human-gate
 merge_queue: absent
 
@@ -512,10 +537,14 @@ preserved (`Promoter.review_convergence`, `send_to_rework`).
 
 Human approval is required for high/extreme risk or severity levels (the `human_gate: required`
 effect): `decisions.release_task` opens the human gate before the task enters
-`ready-for-implementation` and approval resumes at `worktree`. A blocked or worsening review also
-opens the human merge gate and approval resumes `merge`. The profile validates the
-`before_merge: human-gate` declaration, but the project controller does not open a separate
-merge-time gate from that key today beyond these paths (Gap G18).
+`ready-for-implementation` and approval resumes at `worktree`. When a review requires a human
+gate, the task routes through `referee` first (`implement.request_referee` / `Promoter.escalate_review`);
+`referee` either returns `allow_exception` or `retry` to implementation/check-build or parks the
+question in a human gate with the worktree, branch and evidence preserved. A repeated referee
+question opens the human gate directly. The profile still carries and validates the legacy
+`before_merge: human-gate` key, but no runtime step consumes it; there is no separate merge-time
+gate created from that key. A blocked or worsening review can also open the merge gate, and
+approval resumes `merge`.
 
 The Sofa project's checks are lint (`python -m ruff check .`), types
 (`python -m mypy src/sofa src/ottoman src/diwan`) and the full unfiltered unit suite on the
@@ -524,10 +553,10 @@ checks configure with `./c.sh -c -d -s -a`, build `Chufu_Database` with
 `cmake --build build --target Chufu_Database`, and run `./b.sh -a -u` without a filter. Record
 results locally; no hosted CI gate is part of the M1 metric.
 
-**Gap G3 — the merge queue, deferred.** §1g requires serialization (rebase onto the current target,
-re-verify, bisect a failing batch). The profiles declare `merge_queue: absent`; `merge` runs as one
-change at a time and re-checks after integrating `main`. The gap remains in the requirements: what
-a bisected change does, and which queue it returns to.
+**Decision — no merge queue.** Sofa is small enough that one validated pull request moves through
+`merge` at a time: the profiles declare `merge_queue: absent`, `merge` integrates `main` and
+re-checks the candidate revision, and a failing merge returns to rework. There is no batch queue
+or bisect-batch graph, by design.
 
 ### 1h. Internal defects — routing and reproduction
 
@@ -536,15 +565,16 @@ classification and deduplication precede the split into `internal-defects`,
 `internal-enhancements`, `refactoring`, `ktlo` or a terminal close. Each class then gets its full
 assessment, definition of done and task plan in its own process graph (§1c–§1j). A duplicate closes
 linked to the original; an uncertain duplicate waits for a human gate. The refactoring classifier
-can use evidence in the code cited by the item; it does not depend on running the scheduled
+can use evidence in the code cited by the item; it does not depend on the legacy standalone
 statistics producer.
 
 No `sanitize`, no `quarantine`, no external adapter and no rate limit are implemented: internal
-input is trusted by the intake schema (`source.path`, revision and body digest). An item derived
-from untrusted content inherits the untrusted marker; the runner currently enforces
-`metadata.sofa.untrusted` rather than a label (Gap G17). An item filed by an agent links to the
-work item and the step run it came from (`sofa file` supports pinned `intake_evidence` and
-`trivial`). The evidence and trivial fast-tracks are described in §1c.
+input is trusted by the intake schema (`source.path`, revision and body digest). `sofa:untrusted`
+is the marker for external input that cannot be perfectly scanned for malicious content; the
+policy for when and how to process attachments is not defined yet (Gap G17), while internal
+`metadata.sofa.untrusted` is the boolean trusted-intake flag enforced by the runner. An item filed
+by an agent links to the work item and the step run it came from (`sofa file` supports pinned
+`intake_evidence` and `trivial`). The evidence and trivial fast-tracks are described in §1c.
 
 ### 1i. Keep The Lights On (KTLO)
 
@@ -571,16 +601,12 @@ and review. Release notes are untrusted content (`assess-finding`/`group-updates
 The `ktlo-producer` process is declared in [process.sofa.yaml](../../config/process/process.sofa.yaml)
 with the `scheduling.triggers` declaration (`cve-match` event and the inert historical producer
 schedule), but no trigger engine schedules or dispatches it in this build; `scan-toolchain` has no
-implementation. The Chufu MVP has only `imported-ktlo`, starting at `classify-indirect`, with no
-scheduled producer.
+implementation. This is an intentional gap for now. The Chufu MVP has only `imported-ktlo`,
+starting at `classify-indirect`, with no scheduled producer.
 
 ### 1j. Refactoring and improvement review
 
 ```
-refactoring-producer (in []):
-gather-statistics -> generate-refactoring -> refactoring
-(declared; not scheduled in this build; gather-statistics is unimplemented)
-
 imported-refactoring (in refactoring):
 classify-indirect -> define-done -> plan-tasks -> ready-for-implementation
 classify-indirect ⊣ [clarification-needed -> human-gate]
@@ -588,6 +614,13 @@ classify-indirect ⊣ [clarification-needed -> human-gate]
 improvement-review (in improvement-review; interval trigger 30d default):
 review-file-memory -> review-low-value-candidates -> closed-successful
 ```
+
+Refactoring production no longer uses a standalone `refactoring-producer`: the scheduled
+code-review perspectives (`quality-review-scan` and `cross-cutting-review-scan`) file
+evidence-backed refactoring issues into `internal-issues`, which intake routes to `refactoring`,
+and file-memory/low-value-candidate promotions can enter the same queue. The legacy
+`refactoring-producer`/`gather-statistics` declaration is retired and not required; the
+`generate-refactoring` skill remains the writer behind `file-quality-issue`.
 
 **Decision - improvement observations live in file memory, not tracker chores.** Review nit-picks,
 research asides and other improvement ideas are recorded as structured observations in the memory
@@ -622,9 +655,9 @@ Refactoring's value is indirect: it keeps the development process from slowing d
 the defect rate and the risk of later changes. The classification therefore measures that value —
 component importance, defect and change density, how much the change makes later work cheaper —
 instead of impact on the customer's workflow. This is why the registry has `classify-indirect`, and
-why the refactoring generator skill is separate. The `refactoring-producer` is declared but not
-scheduled and `gather-statistics` is unimplemented; a project with a directly filed refactoring item
-uses `imported-refactoring`. A full factory reserves funds by class (§1j); both shipped profiles
+why the refactoring generator skill is separate. The scheduled code-review perspectives produce
+refactoring issues, and a directly filed refactoring item uses `imported-refactoring`; the former
+standalone producer is retired. A full factory reserves funds by class (§1j); both shipped profiles
 share one budget pool across classes.
 
 `ktlo` items that need work in the code base join this chain at `classify-indirect` (see §1i): the
@@ -635,23 +668,32 @@ it from the work item's text.
 ### 2a. Self-improvement
 
 ```
-self-improvement (in []):
-scan-retrospectives -> compare-actual-to-estimate -> internal-enhancements
-(declared; not scheduled or dispatched in this build)
+self-improvement (hourly scan scheduled by scheduling.retrospectives):
+scan-retrospectives -> retrospective memory
+(compare-actual-to-estimate is a legacy graph leg; declared, not dispatched)
+
+retrospective-review (in []; weekly scheduled by scheduling.retrospectives):
+review-retrospectives -> closed-successful
 ```
 
-**Decision — the output is a queue in the same project.** Sofa is its own customer: the process
-outputs findings as `internal-enhancements` items in the Sofa project, where `enhancement` (then
-`understand-problem`, `scope-check`, `design`, `classify`, `define-done`, `plan-tasks`) picks the
-work up. `scan-retrospectives` has a runnable scanner module and contract: it aggregates published
-retrospective blurbs into normalized, keyed findings (no clock in the key; watermarks count
-occurrences rather than timestamps) and `planning.project` files one `sofa:q-internal-enhancements`
-item per finding with the finding kind/key/evidence and idempotent watermark. `generate-retrospectives`
-is declared as a model step (`observer-retrospective`) but is not in the current graph.
-`compare-actual-to-estimate` is declared as a compute sensor in the graph; it is not dispatched in
-this build. The historical inert producer schedule declaration names `self-improvement` alongside
-`ktlo-producer` and `refactoring-producer`; no trigger engine fires it yet. The Chufu MVP does not
-declare this process or schedule 2a.
+**Decision — hourly retrospective memory and weekly grouped improvement.** `scan-retrospectives`
+is a runnable compute worker scheduled every hour by `scheduling.retrospectives` (`1h`). Each pass
+reads new `*.retro.jsonl` records under the step logs, aggregates the non-placeholder blurb fields
+(`missing`, `wanted`, `friction`, `cost`, `cheaper`) by normalized `step`/`field`/`text` key, and
+updates per-learning memory notes under `.sofa/memory/retrospective-learning--*` with occurrence
+counts. A project state file records processed record digests, so old step logs can be deleted when
+convenient without losing learnings or recounting records. The existing pure `scan()` contract and
+`planning.project` finding projection remain available for the historical watermark contract.
+
+`review-retrospectives` (skill `review-retrospectives`) is a model-backed compute worker scheduled
+weekly by the same list (`7d`), owned by the `retrospective-review` process. It reads the accumulated
+retrospective memories and open issues, identifies the biggest repeated friction, groups related
+memories into one issue (creating a new `internal-enhancements` issue or appending evidence to an
+existing open issue), and removes the addressed memory notes after the filing succeeds.
+`generate-retrospectives` was an incorrect legacy name and is not part of the active workflow:
+`scan-retrospectives` handles hourly memory aggregation and `review-retrospectives` handles the
+weekly issue review. `compare-actual-to-estimate` remains a declared compute sensor in the legacy
+graph and is not dispatched. The Chufu MVP does not declare these processes or schedule 2a.
 
 ### Quality scan processes
 
@@ -713,7 +755,9 @@ steps, budgets and scheduling are inherited) and overrides:
   `project_memory`);
 - declares `approval_gates: [design, incremental-design]`; `planning.project` opens a design
   decision gate with a `revisit` step for an ungated design answer and records `design_revisions`;
-- sets `validate-and-merge.before_merge: human-gate` (profile validation requires the key).
+- sets `validate-and-merge.before_merge: human-gate` (legacy declaration retained because profile
+  validation requires the key; no runtime gate is created from it — review escalations go through
+  `referee` to human-gate or back).
 
 ## 4. Gates
 
@@ -787,9 +831,9 @@ step") is not implemented in the shipped internal profiles; the unreproducible p
 | Intake budget | per reporter, per period | No external intake/reporter budget exists in the shipped profiles (1a–1e absent) |
 | Step estimate | per step, before running | cost band from [estimate-bands.yaml](../../config/process/estimate-bands.yaml) maps to `budget_class` (`minimal`/`standard`/`generous`) and `max_iterations`; the band's class selects the operator `budget_classes` tokens/USD reservation pinned in the run (`Ledger.admit`, `Ledger.begin_request`) |
 | Step actual | per step run | `Ledger.settle` records actual tokens and cost against the run's route rates; cost is attributed to the run, not to a model; `report`/`status` read the ledger |
-| Provider budget | per provider key | Controller `provider_budget` reads OpenRouter remaining credit from the gateway env file, caches it in `provider-budget.json`, and stops dispatch at `budget.exhausted` when remaining is zero; a 402 or provider budget fault pauses the ledger with the provider reset time when reported (`provider_fault`, `Ledger.pause`) |
+| Provider budget | per provider key | Controller `provider_budget` reads OpenRouter remaining credit from the gateway env file, caches it in `provider-budget.json`, and stops dispatch at `budget.exhausted` when remaining is zero; a 402 or provider budget fault pauses the ledger with the provider reset time when reported (`provider_fault`, `Ledger.pause`). Provider-budget faults and logs name the provider (`openrouter`) and remain distinct from Sofa's own `ledger_budget` hard-limit pause. |
 | Model daily free budget | per free classifier model | `daily_requests` maps extra classifiers to a positive UTC-day request count. `enforce_daily_budgets` counts Sofa's own requests since 00:00 UTC via `Ledger.requests_since`; at the limit it records `model.budget_exhausted` until the next 00:00 UTC (`unavailable_models`); a provider 429 whose body marks the free-tier daily limit records reset from `X-RateLimit-Reset` in the ledger; other 429s defer with exponential backoff (60s doubling to a 300s cap) without charging a retry |
-| Sofa's own budget | separate project pool when enabled | Sofa is its own customer; a second project has its own `.sofa/ledger.db` pool. The self-improvement producer is not scheduled in this build |
+| Sofa's own budget | separate project pool when enabled | Sofa is its own customer; a second project has its own `.sofa/ledger.db` pool. The retrospective producers are scheduled; the legacy `ktlo-producer`/refactoring-producer declarations are not |
 
 **Decision — budget refusal pauses, it never drains.** `ready-for-implementation` is never emptied
 by refusal. When remaining budget cannot cover the cheapest ready task, `Ledger.admit` pauses the
@@ -802,10 +846,13 @@ action the operator takes.
 **Decision — an empty `ready-for-implementation` is not an alarm in this build.** Nor is it proof
 of completion. The `refill` rule drains eligible upstream work: `pull_ready_edge` fires one
 idempotent pull-intake item per empty episode and the controller runs the planning graphs;
-`operations` and urgent `rework` enter implementation directly. If only blocked items remain, the
-report names their blockers; if nothing remains, report healthy idle. Age-based promotion is off
-(`priority.yaml` `starvation.promote_on_age: never`) — Gap G6 stays open for the case where items
-really do wait behind each other.
+`operations-planning` feeds diagnostic tasks to `ready-for-implementation`, and urgent `rework`
+enters implementation directly. If only blocked items remain, the
+report names their blockers; if nothing remains, report healthy idle. Priority does not age:
+low-priority work does not become more important by waiting, high-priority work is not held behind
+low-priority work, and `priority.yaml` keeps `starvation.promote_on_age: never`. Age only breaks
+ties within one priority band. Inconsistent classification or too many items at one priority is a
+prioritization/capacity issue, not a reason to promote by age.
 
 Verified November 2026, LiteLLM:
 
@@ -865,10 +912,12 @@ runner described by [config/process/README.md](../../config/process/README.md).
    and `metadata.sofa.retry_due`, order by priority/started-parent/age/attempts/id, and claim
    atomically through the tracker.
 2. **Ordering beyond priority.** Priority is a fixed integer 0–4, so the project's scale is a
-   config mapping, and the starvation rule (age → promotion) is a runner rule. **Gap G6**: no
-   anti-starvation rule exists; `priority.yaml` carries the state instead, and §5 says an empty
-   `ready-for-implementation` is a normal state in this build — the runner's job is to run the
-   feeding graphs and to report why an empty queue stayed empty.
+   config mapping. Priority is intentional and does not age: a low-priority item never becomes
+   more important by waiting, and high-priority work is not queued behind low-priority work. Within
+   one priority band, age (oldest first) breaks ties with started-parent/attempts/id; an empty
+   `ready-for-implementation` is a normal state in this build, and the runner's job is to run the
+   feeding graphs and report why an empty queue stayed empty. Inconsistent prioritization or too
+   many items at the same priority is a separate classification/capacity concern.
 3. **Budget ledger and pause.** §5 above: the SQLite ledger, reservations and settlements, the
    refusal pause, provider budget checks, and the reset-aware `Ledger.resume` control surface.
 4. **Concurrency knobs in the runner contract are listed below.**
@@ -889,7 +938,7 @@ Values are taken from `config/process/process.sofa.yaml` (`scheduling.concurrenc
 Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`strata`, deepseek and glm in `config/gateway/strata.yaml`), so the earlier `other deployments 1` claim was wrong: 1 is only the fallback for a deployment entry that sets no cap. The profile's `per_provider` strata value (4) sits below that catalog cap (8), so the profile narrows concurrency and never asks for more than the gateway enforces. Guards: `tests/sofa/test_concurrency_limit_single_source.py` pins this profile-versus-catalog relation, and `tests/sofa/test_concurrency_knob_doc_guard.py` pins this table and paragraph, including a row case that fails if the corrected cap wording is reverted.
 
 `per_queue`, `per_provider`, `per_resource` and `agent_pool` are declared in the profile and validated by `profile.validate_profile`, but the controller does not enforce those profile knobs today: it reads `per_project` and `classifier` through `concurrency_limits` (`concurrency()` sums them into `SOFA_MAX_WORKERS`) and reads the catalog's per-alias `max_parallel_requests` through `route_parallel_caps` for route admission. `concurrency()` falls back to 1 on any exception raised by the profile loader, so a broken profile narrows concurrency instead of widening it.
-5. **Triggers.** `src/sofa/triggers.py` parses the statement kinds `interval`, `schedule`, `condition`, `event` and `manual`; an interval missing `every` or a schedule missing `at` is kept as inert and emits `trigger.unconfigured`; duplicate named schedules are refused. Fire keys are idempotent per window (interval window, schedule day/time, condition key, event/manual caller key). `TriggersState` persists fired/paused state and an accepted-but-unfired request outbox in `triggers.json`. The controller implements the ready-empty condition pull, accepts event/manual control requests from the client socket and drains them on the controller thread, and fires the `improvement-review` interval through `maybe_fire_scheduled_reviews`/`improvements.fire_due_reviews`. The `ready-work` and `gate-resolved-or-expired` declarations remain out of the parser's scope and no generic scheduled-process dispatch loop exists; the `ktlo-producer`, `refactoring-producer`, `self-improvement` and quality-scan schedule/event entries are declarations only (§3).
+5. **Triggers.** `src/sofa/triggers.py` parses the statement kinds `interval`, `schedule`, `condition`, `event` and `manual`; an interval missing `every` or a schedule missing `at` is kept as inert and emits `trigger.unconfigured`; duplicate named schedules are refused. Fire keys are idempotent per window (interval window, schedule day/time, condition key, event/manual caller key). `TriggersState` persists fired/paused state and an accepted-but-unfired request outbox in `triggers.json`. The controller implements the ready-empty condition pull, accepts event/manual control requests from the client socket and drains them on the controller thread, and fires the `improvement-review` interval through `maybe_fire_scheduled_reviews`/`improvements.fire_due_reviews`; it also fires the `scheduling.retrospectives` hourly scan and weekly review through `self_improvement.fire_due_retrospective_items`. The `ready-work` and `gate-resolved-or-expired` declarations remain out of the parser's scope and no generic scheduled-process dispatch loop exists; the legacy `ktlo-producer`, retired `refactoring-producer`, `self-improvement` schedule entry and quality-scan schedule/event entries remain declaration-only where noted (§3).
 6. **Pause and resume** of a project or the whole installation. The controller's `shutdown` drains active workers and stops taking work; `--force` interrupts worker trees and holds interrupted issues (`sofa:needs-inspection`). A ledger pause stops claiming in `ledger_gate` and is cleared through `Ledger.resume`/reconciliation; `scheduling.pause: manual` is the profile default. No installation-wide pause switch exists in this build.
 7. **Step-run audit.** The ledger (`runs`, `requests`, `events` tables in `<project>/.sofa/ledger.db`) records run state, pinned route/model/skill/version, tokens, cost, receipts, error class and pause/hold events. Step transcripts are timestamped JSONL in the private step-log directory (`provider.request`, `provider.response`, `tool.result`, `bridge.*`, `opencode.*`, `worker.error`); a published planning result writes `step-abc.retro.jsonl` beside `step-abc.jsonl`. Traces are local, not uploaded to Langfuse in this project-controller path.
 8. **Step configuration.** Which skill, which model, which reasoning effort runs a step. The profile binds each step's skill and route (`project_planner.steps` and `implement.py`/`promote.py` resolve the operator's bound models); the runner validates the JSON answer schema and data contracts per step and records the skill source/hash and workflow version in the step log. `adversarial-review` fans out one reviewer per perspective selected by `risk-audit`/risk and severity (`perspectives_from`, `extra_perspectives_from`, `reviewers_cap_from`), and the coordinator merges findings by `signature` before returning one decision. A skill cannot start agents, so fan-out is runner and process-profile data, never code inside the coordinator skill.
@@ -897,7 +946,7 @@ Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`st
 10. **Gate evaluation loop.** `decisions.tick` is called by the controller every 60 seconds and by the refill cycle; it expires overdue gates, records reminders and escalation, replays interrupted terminal decisions, and supersedes/repairs stale waiting records. `Store.ready` excludes `sofa:waiting` waiters until the gate closes.
 11. **Workspace and sandbox lifecycle.** `worktree` creates the task workspace in private operator state; delivery reuses it on rework and removes it on close/park (`implement.cleanup`). Model and compute workers run in a Linux user/PID namespace (`unshare --user --map-current-user --pid --fork --kill-child=KILL`); project checks run inside the configured container/sandbox, with the profile's `sandbox`, `grant_default` and `grants` policy. The Chufu profile requires Linux/container isolation; the Windows host never builds or tests Chufu natively. All git wrappers share a positive-allowlist push guard (`src/sofa/git_guard.py`): only one plain fast-forward push of a branch to one remote is allowed; force flags/refspecs (`+...`), deletions, broad/mirror/tag pushes and direct pushes to `main` are refused (the dedicated store publisher is the sole `allow_main` caller). Commits stage only explicit changed paths and refuse unexpected paths, deletions/renames, binary or unreasonably large changes and amending on main; corrections amend only an unpublished implement commit and append a fast-forward child commit once the branch/PR head has been published; merges with main assert main's changes outside resolver-owned paths survived. Server-side branch protection (main: no force push/delete, PR required; self-hosted `receive.denyNonFastForwards`/`receive.denyDeletes`) is the required defense in depth.
 12. **Retry with increasing delays, and the `failed-work` queue.** Profile `retry` ladders define each step's infrastructure attempts and delays. The controller tracks retry/deferral counters in labels (`sofa:retry:<step>:N`, `sofa:deferred:<step>:N`, `sofa:planning-rerun:<step>:N`), defers retryable provider/timeout/output failures without charging the item, bounds deferrals/reruns (`MAX_DEFERRALS = 5`, `MAX_ATTEMPTS = 3`), holds repeated failures under `sofa:needs-inspection`, and routes exhausted work or denied/expired gates to `sofa:q-failed-work`; `remediation.triage_parked` performs a bounded periodic triage sweep of parked work.
-13. **Untrusted-label inheritance** along links. The profile declares `sandbox.untrusted_label_inherited: true`; skill contracts carry the `sofa:untrusted` marker forward. The code's enforced trusted-intake check reads `metadata.sofa.untrusted` (Gap G17), so no metadata-free label alone currently propagates the boundary.
+13. **Untrusted-input marker** (`sofa:untrusted`). It marks external input that cannot be perfectly scanned for malicious content; skill contracts/MVP profiles carry the marker through derived work. The shipped internal profile has no external adapter and uses `metadata.sofa.untrusted` as the enforced trusted-intake flag. When and how attachments are processed is not defined yet (Gap G17).
 14. **Step data contracts.** Every step declares in the profile what it needs (`requires:` — item fields, evidence artifacts such as `reproduction` or `item.done_criteria`, vocabulary blocks, project facts such as `project_memory`). `runner.bundle_for_step` and `planning.step_context` resolve those names against the work item, the ledger/store and operator bindings and inject them into the step; a name the profile cannot resolve fails activation. Skills never open configuration files, so a value that is missing is an error, never a guess; the Project vocabulary block is injected into the relevant planning/classifier steps.
 15. **Sandbox, per-step tool and network grants, credential broker, per-platform isolation.** Requirements §6 Security states the rules; the profile's `sandbox`, `grant_default` and `grants` blocks carry the data the runner enforces: a default tool set (workspace fs, sandbox shell) with network denied and credentials none, opened per step through an allow-list; steps that read reporter or untrusted content run with the reduced set — no credentials, no write outside the sandbox; a credential broker outside the sandbox holds the secret and performs the authenticated call for a tool; steps that move information out of the sandbox (`merge`, interview) are gated and protected; output is scanned for secrets before it leaves. Per-platform isolation is explicit: `check-build`, `implement` and `merge` run only inside the Linux container. Grants, the broker and the isolation rule are operator-controlled: a project repository may not name a command, credential source or tool endpoint, so an untrusted config cannot widen a grant.
 16. **Measured-threshold records.** Tenet 4 runs empirically first, then replaces a default with a measured value. A measured threshold is not just a number: it is a record — the value, what it measures, the sample size and the setting run it came from, and the condition under which it reverts to the default. The Coordinator owns these records ([work-item-schema.md](work-item-schema.md) §3, `threshold_record`) and updates them from the step-run traces joined to the work item (§6.7); the classifier records the criteria and evidence it matched, which is what a measured threshold is compared against (§6.14). `improvements.overhead_baseline` currently computes a `value_threshold` snapshot (median runs, requests and settled cost per completed item) from the ledger for classification and the scheduled scanners; the general `threshold_record` store is not populated yet and no measured threshold is configured for `verify-quality` (Gap G15).
@@ -908,22 +957,22 @@ Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`st
 |---|---|---|---|
 | G1 | Queue ownership per project vs per installation | §1 | Deferred with multi-tenancy; the encoding must stay stable |
 | G2 | Correction versus rework | §1f | Settled: in-place pre-review correction; urgent same-task rework after review/merge failure; one risk cap for candidate corrections; guard/test repair has no fixed budget; all automation escalation paths go through the referee first, whose no-progression cap is a repeated question (not a lifetime round limit), and a referee park or repeated question opens a human gate with work preserved |
-| G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Out of scope at this implementation stage; open in the requirements; profiles declare `merge_queue: absent` |
+| G3 | The merge queue as a graph: what a bisected change does, and which queue it returns to | §1g | Closed by decision: Sofa is small; no merge queue is needed. `merge_queue: absent` is intentional and merge runs one validated change at a time |
 | G4 | No hosted CI for Chufu | §1g | Settled for M1: local application build and full unit-suite pass on the candidate is merge success; Sofa uses local ruff, mypy and unfiltered unit suite |
 | G5 | A gate cannot branch on its own timeout | §1d, §1e, §4 | Partly settled: `decisions.tick` owns deadlines, reminders, escalation and expiry; a timeout parks the waiter rather than implementing the external interview's alternate branch (the interview is absent) |
-| G6 | Age-based priority promotion | §3b, [priority.yaml](../../config/process/priority.yaml) | Off in M1; distinguish exhausted backlog, blocked work and stalled progress as in §5 |
+| G6 | Age-based priority promotion | §3b, [priority.yaml](../../config/process/priority.yaml) | Closed by decision: priority does not age; low priority is not wine, and high-priority work must not wait behind low-priority work. Age only breaks ties in one band; inconsistent prioritization or too many equal-priority items is the separate concern |
 | G7 | Budget attribution across flat-rate subscriptions is an estimate, not a measurement | §3 of requirements | Open: flag the estimate in the ledger so experiments do not read it as data |
-| G8 | Full-factory steps and producers | §1c-§1j, §2a, quality scans | Partly built: skills and contracts exist for `generate-refactoring`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`, `observer-retrospective`, `referee`, `merge-conflict`, `risk-audit`, `scope-check`, `review-file-memory` and `review-low-value-candidates`; `scan-retrospectives` has a scanner module and contract; the monthly `code-quality-heatmap` smell scan/report and the monthly project-wide and daily component quality review scans are implemented (`compute-heatmap`, `cross-cutting-review-scan`, `quality-review-scan`) as scheduled compute workers. Not scheduled/dispatched/unbound in this build: `ktlo-producer`, `refactoring-producer`, `self-improvement`; `scan-toolchain`, `gather-statistics`, `generate-retrospectives` and `compare-actual-to-estimate` remain unimplemented or not in a dispatched graph. See [config/skills/process/README.md](../../config/skills/process/README.md) |
+| G8 | Full-factory steps and producers | §1c-§1j, §2a, quality scans | Partly built: skills and contracts exist for `generate-refactoring`, `bisect-blame`, `understand-problem`, `design`, `assess-finding`, `group-updates`, `observer-retrospective`, `review-retrospectives`, `referee`, `merge-conflict`, `risk-audit`, `scope-check`, `review-file-memory` and `review-low-value-candidates`; `scan-retrospectives` is a scheduled hourly compute worker into retrospective memory and `review-retrospectives` is a scheduled weekly review worker; the monthly `code-quality-heatmap` smell scan/report and the monthly project-wide and daily component quality review scans are implemented (`compute-heatmap`, `cross-cutting-review-scan`, `quality-review-scan`) as scheduled compute workers and produce refactoring issues. The legacy `refactoring-producer`/`gather-statistics` path is retired and not required; `generate-retrospectives` was an incorrect legacy name superseded by `scan-retrospectives` + `review-retrospectives`; `ktlo-producer`/`scan-toolchain` are intentional gaps for now; `compare-actual-to-estimate` remains a legacy declared, undispatched sensor. See [config/skills/process/README.md](../../config/skills/process/README.md) |
 | G9 | Different classification outputs | §1b, §1h | Settled: `separate-defects` is category-only; full classification uses `classify`/`classify-indirect`; external scope-check is absent (no external process); internal scope-check runs in the Sofa enhancement graph and is omitted by the Chufu MVP graph |
 | G10 | §1j's architecture rules and per-component quality grade are requirements that appear in no active step: they are reviewed on every pull request (`adversarial-review`) and tracked per component through the quality scans | §1g, §1j | Partly settled: `compute-heatmap` produces a monthly per-component smell-quality score and heatmap artifact under `.sofa/quality/`; the review scans turn the heatmap and project-wide review perspectives into evidence-backed refactoring issues; machine-checkable architecture rules and importance weighting remain open |
 | G11 | Budget metering across flat-rate or subscription providers | §5 | Open: profile strata is flat-rate with token/iteration metering while the catalog route declares USD rates for ledger reserve/settle; Copilot subscription variants require operator-declared rates. A measured per-request dollar rate table remains unbuilt |
 | G12 | A `model · sensor` step had no signal set, so "on failure, send to rework" (§1f, §1g) was undefined and convergence unfalsifiable | §1f, §1g | Settled: signals and routes in §2 Sensor signals; findings are records with a signature (§2 Finding records); the profiles bind both |
 | G13 | A review had no decision function, so nothing said what a review decides and the review loop could run for ever | §1g, review skills | Settled: every review returns LGTM or reject-with-findings (or blocked); blocked/worsening/critical findings gate to a person, major/unknown findings rework, minor/trivial findings polish; convergence bounds the loop |
 | G14 | Effort-proportional verification: nothing let a low-risk change get less verification than a high-risk one | §2, §5 | Deferred, out of MVP scope: `check-build`, `verify-done` and `adversarial-review` stay on at every level. Proportionality is expressed by the severity's and risk's sensor set, reviewer cap, perspective list and round cap |
-| G15 | Tenet 4's "empirical first, measured thresholds later" was never operationalized completely | `classify-indirect`, §2a, `review-prediction`, §5 | Partly settled: `value_threshold` is computed from ledger medians for classification and scheduled scanners; the general `threshold_record` store is not populated, and M1 configures no measured threshold for `verify-quality` (prediction plus Coordinator judgement only) |
+| G15 | Tenet 4's "empirical first, measured thresholds later" was never operationalized completely | `classify-indirect`, §2a, `review-prediction`, §5 | Partly settled: `value_threshold` is computed from ledger medians for classification and scheduled scanners; the `threshold_record` concept (value/measure/sample_size/setting_run/revert_condition, [work-item-schema.md](work-item-schema.md) §3) is not populated in a store, and M1 configures no measured threshold for `verify-quality` (prediction plus Coordinator judgement only) |
 | G16 | `plan_reviewed_before_implementation` names no step, skill or graph position: no plan is reviewed anywhere, so a level setting the key would fail activation | [config/process/README.md](../../config/process/README.md) § Effect keys, [risk.yaml](../../config/process/risk.yaml), §1c–§1j | Open: deferred with the MVP — no M1 level configures the key. Before any level may set it: add a `review-plan` step to §2 and the processing graphs between `plan-tasks` and `ready-for-implementation`, bind it in the profile, and draft its skill |
-| G17 | Untrusted inheritance is named as a `sofa:untrusted` label in profile/skill text but the enforced intake check reads boolean `metadata.sofa.untrusted`; no code path propagates a label along links | §1, §6.13 | Open: reconcile the marker vocabulary and implement label/metadata inheritance with tests before relying on untrusted content |
-| G18 | `validate-and-merge.before_merge: human-gate` is required and validated by the profile, but the project controller (`Promoter`) does not open a separate merge-time gate from that key; high/extreme risk approval is opened earlier at task release, and blocked/worsening reviews open a merge gate | §1g, §4 | Open: wire `before_merge` into the merge path or document the release gate as the intended implementation and remove the misleading declaration |
+| G17 | Untrusted external input and attachments: `sofa:untrusted` marks external input that cannot be perfectly scanned for malicious content; when and how attachments are processed is not defined | §1, §6.13 | Open policy gap only for future external input; shipped profiles have no external adapter and internal intake uses `metadata.sofa.untrusted` |
+| G18 | `validate-and-merge.before_merge: human-gate` is a legacy profile declaration with no runtime consumer; profile validation still requires the key | §1g, §4 | Settled by documentation: review escalations route through `referee`, which either returns to implementation/check-build or parks to a human gate; a repeated referee question opens the human gate directly. High/extreme risk approval opens at task release; no separate merge-time gate is created from `before_merge` |
 
 ## 8. Operations runbook
 

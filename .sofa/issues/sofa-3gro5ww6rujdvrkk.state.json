@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-3gro5ww6rujdvrkk",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T07:01:37Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "17a855d18c0a77a151af91763dd49de633e5acbcaefbfcc65b85605f31e27d0c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_accept_receipts.py:CandidateNeedBinding.test_candidate_need_binds_the_stored_verification_to_this_head",
+        "finding_key": "accept-head-binding-unexecuted"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_accept_receipts.py:CandidateNeedBinding.test_candidate_need_binds_the_stored_verification_to_this_head",
+        "finding_key": "accept-head-binding-unexecuted",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The candidate/head identity binding at acceptance has no executed negative test; its only sensor is the presence of source text.",
+        "expected": "Each refusal is executed at least once: stored verification made against another head, criterion records bound to another head, and the unbound-receipt equality refusing a reply that carries extra state. Source-needle cases may remain as belt-and-braces.",
+        "evidence": "accept_text() = re.sub(r\"\\s+\", \" \", inspect.getsource(Delivery.accept)); assertions use self.assertIn('d[\"verification\"][\"head\"] == head', text) and self.assertIn('check_verification(d[\"verification\"], criteria(m[\"done_criteria\"])', text). AcceptBehaviour._accept always sets criterion_records={\"head\": self.HEAD, ...} and varies only the exit code, so no case exercises a mismatched records head; AcceptWiring.test_mismatched_record_head_refuses likewise asserts only 'records.get(\"head\") == head' in source.",
+        "sensor": "Add cases to tests/sofa/test_delivery_records.py AcceptBehaviour that build the same fixture with records head 'b'*40 and assert Refused with the 'missing independent verification' message, and one that adds an extra key to the receipt reply and asserts refusal (python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_accept_receipts -v).",
+        "suggested_change": "Extend the acceptance behaviour fixture to parameterise the stored verification head, the criterion records head and the receipt payload, asserting the refusal for each mismatch; keep the source needles as an additional guard.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_accept_receipts.py",
+          "tests/sofa/test_delivery_records.py",
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_accept_receipts.py:CandidateNeedBinding.test_candidate_need_binds_the_stored_verification_to_this_head",
+        "expected": "Each refusal is executed at least once: stored verification made against another head, criterion records bound to another head, and the unbound-receipt equality refusing a reply that carries extra state. Source-needle cases may remain as belt-and-braces.",
+        "observed": "The candidate/head identity binding at acceptance has no executed negative test; its only sensor is the presence of source text.",
+        "command": "Add cases to tests/sofa/test_delivery_records.py AcceptBehaviour that build the same fixture with records head 'b'*40 and assert Refused with the 'missing independent verification' message, and one that adds an extra key to the receipt reply and asserts refusal (python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_accept_receipts -v).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The two clauses that keep Delivery.accept from advancing the experiment ref to an unverified or differently-revisioned candidate \u2014 stored verification head == head, and criterion records head == the head being accepted \u2014 are only pinned by inspect.getsource needles. The executed behaviour tests always set criterion_records head to the acceptance head, so the refusal path is never observed. A behavioural regression that keeps the line but changes what it compares (worktree HEAD instead of the candidate head, records head compared against the worktree, or the record gate skipped when records are empty) stays green."
+      }
+    }
+  },
+  "master_sha256": "fd97033791509120587db13cc862306c0db255dd9ae36fd4d7b0d2c8a5e4ea82"
+}

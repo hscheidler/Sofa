@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-cbomak2jsqnegu2z",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T07:04:13Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "caadc967416897ec9aa389f96b415f8757faa58f2c7b0a84d2fa5dc6d50a465a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "finding_key": "delivery-model-cancel-toctou"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "finding_key": "delivery-model-cancel-toctou",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Cancellation is gated by a separate ledger.get() read, not by an atomic cancel-if-reserved operation.",
+        "expected": "ledger.cancel(run, reason) should atomically check state and return whether it cancelled; delivery should not read-then-write.",
+        "evidence": "Recorded smell: the metered-turn path nests except Exception as exc: then if self.ledger.get(run)['state'] == 'reserved': then a nested if op and any(...), reaching five to six indent levels in one method.",
+        "sensor": "Add a fake ledger whose get() returns reserved and whose state changes before cancel(); assert no cancel of a settled run and at most one release.",
+        "suggested_change": "Use a conditional ledger API such as cancel_if_reserved/expected_state, or wrap get+cancel in one ledger transaction; log a no-op when already settled.",
+        "affected_paths": [
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "expected": "ledger.cancel(run, reason) should atomically check state and return whether it cancelled; delivery should not read-then-write.",
+        "observed": "Cancellation is gated by a separate ledger.get() read, not by an atomic cancel-if-reserved operation.",
+        "command": "Add a fake ledger whose get() returns reserved and whose state changes before cancel(); assert no cancel of a settled run and at most one release.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery.model's exception path reads ledger run state and then cancels. The read and cancel are separate operations, so a concurrent settlement or second cancel can race; a run that changed state after the read may be cancelled, or a state change can leave a reservation unreleased."
+      }
+    }
+  },
+  "master_sha256": "9bd1d23efcf176c88eed2e2d8a819f88ec5ae471675dddada11aea722dc51ff0"
+}

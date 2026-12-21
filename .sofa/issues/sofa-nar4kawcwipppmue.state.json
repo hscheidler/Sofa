@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-nar4kawcwipppmue",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T07:03:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "700974a408c7fcd815e6e1535d96b00ed3be00a28c86c23183bbc692e0fca656"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:source_bodies",
+        "finding_key": "delivery-source-memory-bound"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:source_bodies",
+        "finding_key": "delivery-source-memory-bound",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Full file bodies for all touched source paths are decoded without a size limit.",
+        "expected": "Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker.",
+        "evidence": "Recorded smell: the blob-read recipe is repeated in source_bodies, commit_edits, the _advance context['sources'] comprehension, and the head_lines closure; _advance builds context['base_sources'] = source_bodies(tree, d['base'], touched_src). promote.py defines CONFLICT_SOURCE_CHAR_LIMIT = 24000 for conflict excerpts, but no equivalent bound is visible for review packet sources.",
+        "sensor": "tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.",
+        "suggested_change": "Add a SOURCE_CHAR_LIMIT and aggregate cap in source_bodies, return truncated text with a marker, and skip binary blobs. Add a guard test.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_sources.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:source_bodies",
+        "expected": "Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker.",
+        "observed": "Full file bodies for all touched source paths are decoded without a size limit.",
+        "command": "tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "source_bodies/files_at load complete blob contents for every diff-touched src path and its base revision into memory and into the model context. No per-file or total byte cap is visible, unlike the merge-conflict path which has CONFLICT_SOURCE_CHAR_LIMIT. A task touching a large or generated file can exhaust memory or crowd out the prompt."
+      }
+    }
+  },
+  "master_sha256": "7562e232479ea38e5413e799ba553e2c5c506b699065196aa5eb9ce88537cc19"
+}

@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-nxk6pittrpc3scpe",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:44:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "faf33bba92c4f8d8972ae17b8409ca1e6668d22ce484a7d70d90143eaccb8611"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "check-verification-records-required"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:check_verification",
+        "finding_key": "check-verification-records-required",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The safety property is opt-in per call site; consumers that pass two arguments (or a differently named keyword) compile, run, and accept a contradicted verdict, and tests cannot state one expected outcome.",
+        "expected": "A consumer cannot invoke the verification gate without supplying the executed records when executable criteria exist (required parameter, or a refusal naming the missing records), and the tests assert one outcome with no signature sniffing.",
+        "evidence": "tests/sofa/test_delivery_records.py: ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters is evaluated at import, and four VerifyRecords cases branch `if ACCEPTS_RECORDS: self.assertFalse(...)` / `else: self.assertTrue(check_verification(out, {\"c1\"}))` \u2014 the same fixture asserts opposite results depending on the shipped signature. The module docstring states the contract: 'An executed record with a nonzero exit contradicts pass and unverifiable verdicts ..., a not-run record adds no rule, and the two-argument call keeps today's result.' tests/sofa/test_delivery_records_guards.py additionally accepts any keyword ending in records= via any(\"records=\" in call for call in calls).",
+        "sensor": "tests/sofa/test_delivery_records.py::VerifyRecords \u2014 after the change ACCEPTS_RECORDS disappears and a two-argument call raises TypeError/Refused; run python -m unittest tests.sofa.test_delivery_records and check the module no longer imports inspect for this.",
+        "suggested_change": "Make records a required argument (or a separate check_verification_records(out, criteria, records) used by both delivery and implement) and refuse with a named message when records are absent for executable criteria; drop the ACCEPTS_RECORDS feature detection from the tests.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_records.py",
+          "tests/sofa/test_delivery_records_guards.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:check_verification",
+        "expected": "A consumer cannot invoke the verification gate without supplying the executed records when executable criteria exist (required parameter, or a refusal naming the missing records), and the tests assert one outcome with no signature sniffing.",
+        "observed": "The safety property is opt-in per call site; consumers that pass two arguments (or a differently named keyword) compile, run, and accept a contradicted verdict, and tests cannot state one expected outcome.",
+        "command": "tests/sofa/test_delivery_records.py::VerifyRecords \u2014 after the change ACCEPTS_RECORDS disappears and a two-argument call raises TypeError/Refused; run python -m unittest tests.sofa.test_delivery_records and check the module no longer imports inspect for this.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The verification gate gained a records keyword that cross-checks each criterion verdict against the executed run. Calling the gate without records keeps the old behaviour: a 'pass' verdict contradicted by a nonzero-exit run is accepted. Because the parameter is optional and undocumented, a consumer cannot tell from the signature whether the cross-check happened, and the repo's own tests cope with this by feature-detecting the signature at import and flipping the expected result. A caller who omits records gets a weaker gate without any signal."
+      }
+    }
+  },
+  "master_sha256": "d7e2cf2017b660d897874b99b2d0384262025c53bc3a6e21bbcca706c6d568c0"
+}

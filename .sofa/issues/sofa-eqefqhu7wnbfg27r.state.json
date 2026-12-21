@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-eqefqhu7wnbfg27r",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T07:03:39Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d17cb4f92e60384d5c375b17ea9079675683806abaffa95e207aec1c49085a72"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.claim",
+        "finding_key": "delivery-admission-toctou"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "src/sofa/delivery.py:Delivery.claim",
+        "finding_key": "delivery-admission-toctou",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert.",
+        "expected": "One atomic admission: BEGIN IMMEDIATE plus a conditional INSERT ... WHERE NOT EXISTS, a capacity reservation row, or a lock/lease around capacity()+claim().",
+        "evidence": "Recorded smell: Delivery.__init__ runs CREATE TABLE, claim reads SELECT paused FROM pool and SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled'); capacity() runs CAPACITY_PROBE and re-compares cpu/memory/disk against bundle host_limits. No transaction or lock around the read-then-write admission sequence is described.",
+        "sensor": "Add a concurrent claim test with two SQLite connections and a paused-pool toggle; assert exactly one claim succeeds at capacity limit and none succeeds while paused.",
+        "suggested_change": "Move paused/active-run/capacity checks into the same ledger transaction as the delivery insert; use a conditional insert and return the inserted row, or serialize claims with a reservation/lock.",
+        "affected_paths": [
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.claim",
+        "expected": "One atomic admission: BEGIN IMMEDIATE plus a conditional INSERT ... WHERE NOT EXISTS, a capacity reservation row, or a lock/lease around capacity()+claim().",
+        "observed": "Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert.",
+        "command": "Add a concurrent claim test with two SQLite connections and a paused-pool toggle; assert exactly one claim succeeds at capacity limit and none succeeds while paused.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery.claim()/capacity() perform separate reads of pool paused state, active runs and host capacity before the claim is recorded. There is no single conditional transaction, so a pause or competing claim can slip between check and write; concurrent workers can oversubscribe the host, and a paused pool can still admit a delivery."
+      }
+    }
+  },
+  "master_sha256": "e45ed16819138f426d6a93d1f950c7cb294f46d3f004323a3717e7639946d404"
+}

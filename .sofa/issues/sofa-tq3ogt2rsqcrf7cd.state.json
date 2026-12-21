@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-tq3ogt2rsqcrf7cd",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:55:29Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d42aa07da829396b29ef913e5fd27d4dee7328462855a18fb6113d086e0c00d4"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/delivery_conformance.py:PROJECT (test/unit.cpp)",
+        "finding_key": "merge-check-fault-injection-proc"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/delivery_conformance.py:PROJECT (test/unit.cpp)",
+        "finding_key": "merge-check-fault-injection-proc",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The failure trigger is a heuristic on external filesystem state; when it does not match, the test binary passes and the assertion that the merge check must fail is never exercised or reported.",
+        "expected": "Injection is driven by an explicit runner-provided signal (env var or a marker file the runner writes) so absence of the signal is a hard failure of the fixture, not a silent pass of the workflow.",
+        "evidence": "Fixture source: `std::ifstream mounts(\"/proc/self/mountinfo\"); for (std::string line; std::getline(mounts,line);) if (line.find(\"/merge-\") != std::string::npos && value() == 1) ok = false;` with the comment \"Controlled fault injection: this value fails only in the runner's merge-check mount.\" Recorded observation: the case \"makes the test outcome dependent on Linux `/proc` availability and the runner's exact merge-mount naming/layout.\"",
+        "sensor": "Run the conformance suite with the merge mount renamed (or /proc mountinfo hidden from the child) and observe that the merge-check failure case still reports pass; after the fix it must fail loudly.",
+        "suggested_change": "Read the trigger from an environment variable set by the runner for the merge check, or write a sentinel file into the merge-check workspace, and have the fixture fail when the sentinel is expected but absent.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:PROJECT (test/unit.cpp)",
+        "expected": "Injection is driven by an explicit runner-provided signal (env var or a marker file the runner writes) so absence of the signal is a hard failure of the fixture, not a silent pass of the workflow.",
+        "observed": "The failure trigger is a heuristic on external filesystem state; when it does not match, the test binary passes and the assertion that the merge check must fail is never exercised or reported.",
+        "command": "Run the conformance suite with the merge mount renamed (or /proc mountinfo hidden from the child) and observe that the merge-check failure case still reports pass; after the fix it must fail loudly.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The compiled conformance fixture proves the merge-check failure path by failing only when a line of `/proc/self/mountinfo` contains `/merge-`. If /proc is unavailable, the mountinfo read fails, or the runner's merge mount is named differently, the injected failure never fires and the scenario that is supposed to exercise the failing merge check quietly becomes a passing scenario \u2014 a misleading success at the exact place the suite claims to test error handling."
+      }
+    }
+  },
+  "master_sha256": "0c8dc66dc6c043605f5d3a86476702027db3b81a2c76d0a0733747c634372993"
+}

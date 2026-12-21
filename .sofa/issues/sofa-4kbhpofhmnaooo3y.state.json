@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-4kbhpofhmnaooo3y",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:36:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "6454612e176e1a5e785add106c16e3e87da4e85f9f61a8d283c4d2dc2b841748"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:inventory, prove_guards, Delivery.accept",
+        "finding_key": "artifact-layout-coupling"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:inventory, prove_guards, Delivery.accept",
+        "finding_key": "artifact-layout-coupling",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Delivery knows another component's file names and directory layout; there is no typed evidence object or declared boundary.",
+        "expected": "candidate_checks returns structured evidence (parsed inventory, manifest, proof counts) that delivery consumes, with the artifact layout private to candidate_checks.",
+        "evidence": "inventory() reads unit-inventory.xml from a run_checks report directory; accept() compares manifest.json contents to a stored dict and reuses checks_pass/run_checks output layout; prove_guards() reads unit-tests.log plus guard_probe counts from a proof directory; accept() also re-reads the same evidence by path both from memory (d[...]) and from disk.",
+        "sensor": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; python -m unittest tests.sofa.test_delivery",
+        "suggested_change": "Expose parsed evidence (inventory entries, manifest map, proof counts) from candidate_checks and have delivery accept()/prove_guards() take those objects instead of reading paths.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/candidate_checks.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:inventory, prove_guards, Delivery.accept",
+        "expected": "candidate_checks returns structured evidence (parsed inventory, manifest, proof counts) that delivery consumes, with the artifact layout private to candidate_checks.",
+        "observed": "Delivery knows another component's file names and directory layout; there is no typed evidence object or declared boundary.",
+        "command": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; python -m unittest tests.sofa.test_delivery",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "inventory(), prove_guards() and accept() read candidate_checks-produced files (unit-inventory.xml, manifest.json, checks directories, unit-tests.log) by path convention and reuse its output layout. That contract is unstated, so a change to the checks component's artifact layout breaks delivery silently."
+      }
+    }
+  },
+  "master_sha256": "be833f93ec36ac5a39e43120a820bacaa82754cd7725f8822933ee95d92d2c73"
+}

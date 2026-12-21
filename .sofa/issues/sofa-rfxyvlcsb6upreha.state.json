@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-rfxyvlcsb6upreha",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T07:02:11Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5ed4e9a26a59aa0c6280c637019fd917b5eab19768f48c34501db00ca258bd7c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/implement.py:_validate_edit_preimages",
+        "finding_key": "edit-paths-secret-scan-gap"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/implement.py:_validate_edit_preimages",
+        "finding_key": "edit-paths-secret-scan-gap",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "A single edit contract has two implementations with different refusals; the credential scan is attached to one of them, so secret material can reach the repository through the other, and path-safety fixes must be applied to four separate predicates.",
+        "expected": "One edit primitive that validates preimages, refuses unsafe paths and refuses secret material, used by every writer (implement edits, guard mutations, conflict resolution, delivery.commit_edits), so no path into the repository can skip the gate.",
+        "evidence": "Recorded high-confidence duplication: apply_edits refuses overwrite via need(out[path] == new, ...) while _validate_edit_preimages raises ValueError(\"edit would overwrite existing file: \" + path); both count with files[path].count(old) and replace with .replace(old, new, 1); \"plus the SECRET check existing only in apply_edits\" (duplicated-code observation). delivery.commit_edits runs its own secret regex (gh[pousr]_[A-Za-z0-9]{16,}, [0-9a-f]{64}) as a third, independent variant.",
+        "sensor": "A parameterised test that drives a `gh[pousr]_[A-Za-z0-9]{16,}` blob and a '-----BEGIN ... PRIVATE KEY-----' blob through each edit entry point and asserts Refused, plus equivalent cases for '../x' and '.git/config' (python -m unittest tests.sofa.test_delivery -v and the implement edit tests).",
+        "suggested_change": "Extract a single apply_edits primitive (preimage validation + safe_path + SECRET scan) and have _validate_edit_preimages, guard mutation handling and commit_edits delegate to it; delete the duplicate path-safety predicates in favour of safe_path.",
+        "affected_paths": [
+          "src/sofa/implement.py",
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/implement.py:_validate_edit_preimages",
+        "expected": "One edit primitive that validates preimages, refuses unsafe paths and refuses secret material, used by every writer (implement edits, guard mutations, conflict resolution, delivery.commit_edits), so no path into the repository can skip the gate.",
+        "observed": "A single edit contract has two implementations with different refusals; the credential scan is attached to one of them, so secret material can reach the repository through the other, and path-safety fixes must be applied to four separate predicates.",
+        "command": "A parameterised test that drives a `gh[pousr]_[A-Za-z0-9]{16,}` blob and a '-----BEGIN ... PRIVATE KEY-----' blob through each edit entry point and asserts Refused, plus equivalent cases for '../x' and '.git/config' (python -m unittest tests.sofa.test_delivery -v and the implement edit tests).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "apply_edits and _validate_edit_preimages each implement the same edit semantics (empty `old` creates a file, refusal to overwrite a differing file, occurrence counting, single replacement) and the secret refusal exists only in apply_edits. Any caller or refactor that routes an edit through the preimage validator commits a credential-bearing blob into the worktree and the git history without a refusal. The same duplication affects path safety, which is re-expressed in safe_path, citation_paths, mutation_occurs and _validate_noop_block, so a hardening applied in one place is not inherited by the others."
+      }
+    }
+  },
+  "master_sha256": "ba9572fad8e5c20996e7bc39f72bb4250728e3cfdf88435d4d9da417b29f3c76"
+}

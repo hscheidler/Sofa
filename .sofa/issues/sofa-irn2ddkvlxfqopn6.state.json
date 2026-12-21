@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-irn2ddkvlxfqopn6",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:42:25Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "cf6dde810c9a7fa3a47c47a1eaf0d79899dd088fe35530409394534055069b7f"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:source_bodies, commit_edits, Delivery._advance, head_lines",
+        "finding_key": "packet-source-encoding-contract"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:source_bodies, commit_edits, Delivery._advance, head_lines",
+        "finding_key": "packet-source-encoding-contract",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Four near-identical blob readers with two encoding behaviours feed one conceptual packet field, and no test observes the packet's actual value types.",
+        "expected": "A single blob accessor with a declared return type used everywhere, so every packet source field is decoded text and an absent path is None rather than a git error.",
+        "evidence": "`subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", <blob>]).decode()` appears in source_bodies and inside commit_edits' `if path in current:` branch, while _advance's context[\"sources\"] comprehension and the `head_lines` closure use the same command without `.decode()`. tests/sofa/test_delivery_sources.py only asserts `source_bodies(repo, head, [TOUCHED])[TOUCHED] == HEAD_BODY` and pins the call site text `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; nothing asserts the type of context[\"sources\"] or head_lines output.",
+        "sensor": "New assertion in tests/sofa/test_delivery_sources.py that every value in the built packet's sources and base_sources satisfies isinstance(v, str) (and absent paths are None), plus grep showing one cat-file call site; python -m unittest tests.sofa.test_delivery_sources -v.",
+        "suggested_change": "Add a single blob_text()/path_text() helper that decodes once with a fixed encoding and returns None for missing blobs; route source_bodies, commit_edits, the context[\"sources\"] comprehension and head_lines through it.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_sources.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:source_bodies, commit_edits, Delivery._advance, head_lines",
+        "expected": "A single blob accessor with a declared return type used everywhere, so every packet source field is decoded text and an absent path is None rather than a git error.",
+        "observed": "Four near-identical blob readers with two encoding behaviours feed one conceptual packet field, and no test observes the packet's actual value types.",
+        "command": "New assertion in tests/sofa/test_delivery_sources.py that every value in the built packet's sources and base_sources satisfies isinstance(v, str) (and absent paths are None), plus grep showing one cat-file call site; python -m unittest tests.sofa.test_delivery_sources -v.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The review packet's sources and base_sources must carry file text at a pinned revision, but the blob-read recipe is duplicated and two copies omit .decode(), so the same file can reach the reviewer as str in base_sources and as bytes in sources. Consumers (prompt assembly, tests) have no documented type contract for these fields. Expected: one documented blob_text(tree, sha) helper returning decoded text (or None for an absent path), used by every packet field, with all packet source values guaranteed str."
+      }
+    }
+  },
+  "master_sha256": "acf75fdaea44bd46fc3a465fd1b5858c8f0cb79376a5c873b284d2e523a4bbb9"
+}

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-xcfidnlzjjbhckxy",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:59:54Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9d4179c120f2b1d8905f3ef4e8f09668b947917926239b420d91ca8f7a574c70"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:optional_edits / parse_scope_expansion",
+        "finding_key": "reply-field-shape-coercion"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:optional_edits / parse_scope_expansion",
+        "finding_key": "reply-field-shape-coercion",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Validation of the untrusted step output is split between a permissive normalizer and per-caller ad-hoc checks; a reply carrying `edits` as a bare string, or as objects missing path/old/new, is accepted at one site and refused (differently) at another.",
+        "expected": "Every step reply passes one boundary validator that raises Refused naming the offending field, step and shape; `edits` and `scope_expansion` are either an array of fully typed objects or the reply is rejected, with the same message from every caller.",
+        "evidence": "Smell observation: \"Both helpers accept three shapes for one model field \u2014 None, a string whose lowered form is in `_NOT_NEEDED`, or a list \u2014 and return a list only by convention. Every caller must remember the normalisation; a caller passing the raw reply value to `seq(...)` (as done with `seq(out[\\\"guards\\\"], ...)`) gets different error behaviour than through `optional_edits`.\"",
+        "sensor": "A table of malformed replies (`{\"edits\": \"none\"}`, `{\"edits\": {\"path\": \"a\", \"old\": \"\", \"new\": \"x\"}}`, `{\"edits\": [{\"path\": \"a\"}]}`) driven through validate/advance for the steps that read edits, asserting the identical Refused message for each rather than success at one site and failure at another.",
+        "suggested_change": "Make optional_edits/parse_scope_expansion strict per step: return a validated list or raise Refused with the field name, and call canonicalize_step_output/validate_model_output once at the advance boundary so no downstream site has to re-normalize.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/implement.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:optional_edits / parse_scope_expansion",
+        "expected": "Every step reply passes one boundary validator that raises Refused naming the offending field, step and shape; `edits` and `scope_expansion` are either an array of fully typed objects or the reply is rejected, with the same message from every caller.",
+        "observed": "Validation of the untrusted step output is split between a permissive normalizer and per-caller ad-hoc checks; a reply carrying `edits` as a bare string, or as objects missing path/old/new, is accepted at one site and refused (differently) at another.",
+        "command": "A table of malformed replies (`{\"edits\": \"none\"}`, `{\"edits\": {\"path\": \"a\", \"old\": \"\", \"new\": \"x\"}}`, `{\"edits\": [{\"path\": \"a\"}]}`) driven through validate/advance for the steps that read edits, asserting the identical Refused message for each rather than success at one site and failure at another.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Two reply fields, `edits` and `scope_expansion`, accept three different shapes (None, a sentinel string such as 'not needed', or a list) and are normalized only by convention. Callers that pass the raw reply value to the generic sequence helper get different error behaviour than callers that go through the normalizer, so the same malformed reply can be rejected on one step and silently coerced on another. The parsed shape then decides which files the commit path touches, which is exactly where a loosely typed reply is most damaging."
+      }
+    }
+  },
+  "master_sha256": "166f4769c5ecfc7d8b8044a0967d93357c09acc631e5ff83a3b63e230c31a1df"
+}

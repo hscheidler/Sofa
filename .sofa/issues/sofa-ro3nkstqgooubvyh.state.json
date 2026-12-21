@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-ro3nkstqgooubvyh",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:38:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "6584b40eb8852196da5e52550c4c24600b30c3c75de7cdc44ef6f4e6d2ff25a4"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery / ReviewResumeAfterKill evidence writes; json.loads(Path(\"fixture.json\").read_text())",
+        "finding_key": "conformance-evidence-in-cwd"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery / ReviewResumeAfterKill evidence writes; json.loads(Path(\"fixture.json\").read_text())",
+        "finding_key": "conformance-evidence-in-cwd",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "low",
+        "observed": "Cross-run shared mutable files in cwd, with the fixture loaded from an implicit location.",
+        "expected": "Per-test directories for evidence output and an explicit, test-owned fixture path.",
+        "evidence": "Fixed-name writes `Path(...).write_text(...)` for delivery-evidence.json and review-evidence.json; every test class loads `fixture.json` from the current directory although the file is not created by the test module.",
+        "sensor": "Run the two classes twice in parallel (or with a pre-seeded stale evidence file) and assert results are unchanged; after the change, assert the artifacts land under the case's TemporaryDirectory and no file is created in cwd.",
+        "suggested_change": "Pass root into the evidence writers and write under root (or a tempfile.mkdtemp per case); resolve fixture.json via a module-relative path.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery / ReviewResumeAfterKill evidence writes; json.loads(Path(\"fixture.json\").read_text())",
+        "expected": "Per-test directories for evidence output and an explicit, test-owned fixture path.",
+        "observed": "Cross-run shared mutable files in cwd, with the fixture loaded from an implicit location.",
+        "command": "Run the two classes twice in parallel (or with a pre-seeded stale evidence file) and assert results are unchanged; after the change, assert the artifacts land under the case's TemporaryDirectory and no file is created in cwd.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "CompiledDelivery writes delivery-evidence.json and ReviewResumeAfterKill writes review-evidence.json with Path(...).write_text(...) into whatever directory the suite is launched from, and all four classes read fixture.json from the current working directory. These names are shared across invocations: a parallel or repeated run silently overwrites another run's evidence (or another class's fixture), and the tests assume a writable, isolated cwd. Because the artifacts are inputs to later assertions, a clobbered file changes what the test observes. Expected: artifacts are written under the test's TemporaryDirectory (or a per-run unique directory) and fixture.json is resolved from a path the test itself derives, so runs cannot observe each other's state."
+      }
+    }
+  },
+  "master_sha256": "732e6d7f324420a42125fe9185cd2f6a21ffaceecfecd0917d7732df77ab830f"
+}

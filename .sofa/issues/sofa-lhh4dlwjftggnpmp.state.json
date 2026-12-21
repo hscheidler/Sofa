@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-lhh4dlwjftggnpmp",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T06:57:47Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a86de6288c083a0404d703d489927949871917579b384b2b018bd54119cee846"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/implement.py:_IMPLEMENT_STEPS",
+        "finding_key": "import-time-graph-parse"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/implement.py:_IMPLEMENT_STEPS",
+        "finding_key": "import-time-graph-parse",
+        "impact": "low",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Import-time work includes a profile file read plus graph split/validation; repeated in every process because workers are one-step, and it couples import success to a valid deployment profile.",
+        "expected": "One profile read and one graph parse per long-lived process/controller run, reused by workers; import of pure helpers does not require a profile on disk.",
+        "evidence": "`_IMPLEMENT_STEPS = _graph_steps(\"implement\")`, `ORDER = _IMPLEMENT_STEPS[:-1]`, `CURSORS = _IMPLEMENT_STEPS`, `MODEL = _model_steps(\"implement\")`, `VALIDATE_MODEL = _model_steps(\"validate-and-merge\")`, `VALIDATE_STEPS = frozenset(_graph_steps(\"validate-and-merge\"))` are all module-level calls; `_model_steps` docstring records that a bad profile surfaced as an import failure; `_profile()` itself is `@lru_cache`d only after the first import-time call.",
+        "sensor": "`python -X importtime -c 'import sofa.implement'` before/after, and a test that patches `sofa.profile.load_profile` with a counter while constructing two Workers and asserts a single load.",
+        "suggested_change": "Replace the import-time constants with an explicit `graphs()` accessor that caches its result, resolve the metadata in the controller and pass it into `Worker`, and keep `STEP_KEYS`-style static tables at module scope.",
+        "affected_paths": [
+          "src/sofa/implement.py",
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/implement.py:_IMPLEMENT_STEPS",
+        "expected": "One profile read and one graph parse per long-lived process/controller run, reused by workers; import of pure helpers does not require a profile on disk.",
+        "observed": "Import-time work includes a profile file read plus graph split/validation; repeated in every process because workers are one-step, and it couples import success to a valid deployment profile.",
+        "command": "`python -X importtime -c 'import sofa.implement'` before/after, and a test that patches `sofa.profile.load_profile` with a counter while constructing two Workers and asserts a single load.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`implement.py` resolves `_IMPLEMENT_STEPS`, `ORDER`, `CURSORS`, `MODEL`, `VALIDATE_MODEL` and `VALIDATE_STEPS` at import from the on-disk project profile, and `delivery.py` derives `SEVERITY_RANK` and carries `DELIVERY_CONTRACTS` at import. The module docstring states one worker runs one step, so every step process pays profile read + graph parsing + validation before any work \u2014 ~10 times per task. Resolve graph metadata once per controller run and pass it to workers (or make it an explicit loader call with a module-level cache), which also makes the pure helpers importable without a deployment profile."
+      }
+    }
+  },
+  "master_sha256": "6646a1ff032cee378fb8757512b22986a2ec6431d3e733648e1b1dc53a7b4f6b"
+}
