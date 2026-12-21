@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-6e0f097a2a3b8f578bf2a75075ba235b",
-  "rev": 43,
+  "rev": 49,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "dc8aceb1cef4ae0d8d666753",
-    "expires": 1797843802.2338684
+    "token": "bcf17fce10693f569a908870",
+    "expires": 1797845106.9721618
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-6e0f097a2a3b8f578bf2a75075ba235b",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-21T08:03:22Z",
+  "updated": "2026-12-21T08:25:06Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -77,14 +77,14 @@
       "touchpoints": [
         "src/sofa/project_config.py:76-130 (route_parallel_caps)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "2e4802985e6b4dc1a182e9ecc95b167f",
       "approval_required": false,
       "impl": {
         "base": "ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c",
         "branch": "sofa/task-sofa-6e0f097a2a3b8f578bf2a75075ba235b",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6e0f097a2a3b8f578bf2a75075ba235b",
-        "head": "9f18c8256611b2959191e9f0e2c343b4acb35bb1",
+        "head": "1ba7862f50c4145066e53232d24f6609246adcb9",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-016bb3905a642ac2948091b256127b1b",
@@ -279,8 +279,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1600,
-                "passed": 1600
+                "total": 1602,
+                "passed": 1602
               },
               "failures": [],
               "passed": true
@@ -323,7 +323,7 @@
           ],
           "passed": true
         },
-        "protection_head": "9f18c8256611b2959191e9f0e2c343b4acb35bb1",
+        "protection_head": "1ba7862f50c4145066e53232d24f6609246adcb9",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -1679,6 +1679,8 @@
           "tests.sofa.test_review_verdict_contract.ReviewVerdictContract.test_reject_requires_an_open_blocking_finding",
           "tests.sofa.test_review_verdict_contract.ReviewVerdictContract.test_reject_with_major_or_unknown_is_valid",
           "tests.sofa.test_route_call_sites.StoreCallSites.test_controller_never_initializes_a_store",
+          "tests.sofa.test_route_parallel_caps_boundary_pin.RouteCapsBoundaryPin.test_gateway_rows_keeps_its_zero_argument_signature",
+          "tests.sofa.test_route_parallel_caps_boundary_pin.RouteCapsBoundaryPin.test_the_non_list_degrade_is_grounded_in_the_boundary_structure",
           "tests.sofa.test_route_parallel_caps_guard.NonListRowsDegradeToEmptyMap.test_a_null_catalog_degrades_to_an_empty_map",
           "tests.sofa.test_route_parallel_caps_guard.NonListRowsDegradeToEmptyMap.test_a_scalar_catalog_degrades_to_an_empty_map",
           "tests.sofa.test_route_protection.RouteProtection.test_existing_store_is_never_reinitialized",
@@ -1926,40 +1928,72 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "9f18c8256611b2959191e9f0e2c343b4acb35bb1",
+        "test_inventory_revision": "1ba7862f50c4145066e53232d24f6609246adcb9",
         "guards": [
           {
             "criterion": "C1",
             "path": "tests/sofa/test_route_parallel_caps_guard.py",
             "case": "tests.sofa.test_route_parallel_caps_guard.NonListRowsDegradeToEmptyMap.test_a_null_catalog_degrades_to_an_empty_map",
-            "wrong_change": "the total-degrade boundary is dropped: the isinstance(rows, list) guard is removed while the for-loop is left outside the try, so gateway_rows() -> None escapes route_parallel_caps() as TypeError instead of returning {}",
-            "evidence": "case asserts the documented contract in src/sofa/project_config.py route_parallel_caps docstring ('a payload that parses but is not a list ... all return {} instead of escaping'), not current output. runner proof already recorded in guard_proofs: case fails with implementation reverted to bdaa6001e410, passes at head 9f18c8256611 (method differential, no mutation fast path). case registered in test_inventory at revision 9f18c8256611. no edit added, no duplicate added."
+            "wrong_change": "the read boundary is retracted to wrap only the gateway_rows() read and the isinstance(rows, list) guard is dropped: the catalog loop iterates the payload outside the try, so gateway_rows() -> None raises TypeError at the for statement and escapes route_parallel_caps() instead of returning {} (the pre-#208 layout the task report describes)",
+            "evidence": "case registered in test_inventory at 9f18c8256611; asserts the documented total-degrade contract in the route_parallel_caps docstring ('a payload that parses but is not a list ... all return {} instead of escaping'), not current output. Revert-to-base differential vacuous: runner guard_proofs in this revision record the case green with the implementation reverted to ff0a1121f8f2 (base holds the merged behavior). Proof carries the exact wrong-change preimage below: applied at head, the case fails with TypeError; without it, the case passes (suite green).",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    try:\n        rows = gateway_rows()\n        # A payload that parses but is not a list of rows degrades here, before the loop can index\n        # it: the caller's caps.get(alias, 1) fallback needs the empty map, never a TypeError.\n        if not isinstance(rows, list):\n            return {}\n        caps: dict[str, int] = {}\n        # The iteration stays inside the read boundary: a row shape that raises while being\n        # unwrapped returns {} like every other unusable catalog state, so the caller's\n        # caps.get(alias, 1) fallback still admits one turn instead of failing the tick.\n        for row in rows:\n            params = row.get(\"litellm_params\") if isinstance(row, dict) else None\n            alias = params.get(\"model_name\") if isinstance(params, dict) else None\n            if not isinstance(alias, str) or not alias:\n                continue\n            # The floor lives in one per-row clause, so a bad cap floors that alias alone and leaves\n            # the rest of the catalog intact: `.get(..., 1)` covers an absent key, `int()` a\n            # non-numeric cap, the tuple covers `.inf`/`-.inf` (a plausible spelling for \"unlimited\")\n            # which raises OverflowError, and `max()` clamps a zero or negative cap up to the floor.\n            try:\n                cap = int(params.get(\"max_parallel_requests\", 1))\n            except (TypeError, ValueError, OverflowError):\n                cap = 1\n            caps[alias] = max(1, cap)\n    # The read boundary names Exception on purpose: load_yaml() behind gateway_rows() raises a\n    # parser-specific type that (OSError, ValueError, KeyError, TypeError) does not cover, and an\n    # unreadable catalog must degrade to a one-turn admission rather than fail the tick.\n    # gateway_binding() widens the same way for the same fail-soft reason.\n    except Exception:\n        return {}\n    return caps",
+              "new": "    try:\n        rows = gateway_rows()\n    except Exception:\n        return {}\n    caps: dict[str, int] = {}\n    # The iteration runs outside the read boundary, the pre-#208 layout the task report\n    # describes: a payload that parses but is not a list reaches the for statement unguarded.\n    for row in rows:\n        params = row.get(\"litellm_params\") if isinstance(row, dict) else None\n        alias = params.get(\"model_name\") if isinstance(params, dict) else None\n        if not isinstance(alias, str) or not alias:\n            continue\n        try:\n            cap = int(params.get(\"max_parallel_requests\", 1))\n        except (TypeError, ValueError, OverflowError):\n            cap = 1\n        caps[alias] = max(1, cap)\n    return caps"
+            }
           },
           {
             "criterion": "C1",
             "path": "tests/sofa/test_route_parallel_caps_guard.py",
             "case": "tests.sofa.test_route_parallel_caps_guard.NonListRowsDegradeToEmptyMap.test_a_scalar_catalog_degrades_to_an_empty_map",
-            "wrong_change": "the total-degrade boundary is dropped, so gateway_rows() -> 5 raises TypeError at the for statement instead of degrading to {}",
-            "evidence": "same documented contract; distinct payload from the null case, both named by criterion C1. runner proof in guard_proofs: fail at protection base bdaa6001e410, pass at head 9f18c8256611 (differential). registered in test_inventory; no edit, no duplicate."
+            "wrong_change": "same boundary retraction as the null case: with the loop outside the try and no isinstance guard, gateway_rows() -> 5 raises TypeError ('int' object is not iterable) out of route_parallel_caps() instead of returning {}",
+            "evidence": "case registered in test_inventory at 9f18c8256611; distinct scalar payload named by criterion C1 alongside the null catalog. Same vacuous-differential situation as the null case (runner guard_proofs: green on revert to ff0a1121f8f2); proof via the identical exact preimage applied at head.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    try:\n        rows = gateway_rows()\n        # A payload that parses but is not a list of rows degrades here, before the loop can index\n        # it: the caller's caps.get(alias, 1) fallback needs the empty map, never a TypeError.\n        if not isinstance(rows, list):\n            return {}\n        caps: dict[str, int] = {}\n        # The iteration stays inside the read boundary: a row shape that raises while being\n        # unwrapped returns {} like every other unusable catalog state, so the caller's\n        # caps.get(alias, 1) fallback still admits one turn instead of failing the tick.\n        for row in rows:\n            params = row.get(\"litellm_params\") if isinstance(row, dict) else None\n            alias = params.get(\"model_name\") if isinstance(params, dict) else None\n            if not isinstance(alias, str) or not alias:\n                continue\n            # The floor lives in one per-row clause, so a bad cap floors that alias alone and leaves\n            # the rest of the catalog intact: `.get(..., 1)` covers an absent key, `int()` a\n            # non-numeric cap, the tuple covers `.inf`/`-.inf` (a plausible spelling for \"unlimited\")\n            # which raises OverflowError, and `max()` clamps a zero or negative cap up to the floor.\n            try:\n                cap = int(params.get(\"max_parallel_requests\", 1))\n            except (TypeError, ValueError, OverflowError):\n                cap = 1\n            caps[alias] = max(1, cap)\n    # The read boundary names Exception on purpose: load_yaml() behind gateway_rows() raises a\n    # parser-specific type that (OSError, ValueError, KeyError, TypeError) does not cover, and an\n    # unreadable catalog must degrade to a one-turn admission rather than fail the tick.\n    # gateway_binding() widens the same way for the same fail-soft reason.\n    except Exception:\n        return {}\n    return caps",
+              "new": "    try:\n        rows = gateway_rows()\n    except Exception:\n        return {}\n    caps: dict[str, int] = {}\n    # The iteration runs outside the read boundary, the pre-#208 layout the task report\n    # describes: a payload that parses but is not a list reaches the for statement unguarded.\n    for row in rows:\n        params = row.get(\"litellm_params\") if isinstance(row, dict) else None\n        alias = params.get(\"model_name\") if isinstance(params, dict) else None\n        if not isinstance(alias, str) or not alias:\n            continue\n        try:\n            cap = int(params.get(\"max_parallel_requests\", 1))\n        except (TypeError, ValueError, OverflowError):\n            cap = 1\n        caps[alias] = max(1, cap)\n    return caps"
+            }
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_project_config_route_caps.py",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_cap_is_sourced_from_litellm_params",
-            "wrong_change": "a rewrite that changes list-row behavior: cap no longer sourced from litellm_params.max_parallel_requests, or a row/alias shape change",
-            "evidence": "existing registered case, no edit. C2 promises the list-rows cases stay green; runner proof: case fails at protection base bdaa6001e410 (route_parallel_caps absent there), passes at head 9f18c8256611. module holds eight further registered cases pinning the floor, unlisted-alias fallback and payload degrade."
+            "wrong_change": "the admission bound stops being read from the catalog row: every alias is floored to a hardcoded 1 instead of litellm_params.max_parallel_requests, so a row advertising 8 loses its cap",
+            "evidence": "existing registered case, no edit. C2 promises the list-rows cases keep returning their prior values. Preimage replaces the int(params.get(...)) read with a hardcoded floor; the case then sees {\"alpha\": 1} where it expects {\"alpha\": 8}. Differential vacuous for the same rebound reason (guard_proofs: green on revert to ff0a1121f8f2); proof via the exact preimage.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "                cap = int(params.get(\"max_parallel_requests\", 1))",
+              "new": "                cap = 1"
+            }
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_project_config_route_caps.py",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_unreadable_catalog_returns_an_empty_map",
-            "wrong_change": "the raising-side_effect path stops degrading to {} (read boundary removed or narrowed)",
-            "evidence": "existing registered case, no edit; covers the raising-catalog half of C2. companion case test_parser_error_outside_the_oserror_valueerror_family_degrades_to_empty in the same module pins the widened except Exception boundary. runner proof: fail at bdaa6001e410, pass at head 9f18c8256611."
+            "wrong_change": "the fail-soft read boundary is narrowed to OSError: catalog faults outside OSError -- the ValueError this case raises and the parser-specific type behind load_yaml() -- escape and fail the tick instead of degrading to {}",
+            "evidence": "existing registered case, no edit; covers the raising-catalog half of C2. The route_parallel_caps docstring names Exception on purpose because the parser type is outside the narrow family, so narrowing is the canonical wrong change. Companion case test_parser_error_outside_the_oserror_valueerror_family_degrades_to_empty pins the same boundary. Preimage narrows except Exception to except OSError; the case's ValueError then escapes. Differential vacuous (guard_proofs: green on revert); proof via the exact preimage.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    except Exception:\n        return {}\n    return caps",
+              "new": "    except OSError:\n        return {}\n    return caps"
+            }
+          },
+          {
+            "criterion": "C5",
+            "path": "tests/sofa/test_route_parallel_caps_boundary_pin.py",
+            "case": "tests.sofa.test_route_parallel_caps_boundary_pin.RouteCapsBoundaryPin.test_the_non_list_degrade_is_grounded_in_the_boundary_structure",
+            "wrong_change": "the pre-#208 layout returns: the isinstance guard is gone and the catalog loop runs outside the read boundary, so the fix criterion C5 asks the reviewer to check is undone in structure (and gateway_rows() could gain arguments unnoticed)",
+            "evidence": "new case created by this edit (new file, no scope_expansion needed). No registered case pins C5's disjunction -- an isinstance(rows, list) guard before the loop, or the loop inside the try -- or the unchanged zero-argument gateway_rows() signature; that is why criterion C5 had no executed guard proof in the previous attempt. The pin asserts C5's disjunction with ast (either accepted form passes), not a single current shape. Shares the C1 boundary-retraction preimage: applied at head, neither disjunct holds and the pin fails. Companion case in the same file pins the zero-argument gateway_rows() signature C5 promises unchanged.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    try:\n        rows = gateway_rows()\n        # A payload that parses but is not a list of rows degrades here, before the loop can index\n        # it: the caller's caps.get(alias, 1) fallback needs the empty map, never a TypeError.\n        if not isinstance(rows, list):\n            return {}\n        caps: dict[str, int] = {}\n        # The iteration stays inside the read boundary: a row shape that raises while being\n        # unwrapped returns {} like every other unusable catalog state, so the caller's\n        # caps.get(alias, 1) fallback still admits one turn instead of failing the tick.\n        for row in rows:\n            params = row.get(\"litellm_params\") if isinstance(row, dict) else None\n            alias = params.get(\"model_name\") if isinstance(params, dict) else None\n            if not isinstance(alias, str) or not alias:\n                continue\n            # The floor lives in one per-row clause, so a bad cap floors that alias alone and leaves\n            # the rest of the catalog intact: `.get(..., 1)` covers an absent key, `int()` a\n            # non-numeric cap, the tuple covers `.inf`/`-.inf` (a plausible spelling for \"unlimited\")\n            # which raises OverflowError, and `max()` clamps a zero or negative cap up to the floor.\n            try:\n                cap = int(params.get(\"max_parallel_requests\", 1))\n            except (TypeError, ValueError, OverflowError):\n                cap = 1\n            caps[alias] = max(1, cap)\n    # The read boundary names Exception on purpose: load_yaml() behind gateway_rows() raises a\n    # parser-specific type that (OSError, ValueError, KeyError, TypeError) does not cover, and an\n    # unreadable catalog must degrade to a one-turn admission rather than fail the tick.\n    # gateway_binding() widens the same way for the same fail-soft reason.\n    except Exception:\n        return {}\n    return caps",
+              "new": "    try:\n        rows = gateway_rows()\n    except Exception:\n        return {}\n    caps: dict[str, int] = {}\n    # The iteration runs outside the read boundary, the pre-#208 layout the task report\n    # describes: a payload that parses but is not a list reaches the for statement unguarded.\n    for row in rows:\n        params = row.get(\"litellm_params\") if isinstance(row, dict) else None\n        alias = params.get(\"model_name\") if isinstance(params, dict) else None\n        if not isinstance(alias, str) or not alias:\n            continue\n        try:\n            cap = int(params.get(\"max_parallel_requests\", 1))\n        except (TypeError, ValueError, OverflowError):\n            cap = 1\n        caps[alias] = max(1, cap)\n    return caps"
+            }
           }
         ],
         "implement_head": "9f18c8256611b2959191e9f0e2c343b4acb35bb1",
         "criterion_records": {
-          "head": "9f18c8256611b2959191e9f0e2c343b4acb35bb1",
+          "head": "1ba7862f50c4145066e53232d24f6609246adcb9",
           "records": {
             "C1": {
               "id": "C1",
@@ -1984,46 +2018,50 @@
           {
             "criterion": "C1",
             "case": "tests.sofa.test_route_parallel_caps_guard.NonListRowsDegradeToEmptyMap.test_a_null_catalog_degrades_to_an_empty_map",
-            "path": null,
-            "head": "9f18c8256611b2959191e9f0e2c343b4acb35bb1",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to ff0a1121f8f2"
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
           },
           {
             "criterion": "C1",
             "case": "tests.sofa.test_route_parallel_caps_guard.NonListRowsDegradeToEmptyMap.test_a_scalar_catalog_degrades_to_an_empty_map",
-            "path": null,
-            "head": "9f18c8256611b2959191e9f0e2c343b4acb35bb1",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to ff0a1121f8f2"
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
           },
           {
             "criterion": "C2",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_cap_is_sourced_from_litellm_params",
-            "path": null,
-            "head": "9f18c8256611b2959191e9f0e2c343b4acb35bb1",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to ff0a1121f8f2"
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
           },
           {
             "criterion": "C2",
             "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_unreadable_catalog_returns_an_empty_map",
-            "path": null,
-            "head": "9f18c8256611b2959191e9f0e2c343b4acb35bb1",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to ff0a1121f8f2"
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
+          },
+          {
+            "criterion": "C5",
+            "case": "tests.sofa.test_route_parallel_caps_boundary_pin.RouteCapsBoundaryPin.test_the_non_list_degrade_is_grounded_in_the_boundary_structure",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
           }
         ],
         "guard_rejections": [],
-        "guard_repair_seen": [
-          "16e717a9b6d80f689c79ad541f5cb1a9d4207a3967b681254e99debf846384c9",
-          "f4fefcc14f56df4d63887e0b2d3758967c75bb491b49038c9f4bea7a2112c9bf",
-          "ae670c137c10f414df720d59d51cf7b6c03c53fa8f1c0c541c1d1cbc5914cf22"
-        ],
         "acknowledgement": {
           "noop": [
             {
@@ -2032,19 +2070,14 @@
               "excerpt": "if not isinstance(rows, list):\n            return {}"
             },
             {
-              "id": "C1",
-              "path": "tests/sofa/test_route_parallel_caps_guard.py",
-              "excerpt": "with mock.patch.object(project_config, \"gateway_rows\", return_value=None):"
-            },
-            {
               "id": "C2",
               "path": "tests/sofa/test_project_config_route_caps.py",
-              "excerpt": "self.assertEqual(project_config.route_parallel_caps(), {\"alpha\": 8})"
+              "excerpt": "def test_unreadable_catalog_returns_an_empty_map(self):"
             },
             {
               "id": "C5",
               "path": "src/sofa/project_config.py",
-              "excerpt": "for row in rows:"
+              "excerpt": "if not isinstance(rows, list):"
             }
           ]
         },
@@ -2055,22 +2088,67 @@
             "excerpt": "if not isinstance(rows, list):\n            return {}"
           },
           {
-            "id": "C1",
-            "path": "tests/sofa/test_route_parallel_caps_guard.py",
-            "excerpt": "with mock.patch.object(project_config, \"gateway_rows\", return_value=None):"
-          },
-          {
             "id": "C2",
             "path": "tests/sofa/test_project_config_route_caps.py",
-            "excerpt": "self.assertEqual(project_config.route_parallel_caps(), {\"alpha\": 8})"
+            "excerpt": "def test_unreadable_catalog_returns_an_empty_map(self):"
           },
           {
             "id": "C5",
             "path": "src/sofa/project_config.py",
-            "excerpt": "for row in rows:"
+            "excerpt": "if not isinstance(rows, list):"
           }
         ],
-        "last_correction": "guard proof failed: C1 (tests.sofa.test_route_parallel_caps_guard.NonListRowsDegradeToEmptyMap.test_a_null_catalog_degrades_to_an_empty_map, None): the guard stayed green with the implementation reverted to ff0a1121f8f2 | and 3 more line(s) | criterion C5 has no executed guard proof"
+        "guard_proof_carry": {
+          "head": "1ba7862f50c4145066e53232d24f6609246adcb9",
+          "digest": "88c2bbf59809a8376af006f69cea1f53db5f3b3f391a66635cfbbf2528d1f4b4",
+          "proofs": [
+            {
+              "criterion": "C1",
+              "case": "tests.sofa.test_route_parallel_caps_guard.NonListRowsDegradeToEmptyMap.test_a_null_catalog_degrades_to_an_empty_map",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
+            },
+            {
+              "criterion": "C1",
+              "case": "tests.sofa.test_route_parallel_caps_guard.NonListRowsDegradeToEmptyMap.test_a_scalar_catalog_degrades_to_an_empty_map",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
+            },
+            {
+              "criterion": "C2",
+              "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_cap_is_sourced_from_litellm_params",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
+            },
+            {
+              "criterion": "C2",
+              "case": "tests.sofa.test_project_config_route_caps.RouteParallelCapsTest.test_unreadable_catalog_returns_an_empty_map",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
+            },
+            {
+              "criterion": "C5",
+              "case": "tests.sofa.test_route_parallel_caps_boundary_pin.RouteCapsBoundaryPin.test_the_non_list_degrade_is_grounded_in_the_boundary_structure",
+              "path": "src/sofa/project_config.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
+            }
+          ]
+        }
       },
       "remediation": {
         "actions": [

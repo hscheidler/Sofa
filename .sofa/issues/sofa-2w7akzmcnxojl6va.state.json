@@ -1,19 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-2w7akzmcnxojl6va",
-  "rev": 3,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "999e45f9ba90df2097295c2d",
-    "expires": 1797844112.561401
+    "token": "b0b56e83397f174969baa10e",
+    "expires": 1797844529.5385761
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T08:08:32Z",
+  "updated": "2026-12-21T08:16:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,8 +70,17 @@
       "duplicate_sources": {
         "sofa-r4hl5cgvqczrflrz": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept\nObserved: Two components own one persistence schema: the ledger owns the database, delivery owns the deliveries table and run/pool queries.\nExpected: Delivery talks to a ledger API (e.g. deliveries(item), pool_paused(), active_run_pin(...), record_delivery(...)) and never embeds SQL or reaches into run-pin internals.\nEvidence: Delivery.__init__ runs \"CREATE TABLE IF NOT EXISTS deliveries(...)\"; claim reads \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\"; accept reads \"SELECT * FROM deliveries WHERE item=?\"; accept also mutates the ref directly with git(repo, \"update-ref\", REF, head, base). Delivery.model() also queries runs via json_extract(pin,'$.delivery_key') and inspects run states.\nSuggested change: Move deliveries-table DDL and the pool/run queries behind named Ledger methods, and have Delivery call them; keep ref update in a candidate_checks/repo helper rather than in accept().\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: grep -n 'CREATE TABLE\\|FROM deliveries\\|FROM pool\\|FROM runs' src/sofa/delivery.py; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery\nAffected paths: src/sofa/delivery.py, src/diwan/__init__.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery creates and queries the ledger's deliveries/pool/runs tables directly instead of using a ledger interface, so the storage schema for deliveries, pool pauses and run state spans both components with no contract between them. A schema change in the ledger silently breaks delivery.\nFinding key: delivery-ledger-sql-coupling",
         "sofa-eccpvkgqwkk3h2e5": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept\nObserved: delivery issues SQL against ledger-owned tables and mutates the experiment ref directly, with no ledger/candidate-checks API between them.\nExpected: Delivery should ask the ledger/claim/ref owner to create/read rows and move the ref, so schema and ref invariants live in one component.\nEvidence: Recorded observation: Delivery.__init__ runs \"CREATE TABLE IF NOT EXISTS deliveries(...)\"; claim reads \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\"; accept reads \"SELECT * FROM deliveries WHERE item=?\" and calls git(repo, \"update-ref\", REF, head, base).\nSuggested change: Move delivery-table creation/read/write and claim/ref checks behind ledger and candidate_checks methods, then make Delivery depend on those methods rather than raw SQL and git update-ref.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: rg 'CREATE TABLE|SELECT .* FROM (pool|runs|deliveries)|update-ref' src/sofa/delivery.py; add a delivery test with a fake ledger/store that fails if delivery executes raw SQL or calls git update-ref directly.\nAffected paths: src/sofa/delivery.py, src/diwan/__init__.py, src/sofa/candidate_checks.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery's admission/claim/accept paths own ledger-table schema and repository refs instead of using the ledger and candidate-checks interfaces. A schema or ref-policy change in those components can silently break delivery or allow an unchecked ref move.\nFinding key: delivery-raw-sql-ref"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "- Confirmed at /source: src/sofa/delivery.py:544 `CREATE TABLE IF NOT EXISTS deliveries(...)` inside Delivery init path.\n- src/sofa/delivery.py:560 `SELECT paused FROM pool`; :562 `SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')`; :608/:610 `json_extract(pin,'$.delivery_key')` on runs; :766 `SELECT * FROM deliveries WHERE item=?`; :794 pool paused read again.\n- src/sofa/delivery.py:778 `git(repo, \"update-ref\", REF, head, base)`; REF and git imported from src/sofa/candidate_checks (delivery.py:15), candidate_checks has no ref-update helper for this path (its own update-ref is pinned branch in offline_catch).\n- diwan imports in delivery.py:18 limited to `CorrectionLimit, PROJECT_ACTOR, Refused, encode`; no ledger table/ref API used.\n- src/diwan/__init__.py owns pool/runs/requests/corrections/events DDL (:92-:102) and already reads deliveries at :659 `SELECT item,base,head FROM deliveries WHERE state='accepted'`, guarded by sqlite_master check :660 \u2014 schema truly spans both components, matching reporter.\n- Reporter's `_claim` name not found verbatim; the quoted SQL exists, symbol naming stale only. No ledger method named ensure_delivery/delivery_row/set_ref exists in src/diwan/__init__.py symbol list.\n- Tests present: tests/sofa/test_delivery_pin_actor.py plus five other delivery test files; not executed.\n- Class refactoring: behavior-preserving move of SQL and ref mutation behind declared operations; no contract break observed. Disposition assessed: code facts support the stated scope; unknown remains whether ref-update belongs in candidate_checks or a new diwan/repo helper \u2014 that is assessment/design choice, not missing evidence.",
+      "step_runs": [
+        "dad78acb71234c368404d8c352e3149e"
+      ],
+      "last_step_run": "4d4d8f64ead14aaabc2314f5d8c3f30d",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "c09548cf4cea83eafc3ee93c168f008bdc506d2cf0e74593a57a4998f51148d0"
+  "master_sha256": "c09548cf4cea83eafc3ee93c168f008bdc506d2cf0e74593a57a4998f51148d0",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
 }

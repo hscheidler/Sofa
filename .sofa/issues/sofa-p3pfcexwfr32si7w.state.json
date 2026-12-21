@@ -1,19 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-p3pfcexwfr32si7w",
-  "rev": 3,
+  "rev": 10,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3d60e2071b9ea3d2236fa58e",
-    "expires": 1797844171.2390156
+    "token": "32d40b354e87af192a295c29",
+    "expires": 1797845159.4007225
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:3"
   ],
-  "updated": "2026-12-21T08:09:31Z",
+  "updated": "2026-12-21T08:25:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,8 +68,10 @@
       },
       "duplicate_sources": {
         "sofa-elfa6zgspqub3d7p": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:freeze_delivery, Delivery._advance, DELIVERY_CONTRACTS\nObserved: Behavior is selected by repeated string equality and unknown steps default to implement.\nExpected: One explicit step-to-process/dispatch mapping, with an unknown step refused by name.\nEvidence: Recorded observation: freeze_delivery uses `process=(\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\")`; _advance has `if step == \"related-tasks\"`, `elif step == \"protect-tests\"`, `elif step == \"implement\"`; the same vocabulary is in DELIVERY_CONTRACTS.\nSuggested change: Replace the scattered conditionals with one step-to-process mapping and one dispatch table, and raise Refused on an unmapped step.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Call freeze_delivery with an unknown step like \"not-a-step\" and assert Refused; currently it returns \"implement\". Run after adding the map.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nfreeze_delivery maps a step to a process with nested conditionals and falls back to \"implement\" for any step not in the two explicit sets. _advance separately branches on step names, and DELIVERY_CONTRACTS is another copy of the vocabulary. A new or misspelled step is silently mis-routed instead of refused.\nFinding key: step-dispatch-default"
-      }
+      },
+      "research_carry": "- `cd /source && grep -n \"DELIVERY_CONTRACTS\" src/sofa/delivery.py | head; echo ---; grep -n \"step ==\" src/sofa/delivery.py | head -30; echo ---; grep -n \"freeze_delivery\" src/sofa/delivery.py | head` -> 25:DELIVERY_CONTRACTS = { 126: for step in DELIVERY_CONTRACTS: --- 129: else \"internal-defect\" if step == \"reproduce\" else \"implement\"), 809: if step == \"closed-successful\": 859: if step == \"related-tasks\": 865: elif step == \"protect-tests\": 925: elif step == \"implement\": 951: elif step == \"check-build\": 972: elif step == \"verify-done\": 996: elif step == \"verify-quality\": 1005: elif step == \"revie\n- `cd /source && grep -n \"STEP_KEYS\\|MODEL =\\|VERIFY =\\|_model_steps\\|_graph_steps\\|ORDER\\|CURSORS\" src/sofa/implement.py | head -20; echo ---; grep -n \"Refused\\|validate\" src/sofa/promote.py | head -20; echo ---; ls tests/sofa/ | grep -i \"deliver\\|promote\"` -> 44:VERIFY = frozenset({\"reproduce\", \"protect-tests\", \"verify-done\", \"verify-quality\", \"adversarial-review\", 58:def _graph_steps(process_name: str) -> tuple[str, ...]: 71:def _model_steps(process_name: str) -> frozenset[str]: 84: graph = _graph_steps(process_name) 92:_IMPLEMENT_STEPS = _graph_steps(\"implement\") 93:ORDER = _IMPLEMENT_STEPS[:-1] 94:CURSORS = _IMPLEMENT_STEPS 95:MODEL = _model_steps(\"\n- `cd /source && sed -n '120,135p' src/sofa/delivery.py; echo ---; sed -n '800,815p' src/sofa/delivery.py; echo ---; sed -n '1069,1120p' src/sofa/delivery.py | grep -n \"else\\|Refused\\|raise\\|return\" | head -20` -> def freeze_delivery(settings, capacity, *, owner, local_models=()): \"\"\"Additional operator-owned local deployments, never hosted aliases or paid fallback.\"\"\" from .runner import freeze bundles = {} for step in DELIVERY_CONTRACTS: b = freeze(settings, capacity, process=(\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduc\n- `cd /source && grep -n \"unknown delivery step\" src/sofa/delivery.py; grep -c \"step ==\" src/sofa/delivery.py; sed -n '25,45p' src/sofa/delivery.py` -> 1079: raise ValueError(\"unknown delivery step: \" + step) 11 DELIVERY_CONTRACTS = { \"related-tasks\": \"Return related (task IDs from supplied relationships) and evidence.\", \"risk-audit\": \"Audit the actual revision-bound change against the classified risk and select the review \" \"perspective subset that suffices to approve it. Return change_risk (low/medium/high/extreme; \" \"never below the classified"
     }
   },
-  "master_sha256": "bf94bd320fd73ad676ac021683dfa60204c10e92b19caaab86f025ff77384027"
+  "master_sha256": "bf94bd320fd73ad676ac021683dfa60204c10e92b19caaab86f025ff77384027",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged"
 }

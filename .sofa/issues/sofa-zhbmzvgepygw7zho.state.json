@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-zhbmzvgepygw7zho",
-  "rev": 1,
+  "rev": 5,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "92b46890d194dd8b773cfbcb",
+    "expires": 1797845000.9956398
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:42:42Z",
+  "updated": "2026-12-21T08:24:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,8 +67,17 @@
         "command": "New test asserting delivery's sev_rank/worsened and promote.severity_rank agree for every member of model_values.SEVERITIES (and for an unknown value), replacing local tuples; python -m unittest tests.sofa.test_delivery.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery's review aggregation, promote's escalation routing and model_values' canonical enums each define or re-derive severity ordering, so the same finding can rank differently depending on which module asks. Expected: model_values exports the single ordered severity/status vocabulary; delivery and promote consume it and never re-implement index math or fallbacks."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source checkout at f80fa52. promote.py defines `SEVERITY = (\"trivial\",\"minor\",\"major\",\"critical\",\"unknown\")` and `severity_rank(finding)` returning `SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)` (unknown ranks worst); delivery.py defines its own `SEVERITY` tuple plus `SEVERITY_RANK = {name: rank for rank, name in enumerate(SEVERITY[:-1])}` and `sev_rank` returning `SEVERITY_RANK.get(severity, -1)` (unknown ranks lowest), with `worsened(previous, findings)` comparing maxima; tests/sofa/test_delivery.py imports `sev_rank, worsened` from sofa.delivery and asserts `sev_rank(\"unknown\") == -1` and rank order over trivial/minor/major/critical. delivery.py also imports `finding_status` from sofa.promote (`from .promote import finding_status`), while `FINDING_STATUS = (\"open\",\"addressed\",\"follow-up\")` lives in promote.py. Reporter's claim of src/sofa/model_values.py:SEVERITIES/FINDING_STATUSES is stale: that file does not exist (grep over src/sofa found no canonical_enum/SEVERITIES); the vocabulary currently has two owners, promote.py and delivery.py. So the duplication is real but the shared target module named in the item is absent. Also note the two orderings encode deliberately different policies (promote escalates unknown as worst; delivery comment cites defect sofa-dde4e475 to rank unrated below all known severities), so consolidation must preserve both semantics \u2014 an implementation constraint, not a scope question.",
+      "step_runs": [
+        "f4fe03f4319a4807a4f62fa8ec0e9400"
+      ],
+      "last_step_run": "2ebfddf48e2b4832bd0beeb11eaee378",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "01a25bfa13fae57495ea3a7faab8b502f8545a344a417d5966ea3e47965be8d9"
+  "master_sha256": "01a25bfa13fae57495ea3a7faab8b502f8545a344a417d5966ea3e47965be8d9",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

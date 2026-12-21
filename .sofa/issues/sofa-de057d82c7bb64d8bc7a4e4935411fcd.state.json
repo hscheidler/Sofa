@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-de057d82c7bb64d8bc7a4e4935411fcd",
-  "rev": 12,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 13,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "51645e8c272e5a6337583f02",
     "expires": 1797844265.8697805
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-de057d82c7bb64d8bc7a4e4935411fcd",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T08:11:05Z",
+  "updated": "2026-12-21T08:13:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,22 +26,23 @@
       "base": "4a05826f0ef8bee8a2cc983f1d901fddfbca6106",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/controller.py:712-734 reports provider vs sofa only\nsrc/sofa/operator.py:117-122 checks soft<=hard, never pool equality\nsrc/diwan/__init__.py:598-604 pool held in sqlite, no binding column\ndedupe lists sofa-dh4ktp5errzwjqdy (fresh-init sizing) and sofa-co5m7v7pdqeqwmwv (rerun-no-resize test) as different scope",
+        "basis": "src/sofa/controller.py `reconcile_budget` already emits activity(\"budget.diverged\", ...) beside `sofa_remaining` (Ledger(...).remaining()[1]) called from the tick path; same shape fits one launch comparison. src/diwan/__init__.py `Ledger.remaining` reads SELECT soft,hard,period FROM pool; src/sofa/operator.py validates soft_limit_usd/hard_limit_usd with check(soft <= hard) only, never pool equality. Runner reproduction reports diagnostic gap 'No runtime signal: interrupted-init rerun exits 0' and sensor tests/sofa/test_project_config_pair_guard.py failing at head; divergence state exists, no signal names it. Reporter's cited controller lines confirmed in code.",
         "change_risk": "low",
-        "cost_band": "s",
+        "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "indirect",
         "likelihood": "once",
         "performance_only": false,
-        "priority": "normal",
-        "question": "",
+        "priority": "low",
+        "question": "Should the launch line also fire when the pool is absent (unreadable ledger), or stay silent as `sofa_remaining` does today?",
         "reversibility": "readily-reversible",
-        "rollback": "remove the launch comparison; one extra read disappears; no stored data touched",
+        "rollback": "Remove the launch comparison and activity emit; one extra pool read disappears; no stored data touched.",
         "scope_changes_cost": false,
         "severity": "minor",
-        "source_trust": "reported-only",
-        "value": "divergent spending authority becomes visible at the customer without a rerun"
+        "source_trust": "confirmed-in-code",
+        "value": "Launch-time line makes silent spending-authority divergence visible: enforced pool differs from approved binding pair. No rerun, no source read needed.",
+        "measurement": "none supplied in runner evidence"
       },
       "pool": "chufu",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
@@ -81,7 +82,7 @@
         "src/diwan/__init__.py",
         "tests/sofa/test_profile.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "810852d82cd24e64b4c3a49bbd772b9c",
       "approval_required": false,
       "source": {
@@ -121,9 +122,10 @@
       },
       "step_runs": [
         "b6c56714e4ae4950a43880e8023d57e3",
-        "0ccb1c7de4714f58ab9e1a7072803b61"
+        "0ccb1c7de4714f58ab9e1a7072803b61",
+        "e20290b0e93344808c02315283c85ea3"
       ],
-      "last_step_run": "345d257e15ac4177977fcafaec3c4c4e",
+      "last_step_run": "706ea06bc0d14b318b9f5d96d6b6fcfc",
       "grouped_tasks": [
         {
           "id": "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
@@ -203,7 +205,8 @@
           "sofa-7c9fe09bcd372e56bfda086183204d14"
         ],
         "run": "345d257e15ac4177977fcafaec3c4c4e"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "repo with .sofa/ledger.db pool (1,1) and state operator.json soft_limit_usd=20, hard_limit_usd=25; run the launch budget check -> one activity event `ledger.binding.mismatch` with pool_soft=1, pool_hard=1, binding_soft=20, binding_hard=25",

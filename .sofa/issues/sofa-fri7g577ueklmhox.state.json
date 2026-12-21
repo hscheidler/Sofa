@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-fri7g577ueklmhox",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "04c68b8a706da10d0fb89cc9",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T08:10:58Z",
+  "updated": "2026-12-21T08:14:06Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "d2bfe0f2f915cca2886baa439a284536a9e893de01a6b30233f322dfe0b7d77e"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -64,7 +66,15 @@
         "command": "Replace the ACCEPTS_RECORDS branching with fixed assertions: a reply with verdict \"pass\" on a criterion whose record is {status: executed, exit: 1} must be refused (raises Refused), a not-run record must leave the result unchanged, and a malformed report must raise Refused rather than KeyError; python -m unittest tests.sofa.test_delivery_records -v.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Callers of the verification gate cannot rely on a single error contract: some rejected verdicts return False, some raise Refused, and a malformed report can surface as KeyError. In addition the new records keyword defaults to absent, which restores the pre-change laxer result, so any call site that forgets it silently accepts a verdict an executed run contradicts. Expected: one documented failure mode (a structured verdict result, or always a typed refusal naming the offending criterion/field) and records required at every verification call site (or an explicitly named opt-out)."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 (git rev-parse confirms; git diff --stat f80fa52 HEAD on src/sofa/delivery.py, tests/sofa/test_delivery.py, tests/sofa/test_delivery_records.py is empty, so checkout equals item revision).\n\nReporter observations that hold:\n- src/sofa/delivery.py:476 review_result indexes r[\"change_risk\"], r[\"verdict\"], r[\"findings\"] after only `need(set(reports) == set(perspectives), ...)`. Malformed report dict -> KeyError, no shape validation. tests/sofa/test_delivery.py:63 `self.assertRaises((Refused, KeyError)): review_result({\"review-behavior\": {\"probability\": 1.0}}, [\"review-behavior\"])` bakes that in as legal.\n- Mixed failure mode in check_verification is real: shape faults raise Refused via need (src/sofa/planning.py:153 `def need(ok, message): if not ok: raise Refused(message)`), while a well-shaped verdict with a fail criterion returns False (delivery.py return expression `output[\"integrity\"] == \"sensors-intact\" and all(...)`).\n- tests/sofa/test_delivery_records.py:23 `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` and the branches at ~355-373 do assert per-branch results; docstring says \"the two-argument call keeps today's result\".\n\nReporter observations that do not hold as stated:\n- tests/sofa/test_delivery.py:51-53 is not a polarity flip: line 51 assertFalse is a fail verdict, line 53 Refused is a missing-criterion set mismatch. Both match the shipped implementation.\n- \"a call site forgets records\" is not current: all three production call sites pass it \u2014 src/sofa/implement.py:2794 `check_verification(out, criteria(m[\"done_criteria\"]), records=records)`, src/sofa/delivery.py:741 `records.get(\"records\")`, src/sofa/delivery.py:983 `check_verification(out, defined, records=records)`. delivery.py:977-979 converts a stale-head record map to None deliberately (\"so a stale cross-check never decides this revision\"), which a required-records signature would break or force an explicit opt-out.\n- `records=None` laxness is documented in the check_verification docstring (\"None means the caller holds no run records\"), so it is an intended contract, not an unnoticed defect.\n\nClass reasoning: requested outcome changes the observable contract \u2014 one typed refusal instead of bool/Refused split, Refused instead of KeyError, result object instead of bool, records mandatory. That is a capability/behavior change, so enhancement rather than refactoring; no test or doc states a contract the current code violates (test_delivery.py:63 sanctions the KeyError).\n\nNot run: no test execution, no git log/blame on the records change. Unknown whether an operator relies on the stale-head None conversion semantics.",
+      "step_runs": [
+        "f77a09e153764cd2a3d1f87f91efc1de"
+      ],
+      "last_step_run": "ee77539a028943c0a8d978ad83a5d763",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "b40adda708b8b850b175d84aebccb4db86762090f141ae7f5d1cbe709cd81ede"

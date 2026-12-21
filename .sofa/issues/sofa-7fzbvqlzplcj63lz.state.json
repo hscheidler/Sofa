@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-7fzbvqlzplcj63lz",
-  "rev": 3,
-  "status": "open",
-  "assignee": null,
+  "rev": 6,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1adc9e1e1db5120b31b58a42",
-    "expires": 1797843269.2838664
+    "token": "8e0a352520806f1a4a392952",
+    "expires": 1797844994.2219422
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-21T07:56:27Z",
+  "updated": "2026-12-21T08:23:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +69,48 @@
       "disposition": "assessed",
       "evidence": "Verified at rev f80fa52. src/sofa/delivery.py:216 apply_scope_expansion assigns m['touchpoints'], impl['scope_expansions'] (via m.setdefault('impl', {})) and d['inputs'] = digest(...) on caller-owned dicts; called at delivery.py:888 (protect-tests) and delivery.py:936 (implement). Delivery.correct mutates d['history'].append, d['history'][-1]['cap_source'], d.update(round=n, route=...) and pops verification/prediction/review/precheck/merge_check/approval_gate before persist(self.store, task). Delivery._advance mutates d['open_findings']=labelled(...), d['review']['findings']=labelled(...), and appends to d['history'] inside invoke()/check() before persist. No copy boundary: grep for 'copy(' / 'deepcopy' / 'atomic' in src/sofa/delivery.py returns nothing. Commit path is thin: persist() at src/sofa/planning.py:952 forwards metadata=item['metadata'] to Storage.update (src/sofa/storage.py:254), which shapes and calls tracker.update with guard={status, assignee}; so a guard refusal happens after in-place mutation. Existing RecordingStore (tests/sofa/test_delivery.py:66) only records update() args, never raises, so no test covers partial mutation. Reporter's claim of a race between two mutation sites is not evidenced here; the single-process sequential-mutation-before-persist fact is. Class: no behavior change intended, internal structure/quality only -> refactoring, not defect. Unknown: whether any caller retains the task dict and re-reads it after a refused persist (would upgrade to defect); whether implement.py:367 apply_scope_expansion is in scope too.",
       "step_runs": [
-        "3b534a4d24c646b09d2cf200189cf2b2"
+        "3b534a4d24c646b09d2cf200189cf2b2",
+        "db66f1f79a0040a3aa92f4d7ade6bcbf"
       ],
-      "last_step_run": "72928547695946b8bf8a263f14ef0dac",
+      "last_step_run": "fea4080040b44788af2d93d03d901d81",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool: 2 queries (\"Delivery mutates persisted nested task metadata in place instead of committing a transition atomically\"; \"apply_scope_expansion m['touchpoints'] d['inputs'] in-place mutation persist\"), 8 matches; full candidate list also in runner evidence (10 nearest-wording items). Verified at /source HEAD f80fa52: src/sofa/delivery.py:216 apply_scope_expansion writes `m['touchpoints']`, `impl['scope_expansions']`, `d['inputs'] = digest(...)` on caller-owned dicts; Delivery.correct writes d['history'].append(...), d['history'][-1]['cap_source'], d.update(round=n, route=...), pops verification/prediction/review/precheck/merge_check/approval_gate then persist; _advance (delivery.py:787) mutates d['open_findings'], d['review']['findings'], d['history'].append inside invoke()/check() before persist. src/sofa/planning.py:952 persist forwards `metadata=item['metadata']` to store.update with guard={status, assignee}: refusal happens after mutation. grep `copy\\|deepcopy\\|atomic` in delivery.py: no hit (only planning.py:337 comment, tests/sofa/test_delivery.py:27 deepcopy of a fixture). tests/sofa/test_delivery.py:66 RecordingStore.update only appends, never raises, so no partial-mutation test. No candidate is the same work: sofa-rlgsumslhxtx5iuz is repeated digest/labelled recomputation (performance, different fix); sofa-ssiwkzgerllfapyh and sofa-7z2igerxz53cautg are scope_expansion authorization (security gate, different fix); sofa-j6zxo2bet7hwtr4b is ledger-vs-metadata correction round reconciliation (different component boundary); sofa-dhynymvehitbmdrc is src/sofa/runner.py:_remember_research whole-metadata clobber (different file, different call site); sofa-cbomak2jsqnegu2z is ledger.get-then-cancel race; sofa-pkrwpljkvhy2r5u3 is public state accessor; sofa-oe2qy5fwxkry27a4 is constructor wiring; sofa-fprj3wd5b2grnt4b is local renaming; sofa-hwd4pfkibapwh32r is splitting _advance. Reporter's 'two mutation sites race' claim is unverified (single-process sequential only), but that does not make any candidate a duplicate.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-6l2hmw5eg7nrp7vo",
+          "sofa-6soail7ayfjkvuuh",
+          "sofa-7z2igerxz53cautg",
+          "sofa-c2syapaalam3r53s",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-dhynymvehitbmdrc",
+          "sofa-fprj3wd5b2grnt4b",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-k4nhlqzykaayiquv",
+          "sofa-oe2qy5fwxkry27a4",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-rfllymf7vvyjsagt",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-ssiwkzgerllfapyh",
+          "sofa-z3jmvabws5to4qsi"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:apply_scope_expansion, Delivery.correct, Delivery._advance",
+          "sensor": "Inject a store whose persist() raises and assert the task dict is unchanged after Delivery.correct/apply_scope_expansion (mirroring the RecordingStore in tests/sofa/test_delivery.py); a partial mutation surfaces as a diff on the task metadata.",
+          "expected": "State changes are applied to a working copy and published by a single guarded persist, so the task either holds the old state or the fully applied new one.",
+          "observed": "Persisted task state is edited by direct key assignment on shared dicts at several call sites, with no copy-and-commit boundary.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "apply_scope_expansion writes m['touchpoints'], impl['scope_expansions'] and d['inputs'] on the shared metadata dict, and correct()/_advance() mutate d['history'], d['round'], d['review']['findings'] and d['criterion_records'] the same way before persist(). Because the mutation happens on the live structure rather than a copy committed in one step, any refusal or exception between the first mutation and persist() leaves the in-memory task half-updated; a caller holding the dict (or a retry that re-reads it in the same process) then observes state the store never accepted, and two mutation sites can race on the same nested keys. Expected: each transition computes a new state and commits it through one guarded persist, so a failure changes nothing observable."
+        }
+      }
     }
   },
   "master_sha256": "17f396fb4e3e788512a0d5ff90a70ce13242a64c49ee48bbfae57939942b705f"

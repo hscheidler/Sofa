@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-428e3a921542c694df41f24d7c860025",
-  "rev": 102,
-  "status": "open",
-  "assignee": null,
+  "rev": 109,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d2c8c71d2fdd3beb6ecfbede",
-    "expires": 1797844017.5154855
+    "token": "39d51b8b1ebfd2da3ab42a74",
+    "expires": 1797845134.9252253
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-428e3a921542c694df41f24d7c860025",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.referee:11",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-21T08:07:24Z",
+  "updated": "2026-12-21T08:25:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +80,7 @@
         "src/sofa/implement.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "819269016c854dc0a92ccdd222e6227d",
       "approval_required": false,
       "impl": {
@@ -1354,9 +1354,74 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "C3-inventory-parity",
+            "path": "tests/sofa/test_implement.py",
+            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
+            "wrong_change": "the collector snippet requires SOFA_TREE_ROOT instead of falling back to its own cwd, so the C3 bare replay (env -u SOFA_TREE_ROOT, PYTHONPATH=src only) dies on KeyError and Worker.test_inventory reports an empty inventory as if it were parity",
+            "evidence": "case asserts the fallback os.environ.get('SOFA_TREE_ROOT') or os.getcwd() is present in src/sofa/implement.py Worker.test_inventory; removing the fallback makes the assertIn fail, so the case is red under the wrong change and green at head",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "os.environ.get('SOFA_TREE_ROOT') or os.getcwd()",
+              "new": "os.environ['SOFA_TREE_ROOT']"
+            }
+          },
+          {
+            "criterion": "C4-guard-in-tree-green",
+            "path": "tests/sofa/test_implement.py",
+            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
+            "wrong_change": "the collector respells top_level_dir '.' as the tree root ('tests'), so discovery imports tests/<pkg> as the package itself; collected ids shift and modules that import the project become _FailedTest placeholders, which turns the in-tree TestInventoryTests run (the C4 check) red",
+            "evidence": "existing in-tree case builds a temp tree and asserts tests.sofa.test_sample.SampleTests.test_f is collected with zero FailedTest ids; the mutation respells the ids the snippet subprocess returns, so this case fails its assertIn while the rest of the suite is unaffected",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "top_level_dir='.'",
+              "new": "top_level_dir='tests'"
+            }
+          },
+          {
+            "criterion": "C6-build-clean",
+            "path": "tests/sofa/test_implement.py",
+            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join",
+            "wrong_change": "the collector computes src with a Path/str slip (root / \"src\" on the str root) instead of a str join, so mypy reports an unsupported operand in src/sofa/implement.py and the configured types command stops exiting 0",
+            "evidence": "case asserts src = os.path.join(root, \"src\") is present in src/sofa/implement.py Worker.test_inventory; replacing it with the Path operator fails the assertIn (and at runtime raises TypeError outside the try block), so the case is red under the wrong change and green at head",
+            "mutation": {
+              "path": "src/sofa/implement.py",
+              "old": "src = os.path.join(root, \"src\")",
+              "new": "src = root / \"src\""
+            }
+          }
+        ],
         "implement_head": "b2dcf5d055bd5e6a3afe5fee4828ffc157c948e1",
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "C3-inventory-parity",
+            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64"
+          },
+          {
+            "criterion": "C4-guard-in-tree-green",
+            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64"
+          },
+          {
+            "criterion": "C6-build-clean",
+            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join",
+            "path": "src/sofa/implement.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64"
+          }
+        ],
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
@@ -1460,11 +1525,11 @@
         "test_inventory_revision": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64",
         "guard_proof_carry": {
           "head": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64",
-          "digest": "9cce2cfd346889ee45165827fc167eafcecf667500b54eb7f98cc996f0756c0c",
+          "digest": "dde023581b8bd30df0797c8af3a407781dda36357f0639c11c224b48fb461db4",
           "proofs": [
             {
               "criterion": "C3-inventory-parity",
-              "case": "test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
+              "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
               "path": "src/sofa/implement.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -1473,7 +1538,7 @@
             },
             {
               "criterion": "C4-guard-in-tree-green",
-              "case": "test_inventory_lists_real_cases_not_failed_placeholders",
+              "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
               "path": "src/sofa/implement.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -1482,7 +1547,7 @@
             },
             {
               "criterion": "C6-build-clean",
-              "case": "test_inventory_keeps_the_types_safe_str_src_join",
+              "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join",
               "path": "src/sofa/implement.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -1497,20 +1562,17 @@
             {
               "id": "C3-inventory-parity",
               "path": "src/sofa/implement.py",
-              "excerpt": "root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd())",
-              "line": 971
+              "excerpt": "os.environ.get('SOFA_TREE_ROOT') or os.getcwd()"
             },
             {
               "id": "C4-guard-in-tree-green",
               "path": "tests/sofa/test_implement.py",
-              "excerpt": "def test_inventory_lists_real_cases_not_failed_placeholders(self):",
-              "line": 137
+              "excerpt": "def test_inventory_lists_real_cases_not_failed_placeholders(self):"
             },
             {
               "id": "C6-build-clean",
-              "path": "src/sofa/implement.py",
-              "excerpt": "src = os.path.join(root, \"src\")",
-              "line": 991
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
             }
           ]
         },
@@ -1518,20 +1580,17 @@
           {
             "id": "C3-inventory-parity",
             "path": "src/sofa/implement.py",
-            "excerpt": "root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd())",
-            "line": 971
+            "excerpt": "os.environ.get('SOFA_TREE_ROOT') or os.getcwd()"
           },
           {
             "id": "C4-guard-in-tree-green",
             "path": "tests/sofa/test_implement.py",
-            "excerpt": "def test_inventory_lists_real_cases_not_failed_placeholders(self):",
-            "line": 137
+            "excerpt": "def test_inventory_lists_real_cases_not_failed_placeholders(self):"
           },
           {
             "id": "C6-build-clean",
-            "path": "src/sofa/implement.py",
-            "excerpt": "src = os.path.join(root, \"src\")",
-            "line": 991
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
           }
         ],
         "referee_questions": [
@@ -1552,12 +1611,6 @@
             "at": "2026-12-21T07:59:31Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Malformed criterion binding, not code failure. C3-inventory-parity check is multi-line heredoc: cd /source && env -u SOFA_TREE_ROOT PYTHONPATH=src python - <<'PY'. Runner executor runs single commands only. Record at head 9414fdfa: not-run, 'no shell command to run: check is empty or prose', no exit, no printed counts. Round-2 amendment kept heredoc shape, so executor limitation recurs. Code evidence green: head unit 1042/1042 exit 0, C4 module run 3/3 ok, C6 ruff+mypy exit 0, three mutation proofs pass. Bare-replay fallback implemented in src/sofa/implement.py Worker.test_inventory: os.environ.get('SOFA_TREE_ROOT') or os.getcwd(). Guard test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root pins it. Repair mechanical: same replay as one python -c line, lambda-based flatten, identical assertions (exit 0, zero FailedTest ids, tests.sofa.test_promote.* present).",
-          "instruction": "Adopt the replacement C3-inventory-parity criteria and rerun verify-done at head, executing the single-line cd /source && env -u SOFA_TREE_ROOT PYTHONPATH=src python -c replay and recording its exit code plus printed ids/FailedTest/test_promote counts as evidence.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64",
           "records": {
@@ -1573,7 +1626,7 @@
               "id": "C4-guard-in-tree-green",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v",
               "exit": 0,
-              "output": "test_inventory_keeps_the_types_safe_str_src_join (tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join) ... ok\ntest_inventory_lists_real_cases_not_failed_placeholders (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders) ... ok\ntest_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root (tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.038s\n\nOK\n",
+              "output": "test_inventory_keeps_the_types_safe_str_src_join (tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join) ... ok\ntest_inventory_lists_real_cases_not_failed_placeholders (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders) ... ok\ntest_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root (tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.069s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -1588,11 +1641,7 @@
               "reason": ""
             }
           }
-        },
-        "guard_repair_seen": [
-          "ad3feefd21e03fc3de646e79f82408c1552e93ec5c06cec3edaa81ab8819f8f4"
-        ],
-        "last_correction": "criterion C3-inventory-parity has no executed guard proof | criterion C4-guard-in-tree-green has no executed guard proof | criterion C6-build-clean has no executed guard proof"
+        }
       },
       "remediation": {
         "actions": [

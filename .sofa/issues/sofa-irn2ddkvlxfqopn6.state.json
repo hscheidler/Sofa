@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-irn2ddkvlxfqopn6",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4780a2f9224e8bfa291d2fdd",
+    "expires": 1797844714.9217741
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:42:25Z",
+  "updated": "2026-12-21T08:19:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "New assertion in tests/sofa/test_delivery_sources.py that every value in the built packet's sources and base_sources satisfies isinstance(v, str) (and absent paths are None), plus grep showing one cat-file call site; python -m unittest tests.sofa.test_delivery_sources -v.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The review packet's sources and base_sources must carry file text at a pinned revision, but the blob-read recipe is duplicated and two copies omit .decode(), so the same file can reach the reviewer as str in base_sources and as bytes in sources. Consumers (prompt assembly, tests) have no documented type contract for these fields. Expected: one documented blob_text(tree, sha) helper returning decoded text (or None for an absent path), used by every packet field, with all packet source values guaranteed str."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source rev f80fa52. Blob reads exist at four sites: src/sofa/delivery.py `source_bodies` (subprocess.check_output([...\"cat-file\",\"blob\",entry[1]]).decode()) and `commit_edits` `if path in current:` (same, .decode()); Delivery._advance `context[\"sources\"]` comprehension and the `head_lines` closure inside _advance use `git(tree, \"cat-file\", \"blob\", ...)`. Reporter's key claim refuted: `git` is imported from .candidate_checks (src/sofa/delivery.py:15) and src/sofa/candidate_checks.py `git()` returns `subprocess.check_output(...).decode().rstrip(\"\\n\")` \u2014 decoded str, not bytes. No bytes-vs-str split exists. Real duplication and real inconsistency stand: git() strips trailing newlines, source_bodies/commit_edits do not, so sources and base_sources can differ for the same file. tests/sofa/test_delivery_sources.py asserts only source_bodies equality plus `inspect.getsource(Delivery._advance)` pinning `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; no isinstance/None type assertion, confirming reporter's test-gap point. Not run: python -m unittest tests.sofa.test_delivery_sources.",
+      "step_runs": [
+        "7c5ec54a360442c088580cbde9990139"
+      ],
+      "last_step_run": "2fe1dd3f43974b359e92db74156412a0",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "acf75fdaea44bd46fc3a465fd1b5858c8f0cb79376a5c873b284d2e523a4bbb9"

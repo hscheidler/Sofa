@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-e524306954749bea791d98c02b34497e",
-  "rev": 9,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 13,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7b3d6370369e223eadb070eb",
-    "expires": 1797844185.8821683
+    "token": "8d568c7c5b237200cf24b569",
+    "expires": 1797844538.6995087
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e524306954749bea791d98c02b34497e",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T08:11:14Z",
+  "updated": "2026-12-21T08:17:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,22 +26,23 @@
       "base": "4a05826f0ef8bee8a2cc983f1d901fddfbca6106",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/project_config.py:478-484 one-direction guard, create before binding write\ndecision sofa-ewjmq22cebslq35g owner answer 2026-12-13: mirror refusal, delete-ledger-and-re-init recovery\nreproduction sensor red on head: test_refuses_ledger_without_operator_binding, tests.sofa.test_project_config_pair_guard",
+        "basis": "src/sofa/project_config.py:478-481 `if not db.exists():` with only one-direction guard `raise ValueError(\"operator binding exists but ledger is missing; restore it before running\")`, then `Ledger.create(db, 1, 1)`; no mirror branch for ledger-exists/binding-absent, so sizing block skipped and write_json(operator.json) proceeds from new answers. Only caller: src/sofa/project.py:227 `initialize_config(repo, args.workflow)`. No tests/sofa/test_project_config_pair_guard.py in checkout; grep for \"operator binding is missing\" in src and tests: no match. Runner reproduction: sensor red on head, `PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard -v` fails test_refuses_ledger_without_operator_binding. Owner decision sofa-ewjmq22cebslq35g: refuse, do not resize; recovery delete-ledger-and-re-init.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
-        "likelihood": "once",
+        "likelihood": "rare",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "revert the added guard block in src/sofa/project_config.py; no stored data or format changes; init rerun behaves as before",
+        "rollback": "Revert the added guard block in src/sofa/project_config.py:478-481; rerun path returns to prior silent behavior. No stored data, on-disk format or caller-visible API change; single caller src/sofa/project.py:227 unaffected.",
         "scope_changes_cost": false,
         "severity": "minor",
-        "source_trust": "reported-only",
-        "value": "next interrupted init names the unpaired state instead of silently pairing run-A pool with run-B answers"
+        "source_trust": "confirmed-in-code",
+        "value": "Rerun of interrupted init names the unpaired ledger/binding state instead of silently pairing run-A pool sizing with run-B answers.",
+        "measurement": "null"
       },
       "pool": "chufu",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
@@ -52,6 +53,41 @@
           "expected": "ValueError whose text contains `ledger exists but operator binding is missing`; no operator.json written",
           "id": "c1",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_operator_json_directory_binding.py",
+          "check": "Temp project with .sofa/ledger.db (pinned bytes) and state_dir/operator.json created as a directory; call project_config.initialize_config(repo, \"chufu\") with prompt patched as in tests/sofa/test_project_config_pair_guard.py ANSWERS, asserting prompt never records a call.",
+          "expected": "ValueError message contains str(private/\"operator.json\") and \"not a file\"; prompt list empty; ledger bytes unchanged; project.json absent.",
+          "id": "50df6f88-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_operator_json_directory_binding.py",
+          "check": "Same project without ledger.db but with state_dir/operator.json as a directory; call initialize_config(repo, \"chufu\").",
+          "expected": "Refusal names the binding path and \"not a file\"; ledger_path(repo) does not exist afterwards (no pool sized behind a bad binding); prompt list empty.",
+          "id": "50df6f88-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py",
+          "check": "Behavioural test: ledger present + operator.json directory, and no-ledger + operator.json directory; run initialize_config.",
+          "expected": "Both refusals treat directory as no binding; existing assertion substrings at :96,:116 still pass; no witness/alias fallback.",
+          "id": "02ef54cf-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py",
+          "check": "Source-text guard over src/sofa/project_config.py: all operator.json binding tests call one helper; none uses (private/\"operator.json\").exists().",
+          "expected": "Guard red on current code (three hand-rolled tests), green after helper routed through :448,:569,:574; pattern follows test_chufu_init_budget_guard.py:19.",
+          "id": "02ef54cf-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_guard.py",
+          "check": "Reuse path: .sofa/project.json with planner declared and operator.json a directory; call initialize_config(repo, None).",
+          "expected": "No reuse return; helper reports no binding, matching (private/\"operator.json\").is_file() at :448.",
+          "id": "02ef54cf-c3",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -60,8 +96,11 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/project_config.py",
+        "tests/sofa/test_project_config_pair_guard.py"
+      ],
+      "next_step": "define-done",
       "released_by": "810852d82cd24e64b4c3a49bbd772b9c",
       "approval_required": false,
       "source": {
@@ -105,9 +144,115 @@
         ]
       },
       "step_runs": [
-        "eee20c453b594bb3809601d7468a13c4"
+        "eee20c453b594bb3809601d7468a13c4",
+        "80d6c1951912442e82ef86f73112e16f",
+        "bb3c3b1c6ad04030a6ee823b1c9e2c63"
       ],
-      "last_step_run": "1a883506722d4264b19127e007e9e741"
+      "last_step_run": "128f5a9aecb14d88a82f54a551318be4",
+      "grouped_tasks": [
+        {
+          "id": "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "title": "Name the non-file operator binding in the ledger refusal",
+          "description": "Mechanism: error detection earlier + error reporting naming the fact.\nLocation: src/sofa/project_config.py:441-448, after private.mkdir, before prompt at :452 and before Ledger.create at :572.\nShows: binding path exists but is not a regular file (directory, fifo, dangling link).\nCost: one extra lstat per init; interactive path, negligible.\nWhy not later: write_json at :580 raises IsADirectoryError after interview; mirror refusal at :577 tells operator to delete ledger.db, wrong remedy.\nExisting coverage: project.py:329 catches OSError so message is one line, not traceback; message content still unhelpful, so partial note not task.\nInterview then dies writing operator.json with IsADirectoryError; refusal says 'delete ledger.db', wrong remedy for a planted directory.",
+          "parent": "sofa-vooxgszba4eqsvb7",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_operator_json_directory_binding.py",
+              "check": "Temp project with .sofa/ledger.db (pinned bytes) and state_dir/operator.json created as a directory; call project_config.initialize_config(repo, \"chufu\") with prompt patched as in tests/sofa/test_project_config_pair_guard.py ANSWERS, asserting prompt never records a call.",
+              "expected": "ValueError message contains str(private/\"operator.json\") and \"not a file\"; prompt list empty; ledger bytes unchanged; project.json absent.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_operator_json_directory_binding.py",
+              "check": "Same project without ledger.db but with state_dir/operator.json as a directory; call initialize_config(repo, \"chufu\").",
+              "expected": "Refusal names the binding path and \"not a file\"; ledger_path(repo) does not exist afterwards (no pool sized behind a bad binding); prompt list empty.",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ".exists() at src/sofa/project_config.py:569,574; .is_file() at :448; refusal :577 names only ledger db; write_json :580 raises on directory; pin at tests/sofa/test_project_config_pair_guard.py:96; no prompt-order claim asserted.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ":null,",
+            "performance_only": false,
+            "priority": "low",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ".sofa state",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": ".sofadir, so a later fix has a named target and no misleading delete-the-ledger advice.`str(prompt)`, and the words `not a file`; `initialize_config` returns control before any write; ledger bytes unchanged; `project.json` absent.`value`: \"Operator debugging a planted directory sees the offending path and the remedy, not 'delete ledger.db'.\", `rollback`: [\"Remove early guard; init returns to interview-then-IsADirectoryError\", \"No state mutation, reverting guard alone is enough\"]},"
+          },
+          "base": "48d52c4911fb446b9e69fc5b70e9f1510a36a3a7"
+        },
+        {
+          "id": "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "title": "Pin one binding predicate across reuse path and both ledger refusals",
+          "description": "Mechanism: API contract assertion, single predicate.\nLocation: new helper beside src/sofa/project_config.py:434, used at :448 (reuse), :569 (no ledger), :574 (ledger present).\nShows: which site drifted when predicate changes again.\nCost: no runtime cost beyond existing stat; helper call only.\nDon't duplicate the item's fix; this pins sharing so next edit cannot reintroduce .exists().",
+          "parent": "sofa-vooxgszba4eqsvb7",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_project_config_pair_guard.py",
+              "check": "Behavioural test: ledger present + operator.json directory, and no-ledger + operator.json directory; run initialize_config.",
+              "expected": "Both refusals treat directory as no binding; existing assertion substrings at :96,:116 still pass; no witness/alias fallback.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_config_pair_guard.py",
+              "check": "Source-text guard over src/sofa/project_config.py: all operator.json binding tests call one helper; none uses (private/\"operator.json\").exists().",
+              "expected": "Guard red on current code (three hand-rolled tests), green after helper routed through :448,:569,:574; pattern follows test_chufu_init_budget_guard.py:19.",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_config_pair_guard.py",
+              "check": "Reuse path: .sofa/project.json with planner declared and operator.json a directory; call initialize_config(repo, None).",
+              "expected": "No reuse return; helper reports no binding, matching (private/\"operator.json\").is_file() at :448.",
+              "id": "c3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/project_config.py:448 .is_file vs :569,:574 .exists; message :570/:577 texts pinned by tests/sofa/test_project_config_pair_guard.py:96,116; no directory case; source-text guard precedent tests/sofa/test_chufu_init_budget_guard.py:19.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "measurement": ": null,",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert helper to direct predicates; refusal texts unchanged.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Stops silent predicate drift across three binding checks; a directory cannot count as binding in any branch."
+          },
+          "base": "48d52c4911fb446b9e69fc5b70e9f1510a36a3a7"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: initialize_config ledger/operator pairing guard in src/sofa/project_config.py, block `if not db.exists():` with single refusal \"operator binding exists but ledger is missing; restore it before running\". This task adds mirror refusal at same block. sofa-5dea24fa edits same guard family, naming non-file binding before prompt/Ledger.create in same function. sofa-a59178204 pins one binding predicate across same both refusal sites. All three land in one guard block and one test module tests/sofa/test_project_config_pair_guard.py; existing tests dir has no pair-guard module yet, only tests/sofa/test_profile.py references initialize_config. Excluded sofa-de057d82: its change is launch-time pool-vs-binding reporting beside controller.reconcile_budget in src/sofa/controller.py, different component and report-only.",
+        "members": [
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-a59178204be1330f1f5491ba02ef54cf"
+        ],
+        "run": "e876533a8c354ab1968cd589c43463d4"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "create repo with .sofa/ledger.db via Ledger.create(db,1,1), no operator.json in state dir; call initialize_config(repo,'sofa') with mocked prompts -> ValueError whose text contains `ledger exists but operator binding is missing`; no operator.json written",

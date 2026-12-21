@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-a008d1622829b869b617b31f3ebc8e14",
-  "rev": 42,
+  "rev": 46,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "95b48ebf2424f0aedd9f3d53",
-    "expires": 1797844146.1719277
+    "token": "679c938f063d7fdf9f953d99",
+    "expires": 1797844986.9450014
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a008d1622829b869b617b31f3ebc8e14",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-protect-tests"
+    "sofa:next-implement",
+    "sofa:deferred:implement.implement:1"
   ],
-  "updated": "2026-12-21T08:09:32Z",
+  "updated": "2026-12-21T08:24:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -86,7 +87,7 @@
         "src/sofa/project.py:62-89",
         "tests/sofa/test_project_file.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "feb6ab2d429446f18190c076f3a24fbb",
       "approval_required": true,
       "decision": {
@@ -1466,8 +1467,8 @@
             "criterion": "C1",
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update",
-            "wrong_change": "create digests the raw padded body, not the stored stripped body; crash after store.create leaves persisted entry_sha256 != sha256(stored body)",
-            "evidence": "case files padded body 'x  \\t\\n', reads persisted record, asserts entry_sha256 == sha256(saved description 'x'); raw-input digest fails that assert at head",
+            "wrong_change": "create digests the raw padded body instead of the stored stripped body, so a crash after store.create leaves persisted entry_sha256 != sha256(stored body) and dispatch refuses the record",
+            "evidence": "case files padded body 'x  \\t\\n', reads the persisted record, asserts entry_sha256 == sha256(saved description 'x'); a raw-input digest fails that assert at head",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
@@ -1478,8 +1479,8 @@
             "criterion": "C2",
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
-            "wrong_change": "digest of the raw input instead of the stored stripped body",
-            "evidence": "case files 'Body text with a trailing newline\\n'; store drops the newline; raw digest mismatches sha256(saved description), assertEqual fails",
+            "wrong_change": "entry_sha256 digests the raw input instead of the stored stripped body",
+            "evidence": "case files 'Body text with a trailing newline\\n'; the store strips the newline; a raw-input digest mismatches sha256(saved description) and assertEqual fails. Note: at base the corrective second write masks this, so the proof is the exact helper-revert mutation at head, not the differential",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
@@ -1612,12 +1613,11 @@
         "guard_repair_seen": [
           "37612573fecba828180b96604a30752ec0dbbc6e9ada4af4a1c9e0006f160a9d",
           "b64c968fadb3f6406b205451ea546e00fe9829b115b36332b9eaed4643b46d3f"
-        ],
-        "last_correction": "criterion C3 has no executed guard proof | criterion C7 has no executed guard proof"
+        ]
       }
     }
   },
   "acceptance_criteria": "test: crash after store.create, before corrective update; read persisted record; assert metadata.sofa.source.entry_sha256 == sha256(stored description) -> stored record digest equals sha256 of stored (whitespace-stripped) body; no corrective second write needed\ntest: tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body -> file_issue saves description 'Body text with a trailing newline' and entry_sha256 == sha256(stored description); passes before and after\ntest: file_issue with padded body ('x  \\t\\n'); assert store.update never called on metadata.sofa.source and digest matches stored body from first write -> one write, digest of stripped body; corrective update path at src/sofa/project.py:86-88 not taken\ngit diff: single create write, no read-back plus store.update in create path; no new dependency -> diff removes src/sofa/project.py:81-88 read-back/corrective update; adds one normalization helper",
   "master_sha256": "811fb59b5f6e91fa7f7bd3da823dd6ba559f4b01547a980adf72652fc17518c3",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged"
 }

@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-6d022b0ec9b932d2183cdf24e16e67db",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-6d022b0ec9b932d2183cdf24e16e67db",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-21T08:18:13Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6d5b7466305f4d19a1dcfa83c4579563",
+      "parent": "sofa-4kbhpofhmnaooo3y",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Confirmed in /source at f80fa52. Coupling: src/sofa/delivery.py:385 ET.parse(Path(report[\"directory\"])/\"unit-inventory.xml\") in inventory(); :755 json.loads((Path(check[\"directory\"])/\"manifest.json\").read_text()) == check in Delivery.accept; :872 protect-tests reparses unit-inventory.xml for TestCase nodes. Producer side src/sofa/candidate_checks.py:181 writes out/\"unit-inventory.xml\", :213 excludes \"manifest.json\" from files_sha256. Reporter detail wrong: prove_guards() reads proof counts from proof[\"checks\"] rows in memory; :409 unit-tests.log is only interpolated into the need() message, not parsed. Convention not private to candidate_checks: recovery.py:65 expects \"unit-inventory.xml\", :320 repeats manifest equality, baseline.py:111,156 writes manifest.json and unit-inventory.xml. So affected_paths in the item (2 files) understates scope: 4 modules. Tests exist: tests/sofa/test_delivery.py has 25 test defs, test_delivery_records.py:617 writes a fixture manifest.json, test_candidate_checks.py 6 tests; none executed (no test run in this step). Risk evidence: digest(d) at delivery.py:764 and the \"conflicting acceptance replay\" check compare stored evidence, so restructuring evidence is cross-component, not local. Value: no defect and no blocked change measured; likelihood unknown because no defect/change density per component was supplied. search_issues (pool window 2592000s, total 8, truncated=false) returned no duplicate: closest are sofa-2w7akzmcnxojl6va (ledger SQL/ref boundary, different fix) and sofa-32c830a32c142df95622032cd18e0f28 (criterion-artifact check).",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "unknown",
+        "measurement": "runner value_threshold: ledger-median-completed-item, median_cost_usd 0.053958, median_requests 22.5, median_runs 11.0, sample_items 874; window_seconds 2592000. Expected benefit is a boundary change, not speed, so the threshold is not met as a not-worth-it case: work is scheduled, not parked.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Rollback action: git revert of the refactor commit; no on-disk product format change and no migration. Residual effect: rows already written to deliveries.evidence hold digests of the pre-refactor evidence dict, so accept() would raise \"conflicting acceptance replay\" for deliveries accepted before the change; recovery is re-run from baseline, not a restore. Recovery evidence: none measured; no ledger state inspected. Rollback floor applied: change risk stays high regardless, since readily-reversible never lowers another risk.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: delivery.py must hold candidate_checks artifact layout in head; inventory() at delivery.py:385, accept() manifest compare at :755, protect-tests reparse at :872. Typed evidence object shrinks that set. later work cheaper: unknown, no measured touchpoint count for future check-layout changes. carried development: delivery is a hub, heatmap component score 27.21 coverage 0.7575; same filenames also in recovery.py:65,320 and baseline.py:111,156, so the convention is shared by four modules, not two. confusion cost: medium-low, a layout change fails at need() with no stated contract, so misdirection is real but detectable. spread: layout literals already spread to recovery.py and baseline.py, so probability of further copying is nonzero. fix risk: moderate-high, digest(d) at delivery.py:764 hashes the evidence dict and accept() compares it to ledger column deliveries.evidence, so changing evidence shape changes stored digests."
+      },
+      "pool": "chufu",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; python -m unittest tests.sofa.test_delivery",
+          "expected": "candidate_checks returns structured evidence (parsed inventory, manifest, proof counts) that delivery consumes, with the artifact layout private to candidate_checks. (observed: Delivery knows another component's file names and directory layout; there is no typed evidence object or declared boundary.)",
+          "artifact": "grep"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-4kbhpofhmnaooo3y",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "human-gate",
+      "released_by": "6d5b7466305f4d19a1dcfa83c4579563",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-kocwzf26uht3hcnv",
+        "run": "6d5b7466305f4d19a1dcfa83c4579563",
+        "owner": "vscode",
+        "question": "Approve high risk for Delivery parses other components' artifact file layouts without a declared interface? Rollback: Rollback action: git revert of the refactor commit; no on-disk product format change and no migration. Residual effect: rows already written to deliveries.evidence hold digests of the pre-refactor evidence dict, so accept() would raise \"conflicting acceptance replay\" for deliveries accepted before the change; recovery is re-run from baseline, not a restore. Recovery evidence: none measured; no ledger state inspected. Rollback floor applied: change risk stays high regardless, since readily-reversible never lowers another risk.",
+        "deadline": "2026-12-28T08:18:12+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; python -m unittest tests.sofa.test_delivery -> candidate_checks returns structured evidence (parsed inventory, manifest, proof counts) that delivery consumes, with the artifact layout private to candidate_checks. (observed: Delivery knows another component's file names and directory layout; there is no typed evidence object or declared boundary.)",
+  "master_sha256": "25d7e863b81ea477dd7f4fc4572a16dae58d2b7d1aba6f2fa65d54c49da63cb3"
+}
