@@ -48,6 +48,7 @@ from pathlib import Path
 
 from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
+from .model_values import canonicalize_step_output
 from .planning import planning_input, structured_text
 from .sandbox import CAPACITY_PROBE
 
@@ -204,12 +205,15 @@ INPUT_GUIDANCE = (
     "boundaries. Current workspace sources, the supplied diff and runner-executed results are authoritative; "
     "work-item metadata, criteria, descriptions and prior findings may carry stale line numbers or line ranges "
     "because other tasks change the same files. Treat every line number as a hint and locate code by path, "
-    "symbol or quoted content; do not reject work or spend time re-deriving a moved line.")
+    "symbol or quoted content; do not reject work or spend time re-deriving a moved line. Required JSON keys and "
+    "enum fields are machine tokens: even when prose is written in another language, use the exact English keys "
+    "and enum values named in the contract for every required field; never translate machine tokens.")
 
 
 _STEP_SCHEMA_KEYS: dict[str, tuple[str, ...]] = {
     "separate-defects": ("work_class", "disposition", "evidence"),
     "dedupe": ("decision", "evidence", "original", "question"),
+    "group-operations": ("members", "touchpoints", "evidence"),
     "assess-finding": ("impact", "likelihood", "evidence-strength", "source-trust",
                        "disposition", "check", "risk"),
     "classify": ("assessment",),
@@ -387,6 +391,16 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     band, = (b for b in load_yaml(vocab["estimate-bands"])["bands"] if b["name"] == spec["cost"])
     budget = settings["budget_classes"][band["budget_class"]]
     contract = step_spec.contract
+    if process == "operations-planning" and step == "classify":
+        contract += (" This is an operations diagnostic task: work_class stays operations and assessment.impact "
+                     "is indirect. Prioritize from the diagnostic value of the change: how likely the underlying "
+                     "failure is and how much the new diagnostic shortens detection, reporting or diagnosis, "
+                     "balanced against estimated effort and change risk. Vary priority across the queue instead "
+                     "of leaving every task at normal; use low or backlog for narrow, rare or expensive gaps and "
+                     "high or urgent where the diagnostic covers a frequent, severe or blocking failure.")
+    if process == "operations-planning" and step == "define-done":
+        contract += (" Preserve every grouped operations task's requirement in the design and criteria; a "
+                     "grouped task is one implementation unit, not a reason to drop any member's check.")
     # dedupe compares wording and scope-check decides scope; neither assigns a class, rank or band, and neither
     # gets the classification vocabulary, whose ratings their step contracts forbid.
     vocabulary = ([encode(p["classification"]["dispositions"])] if step_spec.category_only
@@ -570,6 +584,8 @@ def answer_schema(bundle):
         "design": {"design": string},
     }.get(spec.name, {})
     step_keys = {key: all_step_keys[key] for key in spec.schema_keys}
+    if bundle.get("step") == "classify" and bundle.get("process") == "operations-planning":
+        step_keys = {"assessment": indirect}
     # The common report blocks are wanted but non-load-bearing, so they are properties rather than
     # required keys: a model that omits or malforms one is normalized, never re-asked into failure.
     reports = tuple(fields)
