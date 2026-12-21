@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-e524306954749bea791d98c02b34497e",
-  "rev": 13,
+  "rev": 24,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "8d568c7c5b237200cf24b569",
-    "expires": 1797844538.6995087
+    "token": "659740f612a87437ed21b485",
+    "expires": 1797848220.5794158
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e524306954749bea791d98c02b34497e",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-define-done"
+    "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.related-tasks:1",
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-21T08:17:02Z",
+  "updated": "2026-12-21T09:21:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -48,46 +48,74 @@
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_project_config_pair_guard.py",
-          "check": "create repo with .sofa/ledger.db via Ledger.create(db,1,1), no operator.json in state dir; call initialize_config(repo,'sofa') with mocked prompts",
-          "expected": "ValueError whose text contains `ledger exists but operator binding is missing`; no operator.json written",
+          "artifact": "src/sofa/project_config.py:initialize_config ledger block `if not db.exists():`; test function test_refuses_ledger_without_operator_binding in the reproduce-step module test_project_config_pair_guard (checked out only by the reproduction sensor, absent in the base tree)",
+          "check": "Run the reproduce-step sensor `PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard -v`, test function test_refuses_ledger_without_operator_binding: create ledger via `Ledger.create(db, 1, 1)`, leave the binding file absent, patch `sofa.project_config.prompt` with valid answers, call `initialize_config(repo, \"sofa\")`.",
+          "expected": "Exit 0; the whole module passes; the asserted ValueError text contains `ledger exists but operator binding is missing`; no binding file and no project config written. Currently red on head 4a05826 (runner reproduction: fails test_refuses_ledger_without_operator_binding).",
           "id": "c1",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_operator_json_directory_binding.py",
-          "check": "Temp project with .sofa/ledger.db (pinned bytes) and state_dir/operator.json created as a directory; call project_config.initialize_config(repo, \"chufu\") with prompt patched as in tests/sofa/test_project_config_pair_guard.py ANSWERS, asserting prompt never records a call.",
-          "expected": "ValueError message contains str(private/\"operator.json\") and \"not a file\"; prompt list empty; ledger bytes unchanged; project.json absent.",
-          "id": "50df6f88-c1",
+          "artifact": "src/sofa/project_config.py:initialize_config guard `if not db.exists():` branch raising the opposite-direction refusal",
+          "check": "In the same module, call `initialize_config` with the binding file present and the ledger absent under patched prompts, asserting the raised text.",
+          "expected": "Exit 0; ValueError text is exactly the unchanged `operator binding exists but ledger is missing; restore it before running`; no ledger created.",
+          "id": "c2",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_operator_json_directory_binding.py",
-          "check": "Same project without ledger.db but with state_dir/operator.json as a directory; call initialize_config(repo, \"chufu\").",
-          "expected": "Refusal names the binding path and \"not a file\"; ledger_path(repo) does not exist afterwards (no pool sized behind a bad binding); prompt list empty.",
-          "id": "50df6f88-c2",
+          "artifact": "tests/sofa/test_profile.py initialize_config scenario importing `initialize_config, load_workflow`; src/sofa/project_config.py:initialize_config `Ledger.create(db, 1, 1)`",
+          "check": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_profile -v`, the initialize_config scenario at tests/sofa/test_profile.py::test_* that drives DEFAULT_IMPLEMENTER/DEFAULT_VERIFIER answers and inspects the written workflow.",
+          "expected": "Exit 0; scenario green as before the change; normal fresh init still creates the ledger at 1/1 and writes both config files.",
+          "id": "c3",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_project_config_pair_guard.py",
-          "check": "Behavioural test: ledger present + operator.json directory, and no-ledger + operator.json directory; run initialize_config.",
-          "expected": "Both refusals treat directory as no binding; existing assertion substrings at :96,:116 still pass; no witness/alias fallback.",
-          "id": "02ef54cf-c1",
+          "artifact": "src/sofa/project_config.py:initialize_config, the two trailing `write_json` calls after the ledger block",
+          "check": "In the c1 scenario, assert before the raise that ledger bytes are unchanged (read before/after) and that the prompt list stays empty for the refusal path that pre-dates prompts, or that no write_json target exists after the raise.",
+          "expected": "Exit 0; ledger bytes identical; no binding file, no project config file created; refusal precedes both `write_json` calls.",
+          "id": "c4",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_project_config_pair_guard.py",
-          "check": "Source-text guard over src/sofa/project_config.py: all operator.json binding tests call one helper; none uses (private/\"operator.json\").exists().",
-          "expected": "Guard red on current code (three hand-rolled tests), green after helper routed through :448,:569,:574; pattern follows test_chufu_init_budget_guard.py:19.",
-          "id": "02ef54cf-c2",
+          "artifact": "src/sofa/project_config.py:initialize_config early non-file binding check after `private.mkdir`; added test module for sofa-5dea24fa05036a4cba304ab250df6f88",
+          "check": "Grouped task sofa-5dea24fa05036a4cba304ab250df6f88: in its test module create the binding path as a directory with the ledger present, patch prompts so a prompt call would be recorded, call `initialize_config(repo, \"chufu\")`.",
+          "expected": "Exit 0; ValueError names the binding path and the words `not a file`; prompt list empty; ledger bytes unchanged; no project config written.",
+          "id": "c5",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_project_config_pair_guard.py",
-          "check": "Reuse path: .sofa/project.json with planner declared and operator.json a directory; call initialize_config(repo, None).",
-          "expected": "No reuse return; helper reports no binding, matching (private/\"operator.json\").is_file() at :448.",
-          "id": "02ef54cf-c3",
+          "artifact": "src/sofa/project_config.py:initialize_config non-file binding check; ledgers are only sized after a valid binding",
+          "check": "Grouped task sofa-5dea24fa05036a4cba304ab250df6f88: same project without the ledger, binding path a directory; call `initialize_config(repo, \"chufu\")`.",
+          "expected": "Exit 0; refusal names the binding path and `not a file`; `ledger_path(repo)` does not exist after the call; prompt list empty.",
+          "id": "c6",
           "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:initialize_config binding-presence predicate used at the reuse return, the no-ledger refusal and the new mirror refusal; source-text guard test for sofa-a59178204be1330f1f5491ba02ef54cf",
+          "check": "Grouped task sofa-a59178204be1330f1f5491ba02ef54cf: source-text guard over src/sofa/project_config.py asserting every binding-presence test calls the one predicate helper and none is a hand-rolled `(private/<binding file>).exists()`, in the pattern of tests/sofa/test_chufu_init_budget_guard.py.",
+          "expected": "Exit 0 after the change; guard red on head because the block hand-rolls the presence test; the reuse path, no-ledger refusal and ledger-present refusal all call the helper.",
+          "id": "c7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:initialize_config reuse return using `is_file` before the interview",
+          "check": "Grouped task sofa-a59178204be1330f1f5491ba02ef54cf: behaviour test \u2014 project config with planner declared and the binding path a directory, call `initialize_config(repo, None)`.",
+          "expected": "Exit 0; no reuse return; helper reports no binding, matching the existing `is_file` reuse check; no ledger created.",
+          "id": "c8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff.lint] select E4,E9,F and [tool.mypy] files; tests/ tree",
+          "check": "Run the configured build checks: `ruff check .`; `mypy src/sofa src/ottoman src/diwan`; `PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_*.py\"`.",
+          "expected": "All exit 0; full unfiltered suite with zero failures; no new ruff, mypy or unittest diagnostic versus head. Counts are recorded by the runner, not pinned here.",
+          "id": "c9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project_config.py:initialize_config, comment/docstring beside the mirror refusal",
+          "check": "Read the code comment or docstring adjacent to the new guard and confirm it names the recovery: delete the ledger file, then rerun init.",
+          "expected": "Recovery text present beside the guard; pinned message wording left unchanged; operator decision sofa-ewjmq22cebslq35g (refuse, do not resize) followed.",
+          "id": "c10",
+          "kind": "checklist"
         }
       ],
       "required_links": [
@@ -100,7 +128,7 @@
         "src/sofa/project_config.py",
         "tests/sofa/test_project_config_pair_guard.py"
       ],
-      "next_step": "define-done",
+      "next_step": "protect-tests",
       "released_by": "810852d82cd24e64b4c3a49bbd772b9c",
       "approval_required": false,
       "source": {
@@ -146,9 +174,10 @@
       "step_runs": [
         "eee20c453b594bb3809601d7468a13c4",
         "80d6c1951912442e82ef86f73112e16f",
-        "bb3c3b1c6ad04030a6ee823b1c9e2c63"
+        "bb3c3b1c6ad04030a6ee823b1c9e2c63",
+        "c7039e412bcb4c72a9778192cb03a999"
       ],
-      "last_step_run": "128f5a9aecb14d88a82f54a551318be4",
+      "last_step_run": "9f8c835987b14ff7bfe95267a545a917",
       "grouped_tasks": [
         {
           "id": "sofa-5dea24fa05036a4cba304ab250df6f88",
@@ -252,9 +281,185 @@
         ],
         "run": "e876533a8c354ab1968cd589c43463d4"
       },
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "design": "Fix: add the mirror refusal inside initialize_config's ledger block (src/sofa/project_config.py, block `if not db.exists():`), not a new function. Shape: after `db = ledger_path(repo)`, branch `elif not (private/\"the binding file\").exists(): raise ValueError(\"ledger exists but operator binding is missing; restore it before running\")` \u2014 refuse, never resize. Guard sits before both end-of-function `write_json` calls, so nothing is written. Comment beside the guard names the recovery: delete the ledger file, then rerun init; the pinned message text carries no remedy because the work item fixes that string. Boundaries unchanged: the opposite-direction refusal text (`operator binding exists but ledger is missing; restore it before running`) verbatim, `Ledger.create(db, 1, 1)` sizing, the reuse return path, and the single caller src/sofa/project.py:227 `initialize_config(repo, args.workflow)`. Grouped tasks land in the same block and unit: sofa-5dea24fa names a binding path that exists but is not a regular file (directory, fifo, dangling link) before prompt and before `Ledger.create`, message contains the offending path and `not a file`; sofa-a59178204 routes all three binding tests (reuse path, no-ledger refusal, ledger-present refusal) through one predicate helper so `.exists()` cannot drift back in, following the source-text-guard pattern of tests/sofa/test_chufu_init_budget_guard.py. Rejected alternative: resize the existing ledger pool to the new answers \u2014 operator decision sofa-ewjmq22cebslq35g is binding and rejects it. Also rejected: documenting the unpaired state as supported, which leaves pool and binding writable from two answered pairs. Risk low per item: one file, local guard, existing refusal text pinned, readily reversible; grouped helper keeps it inside the same function group.",
+      "impl": {
+        "base": "f60031ad9720b0ad8f35e1a67bcf81595fa50839",
+        "branch": "sofa/task-sofa-e524306954749bea791d98c02b34497e",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-e524306954749bea791d98c02b34497e",
+        "head": "f60031ad9720b0ad8f35e1a67bcf81595fa50839",
+        "candidate_ids": [
+          "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-0703046cbfb1906a9dc03101f70ae182",
+          "sofa-0a36c3daf3a6b7fe6c97e8679f471c9d",
+          "sofa-12a6b8fd98f3c7e84f74d22f93b08a5e",
+          "sofa-146d89aa4f33355155040bb5086ecc14",
+          "sofa-14b367f24fd72eeec720f39f44c6f8a7",
+          "sofa-156e1b5c977d261d78f59f925e7a6495",
+          "sofa-17160c4a8dc91187cb462c95da4706cd",
+          "sofa-1cc26eccb3475a3e83e4c9dfc19b8bcf",
+          "sofa-1f6c8151e37514c2d7494ac4686144da",
+          "sofa-25fbc596c7ecd55b4996b96feae2a0e9",
+          "sofa-26ec23f27f852304d0615d943671b7bc",
+          "sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+          "sofa-2eadbdea2081dbd638407a9ac42fb275",
+          "sofa-3084675eb5836c01c07ad6d2107500b1",
+          "sofa-31bf8634db2b613e4c161ecd0450dd8f",
+          "sofa-33acd89b29854ba8ded430064135a0c1",
+          "sofa-3bbdafaafde4567345e36f1e5cf78437",
+          "sofa-3cc98f3922d3f3fa249177a13d6d1fbc",
+          "sofa-3d34d20d50760e52fd6820f1904f3877",
+          "sofa-3f7d6f5eceb09f3407742596c3af10a6",
+          "sofa-3fd024b9a0ce83220468bd5642c9a061",
+          "sofa-44699cc5c14dcf58a8dc9b0ec7e88c41",
+          "sofa-4c6f1e0e30a8d0c4b666c943844197bf",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-511119b5e59c9e8c0e4a4f132a372fb2",
+          "sofa-527f470ab611e22da804aa0b1a333591",
+          "sofa-529067391859c36e8a76c3a824b6a850",
+          "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-55bad4648940e3ea24bd365e4dcf7554",
+          "sofa-55f8455a48c57ee20dd0799e7e0edd60",
+          "sofa-582dc502baed0f97c300f03114134bfc",
+          "sofa-5a50425daff6d26d1e1835d71e5ac5ac",
+          "sofa-64a400d39416a23aced1cb00b5dcebeb",
+          "sofa-64cd9ba4d9f7a95eb1bf3e1e20fb9413",
+          "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-67d0792b1a662686acfe3c0b8ed9c0b9",
+          "sofa-6ca05cab5d1e2ab34e33732b927c5f46",
+          "sofa-6e92e9bbf2f39b67f8cccefa5f609198",
+          "sofa-6ee0b1fbb03ef5e3224adb8b51c3f3f1",
+          "sofa-7269ac30273e10369b47ba61f42beb15",
+          "sofa-7342fecbcebab08a17ccb089e8717034",
+          "sofa-7cf71189aed0b3a916da0c3075e9272c",
+          "sofa-7efe76cc60b7223e11ab490f99c30e98",
+          "sofa-7f1f56bb57a5159dcf96872af266d46b",
+          "sofa-8059515b215af5e847d015900bf77996",
+          "sofa-8aa8e0ed2cd84295d1310093c43f36bf",
+          "sofa-8b4b05b31626638364d3f27f08388246",
+          "sofa-9066cc8726f28cb35a05769a8e653fd6",
+          "sofa-961d6b4ebc8519f315393c6e9538e917",
+          "sofa-9889cad08aaf52a7ff10a758c46e856e",
+          "sofa-9952e593edeadfadd4a26ad4dc7caea7",
+          "sofa-99e851a4324a0fb2c26cd2d71c16fe73",
+          "sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
+          "sofa-a008d1622829b869b617b31f3ebc8e14",
+          "sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
+          "sofa-a4d970d2bfac690ea86ea31485dc0870",
+          "sofa-b3698c0f9ec300d6ea51c6742d04114b",
+          "sofa-b934d03aec19e50b41d3beed9b838575",
+          "sofa-bdfc0d3df6162e05d0781a17cf61b87e",
+          "sofa-c064aa6daf01c5b16fd0f52881c0b111",
+          "sofa-c90bac1efc42e20b3f524d1d4d35d12c",
+          "sofa-c9e48054c069f770d81d8b67b37de712",
+          "sofa-cca1b3cbf40852b555b334c826263426",
+          "sofa-cd2d2b929d9bb74e04cf22781de854a4",
+          "sofa-d007bba4266561870d7fe68191d88d7a",
+          "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d620278c199634e52399abd88fda0041",
+          "sofa-db1d282a6b558a3e5a663cd0ee988183",
+          "sofa-dd6f371dab37ca49c0e4f68e851183da",
+          "sofa-dfa6b160a2861d63b97bb9d06eb69d98",
+          "sofa-e28608143ee0f3f720468426a93ebdcd",
+          "sofa-eac48b22227e7f74d349cf267281d755",
+          "sofa-ecc24f79156586fb2cc11a36423193d8",
+          "sofa-f0a7e7481c6074b4182c8335df98ef86",
+          "sofa-f5a58820af7958c34ea3ef6744b75a07",
+          "sofa-fb24c73c90fcba9e7b0a898642dcf410",
+          "sofa-fbf5c39115bdc36b7e7460fa0fb12165",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-taacsu5w444lndkw"
+        ],
+        "related": [
+          "sofa-17160c4a8dc91187cb462c95da4706cd"
+        ],
+        "last_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2640,
+                "passed": 2640
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "baseline": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2640,
+                "passed": 2640
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        },
+        "scope_expansions": [],
+        "guard_failure": "unit-tests: FAIL: test_binding_presence_tests_route_through_one_predicate_helper (tests.sofa.test_project_config_pair_guard.BindingPredicateSourcePin.test_binding_presence_tests_route_through_one_predicate_helper) | AssertionError: 0 != 1 | FAIL: test_refuse_helpers_are_single_raising_sites (tests.sofa.test_project_config_pair_guard.BindingPredicateSourcePin.test_refuse_helpers_are_single_raising_",
+        "guard_repair_seen": [
+          "09ff957f75a0c0d9ee08567d467ad276de50b901f2f69d96cf2b8430ac09400d"
+        ],
+        "last_correction": "the added guard test failed the checks: unit-tests: FAIL: test_binding_presence_tests_route_through_one_predicate_helper (tests.sofa.test_project_config_pair_guard.BindingPredicateSourcePin.test_binding_presence_tests_route_through_one_predicate_helper) | AssertionError: 0 != 1 | FAIL: test_refuse_helpers_are_single_raising_sites (tests.sofa.test_project_config_pair_guard.BindingPredicateSourcePin.test_refuse_helpers_are_single_raising_"
+      }
     }
   },
   "acceptance_criteria": "create repo with .sofa/ledger.db via Ledger.create(db,1,1), no operator.json in state dir; call initialize_config(repo,'sofa') with mocked prompts -> ValueError whose text contains `ledger exists but operator binding is missing`; no operator.json written",
-  "master_sha256": "2b6e4944a457644643f378e3a94b2674ed7fa9d6b59fdd8edc2fe61d42c68469"
+  "master_sha256": "2b6e4944a457644643f378e3a94b2674ed7fa9d6b59fdd8edc2fe61d42c68469",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

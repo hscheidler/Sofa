@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-l23gyitstdwc2ase",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9a80a9f3831ba002c9fd3465",
+    "expires": 1797846635.0660026
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:46:42Z",
+  "updated": "2026-12-21T08:53:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "python -c \"import sofa.delivery as d, inspect; print(len((d.__doc__ or '').splitlines()))\" shows one line; python -m pydoc sofa.delivery shows Delivery/methods without documentation; extend tests/sofa/test_delivery_records.py with a docstring-presence case once the docstrings exist.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "delivery.py is the component's largest module and its only documented purpose is the single sentence \"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\" The declaration block, the persisted schema it creates, the Git ref it advances, and the Refused-vs-False error split of its public helpers are documented nowhere a consumer would look. Add a module docstring naming the audience (actor \"sofa-delivery\" callers and direct callers such as promote/decisions/tests), the entry points (Delivery.claim/advance/model/correct/gate/accept), the side effects (deliveries table creation, ledger rows, git update-ref on REF), and per-public-function docstrings stating inputs, outputs, errors and stale-evidence constraints. Move the criterion-records contract for check_verification out of the test docstring and onto the function."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Claim: docstrings only, no behavior change. Class refactoring.\nVerified src/sofa/delivery.py: 1087 lines, module docstring single line (line 1: \"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\").\nRan python3 -c inspect.getmembers over sofa.delivery at /source: module __doc__ = 1 line. Delivery class docstring exists; Delivery.accept/advance/capacity/claim/correct/gate/model all report __doc__ == False. Module helpers files_at, source_bodies... note source_bodies HAS docstring True; undocumented public helpers: files_at, builtin_sensor, checked_path, prove_guards, digest, inventory.\nSide effects confirmed in source: Delivery.__init__ runs \"CREATE TABLE IF NOT EXISTS deliveries(...\" (delivery.py:544); Delivery.accept calls git(repo, \"update-ref\", REF, head, base) (delivery.py:778).\nItem partially stale: check_verification already has a docstring in delivery.py (line ~316) stating `records` maps criterion id to {id, status, exit} and None means caller holds no records; inline comment below adds \"A ``not-run`` record contradicts nothing\" and \"two-argument call keeps today's shape check\". tests/sofa/test_delivery_records.py module docstring repeats it. So contract is not test-only; remaining gap is Delivery methods + module docstring.\nNot checked: full list of tables/ledger rows/refs written by Delivery._advance; Refused-vs-False contract enumeration per helper (need()/Refused source not read in full).\nDisposition assessed: class and scope settled by cited source; ratings belong to assessment step.",
+      "step_runs": [
+        "8fb82b3cfef34eb5b351f08347545514"
+      ],
+      "last_step_run": "ea8cb9eb219e4c56a52b94a3678537a3",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "25b0f3aa4cb3b976a847d78b04f57884ab17b3f0a255a007b368ce0e54a86da2"

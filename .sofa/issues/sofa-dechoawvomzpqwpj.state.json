@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-dechoawvomzpqwpj",
-  "rev": 1,
+  "rev": 5,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6ec9802ab7a26b309b44ffca",
+    "expires": 1797847644.06045
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:47:31Z",
+  "updated": "2026-12-21T09:11:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,8 +65,17 @@
         "command": "Run python -m unittest tests.sofa.test_delivery_sources -v after mutating the head-side source lookup in Delivery._advance (e.g. swap the head revision for base in the sources comprehension); the suite stays green today.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "tests/sofa/test_delivery_sources.py's docstring states the suite pins that a review packet carries, \"for every diff-touched src path, the source at head and the base-revision text\", resolved via files_at plus git cat-file blob. Only the base half is pinned: the packet case asserts the single source line context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src), and nothing asserts the head side (context[\"sources\"]/the head_lines closure). The documented coverage therefore overstates the guard, and a wrong head revision or a dropped head blob lookup would pass the suite. Either extend the guard to the head half (ideally by building the packet) or state the narrower promise."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified tests/sofa/test_delivery_sources.py docstring: \"This suite pins that retrieval pair\" = head + base bodies. Packet case `test_packet_asks_the_base_revision_for_diff_touched_bodies` has one assertion: `self.assertIn('context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)', inspect.getsource(Delivery._advance))`. Other three cases call files_at/source_bodies directly (BASE_BODY/HEAD_BODY), none touch head packet field. Head side exists unguarded in src/sofa/delivery.py: `context[\"sources\"] = {p: git(tree, \"cat-file\", \"blob\", blobs[p][1]) ...}` and `def head_lines(path)`. So doc overstates guard; no product behavior wrong. Not run: item's mutation sensor (mutate head lookup, expect red). Fix = docstring narrowing or extra head-side case; test-only, behavior-preserving => refactoring, not defect/enhancement.",
+      "step_runs": [
+        "13e86a78739a4a24b739305265835ceb"
+      ],
+      "last_step_run": "b89ed6f69f5c4cd39015ee2c6f2e1bae",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "8d954d540330d4956cd697099c62bf69fb16e6a3dbaa5d26a287980f9efa0055"
+  "master_sha256": "8d954d540330d4956cd697099c62bf69fb16e6a3dbaa5d26a287980f9efa0055",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

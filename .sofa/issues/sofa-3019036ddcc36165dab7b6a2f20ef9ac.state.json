@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
-  "rev": 14,
+  "rev": 17,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f0f2c700453025ab98daaefa",
-    "expires": 1797845181.2810278
+    "token": "a1b6f63276db0b2706fc2c64",
+    "expires": 1797848135.2642386
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-3019036ddcc36165dab7b6a2f20ef9ac",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-define-done"
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-21T08:28:40Z",
+  "updated": "2026-12-21T09:19:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -48,38 +46,66 @@
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_report_digest.py::TrustedDigestAuditTests::test_mismatch_named_with_both_digests",
-          "check": "create trusted record, then overwrite metadata.sofa.source.entry_sha256 in its state file; build report data",
-          "expected": "output lists the record id with recorded and recomputed digest",
+          "artifact": "src/sofa/report.py build() source_audit pass; tests/sofa/test_report_digest.py::TrustedDigestAuditTests::test_mismatch_named_with_both_digests (to be added; medium risk writes criteria only)",
+          "check": "Create trusted record via Store, overwrite metadata.sofa.source.entry_sha256 in its state, then call report.build(store, ledger_path, log_dir, project); run under unittest",
+          "expected": "exit 0; source_audit.mismatches holds one row for that id with recorded and computed digests",
           "id": "C1",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_report_digest.py::TrustedDigestAuditTests::test_healthy_store_reports_clean",
-          "check": "create trusted record normally; build report data",
-          "expected": "no mismatch entry; audit reports clean",
+          "artifact": "src/sofa/report.py build() source_audit pass; tests/sofa/test_report_digest.py::TrustedDigestAuditTests::test_healthy_store_reports_clean",
+          "check": "Create trusted record normally, call report.build four-arg; unittest",
+          "expected": "exit 0; source_audit.mismatches and source_audit.missing empty",
           "id": "C2",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_report_digest.py::TrustedDigestAuditTests::test_missing_digest_named",
-          "check": "trusted record with source lacking entry_sha256",
-          "expected": "output names the id as missing digest, no crash",
+          "artifact": "src/sofa/report.py build() source_audit pass; tests/sofa/test_report_digest.py::TrustedDigestAuditTests::test_missing_digest_named",
+          "check": "Store stub returns a record with metadata.sofa.source lacking entry_sha256; call report.build; unittest",
+          "expected": "exit 0, no exception; id appears in source_audit.missing",
           "id": "C3",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_report.py",
-          "check": "Build the report with a Store stub returning two entries: one status=open with metadata.sofa.next_step=reproduce, one status=closed with the same stale next_step=reproduce, then call `report.build(store, ledger_path, log_dir, project)` with all four positional arguments.",
-          "expected": "internal.reproduce == 1 and the open entry is the one counted",
-          "id": "b6ed44a1-c1-closed-excluded",
+          "artifact": "src/sofa/report.py render() TRUSTED RECORD DIGESTS section and build() source_audit key; src/sofa/project.py main report branch",
+          "check": "PYTHONPATH=src python -m sofa.project report <tmp-project> with a seeded mismatched trusted record, both plain and --json",
+          "expected": "exit 0; plain output contains TRUSTED RECORD DIGESTS with the id and both digests; --json output carries source_audit with the same id",
+          "id": "C4",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_report.py",
-          "check": "Mixed fixture: one open `next_step=reproduce` entry, one open entry with a non-reproduce next_step, one closed with a stale `next_step=reproduce`.",
-          "expected": "internal.reproduce == 1",
-          "id": "b6ed44a1-c2-mixed-queue",
+          "artifact": "src/sofa/report.py build() internal reproduce count; tests/sofa/test_report.py (grouped task sofa-0dd69700537a6f305d415230b6ed44a1 c1-closed-excluded)",
+          "check": "Store stub returns one status=open next_step=reproduce entry and one status=closed entry with stale next_step=reproduce; report.build(store, ledger_path, log_dir, project) four args; unittest",
+          "expected": "exit 0; internal.reproduce == 1",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/report.py build() internal reproduce count; tests/sofa/test_report.py (grouped task c2-mixed-queue)",
+          "check": "Mixed fixture: one open next_step=reproduce, one open non-reproduce, one closed stale reproduce; report.build four args",
+          "expected": "exit 0; internal.reproduce == 1",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py, tests/sofa/test_report_render_parity.py, tests/sofa/test_report_protection.py, tests/sofa/test_report_render_normalization.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report tests.sofa.test_report_render_parity tests.sofa.test_report_protection tests.sofa.test_report_render_normalization",
+          "expected": "exit 0; existing report suites green, prior sections and keys unchanged for a store with no trusted source records",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff] and [tool.mypy] tables; src/sofa/report.py",
+          "check": "ruff check . (pyproject.toml [tool.ruff] select E4,E9,F) and mypy over src/sofa,src/ottoman,src/diwan per [tool.mypy]",
+          "expected": "exit 0 for both; no new ruff or mypy diagnostic",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml; tests/ tree",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . (full unfiltered suite, configured build)",
+          "expected": "exit 0; full suite, zero failures, no new diagnostic",
+          "id": "C9",
           "kind": "executable"
         }
       ],
@@ -95,7 +121,7 @@
         "tests/sofa/test_report.py",
         "tests/sofa/test_report_digest.py"
       ],
-      "next_step": "define-done",
+      "next_step": "worktree",
       "released_by": "8c34bc17f3da42659ae3190aded47a29",
       "approval_required": false,
       "source": {
@@ -148,9 +174,10 @@
       "step_runs": [
         "06944fe39ce4440c81982c13eb063a39",
         "bdb1ce84903641a6b2ec7a224a52ec0d",
-        "d703d0020fbd40bf8189436330b6b720"
+        "d703d0020fbd40bf8189436330b6b720",
+        "a5e45b13a5f041c3b169f25239900511"
       ],
-      "last_step_run": "056baf9c5a8d426ca0147c5af5573d4f",
+      "last_step_run": "ab0b3955bbf843529713c2d1ea3ad051",
       "grouped_tasks": [
         {
           "id": "sofa-0dd69700537a6f305d415230b6ed44a1",
@@ -203,7 +230,8 @@
         ],
         "run": "ac004278b3c743a7a4075e9ec1a74322"
       },
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "design": "Add one digest-audit pass over the record list `report.build` already walks (src/sofa/report.py `build`, `issues = store.list()`), then render it. No new store method: `Store.list`/`Store.issue` (src/sofa/storage.py) already give body text shaped as `description` (`_shape`, body->description).\n\nPass: for each record whose `metadata.sofa.source` is a dict, sha256(description) vs `source.entry_sha256`; collect `mismatches` [{id, recorded, computed}] and `missing` [id] where the dict lacks entry_sha256. Publish as new top-level key `source_audit` in the `build` return dict; render one `TRUSTED RECORD DIGESTS` block listing each mismatch id plus both digests, and one line for records lacking entry_sha256. Read-only, O(n) local sha256, no build cost, --json carries the same key.\n\nGrouped task sofa-0dd69700537a6f305d415230b6ed44a1 rides the same pass: replace `reproduce=sum(1 for r in entries if _meta(r).get(\"next_step\") == \"reproduce\")` with a status filter (only non-closed entries). Its fixture must use the real four-arg seam `report.build(store, ledger_path, log_dir, project)`; the repro attempt's `TypeError: build() missing 3 required positional arguments` is the evidence.\n\nCandidate heal step (named in item value, not implemented here): operator or a later task re-corrects `entry_sha256` from the stored body via `Store.update`, same idiom as src/sofa/project.py `file_issue`. This item only reports.\n\nBoundary unchanged: report stays read-only (no store write), `build` keeps its four positional params, existing keys keep names and meanings, `render` keeps current sections (new section appended after FAILED WORK before STEP RUNS), `report.outcome`, `_failures`, `_ledger` untouched.\n\nRejected alternative: a `Store.digest_audit()` method in src/sofa/storage.py. Rejected because storage is a thin adapter that \"should keep shrinking\" (module docstring) and the check is presentation logic over records report already holds; a store method would need a second caller to earn its place.\n\nRejected alternative: fix writes in project.py/alarm.py. Rejected: that is parent sofa-owfetryv5ezy3rbc's prevention item; this item exists to surface already-corrupt, hand-edited and foreign-written records.\n\nScope correction: `sofa status` does not share this data path. src/sofa/project.py `main` routes `report` to `report_module.build` and everything else (`status`, `launch`, `shutdown`) to `controller.lifecycle`; the item's status claim is wrong, so the caller-visible surface is `sofa report` (and its `--json`) only. `sofa dashboard` is a separate builder (dashboard_module.build) and stays out.\n\nRisk medium (several files, one component, existing tests pin report behaviour, no public API change). Effect `acceptance_tests_pre_implementation: false`, so no tests written in this pass; criteria name the tests the implement step must add plus the executable CLI check.\n\nReproduction sensor not carried as a criterion: runner test tests/sofa/test_alarm_trusted_record_idiom.py is absent from base 61d8ccf (`git ls-files` empty) and is the alarm write path's fix test, owned by parent sofa-owfetryv5ezy3rbc; this item cannot make it pass and must not gate on it. Its scenario is the audit's target state."
     }
   },
   "acceptance_criteria": "create trusted record, then overwrite metadata.sofa.source.entry_sha256 in its state file; build report data -> output lists the record id with recorded and recomputed digest\ncreate trusted record normally; build report data -> no mismatch entry; audit reports clean\ntrusted record with source lacking entry_sha256 -> output names the id as missing digest, no crash",

@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-ro3nkstqgooubvyh",
-  "rev": 15,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 16,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "bdd5dd553ef725764488d3f0",
     "expires": 1797846410.0981832
   },
-  "priority": 2,
+  "priority": 4,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect",
-    "sofa:deferred:imported-refactoring.classify-indirect:3"
+    "sofa:deferred:imported-refactoring.classify-indirect:3",
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-21T08:46:50Z",
+  "updated": "2026-12-21T08:50:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,11 +70,12 @@
       "evidence": "Cited facts checked at revision f80fa52c.\n- Fixed-name writes real: tests/sofa/delivery_conformance.py CompiledDelivery `Path(\"delivery-evidence.json\").write_text(...)` and ReviewResumeAfterKill `Path(\"review-evidence.json\").write_text(...)`; four classes read `json.loads(Path(\"fixture.json\").read_text())`.\n- Reporter's cross-run-clobber premise refuted. tests/sofa/m12_sandbox.py `z.writestr(\"fixture.json\", json.dumps(bundle))`, stage extracts to `tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src`, then `subprocess.call([... 'discover','-s','tests','-p',sys.argv[1]], cwd=src)` and reads `os.path.join(src, ...-evidence.json)` / `os.path.join(src,'review-evidence.json')`. One fresh dir per drill, so parallel drills cannot share names.\n- Unstaged direct run fails loudly, not silently: tests/sofa/test_review_delta_execution.py docstring \"scenario reads a runner-staged fixture.json that does not exist in the unit-suite working directory\".\n- Suggested change contradicts contract. Module-relative fixture.json would miss the archive-root staging in m12_sandbox; m12_sandbox reads evidence at src root.\n- Suggested change collides with pinned guards. tests/sofa/test_review_resume_sandbox_guards.py pins literal strings `if not rc and sys.argv[1] == 'delivery_conformance.py' and not os.path.exists(review):` and `if pattern == \"delivery_conformance.py\" and not reviews:`, plus AST shape of the review write_text (receiver `Path(\"review-evidence.json\")`, dict keywords kind/perspectives/replayed/totals).\n- Same design repeated: tests/sofa/recovery_conformance.py:209 `recovery-evidence.json`, tests/sofa/experiment_conformance.py:133 `experiment-evidence.json`.\n- config/process/process.sofa.yaml lists conformance sandboxes under `extend_later`, outside gating checks.\nNot run: no test executed; parallel-drill sensor never executed.",
       "step_runs": [
         "71e86184f7404c03962dbcbe8e342ab2",
-        "9aa72f49187c4b87a85c3102594d6f55"
+        "9aa72f49187c4b87a85c3102594d6f55",
+        "e9ffc6fa0cfa405e9ccd5ed66aae5505"
       ],
-      "last_step_run": "b9f00584357e418eb71e80510e34d6eb",
+      "last_step_run": "eb4679da129b42d394bf5f2bf0dd9fb8",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "classify-indirect",
+      "next_step": "low-value-candidates",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool (8 hits per query, 2 queries). Candidates checked, all rejected:\n- sofa-klrwp3yjxbluhv6j, sofa-jeaoljkzikwy2jba, sofa-bgk7pcj632vv2sm7: tests/sofa/delivery_conformance.py fixture reuse, mega-scenario split, per-behaviour assertion messages. Same file, different root problem (test shape/cost), not evidence-artifact cwd isolation.\n- sofa-525i6ktqmsumgq62, sofa-d72jcbgfdbwgpjhh: runner-component fixture duplication/isolation. Different component.\n- sofa-7fzbvqlzplcj63lz: src/sofa/delivery.py in-place metadata mutation. Production state, not test cwd artifacts.\n- sofa-voc5btisxq2fp2p4 and its sibling sofa-tq3ogt2rsqcrf7cd: tests/sofa/delivery_conformance.py stopped_child wait/mountinfo. Same file, different mechanism (host /proc detection, child hang).\n- sofa-be02de774e1eb8c563663c1b73808af0: conformance sandboxes outside configured check plan. Different fix (config gating).\nItem facts confirmed at f80fa52c: `Path(\"delivery-evidence.json\").write_text(...)` in CompiledDelivery, `Path(\"review-evidence.json\").write_text(...)` in ReviewResumeAfterKill, four `json.loads(Path(\"fixture.json\").read_text())` loads in tests/sofa/delivery_conformance.py. No candidate proposes writing evidence under TemporaryDirectory or a test-derived fixture path. No prior duplicate pair found.\nCaveat: item's own disposition metadata marks not-worth-it (tests/sofa/m12_sandbox.py stages each drill in its own `tempfile.TemporaryDirectory` and runs with `cwd=src`); that affects worth, not duplicate identity.",
@@ -119,7 +120,26 @@
           "scenario": "CompiledDelivery writes delivery-evidence.json and ReviewResumeAfterKill writes review-evidence.json with Path(...).write_text(...) into whatever directory the suite is launched from, and all four classes read fixture.json from the current working directory. These names are shared across invocations: a parallel or repeated run silently overwrites another run's evidence (or another class's fixture), and the tests assume a writable, isolated cwd. Because the artifacts are inputs to later assertions, a clobbered file changes what the test observes. Expected: artifacts are written under the test's TemporaryDirectory (or a per-run unique directory) and fixture.json is resolved from a path the test itself derives, so runs cannot observe each other's state."
         }
       },
-      "research_carry": "- `cd /source && grep -n \"TemporaryDirectory\\|cwd=src\\|writestr(\\\"fixture.json\\\"\\|evidence.json\" tests/sofa/m12_sandbox.py | head -20; echo ---; grep -n \"fixture.json\\|evidence.json\" tests/sofa/delivery_conformance.py | head; echo ---; grep -rn \"delivery_conformance\" config/process/process.sofa.yaml | head -3` -> 81: z.writestr(\"fixture.json\", json.dumps(bundle)) 88:with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src: 90: rc = subprocess.call([sys.executable,'-m','unittest','discover','-s','tests','-p',sys.argv[1],'-v'], cwd=src) 92: with open(os.path.join(src, sys.argv[1].split('_')[0] + '-evidence.json')) as f: 96: review = os.path.join(src, 'review-evidence.json') 102: sys.exit('review-evid\n- `read_memory` -> \n- `cd /source && sed -n '85,105p' tests/sofa/m12_sandbox.py` -> raise RuntimeError('M1.2 fixture requires a private loopback-only network namespace') with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock: fcntl.ioctl(sock, 0x8914, struct.pack('16sh', b'lo', 0x49)) with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src: zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).extractall(src) rc = subprocess.call([sys.executable,'-m','unittest','di"
+      "research_carry": "- `cd /source && grep -n \"TemporaryDirectory\\|cwd=src\\|writestr(\\\"fixture.json\\\"\\|evidence.json\" tests/sofa/m12_sandbox.py | head -20; echo ---; grep -n \"fixture.json\\|evidence.json\" tests/sofa/delivery_conformance.py | head; echo ---; grep -rn \"delivery_conformance\" config/process/process.sofa.yaml | head -3` -> 81: z.writestr(\"fixture.json\", json.dumps(bundle)) 88:with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src: 90: rc = subprocess.call([sys.executable,'-m','unittest','discover','-s','tests','-p',sys.argv[1],'-v'], cwd=src) 92: with open(os.path.join(src, sys.argv[1].split('_')[0] + '-evidence.json')) as f: 96: review = os.path.join(src, 'review-evidence.json') 102: sys.exit('review-evid\n- `read_memory` -> \n- `cd /source && sed -n '85,105p' tests/sofa/m12_sandbox.py` -> raise RuntimeError('M1.2 fixture requires a private loopback-only network namespace') with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock: fcntl.ioctl(sock, 0x8914, struct.pack('16sh', b'lo', 0x49)) with tempfile.TemporaryDirectory(prefix='sofa-m12-code-') as src: zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).extractall(src) rc = subprocess.call([sys.executable,'-m','unittest','di",
+      "assessment": {
+        "basis": "- Severity trivial matched indirect_criteria 'isolated readability or mechanical cleanup with no observed downstream effect'. Cross-run clobber scenario not reachable: m12_sandbox.py:88 gives one TemporaryDirectory per drill, m12_sandbox.py:90 sets cwd=src.\n- Unstaged direct run cannot silently clobber. test_review_delta_execution.py:4 states staged fixture absent in unit-suite cwd, so run fails loudly.\n- Suggested change contradicts contract. m12_sandbox.py:81 writes staged content into archive. m12_sandbox.py:92,96 read evidence from src root. Module-relative fixture path would miss it.\n- Suggested change collides with pinned guards. test_review_resume_sandbox_guards.py:135 pins literal sys.exit string, :158 pins receiver Path(\"review-evidence.json\"), :169 pins dict-record AST shape.\n- Fixed-name writes confirmed at delivery_conformance.py:275, plus fixture reads at :79,:312,:384. Fact true, harm not evidenced.\n- Disposition not-worth-it. Expected benefit below measured overhead floor. Runner value_threshold basis ledger-median-completed-item, median_cost_usd 0.052941, sample 888.\n- Threshold statistic: none. Daily quality-review finding carries no duplication, dependency, cycle, kill-rate or density threshold. Recorded as absent, not guessed.\n- Boundary check: no public API, file format or caller-visible change proposed. Stays refactoring path. Park in low-value-candidates.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "value_threshold: ledger-median-completed-item, median_cost_usd 0.052941, sample_items 888",
+        "performance_only": false,
+        "priority": "backlog",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Action: git revert of test-only edits. No production consumers affected. - Conformance sandboxes gated by nothing. process.sofa.yaml:415 lists them under extend_later, outside configured checks. - Recovery evidence: rerun m12_sandbox drill. Guard tests in test_review_resume_sandbox_guards.py will flag any shape drift. - Residual effect: none. Rollback floor not binding, change is readily reversible and test-scoped.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "- local reasoning: cwd-relative reads hide fixture origin. Staging contract documented in test_review_delta_execution.py:4 docstring. Small win only.\n- later-work-cheaper: clobber premise refuted. m12_sandbox.py:88 uses tempfile.TemporaryDirectory per drill. m12_sandbox.py:90 runs discover with cwd=src. No observed later-work savings.\n- project-carry: conformance sandboxes outside gating checks. process.sofa.yaml:415 extend_later list. Heatmap score 27.21 provisional, coverage 0.7575.\n- confusion-cost: low. Staged fixture is archive-root by design. Direct unstaged run fails loudly, not silently.\n- spread: pattern repeats at recovery_conformance.py:209, experiment_conformance.py:133. But pattern intentional, so spread is not a defect multiplier.\n- fix-risk: high for this change. Suggested module-relative fixture path misses archive-root staging. Guards pin exact strings and AST shape at test_review_resume_sandbox_guards.py:135,158,169."
+      }
     }
   },
   "master_sha256": "732e6d7f324420a42125fe9185cd2f6a21ffaceecfecd0917d7732df77ab830f",

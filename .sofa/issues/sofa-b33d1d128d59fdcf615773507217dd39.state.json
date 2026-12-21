@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-b33d1d128d59fdcf615773507217dd39",
-  "rev": 8,
-  "status": "open",
+  "rev": 17,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "f1cd63e536ea16e93fa71608",
-    "expires": 1797844421.436108
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b33d1d128d59fdcf615773507217dd39",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:deferred:operations-planning.classify:1"
   ],
-  "updated": "2026-12-21T08:14:44Z",
-  "closed": null,
+  "updated": "2026-12-21T09:18:42Z",
+  "closed": {
+    "at": "2026-12-21T09:18:42Z",
+    "reason": "Grouped into sofa-d7649f3e7c4738e0a2f761e44a133b47: Shared area: ledger_gate dispatch diagnostics in src/sofa/controller.py `Controller.ledger_gate` plus the diwan ledger refusal/query surface it reads (`Ledger.clear_reconciled_pause`, `Ledger.clear_unreconciled_pause`, `Ledger.paused_reason`, `Ledger.resume` in src/diwan/__init__.py). Current task adds a reserved-run/self.workers join, a `runs=[...]` field on `ledger.blocked` and debounced `ledger.supervision`. sofa-b33d1d128d59fdcf615773507217dd39 changes the same refusal path (clear_unreconciled_pause/resume checks, defer_local_attempt) to name the failed precondition per run and states its reason should reach the blocked event, so one implementation of the gate query + refusal reason covers both. Both also need the new diwan refusal-diagnostics test module and touch tests/sofa/test_runner.py pause tests. Excluded as different fix site: sofa-3cad4bdd20886d592b92807baeb5efd0 (settle usage-mismatch quarantine reason, alarm detail), sofa-498c21dbfacf40973ffa1bd83b5f5653 (report.py deferral metric)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -59,6 +56,20 @@
           "expected": "both still clear the pause and emit their existing resume events; only failure text changed",
           "id": "c2-clear-path-unchanged",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+          "check": "Reserve a run with tokens=2500, begin_request(run, route, max_input=4000, max_output=200) on a priced route; assert Refused message and ledger event detail.",
+          "expected": "Refused message names unit and both sides: booked input=4000 tokens, request output=200, step tokens used=0, step tokens reserve=2500, ceiling/worst numbers; event kind 'request-refused' carries run, step, max_input, max_output, tokens_used, tokens_reserve, worst, ceiling.",
+          "id": "7284995e-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+          "check": "Query events table after three such refusals for one step; count rows where kind='request-refused' and detail.run matches.",
+          "expected": "Count is 3, readable per step, so a consumption spike shows as a raised refusal count.",
+          "id": "7284995e-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -67,8 +78,12 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/diwan/__init__.py",
+        "tests/sofa/test_runner.py",
+        "tests/diwan/test_ledger_refusal_diagnostics.py"
+      ],
+      "next_step": "classify",
       "released_by": "b8bd4eefd1c14a9e9498283f9d9997b7",
       "approval_required": false,
       "source": {
@@ -103,11 +118,67 @@
         ]
       },
       "step_runs": [
-        "1167a6be0f0c462ba80563a0671b7a63"
+        "1167a6be0f0c462ba80563a0671b7a63",
+        "b72f418efd5c4d858aaf83a69b7de3cf"
       ],
-      "last_step_run": "9f20306146644038b63b358201076976"
+      "last_step_run": "d888856b6f174506bba8ab72999a2798",
+      "grouped_tasks": [
+        {
+          "id": "sofa-c31090abb3d194c0d16d36737284995e",
+          "title": "Name unit and compared numbers in ledger begin_request refusals, with a per-step refusal event",
+          "description": "At diwan/__init__.py:484-491, both 'request exceeds step reservation' refusals print no numbers and name no unit, so a reporter cannot tell which side failed or in which unit. Report the facts: booked max_input, max_output, tokens already used, the step's token reserve, worst-case USD, the step ceiling, and the unit of each input figure. Also insert a ledger event 'request-refused' (see diwan/__init__.py:211 event table) with those fields, run and step, so refusal counts per step are visible from ledger events without source reading. Current line is reached from src/sofa/gateway.py:598 and src/sofa/implement.py:526 with a byte sum (gateway.py:570, implement.py:512); the message must state the unit it was given so the mismatch is visible either way. Keep the guard 'invalid request token bounds' unchanged. Cost: one message build and one insert on a refusal path only, no hot-path cost.",
+          "parent": "sofa-4qlrvoyacfytirqh",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+              "check": "Reserve a run with tokens=2500, begin_request(run, route, max_input=4000, max_output=200) on a priced route; assert Refused message and ledger event detail.",
+              "expected": "Refused message names unit and both sides: booked input=4000 tokens, request output=200, step tokens used=0, step tokens reserve=2500, ceiling/worst numbers; event kind 'request-refused' carries run, step, max_input, max_output, tokens_used, tokens_reserve, worst, ceiling.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+              "check": "Query events table after three such refusals for one step; count rows where kind='request-refused' and detail.run matches.",
+              "expected": "Count is 3, readable per step, so a consumption spike shows as a raised refusal count.",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ">>request exceeds step reservation or model cap<< lacks numbers. diwan/__init__.py:487,489-491 compute worst, max_input+max_output+tokens, r['tokens'], ceiling but print none. implement.py:527 logs only byte input_bound. No refusal event kind exists (diwan/__init__.py:211 event table unused for refusals).",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": ".",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the message and the added event insert in diwan/__init__.py begin_request; no schema or data change.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Staff can read why a request was refused from system output, without source reading or the held run."
+          },
+          "base": "eb9942d60c2add6fd27390b2e5c5ede931a72ea5"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: named-precondition refusal messages in ledger src/diwan/__init__.py. Current task edits clear_unreconciled_pause (`return False` on `SELECT 1 FROM requests WHERE state='pending'` / active-run check), clear_reconciled_pause, resume (`Refused(\"unreconciled request\")`, `Refused(\"reconcile active reservation before resuming\")`), defer_local_attempt (`Refused(\"cannot defer an unowned run or one with an outstanding request\")`). Candidate sofa-c31090abb3d194c0d16d36737284995e edits begin_request guards `Refused(\"request exceeds step reservation\")` / `... or model cap`, same module, same Refused-diagnostic pattern plus one ledger event insert; one reason-formatting helper and one co-located test module can cover both. Excluded sofa-3cad4bdd20886d592b92807baeb5efd0 and sofa-5b2abad89fcf723b14d4f962d2d72956: both edit settle() mismatch/quarantine path (`_pause(db, \"unexpected identity or usage; output quarantined\")`), a different function and different guard; they pair with each other, not with pause-clear refusals. Verified: candidate test file tests/diwan/test_ledger_refusal_diagnostics.py absent at HEAD (ls) \u2014 tests/diwan/ must be created; tests/sofa/test_runner.py and tests/sofa/test_gateway_context.py exist.",
+        "members": [
+          "sofa-c31090abb3d194c0d16d36737284995e"
+        ],
+        "run": "d888856b6f174506bba8ab72999a2798"
+      },
+      "research_carry": "- `sed -n 260,380p /source/src/diwan/__init__.py; echo ---; ls /source/tests/diwan 2>&1 | head; ls /source/tests/sofa | head -30` -> def get(self, run): with self.transaction() as db: row = db.execute(\"SELECT * FROM runs WHERE id=?\", (run,)).fetchone() if row is None: raise ValueError(\"unknown step run\") return dict(row) @staticmethod def _pause(db, reason, reset_at): db.execute(\"UPDATE pool SET paused=?,reset_at=?\", (reason, reset_at)) Ledger.event(db, \"alarm\", reason) def clear_unreconciled_pause(self): \"\"\"Boot reconciliation",
+      "grouped_into": "sofa-d7649f3e7c4738e0a2f761e44a133b47"
     }
   },
   "acceptance_criteria": "Create a pause 'unreconciled provider request' with one reserved run that has a pending request; call clear_unreconciled_pause(), clear_reconciled_pause() and resume(operator='x'). -> each refusal names the run id, its state and the failing check (pending request vs active run), not the generic 'unreconciled request'\nRun the existing clear_reconciled_pause/clear_unreconciled_pause success cases with no pending request. -> both still clear the pause and emit their existing resume events; only failure text changed",
-  "master_sha256": "2b4164f26816cd2b3eaea416ea8d5e65723ee9944f86e9a89168bae63972dc14"
+  "master_sha256": "790273250adf7a3d0b2b253c8f53447915b8fd4a73603b95cc4d1db33659d18f",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

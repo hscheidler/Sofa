@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-2anmvpmxlwralm43",
-  "rev": 13,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 23,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c0f67c266980a0b30e460320",
-    "expires": 1797846496.6454391
+    "token": "1b0a1e991cc336c39f78710c",
+    "expires": 1797847976.4366586
   },
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
     "sofa:q-internal-enhancements",
-    "sofa:next-design"
+    "sofa:next-design",
+    "sofa:planning-rerun:enhancement.design:1"
   ],
-  "updated": "2026-12-21T08:48:16Z",
+  "updated": "2026-12-21T09:18:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,7 +69,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.accept advances the experiment ref with git update-ref, reads and updates the ledger's deliveries table, and the delivery state is persisted through the store metadata in a separate write. There is no visible transaction or write-ordering protocol across these three durable stores, so a crash between them leaves either the ref advanced while the delivery record still names the old head, or the delivery/ledger row committed while the ref did not move. The compare-and-swap on update-ref makes a simple retry fail rather than complete recovery."
       },
-      "research_carry": "- `sed -n '1,50p' src/sofa/delivery.py; echo ---; grep -n \"def accept\" -A 80 src/sofa/delivery.py | head -120\n</parameter>\n</functionP\n<function=read_memory>\n<parameter=key>\narchitecture` -> \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from collections.abc import Mapping from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace from",
+      "research_carry": "- `cd /source && sed -n '520,560p' src/sofa/delivery.py && echo ===ACCEPT && sed -n '728,830p' src/sofa/delivery.py` -> from .promote import finding_status findings = {} for key, items in occurrences.items(): open_items = [f for f in items if finding_status(f) == \"open\"] pool = open_items or items findings[key] = max(pool, key=lambda f: sev_rank(f[\"severity\"])) return (\"blocked\" if blocked else \"reject\" if findings else \"LGTM\"), findings class Delivery: \"\"\"Trusted coordinator API. Never expose this object, Git refs\n- `cd /source && sed -n '1015,1120p' src/sofa/delivery.py && echo ===PERSIST && grep -n \"def persist\" -A 30 src/sofa/planning.py` -> # Same rule for the reviewers' previous_findings packet: an unlabelled or blank stored row reads # as unknown head, so no reviewer is told a prior demand was made against this candidate. The # packet line above stays byte-identical to the one the review-delta guards pin; the label is # applied to the built packet, after it, never inline. context[\"previous_findings\"] = labelled(context[\"previous_fi\n- `cd /source && grep -n \"class Operation\" -A 120 src/sofa/recovery.py | head -160` -> 70:class Operation: 71- def __init__(self, controller, event): 72- self.controller, self.id = controller, event 73- self.ledger, self.state = controller.ledger, controller.worker.state 74- 75- def progress(self, db): 76- db.execute(\"UPDATE recovery_ops SET progress=? WHERE id=?\", (time.time(), self.id)) 77- 78- @staticmethod 79- def provider_health(gateway, route): 80- try: 81- gateway.health(rout\n- `cd /source && grep -rn \"prepared\\|half-committed\\|fault\\|crash\\|reconcile\" tests/sofa/test_delivery.py tests/sofa/delivery_conformance.py src/sofa/delivery.py src/sofa/recovery.py | head -60` -> tests/sofa/delivery_conformance.py:45: // Controlled fault injection: this value fails only in the runner's merge-check mount. src/sofa/delivery.py:220: impl = m.setdefault(\"impl\", {}) src/sofa/delivery.py:468: # crashing the delivery loop: the finding still reaches the reader, which is the point of the label. A src/sofa/delivery.py:516: occurrences.setdefault(key, []).append(dict(f, signature=key\n- `cd /source && sed -n '255,345p' src/sofa/recovery.py` -> if exc.status != 404: raise by_id[iid] = {} return by_id[iid] issues = [] with self.ledger.transaction() as db: deliveries = list(db.execute(\"SELECT * FROM deliveries ORDER BY rowid\")) corrections = dict(db.execute(\"SELECT item,count(*) FROM corrections GROUP BY item\")) active = list(db.execute(\"SELECT id,item,state,pin FROM runs WHERE state IN ('reserved','publishing')\")) for row in db.execute(\"S\n- `cd /source && grep -n \"def update\\|def close\\|def issue\\|def claim_ready\" -A 15 /source/src/diwan/__init__.py | head -80; echo ===STORE; grep -rn \"class Store\\|def update\\|def close\" src/sofa/storage.py src/sofa/store.py 2>/dev/null | head` -> 197: def close(self): 198- \"\"\"Release this thread's connection (the WAL checkpoints on the last close).\"\"\" 199- db = getattr(self.local, \"db\", None) 200- if db is not None: 201- db.close() 202- self.local.db = None 203- 204- def __del__(self): 205- try: 206- self.close() 207- except Exception: 208- pass 209- 210- @staticmethod 211- def event(db, kind, detail): 212- db.execute(\"INSERT INTO events(k",
       "disposition": "evidence-needed",
       "evidence": "Reporter claim vs code: item says accept has no recorded intent and no reconciliation. src/sofa/delivery.py Delivery.accept already records one: first transaction inserts deliveries row with state 'prepared' ('INSERT INTO deliveries VALUES(?,?,?,?,\\'prepared\\',?)') before touching the ref; replay path returns early when row['state']=='accepted' and raises 'conflicting acceptance replay' on mismatched base/head/evidence; the ref update is guarded and idempotent ('if git(repo, \"rev-parse\", REF) != head: git(repo, \"update-ref\", REF, head, base)') followed by \"UPDATE deliveries SET state='accepted'\". So a crash after 'prepared' replays to completion, not to failure. Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 via git show of the same accept body. Remaining unverified: the third store, ottoman task metadata, is written by persist(self.store, task) in _advance after the accept call (delivery.py call sites near 'self.accept(task, tree)'); no test asserts reconciliation there. No fault-injection test found: grep for crash/fault/half-committed/recovery in tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py returns only an unrelated comment ('Controlled fault injection: this value fails only in the runner's merge-check mount'). tests/sofa/test_delivery_accept_receipts.py pins criterion_records head checks, not durability. Class is enhancement (durability protocol + crash-point sensor), not refactoring, since the requested behavior is a new guarantee; not defect, since the cited observed gap is contradicted by source. Deciding check: write the fault-injection test the item proposes \u2014 mock git update-ref to raise after the 'prepared' insert, re-run accept, and assert the acceptance completes (ref at head, state 'accepted') rather than refusing; a second case for persist failure after accept.",
       "step_runs": [
@@ -115,5 +116,5 @@
     }
   },
   "master_sha256": "940533eb6089daab0c3ee560a8cbe973fc27bc8290098697bfc25b9fbd96cb8b",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 2; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 3; no retry charged\nPlanning failure; released for a fresh attempt 1/3: Sofa step enhancement.design exited 1; policy: rerun"
 }

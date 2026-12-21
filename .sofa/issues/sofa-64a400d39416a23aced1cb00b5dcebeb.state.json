@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-64a400d39416a23aced1cb00b5dcebeb",
-  "rev": 8,
+  "rev": 18,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f103fadcdbe5e47d219e268b",
-    "expires": 1797845562.8145363
+    "token": "7c0eddf91d03e1cbeb9a1d24",
+    "expires": 1797848086.0768037
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-64a400d39416a23aced1cb00b5dcebeb",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-21T08:43:39Z",
+  "updated": "2026-12-21T09:18:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,14 +63,14 @@
       "touchpoints": [
         "src/sofa/delivery.py"
       ],
-      "next_step": "implement",
+      "next_step": "verify-done",
       "released_by": "6f8132aaf6e5473dbdc81f9e848cb60a",
       "approval_required": false,
       "impl": {
         "base": "82425afe40fd5bb3d70e74c6b2f5ae69154f2bda",
         "branch": "sofa/task-sofa-64a400d39416a23aced1cb00b5dcebeb",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-64a400d39416a23aced1cb00b5dcebeb",
-        "head": "e1668a1d1e5dd5189fad215ee3844e7f33b37429",
+        "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -186,8 +186,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 2642,
-                "passed": 2642
+                "total": 2644,
+                "passed": 2644
               },
               "failures": [],
               "passed": true
@@ -230,7 +230,7 @@
           ],
           "passed": true
         },
-        "protection_head": "e1668a1d1e5dd5189fad215ee3844e7f33b37429",
+        "protection_head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -958,6 +958,8 @@
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_body_is_read_from_the_pinned_base_commit",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies",
+          "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict",
+          "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
           "tests.sofa.test_delivery_transition_publish.TransitionPublish.test_correct_publishes_the_fully_applied_transition",
           "tests.sofa.test_delivery_transition_publish.TransitionPublish.test_correct_refuses_when_persist_refuses",
           "tests.sofa.test_deploy.DeployOrderTests.test_run_fetches_merges_installs_and_reexecs_in_order",
@@ -2875,21 +2877,108 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "e1668a1d1e5dd5189fad215ee3844e7f33b37429",
+        "test_inventory_revision": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
         "guards": [
           {
             "criterion": "c1",
-            "path": "tests/sofa/test_delivery_transition_publish.py",
-            "case": "tests.sofa.test_delivery_transition_publish.TransitionPublish.test_correct_publishes_the_fully_applied_transition",
-            "wrong_change": "Delivery.correct publishes the transition before the whole new state is applied: the single persist receives a task whose cursor (next_step) is still the old value, so the published state is neither old nor fully new and a retry observes it.",
-            "evidence": "Guard captures deepcopy of the task at the sofa.delivery.persist seam (the seam tests/sofa/test_delivery.py already patches) and asserts the publish carries next_step=implement, round=1, route=implementation and the new history entry together. Current head 82425afe applies the whole transition before persist, so guard is green at protection commit and at head; declared mutant moves m['next_step'] = 'implement' after the persist calls in Delivery.correct and only this case fails while lint and types stay clean. Sibling case test_correct_refuses_when_persist_refuses pins that a refused persist propagates instead of being swallowed, the other half of the guarded persist.",
+            "path": "tests/sofa/test_delivery_transition_atomicity.py",
+            "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
+            "wrong_change": "Delivery.correct mutates the live task metadata in place before persist: round increment, history append, route and next_step are applied directly to task['metadata']['sofa'], so a refused persist leaves the caller's task half-updated instead of holding the prior state.",
+            "evidence": "Case deep-copies task['metadata'] before the call, patches sofa.delivery.persist to raise, and asserts the metadata deep-equals the pre-call copy after the RuntimeError. On the reverted base (e1668a1d, in-place mutation) the assertEqual fails with round=1, a history entry and next_step=implement; at head publish() restores the original metadata in finally, so the case is green. Mutation fast path re-aliases the working copy to the live dict.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "        m[\"next_step\"] = \"implement\"\n        if urgent:\n            persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=[\"sofa:q-rework\"], priority=0)\n        else:\n            persist(self.store, task)",
-              "new": "        if urgent:\n            persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=[\"sofa:q-rework\"], priority=0)\n        else:\n            persist(self.store, task)\n        m[\"next_step\"] = \"implement\""
+              "old": "        live = task[\"metadata\"][\"sofa\"]\n        m = copy.deepcopy(live)",
+              "new": "        live = task[\"metadata\"][\"sofa\"]\n        m = live"
+            }
+          },
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_delivery_transition_atomicity.py",
+            "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict",
+            "wrong_change": "apply_scope_expansion writes impl['scope_expansions'] into the caller's existing impl dict object (setdefault aliasing), so scope-expansion records mutate shared task metadata in place instead of a copied mapping the caller commits.",
+            "evidence": "Case seeds m['impl'] with a probe key, holds the dict reference, runs apply_scope_expansion with two expansions and one declared touchpoint, and asserts the held dict gained no scope_expansions while m['impl'] carries the records. On the reverted base the held dict is mutated (setdefault alias plus in-place assignment), so assertNotIn fails; at head the impl mapping is copied before records are attached.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "    m[\"impl\"] = dict(impl, scope_expansions=records)",
+              "new": "    impl[\"scope_expansions\"] = records"
             }
           }
-        ]
+        ],
+        "implement_head": "531609cf0602c7b7fe6fb95e0a9117b572050322",
+        "criterion_records": {
+          "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "Inject a store whose persist() raises and assert the task dict is unchanged after Delivery.correct/apply_scope_expansion (mirroring the RecordingStore in tests/sofa/test_delivery.py); a partial mutation surfaces as a diff on the task metadata.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
+          },
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
+          }
+        ],
+        "guard_rejections": [],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "src/sofa/delivery.py",
+              "excerpt": "        live = task[\"metadata\"][\"sofa\"]\n        m = copy.deepcopy(live)\n        d = m[\"delivery\"]\n        n = d[\"round\"] + 1\n\n        def publish(**kwargs):\n            # The store must read the fully applied copy and the caller must keep the prior state\n            # when the write is refused: show the applied copy to persist, restore on failure, and\n            # adopt it into the live metadata only after success (keeping its identity stable).\n            original = task[\"metadata\"]\n            task[\"metadata\"] = {**original, \"sofa\": m}\n            try:\n                persist(self.store, task, **kwargs)\n            finally:\n                task[\"metadata\"] = original\n            live.clear()\n            live.update(m)"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "        live = task[\"metadata\"][\"sofa\"]\n        m = copy.deepcopy(live)\n        d = m[\"delivery\"]\n        n = d[\"round\"] + 1\n\n        def publish(**kwargs):\n            # The store must read the fully applied copy and the caller must keep the prior state\n            # when the write is refused: show the applied copy to persist, restore on failure, and\n            # adopt it into the live metadata only after success (keeping its identity stable).\n            original = task[\"metadata\"]\n            task[\"metadata\"] = {**original, \"sofa\": m}\n            try:\n                persist(self.store, task, **kwargs)\n            finally:\n                task[\"metadata\"] = original\n            live.clear()\n            live.update(m)"
+          }
+        ],
+        "guard_proof_carry": {
+          "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+          "digest": "3d5f2d52d5866849d43c7bd077bc52a9f195aab996d06198f2c69f4356ef20be",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
+            },
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
+            }
+          ]
+        }
       }
     }
   },

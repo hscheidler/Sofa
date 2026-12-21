@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-xb2in3rchjnu6t42",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "0af8103951498c6fef8eb751",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T08:48:34Z",
+  "updated": "2026-12-21T08:49:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +67,15 @@
         "command": "grep -n 'from .promote import' src/sofa/delivery.py (currently a function-local import in review_result) and a test asserting the identity used by both paths: from sofa.promote import finding_status; assert review-time open classification is that function; plus grep for duplicate definitions: grep -n 'def severity_rank\\|def sev_rank\\|^SEVERITY =' src/sofa/delivery.py src/sofa/promote.py.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "A consumer asking 'does this review round force rework, and how severe is each finding' today needs delivery.review_result plus delivery.sev_rank/worsened, and also promote.finding_status/severity_rank, because delivery's review_result reaches into promote via a function-local import while promote imports review_result at module scope. The same concept is defined twice with different names, so callers (and the review flow in promote) must know which ranking/status function applies where, and the split is only held together by the local import that dodges an import cycle."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source. src/sofa/delivery.py defines SEVERITY tuple (\"trivial\",\"minor\",\"major\",\"critical\",\"unknown\"), SEVERITY_RANK, sev_rank(), worsened(), and review_result(); inside review_result there is a function-local `from .promote import finding_status` next to pooling `findings[key] = max(pool, key=lambda f: sev_rank(f[\"severity\"]))`. src/sofa/promote.py has module-scope `from .delivery import review_result` and separately defines SEVERITY, severity_rank(finding), FINDING_STATUS = (\"open\",\"addressed\",\"follow-up\") and finding_status(finding). So two owners for one concept plus a cycle held by a deferred import: structure-only change, no behavior contract change. src/sofa/decisions.py records m[\"pr_reconcile\"] = \"pending\" / None, consistent with the cycle workaround the item cites. Not verified: src/sofa/model_values.py does not exist in this checkout (grep: \"No such file or directory\"), so the claimed home SEVERITIES/FINDING_STATUSES was not located; the consolidation target module is an implementation choice, not a routing question. Reporter's impact/effort/confidence ratings not re-derived; those belong to assessment. Not run: the item's grep sensor and any test asserting shared finding_status identity.",
+      "step_runs": [
+        "81e98826b5224658ac853e1acbc99bc2"
+      ],
+      "last_step_run": "6bce5b97aca74a1cb9a6d2f7668ee6e2",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "fff0c558386a0aa08aa495e57f3f74df23f00fccfaf3f274b1d690aea71a9523"

@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-c31090abb3d194c0d16d36737284995e",
-  "rev": 6,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-c31090abb3d194c0d16d36737284995e",
-    "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:task-sofa-c31090abb3d194c0d16d36737284995e"
   ],
-  "updated": "2026-12-21T05:52:20Z",
-  "closed": null,
+  "updated": "2026-12-21T09:00:02Z",
+  "closed": {
+    "at": "2026-12-21T09:00:02Z",
+    "reason": "Grouped into sofa-b33d1d128d59fdcf615773507217dd39: Shared area: named-precondition refusal messages in ledger src/diwan/__init__.py. Current task edits clear_unreconciled_pause (`return False` on `SELECT 1 FROM requests WHERE state='pending'` / active-run check), clear_reconciled_pause, resume (`Refused(\"unreconciled request\")`, `Refused(\"reconcile active reservation before resuming\")`), defer_local_attempt (`Refused(\"cannot defer an unowned run or one with an outstanding request\")`). Candidate sofa-c31090abb3d194c0d16d36737284995e edits begin_request guards `Refused(\"request exceeds step reservation\")` / `... or model cap`, same module, same Refused-diagnostic pattern plus one ledger event insert; one reason-formatting helper and one co-located test module can cover both. Excluded sofa-3cad4bdd20886d592b92807baeb5efd0 and sofa-5b2abad89fcf723b14d4f962d2d72956: both edit settle() mismatch/quarantine path (`_pause(db, \"unexpected identity or usage; output quarantined\")`), a different function and different guard; they pair with each other, not with pause-clear refusals. Verified: candidate test file tests/diwan/test_ledger_refusal_diagnostics.py absent at HEAD (ls) \u2014 tests/diwan/ must be created; tests/sofa/test_runner.py and tests/sofa/test_gateway_context.py exist."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -71,9 +72,10 @@
         "path": "internal",
         "revision": "eb9942d60c2add6fd27390b2e5c5ede931a72ea5",
         "entry_sha256": "57568c618e02871752f673f798e7ec4dcb2e5708489539e7f15dc0bbd8e17bdf"
-      }
+      },
+      "grouped_into": "sofa-b33d1d128d59fdcf615773507217dd39"
     }
   },
   "acceptance_criteria": "Reserve a run with tokens=2500, begin_request(run, route, max_input=4000, max_output=200) on a priced route; assert Refused message and ledger event detail. -> Refused message names unit and both sides: booked input=4000 tokens, request output=200, step tokens used=0, step tokens reserve=2500, ceiling/worst numbers; event kind 'request-refused' carries run, step, max_input, max_output, tokens_used, tokens_reserve, worst, ceiling.\nQuery events table after three such refusals for one step; count rows where kind='request-refused' and detail.run matches. -> Count is 3, readable per step, so a consumption spike shows as a raised refusal count.",
-  "master_sha256": "0b429ea8767b88994d9b9ebb9d32fe243a2d6f7c0b7b4b1b8bc23f109675acc4"
+  "master_sha256": "4d224e8ec7157f3dcb1255ecf7590d5551137a53e50b77fdfba10741668d9a48"
 }

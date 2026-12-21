@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-5o6ddcfgquns6fn5",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "12c475831a428c4530d98819",
+    "expires": 1797847236.4782424
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:47:48Z",
+  "updated": "2026-12-21T09:07:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "grep -n 'DELIVERY_CONTRACTS\\|STEP_KEYS\\|^REVIEW\\|^MERGE\\|^CONFLICT\\|^VERIFY' src/sofa/*.py; a test asserting set(DELIVERY_CONTRACTS) / set(STEP_KEYS) cover the profile graph steps would then detect drift.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Step identity is the component's core shared vocabulary, yet it is declared independently in three modules with no docstring or comment stating which declaration is authoritative or how they must stay in sync: DELIVERY_CONTRACTS in delivery.py, STEP_KEYS/MODEL/VERIFY in implement.py (the last two derived from the on-disk profile graph at import), and REVIEW/MERGE/CONFLICT in promote.py, while promote imports QUEUE from implement. freeze_delivery and _advance branch on the same strings. A maintainer adding or renaming a step cannot tell from the code or docs where the contract lives. Document the derivation (profile graph -> implement.MODEL/VERIFY -> delivery.DELIVERY_CONTRACTS prompt text -> promote cursors) and ideally derive the local tables from one source."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source (HEAD f80fa52, item revision match). src/sofa/implement.py: module docstring describes one-transition-per-worker only; MODEL=_model_steps(\"implement\"), VALIDATE_MODEL=_model_steps(\"validate-and-merge\"), ORDER/CURSORS from _graph_steps(\"implement\"), VALIDATE_STEPS=frozenset(_graph_steps(\"validate-and-merge\")) are profile-derived, while STEP_KEYS and VERIFY=frozenset({reproduce,protect-tests,verify-done,verify-quality,adversarial-review,referee,risk-audit}) are literals. src/sofa/delivery.py DELIVERY_CONTRACTS literal dict (keys related-tasks/risk-audit/reproduce/protect-tests/implement/referee/merge-conflict/adversarial-review), consumed by freeze_delivery loop and PERSON_ONLY_GATES. src/sofa/promote.py: REVIEW/MERGE/CONFLICT literals plus `from .implement import QUEUE, Worker, ...`; promote.py module docstring names the steps but never the derivation chain. Confirmed: no docstring in the three files states which table is authoritative. Reporter's drift-check ask is partly already covered: tests/sofa/test_merge_conflict_contract_guard.py asserts set(DELIVERY_CONTRACTS)==set(STEP_KEYS) and merge-conflict in graph/VALIDATE_MODEL; tests/sofa/test_planning.py::test_every_model_step_has_a_contract asserts every model step in CONTRACTS or DELIVERY_CONTRACTS. Not verified by me: any coverage test tying promote cursors REVIEW/MERGE/CONFLICT to the graph (I found none by grep, did not run tests). Profiles confirm graph sources: config/process/process.sofa.yaml implement graph `worktree -> related-tasks -> protect-tests -> implement -> check-build`, validate-and-merge `merge-conflict -> risk-audit -> adversarial-review -> merge` \u2014 note memory note architecture lists validate-and-merge as `adversarial-review -> merge`, i.e. the note is stale relative to the yaml. Behavior unchanged by the requested change, so refactoring.",
+      "step_runs": [
+        "fb618013e57847a2a9597a6bd5479d8d"
+      ],
+      "last_step_run": "c5ca32c8a3d647b18c5c2c3fc5f943a1",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7c09530b841902da971c9d0299f6aef6df51e30f6084658069093e6dd9c7f1e1"

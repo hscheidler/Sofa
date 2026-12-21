@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-j3n3kiqv6ji7kcwx",
-  "rev": 4,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 12,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1588d0d1ba51ee4a3a61909e",
-    "expires": 1797846506.0720916
+    "token": "2fc17cf8402129a0dc7f356d",
+    "expires": 1797847992.1886857
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:q-internal-enhancements",
+    "sofa:next-design"
   ],
-  "updated": "2026-12-21T08:48:26Z",
+  "updated": "2026-12-21T09:16:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,12 +71,48 @@
       "disposition": "evidence-needed",
       "evidence": "src/sofa/delivery.py Delivery.model builds pin=dict(delivery=True, step=..., version=self.version, tokens=..., iterations=..., allowance=1, routes=[route], skill_version=..., context=digest(context), ...) then key=digest(pin) and admits dict(pin, delivery_key=key, recovery_event=..., claim_actor=PROJECT_ACTOR). Replay lookup is db.execute(\"SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? AND state IN ('publishing','done')\"); second query same shape for ('failed','cancelled'). Comment in model: \"delivery_key must remain byte-identical or the replay lookup above stops matching stored publishing/done runs and this run re-admits a second metered turn.\" tests/sofa/test_delivery_pin_actor.py DeliveryPinAdmission.test_delivery_pin_key_input_has_no_claim_actor_and_admitted_actor_is_project reconstructs key_input by filtering out delivery_key, recovery_event, claim_actor and asserts candidate[\"delivery_key\"]==digest(key_input). Confirmed: no version/schema field in pin nor in delivery_key, so the digest recipe is an implicit persisted format. Requested change (versioned canonical projection + stored schema version + adopt/migrate/refuse path) adds new capability and changes recovery behavior, so enhancement, not refactoring. Reporter's orphaning/collision claim is unverified: no test or data check shows a real stored row under a differing projection. src/diwan/__init__.py project_flat_rate_pin at diwan/__init__.py:62 also touches delivery_key; not yet read. src/sofa/experiment.py also references delivery_key; not yet read.",
       "step_runs": [
-        "1793b24618524ce5929255d4ea119252"
+        "1793b24618524ce5929255d4ea119252",
+        "33965635b80246bc83ff45f9efba54f2",
+        "0c70381115774649b72ba0b2be9f93ea",
+        "4ff5888307f8477bb76b1bdc2e708faf"
       ],
-      "last_step_run": "0b0219db9b62457a991238944389fa7b",
+      "last_step_run": "9df1c1e746d74eee849de3647c782133",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "dedupe"
+      "next_step": "design",
+      "research_carry": "- `search_issues` -> \n- `search_issues` -> \n- `grep -n \"delivery_key\\|json_extract\\|digest(pin)\\|CREATE TABLE\" -n src/sofa/delivery.py | head -50; echo ---; sed -n '1,120p' tests/sofa/test_delivery_pin_actor.py` -> 544: db.execute(\"CREATE TABLE IF NOT EXISTS deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,\" 606: key = digest(pin) 608: old = db.execute(\"SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? \" 610: prior = db.execute(\"SELECT id,error_class FROM runs WHERE json_extract(pin,'$.delivery_key')=? \" 625: # claim_actor rides the actually-submitted copy (below) and must stay out of\n- `search_issues` -> \n- `search_issues` -> \n- `sed -n 580,650p src/sofa/delivery.py; echo ===; sed -n 40,90p src/diwan/__init__.py; echo ===; grep -rn \"delivery_key\\|schema_version\\|pin_version\" src tests | head -40` -> base = git(self.state / \"repo.git\", \"rev-parse\", REF) clean(tree, base) git(tree, \"merge-base\", \"--is-ancestor\", m[\"base\"], base) p = self.bundles[\"implement\"][\"policy\"] risk = p[\"risk\"][m[\"assessment\"][\"change_risk\"]] sev = p[\"severity\"].get(m[\"assessment\"][\"severity\"], {}) perspectives = list(dict.fromkeys(risk[\"review_perspectives\"] + sev.get(\"review_extra_perspectives\", []))) m[\"delivery\"] = d",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool: queries \"delivery_key version schema migration replay identity\" and \"pin schema version pin_version migrate stored run identity\" -> 8 + 8 matches, plus 10 runner-supplied candidates.\nItem: src/sofa/delivery.py Delivery.model builds pin (delivery=True, step, item, base, head, round, version, perspective, context, routes, tokens, iterations, allowance, reserve_usd, skill_version), then key = digest(pin); lookup `SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=?`; comment \"delivery_key must remain byte-identical\". No version/schema marker.\nNearest candidates rejected, each different root problem + different fix:\n- sofa-4hrtfc3qvvpcuri6: key not exposed to consumers; fix = extract pin()/digest into named function. No versioning/migration. Related (same pin), not duplicate.\n- sofa-kg6l5hs62e2o5ilo: unindexed json_extract scan + per-instance DDL; fix = indexed column + ledger method. Perf, not identity format.\n- sofa-qkknji6lah4vxph3, sofa-2w7akzmcnxojl6va, sofa-iyazfzbio5iuwmzd: raw SQL/ref inside Delivery, non-atomic pause check. Boundary ownership, not key format.\n- sofa-cbomak2jsqnegu2z: cancel read-then-write race. Concurrency, not key format.\n- sofa-c2syapaalam3r53s, sofa-2anmvpmxlwralm43, sofa-itl6cnlryskdc46b, sofa-wm2zgsqcbjkvye3j: stale records, accept atomicity, source-text tests, reply shapes. Unrelated.\n- sofa-62a4wmnu46lbpkt7 / sofa-b7c2dbea645cf22a14badfdcb83d7792: version/migration precedent only, for requests.max_input unit, not delivery_key.\nNo candidate proposes pin schema version, canonical projection, or adopt/migrate/refuse for delivery_key. Unique.\nNot verified: src/diwan project_flat_rate_pin and experiment.py:258 consumer impact; no stored ledger row sampled.\nEvidence quality: src/sofa/delivery.py Delivery.model and tests/sofa/test_delivery_pin_actor.py read at revision.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "sofa-3gro5ww6rujdvrkk",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-62a4wmnu46lbpkt7",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-c2syapaalam3r53s",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-ds4pffaghqs23d3h",
+          "sofa-itl6cnlryskdc46b",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-wm2zgsqcbjkvye3j"
+        ]
+      },
+      "problem": "Goal: same delivery step replays its stored run, never silently admits a second metered turn, and a changed pin shape is adopted/migrated/refused explicitly. Observed: src/sofa/delivery.py Delivery.model builds pin, key=digest(pin), lookup by json_extract(pin,'$.delivery_key') over publishing/done and failed/cancelled. Expected: key covers delivery identity only, is versioned, and any change to the field set surfaces as named adopt/migrate/refuse. Gap test: admit a publishing/done row, then change one pin input -> model() must either match the row or refuse with an incompatible-key message; today it re-admits. Stronger finding than the report: digest() calls diwan encode(sort_keys=True, separators), so reordering fields does NOT change the key; adding/removing a field OR changing a value does, and pin mixes delivery identity (item, family, base, head, round, step, perspective) with run configuration (self.version, bundles[step] tokens, iterations, skill_version, routes=[route], allowance=1, reserve_usd=0, context=digest(context)). Tuning a token budget, editing a skill, or a different context digest therefore changes replay identity for the same delivery step -> silent second metered turn, and silently breaks the diwan report repeated_model_work query and experiment._observe repeat_key fallback, which both join on delivery_key. Requested edit is a partial fix: a version marker alone leaves config coupling and still misses old rows unless the projection is defined and old rows are handled. Evidence: delivery.py Delivery.model comment 'delivery_key must remain byte-identical'; test_delivery_pin_actor.py asserts candidate['delivery_key']==digest(key_input) minus delivery_key/recovery_event/claim_actor. No orphan/collision observed in real data; reporter claim is hypothesis. Deciding question for owner/design: after a config-only change (tokens, skill_version, route) should the run replay the stored row, or start a new run and refuse/flag the stale key? Problem stands either way; the answer picks adopt-vs-refuse.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Delivery replay identity is this project's own behaviour: src/sofa/delivery.py Delivery.model builds pin, key=digest(pin), and matches stored runs by json_extract(pin,'$.delivery_key') over publishing/done, so a second metered turn is avoided only by that key. Fixing or versioning that key changes behaviour the delivery component owns, not another product. Evidence: the model comment \"delivery_key must remain byte-identical or the replay lookup above stops matching stored publishing/done runs and this run re-admits a second metered turn\", and tests/sofa/test_delivery_pin_actor.py asserts candidate[\"delivery_key\"] == digest(key_input) with key_input filtered of delivery_key, recovery_event, claim_actor, confirming the digest recipe is a persisted format. Scope note reads in-scope as implement/validate-and-merge and the diwan ledger, both present. The adopt-vs-refuse question in item.problem is a design choice for classify/design, not a scope widening, so no product-owner scope gate is needed here."
+      }
     }
   },
-  "master_sha256": "002828a5231349d1e4e509c6ac44626e2487c001cb02784093aef0e5721bd2cf"
+  "master_sha256": "002828a5231349d1e4e509c6ac44626e2487c001cb02784093aef0e5721bd2cf",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

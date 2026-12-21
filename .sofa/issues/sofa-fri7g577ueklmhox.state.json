@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-fri7g577ueklmhox",
-  "rev": 3,
+  "rev": 7,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "04c68b8a706da10d0fb89cc9",
-    "expires": 1797844258.5378742
+    "token": "6ecbbe46f3970b5240e536da",
+    "expires": 1797848110.3010492
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:waiting"
   ],
-  "updated": "2026-12-21T08:14:06Z",
+  "updated": "2026-12-21T09:18:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,12 +69,50 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52 (git rev-parse confirms; git diff --stat f80fa52 HEAD on src/sofa/delivery.py, tests/sofa/test_delivery.py, tests/sofa/test_delivery_records.py is empty, so checkout equals item revision).\n\nReporter observations that hold:\n- src/sofa/delivery.py:476 review_result indexes r[\"change_risk\"], r[\"verdict\"], r[\"findings\"] after only `need(set(reports) == set(perspectives), ...)`. Malformed report dict -> KeyError, no shape validation. tests/sofa/test_delivery.py:63 `self.assertRaises((Refused, KeyError)): review_result({\"review-behavior\": {\"probability\": 1.0}}, [\"review-behavior\"])` bakes that in as legal.\n- Mixed failure mode in check_verification is real: shape faults raise Refused via need (src/sofa/planning.py:153 `def need(ok, message): if not ok: raise Refused(message)`), while a well-shaped verdict with a fail criterion returns False (delivery.py return expression `output[\"integrity\"] == \"sensors-intact\" and all(...)`).\n- tests/sofa/test_delivery_records.py:23 `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` and the branches at ~355-373 do assert per-branch results; docstring says \"the two-argument call keeps today's result\".\n\nReporter observations that do not hold as stated:\n- tests/sofa/test_delivery.py:51-53 is not a polarity flip: line 51 assertFalse is a fail verdict, line 53 Refused is a missing-criterion set mismatch. Both match the shipped implementation.\n- \"a call site forgets records\" is not current: all three production call sites pass it \u2014 src/sofa/implement.py:2794 `check_verification(out, criteria(m[\"done_criteria\"]), records=records)`, src/sofa/delivery.py:741 `records.get(\"records\")`, src/sofa/delivery.py:983 `check_verification(out, defined, records=records)`. delivery.py:977-979 converts a stale-head record map to None deliberately (\"so a stale cross-check never decides this revision\"), which a required-records signature would break or force an explicit opt-out.\n- `records=None` laxness is documented in the check_verification docstring (\"None means the caller holds no run records\"), so it is an intended contract, not an unnoticed defect.\n\nClass reasoning: requested outcome changes the observable contract \u2014 one typed refusal instead of bool/Refused split, Refused instead of KeyError, result object instead of bool, records mandatory. That is a capability/behavior change, so enhancement rather than refactoring; no test or doc states a contract the current code violates (test_delivery.py:63 sanctions the KeyError).\n\nNot run: no test execution, no git log/blame on the records change. Unknown whether an operator relies on the stale-head None conversion semantics.",
       "step_runs": [
-        "f77a09e153764cd2a3d1f87f91efc1de"
+        "f77a09e153764cd2a3d1f87f91efc1de",
+        "85bc56e403af45939dbe227d9a06293f"
       ],
-      "last_step_run": "ee77539a028943c0a8d978ad83a5d763",
+      "last_step_run": "a9f9abaa9732451db05aa14e4265c83c",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "dedupe"
+      "next_step": "human-gate",
+      "dedupe": {
+        "decision": "unresolved",
+        "evidence": "Searched dedupe pool (8 matches, open plus closed within 2592000s) with two queries: 'check_verification records optional failure contract Refused KeyError' and 'single typed refusal contract every rejected verdict named criterion, records required argument'; also grepped tests and src. Item bundles two defects: (a) mixed False/Refused/KeyError contract incl. review_result, (b) records optional. sofa-nxk6pittrpc3scpe (open) is defect (b) only: same function src/sofa/delivery.py:check_verification, same test flag tests/sofa/test_delivery_records.py:23 `ACCEPTS_RECORDS = \"records\" in inspect.signature(...)`, same expected 'required parameter ... tests assert one outcome with no signature sniffing'. A fix for nxk (records required, no sniffing) resolves the mandatory-records half but leaves review_result indexing r[\"change_risk\"] at src/sofa/delivery.py:review_result unguarded -> KeyError, and leaves bool-vs-Refused split. sofa-oei7dvh6zaq2blgk (open) is the review_result KeyError half only: same test line `self.assertRaises((Refused, KeyError)): review_result(...)` in tests/sofa/test_delivery.py:CandidateEvidence. Neither single candidate's fix resolves both halves. Related, not duplicate: sofa-vdaga4dgxni4qpii (cause-carrying refusal in accept) and sofa-mdreb243lrxbifbx (flag polarity) overlap but different fixes. Verified source: check_verification signature `records=None`, docstring 'None means the caller holds no run records'; production call sites all pass records (src/sofa/implement.py:2794, src/sofa/delivery.py:980), and delivery.py stale-head code deliberately sets records=None, which a required argument would break/force explicit opt-out. No candidate is the same work as the whole item; cannot pick one original.",
+        "compared": [
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-c2syapaalam3r53s",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-ecoucr4vma7avl7l",
+          "sofa-fpst3nbd6g4b3whm",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-mdreb243lrxbifbx",
+          "sofa-nsbwu2vnupglbjwh",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-s6itsow5nlpnczo6",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-weetnkfilptsh6j7",
+          "sofa-wm2zgsqcbjkvye3j",
+          "sofa-xcfidnlzjjbhckxy"
+        ]
+      },
+      "decision": {
+        "id": "sofa-mtj4zut5m7wr3mbg",
+        "run": "a9f9abaa9732451db05aa14e4265c83c",
+        "owner": "vscode",
+        "question": "Item spans two open siblings: sofa-nxk6pittrpc3scpe (records must be required, no signature sniffing) and sofa-oei7dvh6zaq2blgk (review_result must refuse malformed reports with named Refused, no KeyError). Should this item be split/merged into those two rather than closed as duplicate of either?",
+        "deadline": "2026-12-28T09:18:32+00:00",
+        "state": "waiting",
+        "queue": "internal-issues",
+        "resume": "dedupe"
+      }
     }
   },
-  "master_sha256": "b40adda708b8b850b175d84aebccb4db86762090f141ae7f5d1cbe709cd81ede"
+  "master_sha256": "dd2c7d04be43c4089a88bed904b335f7c2c3e5d13cbb7578fe655dfbd34f91cf"
 }
