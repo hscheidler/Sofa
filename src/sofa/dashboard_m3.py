@@ -200,14 +200,14 @@ def _git_remote(repo: Path | str | None) -> str:
     return url[:-4] if url.endswith(".git") else url
 
 
-def _gateway_catalog() -> dict[str, tuple[Any, Any, Any]]:
-    """Alias to (billing provider, input rate, output rate) from the installed catalog."""
+def _gateway_catalog() -> dict[str, tuple[Any, Any, Any, str]]:
+    """Alias to (billing provider, input rate, output rate, upstream model) from the catalog."""
     try:
         from .project_config import gateway_rows, model_entry
         rows = gateway_rows()
     except Exception:
         return {}
-    catalog: dict[str, tuple[Any, Any, Any]] = {}
+    catalog: dict[str, tuple[Any, Any, Any, str]] = {}
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, Mapping):
             continue
@@ -218,8 +218,11 @@ def _gateway_catalog() -> dict[str, tuple[Any, Any, Any]]:
                 provider = model_entry(row)[0]
             except Exception:
                 provider = None
+            route = params.get("model")
+            upstream = str(route).split("/", 1)[1] if isinstance(route, str) and "/" in route else (
+                str(route) if isinstance(route, str) else "")
             catalog[name] = (provider, params.get("input_cost_per_token"),
-                             params.get("output_cost_per_token"))
+                             params.get("output_cost_per_token"), upstream)
     return catalog
 
 
@@ -285,12 +288,14 @@ def _model_pool_rows(repo: Path | str | None,
         else:
             route = str(record.get("upstream") or record.get("model") or chosen)
         display_model = str(record.get("upstream") or record.get("model") or chosen)
+        input_rate, output_rate = record.get("input_rate"), record.get("output_rate")
+        catalog_provider, catalog_input, catalog_output, catalog_model = catalog.get(
+            chosen, (None, None, None, ""))
+        if catalog_model:
+            display_model = catalog_model
         if name == model_pools.ASSISTANT_POOL and os.environ.get("SOFA_DASHBOARD_AGENT_MODEL"):
             route = os.environ["SOFA_DASHBOARD_AGENT_MODEL"]
             display_model = route.split("/", 1)[1] if "/" in route else route
-        input_rate, output_rate = record.get("input_rate"), record.get("output_rate")
-        catalog_provider, catalog_input, catalog_output = catalog.get(
-            chosen, (None, None, None))
         provider = catalog_provider or record.get("provider")
         if input_rate is None:
             input_rate = catalog_input
@@ -478,12 +483,23 @@ def build_extras(
     }
     catalog = _gateway_catalog()
     upstream = {model: info[0] for model, info in catalog.items() if info[0]}
+    local_ids: set[str] = set()
+    try:
+        from . import model_pools
+        from .project_config import registry_document
+        local_ids = set(model_pools.local_ids(registry_document()))
+    except Exception:
+        local_ids = set()
+    hosted_provider = str(budget.get("provider") or "openrouter") if isinstance(budget, Mapping) else "openrouter"
     providers = []
     for row in ledger.get("providers") or []:
         if not isinstance(row, Mapping):
             continue
         item = dict(row)
-        mapped = upstream.get(str(item.get("model") or ""))
+        model = str(item.get("model") or "")
+        mapped = upstream.get(model)
+        if not mapped and str(item.get("provider") or "") == "strata" and "/" in model and model not in local_ids:
+            mapped = hosted_provider
         if mapped:
             item["provider"] = mapped
         providers.append(item)
