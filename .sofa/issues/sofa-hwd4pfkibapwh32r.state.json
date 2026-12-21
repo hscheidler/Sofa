@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-hwd4pfkibapwh32r",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-21T06:50:59Z",
+  "updated": "2026-12-21T07:46:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +58,9 @@
         "command": "python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery_sources (behavioural records/base-source guards must stay green after the split); then confirm each step branch is a separately named callable",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "A reader following one delivery step must first walk claim verification, version/inputs digest comparison, context assembly, two nested closures, and then a long step dispatch chain inside a single method body. Locating the behaviour of any single step means scanning the whole method; a change to one step risks touching the others. Each step's branch should become a named method (or a per-step handler entry) so the method reads as 'resolve step -> hand off'."
+      },
+      "duplicate_sources": {
+        "sofa-rwm34zwuek236dfm": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery._advance\nObserved: One function owns context assembly plus every step's branch; adding, removing or changing a step edits the same 300+ line body.\nExpected: A thin _advance that verifies the claim, assembles the shared context and dispatches to one small handler per step (or a step-dispatch table), each handler independently readable and testable.\nEvidence: The method runs from `def _advance(self, iid, open_review)` through a chain of `if step == \"closed-successful\"`, `if step == \"related-tasks\"`, `elif step == \"protect-tests\"`, `elif step == \"implement\"`, ... and the supplied file is truncated mid-`implement` branch past 300 nonblank lines. It also repeats the `labelled()` normalization on d[\"open_findings\"], d[\"review\"][\"findings\"] and context[\"findings\"], and rebuilds the `git cat-file blob` context[\"sources\"] comprehension and the `head_lines` closure inline.\nSuggested change: Extract one method per step (related_tasks, protect_tests, implement, check_build, verify_done, verify_quality, review_prepare, ...) plus shared helpers for labelled findings and source context; keep _advance as verify+context+dispatch, and replace the source-slice tests with handler-level behaviour tests.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.delivery_conformance tests.sofa.test_delivery tests.sofa.test_delivery_records\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_records.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_advance mixes claim verification, version/inputs digest checking, prompt-context assembly, two nested closures (invoke, check) and the whole per-step dispatch for every workflow step in a single method. Per-step behaviour cannot be changed or tested in isolation, and the source-text tests that inspect `_advance` blocks exist only because the branches are not separable units.\nFinding key: advance-long-function"
       }
     }
   },

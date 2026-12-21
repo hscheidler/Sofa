@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-0255da12876c80ad05666a3fc59e5b30",
-  "rev": 8,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "01624c3a3c8c837e14abc3f4",
-    "expires": 1797841691.9176843
+    "token": "c50aa078f99647e4f7fae54e",
+    "expires": 1797843045.2913504
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-0255da12876c80ad05666a3fc59e5b30",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T07:29:50Z",
+  "updated": "2026-12-21T07:53:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,22 +26,23 @@
       "base": "76444f87fdbf55201e537cc39255987ac71b9195",
       "work_class": "operations",
       "assessment": {
-        "basis": "reproduction.diagnostic_gaps[2]\nsrc/sofa/delivery.py:28-34 guard contract lists no needle field\nsrc/sofa/implement.py:980-996 validates case registration, not assertion content\nreproduction.observed: case passes for any sentence containing 'permitted'",
+        "basis": "delivery.py DELIVERY_CONTRACTS['protect-tests'] (line 29) lists guards fields {criterion,path,case,wrong_change,mutation,evidence}; no pins field. implement.py protect-tests branch (~986-997) checks only inventory registration and pending_guard; never assertion content. Runner reproduction.observed: case passes for any sentence containing 'permitted'; gap diagnostic_gaps[2] asks for pin rule. Confirmed in code: tests/sofa/test_implement.py:377 uses assertIn(\"outside the task's permitted files\", ...) \u2014 substring needle, same weak-needle class. Reporter's named case test_the_protect_tests_contract_states_the_permitted_set absent at /source HEAD (grep tests/sofa: no match), so reproduction sensor tests/sofa/test_guard_case_pins_head_content.py not re-runnable here. Priority: operations default normal; weak-needle escape already observed once in PR #80 review (not frequent), effort small, risk medium \u2192 normal, not high; not low because a shipped guard already escaped this check.",
         "change_risk": "medium",
         "cost_band": "m",
         "disposition": "assessed",
-        "evidence_strength": "hypothesis",
+        "evidence_strength": "static-reasoning",
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
         "priority": "normal",
-        "question": "",
+        "question": "Should a guard recorded before this change lacking pins be refused at protect or grandfathered? Item states refusal (C1), so no rating withheld.",
         "reversibility": "readily-reversible",
-        "rollback": "['Revert commit: guards without pins accepted as before', 'No stored data changed']",
+        "rollback": "Revert commit: DELIVERY_CONTRACTS['protect-tests'] returns to field set without pins; implement.py guard validation stops refusing missing pin. No stored data, no persistent format, no external consumer. Residual: guards already recorded without pins stay as recorded.",
         "scope_changes_cost": false,
         "severity": "minor",
-        "source_trust": "reported-only",
-        "value": "Indirect: weak sensor caught at protection, not by reviewer."
+        "source_trust": "confirmed-in-code",
+        "value": "Weak guard needle passes protect as sensor. New check shortens detection of dead sensor at declaration time, not at review.",
+        "measurement": "none"
       },
       "pool": "chufu",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
@@ -59,6 +60,62 @@
           "expected": "Refused: case source does not assert pinned content",
           "id": "C2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Unit test tree has head line wrapped across two lines; guard declares same text on one line; call prove_guard",
+          "expected": "Detail reports normalized match and prints actual head span; no silent skip",
+          "id": "32713bd0-B1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Unit test head line and declared old differ in wording",
+          "expected": "Detail names declared old and nearest head line, proof 'fail'",
+          "id": "32713bd0-B2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Unit test builds guard with case in pending_guard_cases and mutation.old absent from head, calls prove_guards",
+          "expected": "Returned records include one record for that criterion with proof 'stale' and detail naming both declared old and matched head text",
+          "id": "cba240d8-A1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_promote.py",
+          "check": "Merge-gate unit test supplies guard_proofs with one criterion represented only by a stale record",
+          "expected": "Gate refuses with message naming the criterion lacking an executed proof",
+          "id": "cba240d8-A2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Add tests/sofa/test_implement.py case: ProbeGuardsTests, fake prove_guard returns proof='fail', detail 'the declared mutation did not apply: ...', guard case listed in pending_guard_cases; capture log calls via worker(log=...); call prove_guards.",
+          "expected": "One log event named implement.guard_proof_dropped carrying issue id, guard case and the proof detail; case absent from returned proofs.",
+          "id": "f083d232-A1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Same test asserts metadata record after prove_guards.",
+          "expected": "m['impl']['guard_proof_dropped'] holds one entry with case and detail for the dropped pending guard; a pending guard whose proof='pass' adds no entry.",
+          "id": "f083d232-A2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Unit test feeds unresolved_pending a constructed triple: proofs empty, dropped empty, pending={'test_x'}; assert returned set equals {'test_x'}.",
+          "expected": "Predicate returns the orphan pending case; empty inputs return empty set.",
+          "id": "cc4f5eff-B1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement.py",
+          "check": "Drive prove_guards with a pending guard whose fake proof is 'fail'/'did not apply' and with a pending guard whose fake proof is 'pass'; then feed the fault triple to the assertion wrapper.",
+          "expected": "Real path yields empty orphan set with one drop record plus one proof; fault triple raises Refused with message 'pending guard left prove_guards with neither proof nor drop record: test_x'.",
+          "id": "cc4f5eff-B2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -67,8 +124,14 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/delivery.py",
+        "src/sofa/implement.py",
+        "src/sofa/promote.py",
+        "tests/sofa/test_implement.py",
+        "tests/sofa/test_promote.py"
+      ],
+      "next_step": "define-done",
       "released_by": "13c76e1fb2dd4d568a6017c121838093",
       "approval_required": false,
       "source": {
@@ -109,11 +172,196 @@
         ]
       },
       "step_runs": [
-        "2de59f6eab4e41ffa6b1edd0ca0a8e93"
+        "2de59f6eab4e41ffa6b1edd0ca0a8e93",
+        "b28a48f0561842958d2c36b043b989e6",
+        "2cd61600a9e24fd89f6928198a2b871c"
       ],
-      "last_step_run": "68684ef8b9434d02a7585d0e338f1892"
+      "last_step_run": "4dc33981b7074f3da4e36705be827563",
+      "grouped_tasks": [
+        {
+          "id": "sofa-56d8c0f564196991fd6d327232713bd0",
+          "title": "Validate guard mutation preimage against head at proof entry with wording-tolerant match",
+          "description": "Internal. Gap: preimage exact match attempted only inside write; mismatch becomes 'did not apply' (src/sofa/implement.py:649) after pending-skip logic, so freshness is never checked before proof (reproduction.observed: C1 sentence reworded, C2 assignment wrapped).\nMechanism: earliest checkable point. Before scratch worktree, count declared old in head bytes; if 0, try whitespace-normalized (collapse runs of whitespace) comparison and report the matched head span. Detail must show declared old and actual head line, so protect-tests can re-declare.\nLocation: src/sofa/implement.py:632-650, helper near mutation_hint (:731).\nCost: one file read + two substring counts per guard (~4 per task); negligible, no b-tree hot path.\nRelation: sofa-fpmm45ibdfyivf4i asks skip adjudication on the run record; this asks preimage validation. sofa-6soail7ayfjkvuuh asks execute all proofs. Related, not duplicates.",
+          "parent": "sofa-rfllymf7vvyjsagt",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Unit test tree has head line wrapped across two lines; guard declares same text on one line; call prove_guard",
+              "expected": "Detail reports normalized match and prints actual head span; no silent skip",
+              "id": "B1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Unit test head line and declared old differ in wording",
+              "expected": "Detail names declared old and nearest head line, proof 'fail'",
+              "id": "B2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/delivery.py:23,33 contract: old matches exactly once\nsrc/sofa/implement.py:637-650 write then catch Refused; no count on head first\nsrc/sofa/implement.py:731-742 mutation_hint already reads head lines\nreproduction.observed: C1 reworded, C2 wrapped at head",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "['Revert commit: proof entry returns to write-then-catch', 'No persistent state changed']",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Indirect: re-declaration gets head text instead of 'did not apply'."
+          },
+          "base": "76444f87fdbf55201e537cc39255987ac71b9195"
+        },
+        {
+          "id": "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "title": "Record a skipped guard proof as a findable record and fail merge when a criterion has none",
+          "description": "Internal. Gap: skipped pending-guard proof dropped silently (src/sofa/implement.py:621-627 `continue`). No record reaches merge. Merge sees only C4/C5 proofs (reproduction.observed).\nMechanism: error detection + reporting. Record `dict(entry, proof=\"stale\", detail=...)` carrying declared old and head excerpt (reuse mutation_hint, src/sofa/implement.py:731-742). At merge, refuse when any criterion lacks a non-stale proof record.\nLocation: src/sofa/implement.py:621-627, src/sofa/promote.py:118 context, merge gate in src/sofa/promote.py.\nCost: one extra record per skipped guard; one criterion-set comparison at merge. No hot path.\nExisting coverage note: src/sofa/delivery.py:386 already requires one proof per criterion in the Chifu delivery path; the implement/promote path does not. Task scoped to implement/promote only, so this is not a duplicate of that check.\nNot verified: promote.py merge body (unread); merge-gate absence is static reasoning, not a run.",
+          "parent": "sofa-rfllymf7vvyjsagt",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Unit test builds guard with case in pending_guard_cases and mutation.old absent from head, calls prove_guards",
+              "expected": "Returned records include one record for that criterion with proof 'stale' and detail naming both declared old and matched head text",
+              "id": "A1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_promote.py",
+              "check": "Merge-gate unit test supplies guard_proofs with one criterion represented only by a stale record",
+              "expected": "Gate refuses with message naming the criterion lacking an executed proof",
+              "id": "A2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/implement.py:622-626 skips stale pending proof with bare continue\nsrc/sofa/implement.py:649 records 'declared mutation did not apply' only inside refused path\nsrc/sofa/promote.py:118 passes guard_proofs to review context\nsrc/sofa/delivery.py:386 requires proof per criterion (newer path only)\nreproduction.observed: guard_proofs holds C4/C5 only",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "['Revert commit: stale proof appended to guard_proofs again becomes omitted', 'No stored data changed; run history keeps records']",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Indirect: next stale guard visible at check-build/merge, not only in verify prose."
+          },
+          "base": "76444f87fdbf55201e537cc39255987ac71b9195"
+        },
+        {
+          "id": "sofa-1343b18a05285d15229b9c05f083d232",
+          "title": "Log every prove_guards residual drop with case and detail",
+          "description": "Emit a record when prove_guards drops a pending guard.\nLocation: src/sofa/implement.py:704-708 (stale predicate, `if stale: continue`); detail built at src/sofa/implement.py:731.\nMechanism: logging at the drop point, plus a metadata list, mirroring existing implement.guard_pending log at src/sofa/implement.py:1065.\nWhat it shows: which case left with no proof and why (apply failure detail).\nRuntime cost: one log call and one list append per dropped guard; self.log default is a no-op (src/sofa/implement.py:328).\nNote: at aecacf4 the drop is already pinned by tests/sofa/test_implement.py:179-206, but that test asserts silence; no product log fires.\nCoordinates with sofa-wplk5wfhevr746dg and sofa-zhhuqxckfvmi7vcd: those change behavior to route drops into a rejected channel; this item only makes the drop observable. Do not duplicate that routing here.",
+          "parent": "sofa-pfsqe7pdfghz6x7o",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Add tests/sofa/test_implement.py case: ProbeGuardsTests, fake prove_guard returns proof='fail', detail 'the declared mutation did not apply: ...', guard case listed in pending_guard_cases; capture log calls via worker(log=...); call prove_guards.",
+              "expected": "One log event named implement.guard_proof_dropped carrying issue id, guard case and the proof detail; case absent from returned proofs.",
+              "id": "A1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Same test asserts metadata record after prove_guards.",
+              "expected": "m['impl']['guard_proof_dropped'] holds one entry with case and detail for the dropped pending guard; a pending guard whose proof='pass' adds no entry.",
+              "id": "A2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Drop path src/sofa/implement.py:704-708; detail string src/sofa/implement.py:731. Existing test pins drop silently: tests/sofa/test_implement.py:179-206. Existing precedent log implement.guard_pending src/sofa/implement.py:1059-1065. Dedupe: sofa-wplk5wfhevr746dg and sofa-zhhuqxckfvmi7vcd ask for rejected-channel routing, different mechanism; no diagnostics task found for the drop. Reproduction record supplied the diff reading; no product output shows the drop.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "none",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the log call and metadata append; revert the added test case. No persistent format, no API change.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next silent guard-proof drop leaves a log line and metadata entry, so recurrence is diagnosable from system output."
+          },
+          "base": "aecacf4eecded404b87c211b834deaee9106a613"
+        },
+        {
+          "id": "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "title": "Assert every pending guard exits prove_guards with a proof or a drop record",
+          "description": "Add a contract assertion in prove_guards after the loop.\nLocation: src/sofa/implement.py:684-709, after the per-guard loop.\nMechanism: pure predicate unresolved_pending(proofs, dropped, pending) plus need(...) raising with the orphan case ids, in the style of need() elsewhere in the worker.\nWhat it shows: a pending case that left with neither a proof nor a recorded drop, naming the case.\nRuntime cost: one set comparison over guards and pending cases per implementation step, after all mutations already ran; deferred to end of prove_guards so it never masks a drop.\nDepends on task A only for the recorded-drop list; land together if cheaper.",
+          "parent": "sofa-pfsqe7pdfghz6x7o",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Unit test feeds unresolved_pending a constructed triple: proofs empty, dropped empty, pending={'test_x'}; assert returned set equals {'test_x'}.",
+              "expected": "Predicate returns the orphan pending case; empty inputs return empty set.",
+              "id": "B1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement.py",
+              "check": "Drive prove_guards with a pending guard whose fake proof is 'fail'/'did not apply' and with a pending guard whose fake proof is 'pass'; then feed the fault triple to the assertion wrapper.",
+              "expected": "Real path yields empty orphan set with one drop record plus one proof; fault triple raises Refused with message 'pending guard left prove_guards with neither proof nor drop record: test_x'.",
+              "id": "B2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "prove_guards loop src/sofa/implement.py:684-709; pending set built src/sofa/implement.py:697; drop src/sofa/implement.py:704-708. No assertion exists there now (read of function). Reproduction record reports zero code-side output for the branch. Dedupe: sofa-myis5k7mnyjmsu2v, sofa-6soail7ayfjkvuuh, sofa-rfllymf7vvyjsagt cover guard freshness, runner execution, inventory; none asserts this exit invariant.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "none",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Remove predicate, assertion and its two tests; no caller-visible output change except the refusal on a previously silent path.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Makes the pending-guard exit invariant checkable, so a future silent drop fails loudly with the case id."
+          },
+          "base": "aecacf4eecded404b87c211b834deaee9106a613"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: guard declaration and proof-record validation family. Current task adds `pins` to DELIVERY_CONTRACTS['protect-tests'] in src/sofa/delivery.py and the protect-tests guard check in src/sofa/implement.py (`unknown = [g.get(\"case\") ...`, after `impl[\"guards\"] = dedupe_guards(guards)`). sofa-56d8c0f564196991fd6d327232713bd0 validates the declared mutation preimage before proof in the same guard record (src/sofa/implement.py `prove_guards`/`prove_guard`/`mutation_hint`); one pass over guard fields can validate pins and preimage together. sofa-1343b18a05285d15229b9c05f083d232 and sofa-2f3c0ec08d478874db0d85bbcc4f5eff and sofa-493d4e602b5c5c1f7f8ba4c6cba240d8 all edit the stale-drop branch of `prove_guards` (src/sofa/implement.py `if stale: continue`, detail via `mutation_hint`) and its tests in tests/sofa/test_implement.py; sofa-493d4e602b5c5c1f7f8ba4c6cba240d8 adds the merge gate in src/sofa/promote.py. One guard-record implementation can emit pins/preimage/drop records together. Rejected as different areas: inventory placeholder/import-cause tasks (test_inventory, checks), git zero-arg task, context-carrier tasks.",
+        "members": [
+          "sofa-56d8c0f564196991fd6d327232713bd0",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-1343b18a05285d15229b9c05f083d232",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff"
+        ],
+        "run": "8ae41f8276f5445d971bbb5cb1940619"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Unit test guard record omits pins, or pin not present in guard case source -> Protection step corrects, message names the missing pin\nUnit test guard pins full contract sentence while case asserts bare word -> Refused: case source does not assert pinned content",
-  "master_sha256": "21febd7962b88c4bedc5a51a1d865cc98938de7f5897ba9c5120f3a132d8beca"
+  "master_sha256": "e54a11517ffcef120c5987b10786e0f12546758cbe4002c093cc85947e6d2057"
 }

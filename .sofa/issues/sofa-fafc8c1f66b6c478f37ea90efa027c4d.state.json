@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-  "rev": 53,
-  "status": "open",
-  "assignee": null,
+  "rev": 56,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1ea3c4ebd24f7d17ef1e8fc1",
-    "expires": 1797841985.8378792
+    "token": "8bbcf3bf5ddaf80a9bf94586",
+    "expires": 1797842688.5800753
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-fafc8c1f66b6c478f37ea90efa027c4d",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.check-build:2",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-21T07:35:21Z",
+  "updated": "2026-12-21T07:44:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -114,7 +114,7 @@
         "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard (unchanged, stays green)",
         "tests/sofa/test_runner.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "e171ed5f42c44c39a37daf6aaf9a4bd9",
       "approval_required": false,
       "impl": {
@@ -3134,41 +3134,34 @@
         ],
         "guard_rejections": [],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "C6-tree-wiring-guards-green",
-              "path": "tests/sofa/test_runner_tree_wiring.py",
-              "excerpt": "class TreeWiringGuard(unittest.TestCase):"
+              "evidence": "src/sofa/runner.py:validate_step signature `def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):` keeps the tree=None default and the four-argument fallback in `_tree_checked_output`, so tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard cases (no tree, refusal surfaced as ValueError, tree forwarded, four-argument fallback) hold at head."
             },
             {
               "id": "C7-dispatch-tree-cases-green",
-              "path": "tests/sofa/test_runner_tree_wiring.py",
-              "excerpt": "class DispatchTreeGuard(unittest.TestCase):"
+              "evidence": "src/sofa/runner.py:dispatch forwards the live snapshot on both hops: the validate closure body `return validate_step(pin, item, bundle, context, text, tree=answer_tree,\n checked_output=resolved[\"checked_output\"])` and the in-block `output = validate_step(..., tree=answer_tree, checked_output=resolved[\"checked_output\"])`, resolved while the snapshot is still mounted; the `if not turn[\"charged\"]: raise Refused(\"assistant output without a settled request\")` check stays above the final resolution, keeping the unmetered-turn precedence tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard pins."
             },
             {
               "id": "C8-gate-cases-green",
-              "path": "tests/sofa/test_gates.py",
-              "excerpt": "class RunnerDoesNotReopenGateTests(unittest.TestCase):"
+              "evidence": "tests/sofa/test_gates.py:RunnerDoesNotReopenGateTests calls `runner_module.dispatch(\n ledger, store, mock.MagicMock(), mock.MagicMock(), bundle, routes=[route], output_cap=10, ...)` with the unchanged positional order ledger/store/traces/gateway/bundle; src/sofa/runner.py:dispatch keeps that order and adds only the trailing keyword-only `collaborators=None`, so no gate case needs an edit."
             },
             {
               "id": "C9-signature-and-callers-unchanged",
-              "path": "src/sofa/runner.py",
-              "excerpt": "classifier_slot=None, collaborators=None):"
+              "evidence": "src/sofa/runner.py:dispatch head is `classifier_slot=None, collaborators=None):` after the unchanged `routes, output_cap, checkout, state, transport` keywords; src/sofa/decisions.py:refill calls `dispatch(ledger, store, traces, gateway, bundle, routes=select_routes(bundle), **options)`, src/sofa/project_planner.py:plan calls `dispatch(Ledger(...), store, LocalTraces(private), model, bundle, routes=..., ...)`, tests/sofa/planning_conformance.py calls `dispatch(ledger, store, model, model, bundle, routes=..., **opts)` - all keyword-compatible, no caller edit."
             },
             {
               "id": "C10-lint-gate",
-              "path": "pyproject.toml",
-              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+              "evidence": "src/sofa/runner.py:dispatch imports whole modules `from . import planning as planning_module` and `from . import research as research_module` and reads attributes from them in the `resolved` dict, so no unused import and no late import of removed names; the only remaining late import in the changed region is `from .planning import checked_output` inside validate_step, bound then conditionally rebound to the injected value, so no F811/F401 in the changed code. Declaration only: this step did not execute ruff."
             },
             {
               "id": "C11-mypy-gate",
-              "path": "pyproject.toml",
-              "excerpt": "files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]"
+              "evidence": "pyproject.toml:[tool.mypy] still lists `files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]` with `check_untyped_defs = false`; src/sofa/runner.py:validate_step reads `injected = checked_output` before the late import and rebinds it, which defeats a no-redef diagnostic, and the collaborator modules are imported as modules rather than names. Declaration only: this step did not execute mypy."
             },
             {
               "id": "C12-full-suite",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "{ name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+              "evidence": "tests/sofa/test_runner_collaborators_seam.py exists at head with ValidateStepInjectionGuard and DispatchCollaboratorsGuard driving the real dispatch over mocked ledger/store, asserting the injected checked_output serves both hops and the ambient planning.checked_output double never runs; tests/sofa/test_runner.py:AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step is already rebound to count one import inside validate_step and prohibit `from .planning import checked_output` / `checked_output(` inside dispatch, matching src/sofa/runner.py head. Declaration only: this step did not execute unittest discovery."
             }
           ]
         },

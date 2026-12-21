@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-sloinfxmhie3xdez",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2444140225002eb3faaea84e",
+    "expires": 1797842283.573541
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T07:36:36Z",
+  "updated": "2026-12-21T07:39:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-crurahd47njznpn3": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:source_bodies / commit_edits / Delivery._advance / head_lines\nObserved: Four near-identical variants of one operation, with inconsistent str/bytes handling.\nExpected: A single helper should read a blob at a revision and return decoded text; all callers use it.\nEvidence: Recorded observation: the blob-read recipe `subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", <blob>]).decode()` is repeated in source_bodies, commit_edits, _advance's context[\"sources\"] comprehension, and the head_lines closure; the latter two omit .decode().\nSuggested change: Extract one blob_at(tree, revision, path) helper that decodes to text and replace all four recipes.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Unit test that source_bodies(repo, head, [TOUCHED])[TOUCHED] is str, plus a review-packet case asserting context['sources'] values are str/JSON-serializable; grep for `cat-file` and `blob` to ensure one site.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_sources.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe same git cat-file blob recipe appears in source_bodies, commit_edits, _advance's context[\"sources\"], and head_lines; the latter two omit .decode(). That can put bytes into a review-packet context that is later JSON-serialized, producing a type error or an unexpected representation, while other paths return text.\nFinding key: git-blob-read-decode"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 in /source. src/sofa/delivery.py has four blob reads: source_bodies (line ~165) `subprocess.check_output([\"git\",\"-C\",tree,\"cat-file\",\"blob\",entry[1]]).decode()`; commit_edits (~282) same form; Delivery._advance ~841 `{p: git(tree,\"cat-file\",\"blob\",blobs[p][1]) ...}`; head_lines ~948 `git(tree,\"cat-file\",\"blob\",entry[1]).splitlines()`. Reporter's claim that the last two \"omit .decode()\" is wrong: `git` is imported from src/sofa/candidate_checks.py (`from .candidate_checks import ... git`, delivery.py:15) and that helper does `subprocess.check_output(...).decode().rstrip(\"\\n\")` (candidate_checks.py:23-25). So all four return str; no bytes reach JSON context. Real duplication is real but narrower: two call styles, differing in rstrip of trailing newlines, hooks-path/gpg config, and the 200_000 char limit applied only in source_bodies. tests/sofa/test_delivery_sources.py exists; it pins values and files_at walking, and pins source text `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)` via inspect.getsource(Delivery._advance) \u2014 a refactor must keep that call line intact. Not run: python -m unittest tests.sofa.test_delivery_sources. Only source_bodies is a caller outside delivery.py; no other module references it (grep source_bodies over src/sofa and tests/sofa).",
+      "step_runs": [
+        "abb33b0df8e04f73ba8dad7fb02f61ee"
+      ],
+      "last_step_run": "0cb28e14c3484faabcff97a7d9586347",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7b2bfdd68d5c3947b69cd40cb9d85396f637a0ed97326fc250d8539895b37d58"

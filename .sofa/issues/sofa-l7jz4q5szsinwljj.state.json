@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-l7jz4q5szsinwljj",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "96922fea5d6609c82c40fc0e",
+    "expires": 1797842713.2922812
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T07:30:20Z",
+  "updated": "2026-12-21T07:46:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +68,15 @@
       },
       "duplicate_sources": {
         "sofa-pczaofvrxyvilp4n": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:check_verification,criterion_failures,verification_unverifiable\nObserved: One reply shape is normalized/validated by three helpers with separate rules.\nExpected: One normalizer/validator should produce a canonical verification result, and gate/park helpers should consume that result.\nEvidence: Recorded observation: check_verification() validates integrity/criteria/records, criterion_failures() traverses output['criteria'] and integrity again, and verification_unverifiable() scans the same criteria rows for unverifiable verdicts.\nSuggested change: Introduce one canonical verification-result parser and have check_verification, criterion_failures, and verification_unverifiable consume its output instead of re-reading the reply.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Table/property test feeding the same reply (missing integrity, empty criteria, pass with nonzero record, unverifiable only) through all three helpers and asserting consistent classification; run the existing tests/sofa/test_delivery_records.py cases after refactoring.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_records.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ncheck_verification, criterion_failures, and verification_unverifiable each independently walk the verify-done reply's integrity/criteria fields. A change to one interpretation can make the gate and park decision disagree.\nFinding key: verify-reply-triplicate"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/delivery.py at item revision: check_verification (line ~315) reads output['integrity'] + output['criteria'] rows, cross-checks records with its own inline loop; criterion_failures (~342) re-reads output['integrity'] and output['criteria'] and repeats the same 'executed + nonzero exit' contradiction test; verification_unverifiable (~372) rescans output['criteria'] for fail/unverifiable verdicts and repeats the integrity == 'sensors-intact' test. Same reply contract, no shared parser or record type. Near-duplicate copy also exists in src/sofa/implement.py: Worker.verification_failures (~2949) and Worker.verification_unverifiable (~2966), which additionally call a shared module-level helper contradicted_records (~982) \u2014 delivery.py does not use it, so the contradiction rule lives in both delivery.py loops and implement.py. Behavior-preserving restructure only: no contract change requested, so refactoring, not defect or enhancement. Existing tests pin current behavior and constrain the refactor: tests/sofa/test_delivery.py (~10,51-63) calls check_verification directly; tests/sofa/test_delivery_records.py asserts the literal source strings 'check_verification(out, defined, records=records)' and 'verification_unverifiable(out)' inside the verify-done prompt block (~78-88) and its VerificationUnverifiable docstring (~100-110) states the drift risk the item describes; tests/sofa/test_delivery_records_guards.py (~60-71) asserts the same strings again. Those literal-string assertions are a real constraint: renaming or folding the call sites changes them. Reporter's observation matches what I read. Not run: python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery \u2014 no execution in this step; the sensor is the post-dedup baseline. Unknown: whether the intended shared parser should also absorb implement.py's Worker copies (scope question, not a scope gate; recorded in handover).",
+      "step_runs": [
+        "d8d47c4763ef4784a391f28b9bdeb986"
+      ],
+      "last_step_run": "99d79b014aa24d2582208e3c67032c99",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "1c6816f37d8d8f6333a2df33f45d6708c41ecada2b5feaae442bc054ff160131"

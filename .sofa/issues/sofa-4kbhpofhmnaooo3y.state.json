@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-4kbhpofhmnaooo3y",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "12b4d40d0e91f2c91f7e65dd",
+    "expires": 1797843037.9250617
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:36:17Z",
+  "updated": "2026-12-21T07:53:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; python -m unittest tests.sofa.test_delivery",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "inventory(), prove_guards() and accept() read candidate_checks-produced files (unit-inventory.xml, manifest.json, checks directories, unit-tests.log) by path convention and reuse its output layout. That contract is unstated, so a change to the checks component's artifact layout breaks delivery silently."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Coupling verified in source at /source (revision f80fa52, HEAD 'Save the live work-item store'). src/sofa/delivery.py:384 inventory() parses Path(report[\"directory\"])/\"unit-inventory.xml\" with ElementTree; delivery.py:755 Delivery.accept does json.loads((Path(check[\"directory\"])/\"manifest.json\").read_text()) == check; delivery.py:872 protect-tests step re-parses unit-inventory.xml for TestCase nodes to build context[\"unit_cases\"]. Producer side: src/sofa/candidate_checks.py:181 writes out/\"unit-inventory.xml\" and :213 excludes \"manifest.json\", \".active\", \"mountpoints.json\" from files_sha256. Two reporter details are wrong: prove_guards() (delivery.py:388-415) reads guard_probe counts from proof[\"checks\"] rows in memory; Path(proof[\"directory\"])/\"unit-tests.log\" (:409) is only interpolated into the need() failure message, not parsed. So no proof-count parsing happens in delivery. The layout convention is not private to candidate_checks: src/sofa/recovery.py:65 expects \"unit-inventory.xml\" in the audit file set, recovery.py:320 repeats the same manifest-vs-record equality check, and src/sofa/baseline.py:156 writes unit-inventory.xml itself. Not run: python -m unittest tests.sofa.test_delivery, and no test execution at all; tests/sofa/test_delivery.py exists alongside test_delivery_records.py:617 which writes a fixture manifest.json, plus delivery_conformance.py. No observed behavior differs from a stated contract, so no defect; request is an internal boundary/typed-evidence change preserving behavior = refactoring. Scope wider than the item's affected_paths (delivery.py, candidate_checks.py) because recovery.py and baseline.py share the same filenames; recorded as scope note, not a human question.",
+      "step_runs": [
+        "0d7ef65ff6344a72b4bbacc38eab3546"
+      ],
+      "last_step_run": "ba74030230bc4717bb7d080686be659d",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "be833f93ec36ac5a39e43120a820bacaa82754cd7725f8822933ee95d92d2c73"

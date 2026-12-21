@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-cpzmcmozfre2wsbj",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-21T06:51:15Z",
+  "updated": "2026-12-21T07:53:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,6 +60,9 @@
         "command": "python -m unittest tests.sofa.delivery_conformance tests.sofa.test_delivery (workflow end-to-end); grep for `step == \"` in src/sofa to confirm branch sites collapse to a lookup",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Step identity is a bare string, and behaviour for the same vocabulary is selected by independent if/elif ladders and conditional expressions in at least three modules. A reader cannot learn from one place which steps exist, which are model steps, which need validation or routing, and which prompt contract applies; adding or renaming a step means finding several separate branch sites. A single step table (name -> contract, mechanism, validator, router, process) would make the vocabulary navigable."
+      },
+      "duplicate_sources": {
+        "sofa-oj75btufkanii5zp": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:DELIVERY_CONTRACTS,freeze_delivery,_advance; src/sofa/implement.py:STEP_KEYS,validate_model_output,Worker.route\nObserved: One concept (a step) has no single definition; its contract text, prompt keys, validation, routing and branch behaviour live in at least three files keyed by repeated string literals.\nExpected: A single step registry/dispatch object per process graph that owns the step's contract text, answer keys, validator, router and handler, so a new step is one declaration.\nEvidence: delivery.py: `\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\"` in freeze_delivery; _advance's step if/elif chain. implement.py: validate_model_output dispatches on step names in a ~14-branch if/elif; Worker.route branches on `step in VERIFY` and separately on `step == \"merge-conflict\"`; STEP_KEYS, MODEL, VERIFY are keyed by the same strings. promote.py re-dispatches on `step == \"risk-audit\" | REVIEW | MERGE | CONFLICT`.\nSuggested change: Introduce a Step contract registry built from the process graph (name, contract text, expected keys, validator, route policy, handler) and have DELIVERY_CONTRACTS, STEP_KEYS, validate_model_output, Worker.route and _advance read from it instead of switching on strings.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: grep -rn 'step == \"\\|STEP_KEYS\\|DELIVERY_CONTRACTS' src/sofa/delivery.py src/sofa/implement.py src/sofa/promote.py; python -m unittest tests.sofa.test_delivery tests.sofa.delivery_conformance\nAffected paths: src/sofa/delivery.py, src/sofa/implement.py, src/sofa/promote.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nStep names are bare strings repeated across DELIVERY_CONTRACTS, freeze_delivery, _advance, accept, gate, STEP_KEYS, MODEL/VERIFY, validate_model_output's if/elif ladder and Worker.route. Adding or renaming a step means editing several scattered branch sites in two modules, with no single owner of a step's contract, prompt, validation and routing.\nFinding key: step-taxonomy-duplication"
       }
     }
   },
