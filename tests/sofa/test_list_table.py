@@ -145,3 +145,26 @@ class ListTableTests(unittest.TestCase):
         self.assertEqual(re.split(r"\s{2,}", rows[0]),
                          ["s-t1", "Wire", "1", "task", "implement", "0"])
         self.assertEqual(len(rows[0]), len(HEADER))
+
+    def test_protected_list_command_contract_survives_the_dispatch(self):
+        # C10: the two protected invocations from
+        # tests/sofa/test_project_list_command.py -- explicit project root and
+        # the defaulted current directory -- must stay green on this dispatch:
+        # exit 0, `sofa-a` on stdout, no Traceback. The stderr note is
+        # head-only, so a revert to the protection base fails this case and
+        # the C10 regression sensor stays provable; any dispatch change that
+        # breaks the protected cases (nonzero exit, lost `sofa-a`, Traceback)
+        # fails the same assertions here.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _store(tmp)
+            _run("list", str(repo), cwd=repo)  # prime store construction
+            explicit = _run("list", str(repo), cwd=repo)
+            self.assertEqual(explicit.returncode, 0, explicit.stderr)
+            self.assertIn("sofa-a", explicit.stdout)
+            self.assertNotIn("Traceback", explicit.stderr)
+            self.assertIn(NOTE, explicit.stderr)
+            defaulted = _run("list", cwd=repo)
+            self.assertEqual(defaulted.returncode, 0, defaulted.stderr)
+            self.assertIn("sofa-a", defaulted.stdout)
+            self.assertNotIn("Traceback", defaulted.stderr)
+            self.assertIn(NOTE, defaulted.stderr)
