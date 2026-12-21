@@ -5,6 +5,7 @@ input never matched the stored description and every dispatch refused the item a
 """
 
 import hashlib
+import inspect
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -69,3 +70,39 @@ class FileIssueTests(unittest.TestCase):
             self.assertEqual(saved["metadata"]["sofa"]["source"]["entry_sha256"],
                              hashlib.sha256(saved["description"].encode()).hexdigest())
             self.assertEqual(updates, [])   # the digest is right from the first write
+
+    def test_a_corrective_update_is_never_taken_for_a_padded_body(self):
+        # C3: the one-write contract with Store.update poisoned: if the create path still
+        # corrected the digest after the create, this case raises instead of passing.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+
+            def refusing_update(*args, **kwargs):
+                raise AssertionError("corrective store.update taken on the create path")
+
+            store.update = refusing_update
+
+            @contextmanager
+            def fake_serving(_repo, _env):
+                yield store
+
+            with patch("sofa.project_config.load_workflow", return_value=(None, {"profile": "sofa"}, None)), \
+                    patch("sofa.profile.load_profile", return_value=({"source": {"path": "internal"}}, None)), \
+                    patch("sofa.project.command", return_value="deadbeef"), \
+                    patch("sofa.project.serving", fake_serving):
+                made = file_issue(repo, {}, "Title", "x  \t\n")
+
+            saved = store.issue(made["id"])
+            self.assertEqual(saved["description"], "x")   # the store strips it
+            self.assertEqual(saved["metadata"]["sofa"]["source"]["entry_sha256"],
+                             hashlib.sha256(saved["description"].encode()).hexdigest())
+
+    def test_the_create_path_keeps_one_write_without_the_corrective_block(self):
+        # C7: the create path stays one store.create write; the stored-body read-back plus
+        # corrective store.update block stays deleted from file_issue.
+        source = inspect.getsource(file_issue)
+        self.assertNotIn("store.update(", source)
+        self.assertNotIn('store.issue(saved["id"])', source)
+        self.assertIn("store.create(", source)
