@@ -2099,8 +2099,20 @@ def _format_rate(value: Any) -> str:
         number = float(value)
     except (TypeError, ValueError):
         return "—"
-    text = f"${number:.4f}".rstrip("0").rstrip(".")
-    return text or "$0"
+    return f"${number:.3f}"
+
+
+def _format_remaining_time(days: Any) -> str:
+    if not _is_number(days):
+        return "—"
+    value = float(days)
+    if value <= 0:
+        return "now"
+    if value < 1 / 24:
+        return "<1 hour"
+    if value < 1:
+        return f"{_format_count(value * 24)} hours"
+    return f"{_format_count(value)} days"
 
 
 def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
@@ -2110,7 +2122,6 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
     forecast = _mapping_of(budgets.get("forecast"))
     provider_budget = _mapping_of(budgets.get("provider"))
     pool = _mapping_of(budgets.get("pool"))
-    provider_kinds = _mapping_of(settings.get("model_providers"))
     lines = ['<section class="card"><div class="card-head"><div><h2>Settings</h2>'
              '<div class="card-sub">Read-only configuration, provider budget and workflow inventory.</div>'
              '</div></div>']
@@ -2139,89 +2150,72 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
             provider_spend[name] = provider_spend.get(name, 0.0) + float(row.get("cost_usd") or 0)
     budget_provider = str(provider_budget.get("provider")
                           or ("openrouter" if provider_budget else ""))
-    columns = sorted({
-        name for name in [*provider_spend, budget_provider, *provider_kinds]
-        if isinstance(name, str) and name
-    })
-    if not columns:
-        columns = ["openrouter"]
     ledger = _mapping_of(snapshot.get("ledger"))
     pool_spend = ledger.get("spend")
     if not isinstance(pool_spend, (int, float)) or isinstance(pool_spend, bool):
         pool_spend = sum(provider_spend.values())
-    pool_soft = pool.get("soft_usd") if isinstance(pool.get("soft_usd"), (int, float)) else None
     pool_hard = pool.get("hard_usd") if isinstance(pool.get("hard_usd"), (int, float)) else None
     pool_remaining = (max(0.0, pool_hard - float(pool_spend))
                       if pool_hard is not None and isinstance(pool_spend, (int, float)) else None)
     burn = forecast.get("burn_per_day")
-    runway = forecast.get("runway_days")
-
-    lines.append('<section class="snapshot-block"><h2>Provider and pool budgets</h2>'
-                 '<div class="table-scroll"><table><thead><tr><th>budget</th>')
-    for name in columns:
-        lines.append(f"<th>{_esc(name)}</th>")
-    lines.append('<th>Sofa ledger pool</th></tr></thead><tbody>')
-
-    def provider_cell(kind: str, name: str) -> str:
-        if kind == "remaining":
-            if name == budget_provider:
-                value = provider_budget.get("remaining_usd")
-                return _format_currency(value) if value is not None else "not read yet"
-            return "unmetered" if provider_kinds.get(name) == "local" else "—"
-        if kind == "limit":
-            if name == budget_provider:
-                value = provider_budget.get("limit_usd")
-                return _format_currency(value) if value is not None else "unmetered"
-            return "unmetered" if provider_kinds.get(name) == "local" else "—"
-        if kind == "spend":
-            if name == budget_provider and provider_budget.get("spend_usd") is not None:
-                return _format_currency(provider_budget.get("spend_usd"))
-            return _format_currency(provider_spend.get(name, 0.0))
-        if kind == "burn":
-            return (_format_currency(burn) if name == budget_provider and burn is not None else "—")
-        if kind == "runway":
-            if name == budget_provider and runway is not None:
-                return f"{_format_count(runway)} days"
-            return "—"
-        return "—"
-
-    budget_rows = [
-        ("Provider remaining", lambda name: provider_cell("remaining", name), "—"),
-        ("Provider limit", lambda name: provider_cell("limit", name), "—"),
-        ("Provider spend", lambda name: provider_cell("spend", name), "—"),
-        ("Pool remaining", lambda _name: "—",
-         _format_currency(pool_remaining) if pool_remaining is not None else "—"),
-        ("Pool soft limit", lambda _name: "—",
-         _format_currency(pool_soft) if pool_soft is not None else "—"),
-        ("Pool hard limit", lambda _name: "—",
-         _format_currency(pool_hard) if pool_hard is not None else "—"),
-        ("Pool paused", lambda _name: "—", str(pool.get("paused") or "no") if pool else "—"),
-        ("Daily burn", lambda name: provider_cell("burn", name), "—"),
-        ("Runway", lambda name: provider_cell("runway", name), "—"),
-    ]
-    for label, cell, pool_cell in budget_rows:
-        lines.append(f"<tr><td>{_esc(label)}</td>")
-        for name in columns:
-            lines.append(f"<td>{_esc(cell(name))}</td>")
-        lines.append(f"<td>{_esc(pool_cell)}</td></tr>")
-    lines.append("</tbody></table></div></section>")
-
-    config = _mapping_of(settings.get("project_config"))
-    lines.append('<section class="snapshot-block"><h2>Project configuration</h2>')
-    if config:
-        lines.append('<pre class="mono">' + _esc(json.dumps(config, indent=2, sort_keys=True)) + "</pre>")
-    else:
-        lines.append('<div class="card-sub">No project configuration found yet.</div>')
-    lines.append("</section>")
+    burn_value = (float(burn) if isinstance(burn, (int, float)) and not isinstance(burn, bool)
+                  and float(burn) > 0 else 0.0)
     lines.append("</div></section>")
+
+    provider_names = sorted({name for name in [budget_provider, *provider_spend] if name})
+    if not provider_names and provider_budget:
+        provider_names = ["openrouter"]
+    lines.append('<section class="card"><div class="card-head"><div><h2>Provider and pool budgets</h2>'
+                 '<div class="card-sub">Provider remaining, current spend, remaining budget and remaining '
+                 'time per provider and for the Sofa ledger pool.</div></div></div>'
+                 '<div class="table-scroll"><table><thead><tr><th>budget</th><th class="num">limit</th>'
+                 '<th class="num">current spend</th><th class="num">remaining budget</th>'
+                 '<th class="num">remaining time</th><th>state</th></tr></thead><tbody>')
+    for name in provider_names:
+        if name == budget_provider:
+            limit = provider_budget.get("limit_usd")
+            spend = provider_budget.get("spend_usd")
+            remaining = provider_budget.get("remaining_usd")
+            if spend is None:
+                spend = provider_spend.get(name, 0.0)
+        else:
+            limit = None
+            spend = provider_spend.get(name, 0.0)
+            remaining = None
+        remaining_time = (float(remaining) / burn_value
+                          if isinstance(remaining, (int, float)) and not isinstance(remaining, bool)
+                          and burn_value > 0 else None)
+        remaining_cell = (_format_currency(remaining) if _is_number(remaining)
+                          else ("not read yet" if name == budget_provider else "—"))
+        lines.append(
+            f"<tr><td>{_esc(name)}</td>"
+            f"<td class=\"num\">{_esc(_format_currency(limit) if _is_number(limit) else '—')}</td>"
+            f"<td class=\"num\">{_esc(_format_currency(spend) if _is_number(spend) else '—')}</td>"
+            f"<td class=\"num\">{_esc(remaining_cell)}</td>"
+            f"<td class=\"num\">{_esc(_format_remaining_time(remaining_time))}</td>"
+            f"<td>—</td></tr>"
+        )
+    pool_time = (float(pool_remaining) / burn_value
+                 if isinstance(pool_remaining, (int, float)) and not isinstance(pool_remaining, bool)
+                 and burn_value > 0 else None)
+    pool_state = str(pool.get("paused") or "no") if pool else "—"
+    lines.append(
+        "<tr><td>Sofa ledger pool</td>"
+        f"<td class=\"num\">{_esc(_format_currency(pool_hard) if _is_number(pool_hard) else '—')}</td>"
+        f"<td class=\"num\">{_esc(_format_currency(pool_spend) if _is_number(pool_spend) else '—')}</td>"
+        f"<td class=\"num\">{_esc(_format_currency(pool_remaining) if _is_number(pool_remaining) else '—')}</td>"
+        f"<td class=\"num\">{_esc(_format_remaining_time(pool_time))}</td>"
+        f"<td>{_esc(pool_state)}</td></tr>"
+    )
+    lines.append("</tbody></table></div></section>")
 
     pools = [row for row in settings.get("model_pools") or [] if isinstance(row, Mapping)]
     lines.append('<section class="card"><div class="card-head"><div><h2>Model pools</h2>'
-                 '<div class="card-sub">Registered pools, their configured model route and provider '
+                 '<div class="card-sub">Registered pools, their configured model and provider '
                  'list-price cost per million tokens.</div></div></div>')
     if pools:
         lines.append('<div class="table-scroll"><table><thead><tr><th>pool</th><th>used by</th>'
-                     '<th>configured model</th><th>provider</th><th class="num">input $/1M</th>'
+                     '<th>provider</th><th>configured model</th><th class="num">input $/1M</th>'
                      '<th class="num">output $/1M</th><th>members</th></tr></thead><tbody>')
         for row in pools:
             raw_members = row.get("members")
@@ -2229,11 +2223,12 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
                        and not isinstance(raw_members, (str, bytes)) else [])
             members_text = ", ".join(str(member) for member in members if isinstance(member, str))
             pool_name = str(row.get("pool") or "")
+            model_name = str(row.get("display_model") or row.get("upstream") or row.get("model") or "")
             lines.append(
                 f"<tr><td>{_esc(pool_name)}</td>"
                 f"<td>{_esc(MODEL_POOL_ROLES.get(pool_name, ''))}</td>"
-                f"<td class=\"path\">{_esc(row.get('route') or row.get('model') or '')}</td>"
                 f"<td>{_esc(row.get('provider') or '')}</td>"
+                f"<td class=\"path\">{_esc(model_name)}</td>"
                 f"<td class=\"num\">{_esc(_format_rate(row.get('input_usd_per_million')))}</td>"
                 f"<td class=\"num\">{_esc(_format_rate(row.get('output_usd_per_million')))}</td>"
                 f"<td>{_esc(members_text)}</td></tr>"
@@ -2248,9 +2243,10 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
     providers = provider_rows
     if providers:
         lines += ['<section class="card"><div class="card-head"><div><h2>Provider spend</h2>'
-                  '<div class="card-sub">Ledger totals by provider and model.</div></div></div>'
+                  '<div class="card-sub">Current-month ledger totals by provider and model.</div></div></div>'
                   '<div class="table-scroll"><table><thead><tr><th>provider</th><th>model</th>'
-                  '<th class="num">requests</th><th class="num">tokens</th><th class="num">cost</th>'
+                  '<th class="num">requests</th><th class="num">tokens</th>'
+                  '<th class="num">cost (current month)</th>'
                   '</tr></thead><tbody>']
         for row in providers:
             lines.append("<tr>" + f"<td>{_esc(row.get('provider'))}</td>"

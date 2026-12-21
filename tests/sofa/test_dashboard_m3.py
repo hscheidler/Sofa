@@ -334,7 +334,7 @@ class M3HtmlTests(unittest.TestCase):
         settings = dashboard._html(snapshot, "settings", csrf_token="tok").decode("utf-8")
         self.assertIn("Provider remaining", settings)
         self.assertIn("$20.00", settings)
-        self.assertIn("sofa-native.json", settings)
+        self.assertNotIn("Project configuration", settings)
         self.assertIn("provider", settings)
         experiments = dashboard._html(snapshot, "experiments", csrf_token="tok").decode("utf-8")
         self.assertIn("demo", experiments)
@@ -1110,14 +1110,26 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         html = dashboard._html(_snapshot(settings=snapshot_settings), "settings",
                                csrf_token="tok").decode("utf-8")
         self.assertIn("Model pools", html)
-        self.assertIn("openrouter/deepseek/deepseek-v4.1-flash-1214", html)
+        self.assertIn("deepseek/deepseek-v4.1-flash-1214", html)
         self.assertIn("deepseek/deepseek-v4.1-flash-1017", html)
         self.assertIn("planner", pools)
         self.assertIn("planner / controller checks", html)
+        self.assertNotIn("Project configuration", html)
         self.assertNotIn("Provider and pool budgets</h2><dl>", html)
-        self.assertIn("<th>Sofa ledger pool</th>", html)
-        self.assertIn("<th>openrouter</th>", html)
-        self.assertIn("<th>strata</th>", html)
+        self.assertIn('<section class="card"><div class="card-head"><div><h2>Provider and pool budgets</h2>',
+                      html)
+        self.assertIn('<th class="num">current spend</th>', html)
+        self.assertIn('<th class="num">remaining budget</th>', html)
+        self.assertIn('<th class="num">remaining time</th>', html)
+        self.assertIn("cost (current month)", html)
+        self.assertIn("<td>Sofa ledger pool</td>", html)
+        self.assertLess(html.index("<th>provider</th>"), html.index("<th>configured model</th>"))
+        for row in pools.values():
+            self.assertEqual(row["provider"], "openrouter")
+        self.assertEqual(pools["assistant"]["display_model"], "deepseek/deepseek-v4.1-flash-1214")
+        self.assertEqual(pools["implementation"]["display_model"],
+                         "deepseek/deepseek-v4.1-flash-1017")
+        self.assertNotIn('class="path">openrouter/deepseek', html)
         assistant = pools["assistant"]
         self.assertAlmostEqual(assistant["input_usd_per_million"], 0.034)
         self.assertAlmostEqual(assistant["output_usd_per_million"], 0.60)
@@ -1125,6 +1137,10 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertAlmostEqual(implementation["input_usd_per_million"], 0.04)
         self.assertAlmostEqual(implementation["output_usd_per_million"], 0.51)
         self.assertIn('class="card"><div class="card-head"><div><h2>Model pools</h2>', html)
+        self.assertIn("$0.034", html)
+        self.assertIn("$0.600", html)
+        self.assertIn("$0.040", html)
+        self.assertIn("$0.510", html)
         provider = dashboard.SnapshotProvider(lambda: _snapshot(), lambda: _snapshot(
             settings=snapshot_settings))
         server, thread = _start_server(provider)
@@ -1133,7 +1149,7 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             _status, _headers, body = _request(port, "GET", "/settings")
             text = body.decode("utf-8")
             self.assertIn("Model pools", text)
-            self.assertIn("openrouter/deepseek/deepseek-v4.1-flash-1214", text)
+            self.assertIn("deepseek/deepseek-v4.1-flash-1214", text)
         finally:
             _stop_server(server, thread)
 
@@ -1252,11 +1268,13 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("git remote", rendered)
         self.assertIn("https://codeberg.org/hscheidler/Sofa", rendered)
         self.assertIn("planner / controller checks", rendered)
-        self.assertIn("$0.04", rendered)
-        self.assertIn("$0.51", rendered)
+        self.assertIn("$0.040", rendered)
+        self.assertIn("$0.510", rendered)
         self.assertIn("$0.034", rendered)
-        self.assertIn("<th>Sofa ledger pool</th>", rendered)
-        self.assertIn("<th>openrouter</th>", rendered)
+        self.assertIn("<td>Sofa ledger pool</td>", rendered)
+        self.assertIn("current spend", rendered)
+        self.assertIn("remaining budget", rendered)
+        self.assertIn("remaining time", rendered)
 
     def test_controls_css_splits_horizontally_and_reason_stays_one_line(self):
         css = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
@@ -1266,6 +1284,33 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn(".controller-form input { flex: 1 1 0; width: auto; min-width: 0; height: auto;", css)
         self.assertIn(".controls form:not(.controller-form) label", css)
         self.assertIn(".sub-card {\n  min-width: 0; display: flex;", css)
+
+    def test_provider_spend_rows_are_relabelled_to_billing_provider(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            ledger_metrics = {
+                "series": [], "events": [], "steps": [], "items": [],
+                "providers": [
+                    {"provider": "strata", "model": "deepseek/deepseek-v4.1-flash-1017",
+                     "requests": 3, "tokens": 10, "cost_usd": 1.0},
+                    {"provider": "strata", "model": "z-ai/glm-5.3-flash",
+                     "requests": 2, "tokens": 8, "cost_usd": 0.5},
+                    {"provider": "strata", "model": "strata",
+                     "requests": 1, "tokens": 4, "cost_usd": 0.25},
+                ],
+                "pool": {"soft_usd": 40.0, "hard_usd": 50.0, "paused": None, "period": 1},
+                "burn_per_day": 2.0, "error": "",
+            }
+            with mock.patch("sofa.report.ledger_dashboard", return_value=ledger_metrics), \
+                    mock.patch("sofa.provider_budget.cached", return_value=None):
+                extras = dashboard_m3.build_extras(
+                    issues=[], items=[], ledger_path="ledger.db", repo=repo,
+                    project={"name": "sofa"}, logs=repo / ".sofa" / "logs",
+                    ledger_figures={"spend": 1.75, "done": 0, "failed": 0, "retries": 0})
+        self.assertEqual({row["provider"] for row in extras["settings"]["providers"]},
+                         {"openrouter"})
+        self.assertEqual({row["provider"] for row in extras["cost_by_provider"]},
+                         {"openrouter"})
 
     def test_chart_library_loading_recovers_without_reload_message(self):
         script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"

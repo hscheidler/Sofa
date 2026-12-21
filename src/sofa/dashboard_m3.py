@@ -200,22 +200,27 @@ def _git_remote(repo: Path | str | None) -> str:
     return url[:-4] if url.endswith(".git") else url
 
 
-def _gateway_rate_map() -> dict[str, tuple[Any, Any]]:
+def _gateway_catalog() -> dict[str, tuple[Any, Any, Any]]:
+    """Alias to (billing provider, input rate, output rate) from the installed catalog."""
     try:
-        from .project_config import gateway_rows
+        from .project_config import gateway_rows, model_entry
         rows = gateway_rows()
     except Exception:
         return {}
-    rates: dict[str, tuple[Any, Any]] = {}
+    catalog: dict[str, tuple[Any, Any, Any]] = {}
     for row in rows if isinstance(rows, list) else []:
         if not isinstance(row, Mapping):
             continue
         name = row.get("model_name")
         params = row.get("litellm_params")
         if isinstance(name, str) and isinstance(params, Mapping):
-            rates[name] = (params.get("input_cost_per_token"),
-                           params.get("output_cost_per_token"))
-    return rates
+            try:
+                provider = model_entry(row)[0]
+            except Exception:
+                provider = None
+            catalog[name] = (provider, params.get("input_cost_per_token"),
+                             params.get("output_cost_per_token"))
+    return catalog
 
 
 def _model_pool_rows(repo: Path | str | None,
@@ -265,7 +270,7 @@ def _model_pool_rows(repo: Path | str | None,
                 value = binding.get(key)
                 if isinstance(value, str) and value:
                     overrides.setdefault(role, value)
-    catalog = _gateway_rate_map()
+    catalog = _gateway_catalog()
     rows: list[dict[str, Any]] = []
     for name, members in table.items():
         chosen = overrides.get(name)
@@ -279,19 +284,24 @@ def _model_pool_rows(repo: Path | str | None,
             route = f"{record.get('provider')}/{record.get('upstream')}"
         else:
             route = str(record.get("upstream") or record.get("model") or chosen)
+        display_model = str(record.get("upstream") or record.get("model") or chosen)
         if name == model_pools.ASSISTANT_POOL and os.environ.get("SOFA_DASHBOARD_AGENT_MODEL"):
             route = os.environ["SOFA_DASHBOARD_AGENT_MODEL"]
+            display_model = route.split("/", 1)[1] if "/" in route else route
         input_rate, output_rate = record.get("input_rate"), record.get("output_rate")
-        catalog_rates = catalog.get(chosen, (None, None))
+        catalog_provider, catalog_input, catalog_output = catalog.get(
+            chosen, (None, None, None))
+        provider = catalog_provider or record.get("provider")
         if input_rate is None:
-            input_rate = catalog_rates[0]
+            input_rate = catalog_input
         if output_rate is None:
-            output_rate = catalog_rates[1]
+            output_rate = catalog_output
         rows.append({
             "pool": name,
             "model": chosen,
+            "display_model": display_model,
             "route": route,
-            "provider": record.get("provider"),
+            "provider": provider,
             "upstream": record.get("upstream"),
             "members": list(members),
             "input_usd_per_million": input_rate * 1e6 if isinstance(input_rate, (int, float))
@@ -466,15 +476,26 @@ def build_extras(
         "spend_per_closed": (float(ledger_figures.get("spend") or 0.0) /
                              int(ledger_figures.get("done") or 1)),
     }
+    catalog = _gateway_catalog()
+    upstream = {model: info[0] for model, info in catalog.items() if info[0]}
+    providers = []
+    for row in ledger.get("providers") or []:
+        if not isinstance(row, Mapping):
+            continue
+        item = dict(row)
+        mapped = upstream.get(str(item.get("model") or ""))
+        if mapped:
+            item["provider"] = mapped
+        providers.append(item)
     settings = _collect_settings(repo, project, ledger_path, logs)
     settings["budgets"] = {"pool": pool, "provider": budget, "forecast": forecast}
-    settings["providers"] = ledger.get("providers") or []
+    settings["providers"] = providers
     return {
         "series": series,
         "events": ledger.get("events") or [],
         "ledger_steps": steps,
         "ledger_items": cost_items,
-        "cost_by_provider": ledger.get("providers") or [],
+        "cost_by_provider": providers,
         "budget": {"provider": budget, "pool": pool, "forecast": forecast},
         "alarms": collect_alarms(issues),
         "experiments": collect_experiments(repo),
