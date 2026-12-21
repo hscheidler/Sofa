@@ -211,6 +211,23 @@ class LedgerMetricsTests(unittest.TestCase):
         self.assertNotIn("old", {row["model"] for row in data["providers"]})
         self.assertNotIn("old", data["series"][-1]["models"])
 
+    def test_provider_spend_prefers_recorded_provider_cost(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            self._ledger(path)
+            conn = sqlite3.connect(path)
+            try:
+                conn.execute("ALTER TABLE requests ADD COLUMN reported_cost INTEGER")
+                conn.execute("UPDATE requests SET reported_cost=? WHERE id=?", (500_000_000_000, "q1"))
+                conn.execute("UPDATE requests SET reported_cost=? WHERE id=?", (2_500_000_000_000, "q2"))
+                conn.commit()
+            finally:
+                conn.close()
+            data = report.ledger_dashboard(path)
+        rows = {row["model"]: row for row in data["providers"]}
+        self.assertAlmostEqual(rows["one"]["cost_usd"], 3.0)
+        self.assertEqual(rows["one"]["requests"], 2)
+
     def test_absent_and_corrupt_ledgers_degrade_to_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
             missing = Path(tmp) / "missing.db"
@@ -1345,6 +1362,45 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("qwen/qwen4-35b-a3b", models)
         self.assertAlmostEqual(models["qwen/qwen4-35b-a3b"]["cost_usd"], 0.25)
         self.assertAlmostEqual(models["qwen/qwen4-35b-a3b"]["requests"], 1)
+
+    def test_settings_budget_shows_unmetered_local_provider_and_model_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            settings = dashboard_m3._collect_settings(repo, {}, repo / "ledger.db", repo / "logs")
+        self.assertEqual(settings["model_providers"].get("strata"), "local")
+        pools = {row["pool"]: row for row in settings["model_pools"]}
+        self.assertEqual(pools["classification"]["display_model"], "qwen/qwen4-35b-a3b")
+        self.assertIn("qwen/qwen4-35b-a3b", pools["classification"]["members"])
+        for row in pools.values():
+            self.assertNotIn("strata", row["members"])
+        base = _snapshot()
+        merged = dict(base["settings"])
+        merged.update(settings)
+        merged["budgets"] = {
+            "provider": {"provider": "openrouter", "limit_usd": 140.0, "spend_usd": 133.9,
+                         "remaining_usd": 6.1},
+            "pool": {"soft_usd": 80.0, "hard_usd": 80.0, "paused": "budget-exhausted", "period": 1},
+            "forecast": {"burn_per_day": 2.0, "remaining_usd": 6.1, "runway_days": 3.0,
+                         "source": "provider"},
+        }
+        merged["providers"] = [{"provider": "openrouter", "model": "qwen/qwen4-35b-a3b",
+                                "requests": 1, "tokens": 10, "cost_usd": 0.0}]
+        rendered = dashboard._html(_snapshot(settings=merged), "settings",
+                                   csrf_token="tok").decode("utf-8")
+        strata_start = rendered.index("<tr><td>strata</td>")
+        strata_row = rendered[strata_start:rendered.index("</tr>", strata_start)]
+        self.assertEqual(strata_row.count("unlimited"), 2)
+        self.assertIn("unmetered", strata_row)
+        self.assertIn("$0.00", strata_row)
+        openrouter_start = rendered.index("<tr><td>openrouter</td>")
+        openrouter_row = rendered[openrouter_start:rendered.index("</tr>", openrouter_start)]
+        self.assertIn("$140.00", openrouter_row)
+        self.assertIn("$133.90", openrouter_row)
+        self.assertIn("$6.10", openrouter_row)
+        pools_start = rendered.index("<h2>Model pools</h2>")
+        pools_end = rendered.index("</section>", pools_start)
+        self.assertNotIn("strata", rendered[pools_start:pools_end])
+        self.assertIn("qwen/qwen4-35b-a3b", rendered[pools_start:pools_end])
 
     def test_chart_library_loading_recovers_without_reload_message(self):
         script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"

@@ -301,6 +301,10 @@ def _model_pool_rows(repo: Path | str | None,
             input_rate = catalog_input
         if output_rate is None:
             output_rate = catalog_output
+        display_members = []
+        for member in members:
+            info = catalog.get(member)
+            display_members.append(str(info[3]) if info is not None and info[3] else str(member))
         rows.append({
             "pool": name,
             "model": chosen,
@@ -308,7 +312,7 @@ def _model_pool_rows(repo: Path | str | None,
             "route": route,
             "provider": provider,
             "upstream": record.get("upstream"),
-            "members": list(members),
+            "members": display_members,
             "input_usd_per_million": input_rate * 1e6 if isinstance(input_rate, (int, float))
             and not isinstance(input_rate, bool) else None,
             "output_usd_per_million": output_rate * 1e6 if isinstance(output_rate, (int, float))

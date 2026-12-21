@@ -2138,6 +2138,7 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
     forecast = _mapping_of(budgets.get("forecast"))
     provider_budget = _mapping_of(budgets.get("provider"))
     pool = _mapping_of(budgets.get("pool"))
+    provider_kinds = _mapping_of(settings.get("model_providers"))
     lines = ['<section class="card"><div class="card-head"><div><h2>Settings</h2>'
              '<div class="card-sub">Read-only configuration, provider budget and workflow inventory.</div>'
              '</div></div>']
@@ -2178,7 +2179,8 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
                   and float(burn) > 0 else 0.0)
     lines.append("</div></section>")
 
-    provider_names = sorted({name for name in [budget_provider, *provider_spend] if name})
+    provider_names = sorted({name for name in [budget_provider, *provider_spend, *provider_kinds]
+                             if isinstance(name, str) and name})
     if not provider_names and provider_budget:
         provider_names = ["openrouter"]
     lines.append('<section class="card"><div class="card-head"><div><h2>Provider and pool budgets</h2>'
@@ -2188,7 +2190,8 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
                  '<th class="num">current spend</th><th class="num">remaining budget</th>'
                  '<th class="num">remaining time</th><th>state</th></tr></thead><tbody>')
     for name in provider_names:
-        if name == budget_provider:
+        local_unlimited = provider_kinds.get(name) == "local"
+        if name == budget_provider and not local_unlimited:
             limit = provider_budget.get("limit_usd")
             spend = provider_budget.get("spend_usd")
             remaining = provider_budget.get("remaining_usd")
@@ -2198,18 +2201,30 @@ def _render_settings_tab(snapshot: Mapping[str, Any]) -> list[str]:
             limit = None
             spend = provider_spend.get(name, 0.0)
             remaining = None
-        remaining_time = (float(remaining) / burn_value
-                          if isinstance(remaining, (int, float)) and not isinstance(remaining, bool)
-                          and burn_value > 0 else None)
-        remaining_cell = (_format_currency(remaining) if _is_number(remaining)
-                          else ("not read yet" if name == budget_provider else "—"))
+        if local_unlimited:
+            limit_cell = "unlimited"
+            spend_cell = (_format_currency(spend) if _is_number(spend)
+                          else _format_currency(0.0))
+            remaining_cell = "unlimited"
+            remaining_time_cell = "—"
+            state_cell = "unmetered"
+        else:
+            remaining_time = (float(remaining) / burn_value
+                              if isinstance(remaining, (int, float)) and not isinstance(remaining, bool)
+                              and burn_value > 0 else None)
+            limit_cell = _format_currency(limit) if _is_number(limit) else "—"
+            spend_cell = _format_currency(spend) if _is_number(spend) else "—"
+            remaining_cell = (_format_currency(remaining) if _is_number(remaining)
+                              else ("not read yet" if name == budget_provider else "—"))
+            remaining_time_cell = _format_remaining_time(remaining_time)
+            state_cell = "—"
         lines.append(
             f"<tr><td>{_esc(name)}</td>"
-            f"<td class=\"num\">{_esc(_format_currency(limit) if _is_number(limit) else '—')}</td>"
-            f"<td class=\"num\">{_esc(_format_currency(spend) if _is_number(spend) else '—')}</td>"
+            f"<td class=\"num\">{_esc(limit_cell)}</td>"
+            f"<td class=\"num\">{_esc(spend_cell)}</td>"
             f"<td class=\"num\">{_esc(remaining_cell)}</td>"
-            f"<td class=\"num\">{_esc(_format_remaining_time(remaining_time))}</td>"
-            f"<td>—</td></tr>"
+            f"<td class=\"num\">{_esc(remaining_time_cell)}</td>"
+            f"<td>{_esc(state_cell)}</td></tr>"
         )
     pool_time = (float(pool_remaining) / burn_value
                  if isinstance(pool_remaining, (int, float)) and not isinstance(pool_remaining, bool)

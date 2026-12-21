@@ -507,18 +507,22 @@ def ledger_dashboard(path, *, days=14):
             providers = []
             if {"state", "route", "input", "output", "cost"} <= req_cols:
                 if {"run"} <= req_cols and {"id", "timestamp"} <= run_cols:
+                    cost_expr = ("COALESCE(SUM(COALESCE(q.reported_cost,q.cost)),0)"
+                                 if "reported_cost" in req_cols else "COALESCE(SUM(q.cost),0)")
                     provider_rows = db.execute(
                         "SELECT COALESCE(json_extract(q.route,'$.provider'),'unknown'),"
                         " COALESCE(json_extract(q.route,'$.model'),'unknown'), COUNT(*),"
-                        " COALESCE(SUM(q.input+q.output),0), COALESCE(SUM(q.cost),0)"
+                        " COALESCE(SUM(q.input+q.output),0), " + cost_expr +
                         " FROM requests q JOIN runs r ON r.id=q.run"
                         " WHERE q.state='settled' AND substr(r.timestamp,1,10)>=?"
                         " GROUP BY 1,2 ORDER BY 5 DESC LIMIT 20", (month_start,))
                 else:
+                    cost_expr = ("COALESCE(SUM(COALESCE(reported_cost,cost)),0)"
+                                 if "reported_cost" in req_cols else "COALESCE(SUM(cost),0)")
                     provider_rows = db.execute(
                         "SELECT COALESCE(json_extract(route,'$.provider'),'unknown'),"
                         " COALESCE(json_extract(route,'$.model'),'unknown'), COUNT(*),"
-                        " COALESCE(SUM(input+output),0), COALESCE(SUM(cost),0) FROM requests"
+                        " COALESCE(SUM(input+output),0), " + cost_expr + " FROM requests"
                         " WHERE state='settled' GROUP BY 1,2 ORDER BY 5 DESC LIMIT 20")
                 for provider, model, count, tokens, cost in provider_rows:
                     providers.append({"provider": str(provider), "model": str(model),

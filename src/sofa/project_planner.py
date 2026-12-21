@@ -11,7 +11,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from .activity import activity, record
-from .gateway import NotDispatched, daily_budget_reason, daily_budget_reset, json_body, local_json
+from .gateway import (NotDispatched, daily_budget_reason, daily_budget_reset, json_body, local_json,
+                      reported_usage_cost)
 from diwan import Ledger, Refused, encode
 from .opencode import run_turn
 from .profile import ROOT, digest, load_profile, profile_name, resource
@@ -449,6 +450,7 @@ class StaticModel:
         self.previous_request = None
         self.previous_messages = []
         self.previous_tools = None
+        self.reported_costs: dict[str, float] = {}
 
     def health(self, route):
         if route["model"] != self.op["model"] or route["options"].get("deployment") != self.op.get("deployment"):
@@ -547,6 +549,9 @@ class StaticModel:
                 actual = actual.removeprefix("openrouter/")
         if actual != route["model"] or not data.get("id"):
             raise Refused("missing provider receipt or response from a different model")
+        reported_cost = reported_usage_cost(data.get("usage"))
+        if reported_cost is not None:
+            self.reported_costs[request] = reported_cost
         return (data["id"], route, data["usage"]["prompt_tokens"], data["usage"]["completion_tokens"], data["choices"])
 
 

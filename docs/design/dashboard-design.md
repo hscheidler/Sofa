@@ -148,9 +148,12 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   The bridge keeps model credentials and session state server-side and sends no credentials to
   the browser. The panel is always present in the layout (no top-bar toggle button).
 - **Data storage:** the existing work-item store and read-only SQLite ledger. No new database,
-  queue, search index or schema change is added. The dashboard keeps bounded in-process memoized
-  read projections keyed by the ledger main/WAL file stat (and the ledger_dashboard projection
-  cache); no writable application state or durable cache is stored.
+  queue, search index or table is added; settlement records the provider-reported request cost in
+  an additive nullable `requests.reported_cost` column (older ledgers are migrated with an
+  `ALTER TABLE` that tolerates an already-present column, and old readers ignore it). The
+  dashboard keeps bounded in-process memoized read projections keyed by the ledger main/WAL file
+  stat (and the ledger_dashboard projection cache); no writable application state or durable cache
+  is stored.
 - **Browser baseline and accessibility:** the shipped console uses a responsive dark theme with
   semantic landmarks, horizontal tabs, keyboard-usable forms, plain tables and escaped text;
   every Chart.js canvas has an equivalent text/table fallback. No browser version matrix is
@@ -422,15 +425,19 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   sample-size/run detail, with damaged checkpoints reported as error cards.
 - **Settings (shipped read-only):** paths/project table including the normalized git remote URL;
   a dedicated Provider and pool budgets card with provider/pool, budget, current spend, remaining
-  budget, remaining time and state columns for each provider and the Sofa ledger pool; a separate
-  Model pools card listing each registry pool (planner/controller checks,
-  classification/decision/implementation/verification, Assistant) with provider before configured
-  model, model names without the provider prefix, and fixed-decimal decimal-aligned list-price
-  costs per million input/output tokens; provider spend chart/table with billing-provider labels,
-  resolved upstream model names, current-month requests/tokens/fixed-decimal cost columns, and no
-  line-chart option on the categorical provider/model chart. Chart cards align with the other
-  cards (no user-agent figure margins). The project configuration inventory is removed. Mutation of
-  providers, budgets, models and workflow graphs still has no write contract.
+  budget, remaining time and state columns for each registered provider and the Sofa ledger pool:
+  the local `strata` provider is shown with an unlimited/unmetered budget, unlimited remaining
+  budget, zero current spend and `unmetered` state; a separate Model pools card listing each
+  registry pool (planner/controller checks, classification/decision/implementation/verification,
+  Assistant) with provider before configured model, model names without the provider prefix
+  (the `strata` alias resolves to its actual upstream `qwen/qwen4-35b-a3b` in both configured
+  model and member lists), and fixed-decimal decimal-aligned list-price costs per million
+  input/output tokens; provider spend chart/table with billing-provider labels, resolved upstream
+  model names, current-month requests/tokens/fixed-decimal cost columns using provider-reported
+  request cost when the ledger recorded it (falling back to the declared-rate cost for older rows),
+  and no line-chart option on the categorical provider/model chart. Chart cards align with the
+  other cards (no user-agent figure margins). The project configuration inventory is removed.
+  Mutation of providers, budgets, models and workflow graphs still has no write contract.
 - **Assistant sidebar (shipped M3 bridge + UI):** the always-visible Sofa Assistant browser panel
   for the server-managed OpenCode session in `src/sofa/dashboard_agent.py`. It answers operator
   questions using the registry `assistant` pool route
@@ -557,14 +564,14 @@ behind.
 
 The read slice, the action slice and the M3 presentation/agent slice are independent, so rollback
 is per slice. Removing the read routes and `serve` restores the prior CLI-only dashboard
-(`build`/`render` and `sofa dashboard --json`), with no persisted format or ledger schema change.
+(`build`/`render` and `sofa dashboard --json`), with no persisted format change.
 Removing the `/api/control` route, `src/sofa/dashboard_control.py` and its delegation is a
 separate rollback: it removes the action surface and leaves the read pages untouched, because
 every action already exists as an entry point with its own callers. Removing
 `src/sofa/dashboard_agent.py`, the `/api/agent/*` routes and the sidebar panel returns the read
 pages to a no-sidebar console; removing `src/sofa/assets/*`, `src/sofa/dashboard_m3.py` and the
-M3 rendering falls back to the M2 tables. Nothing in this design adds a migration or rewrites
-store/ledger records.
+M3 rendering falls back to the M2 tables. The additive nullable `requests.reported_cost` column
+is ignored by older readers; no destructive migration or ledger-record rewrite is required.
 
 ## Contract tests
 

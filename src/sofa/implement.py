@@ -28,7 +28,7 @@ from urllib.error import HTTPError
 from . import forge
 from .delivery import check_verification
 from .git_guard import forbid_destructive_git
-from .gateway import NotDispatched, answer_problem, local_json, token_estimate
+from .gateway import NotDispatched, answer_problem, local_json, take_reported_cost, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, profile_name, resource
@@ -1363,7 +1363,12 @@ class Worker:
                 request = self.ledger.begin_request(run, route, token_estimate(bound), cap)
                 self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
                 receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
-                self.ledger.settle(request, receipt, actual, tin, tout)
+                reported_cost = take_reported_cost(gateway, request)
+                if reported_cost is None:
+                    self.ledger.settle(request, receipt, actual, tin, tout)
+                else:
+                    self.ledger.settle(request, receipt, actual, tin, tout,
+                                       reported_cost=reported_cost)
                 need(isinstance(choices, list) and len(choices) == 1,
                      "provider did not return a single complete response")
                 choice = choices[0]
