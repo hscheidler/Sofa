@@ -9,8 +9,12 @@ an answer citing a path absent at the base revision is refused instead of passin
 silently (criterion C10).
 """
 
+import copy
+import importlib
 import json
+import subprocess
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from diwan import Refused
@@ -18,6 +22,9 @@ from diwan import Refused
 from sofa.runner import FIELDS, validate_step
 
 
+# Read-only fixture templates. payloads() deep-copies them for every call: the wiring
+# cases patch, mutate and compare these objects, so a shared module-level dict would let
+# one case's edit reach the next. No test body names a template directly.
 PIN = {"step": "define-done", "policy": {"ranks": {}}}
 ITEM = {"id": "sofa-fixture", "metadata": {"sofa": {}}}
 BUNDLE = {"step": "define-done"}
@@ -28,16 +35,51 @@ RETRO = {**dict.fromkeys(FIELDS["retrospective"], "none"), "cheaper": "unsure"}
 HANDOVER = {**dict.fromkeys(FIELDS["handover"], "none")}
 ANSWER = {"design": "Serve the existing read paths", "criteria": [],
           "retrospective": RETRO, "handover": HANDOVER}
-TEXT = json.dumps(ANSWER)
+
+
+def payloads():
+    """Fresh copies of every fixture payload, one set per call.
+
+    Object identities differ per call (ANSWER, PIN, ITEM, BUNDLE, CONTEXT, RETRO,
+    HANDOVER, TEXT), so a case that mutates its payload cannot change another case's,
+    and the text is serialized from this call's answer, never a shared constant.
+    """
+    pin, item, bundle, context, answer = copy.deepcopy((PIN, ITEM, BUNDLE, CONTEXT, ANSWER))
+    return SimpleNamespace(PIN=pin, ITEM=item, BUNDLE=bundle, CONTEXT=context,
+                           RETRO=answer["retrospective"], HANDOVER=answer["handover"],
+                           ANSWER=answer, TEXT=json.dumps(answer))
+
+
+def require_dispatch_prerequisites():
+    """Skip the dispatch cases, by name, when real git or sqlite3 is missing.
+
+    The dispatch fixture drives a real repository and a real SQLite Ledger, so a host
+    without either must report a skip naming git/sqlite instead of an ERROR raised by a
+    bare CalledProcessError or sqlite3.OperationalError from the fixture body.
+    """
+    try:
+        subprocess.run(["git", "--version"], check=True, capture_output=True, text=True)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise unittest.SkipTest("dispatch fixture needs a working git: %s" % (exc,)) from None
+    try:
+        importlib.import_module("sqlite3")
+    except ImportError as exc:
+        raise unittest.SkipTest("dispatch fixture needs sqlite3: %s" % (exc,)) from None
 
 
 class TreeWiringGuard(unittest.TestCase):
+    def setUp(self):
+        payload = payloads()
+        self.pin, self.item = payload.PIN, payload.ITEM
+        self.bundle, self.context = payload.BUNDLE, payload.CONTEXT
+        self.answer, self.text = payload.ANSWER, payload.TEXT
+
     def test_validate_step_callers_without_a_tree_stay_green(self):
         # C8 sensor: tree stays optional with a None default, so a caller passing the
         # five original arguments positionally keeps working. Fails if the kwarg is
         # added without its default and every existing caller raises TypeError.
         with patch("sofa.planning.checked_output", return_value={"design": "ok"}):
-            out = validate_step(PIN, ITEM, BUNDLE, CONTEXT, TEXT)
+            out = validate_step(self.pin, self.item, self.bundle, self.context, self.text)
         self.assertEqual(out, {"design": "ok"})
 
     def test_validate_step_still_surfaces_the_planning_refusal_as_valueerror(self):
@@ -46,8 +88,8 @@ class TreeWiringGuard(unittest.TestCase):
         with patch("sofa.planning.checked_output",
                    side_effect=Refused("missing text: design")) as checked:
             with self.assertRaisesRegex(ValueError, "missing text: design"):
-                validate_step(PIN, ITEM, BUNDLE, CONTEXT, TEXT)
-        self.assertEqual(checked.call_args.args, (PIN, ITEM, ANSWER, CONTEXT))
+                validate_step(self.pin, self.item, self.bundle, self.context, self.text)
+        self.assertEqual(checked.call_args.args, (self.pin, self.item, self.answer, self.context))
 
     def test_validate_step_forwards_the_tree_to_checked_output(self):
         # C10 sensor: the snapshot tree reaches checked_output, so the citations in a
@@ -56,9 +98,9 @@ class TreeWiringGuard(unittest.TestCase):
         # back at src/sofa/runner.py:374, the wiring before the tree was threaded.
         tree = "/source"
         with patch("sofa.planning.checked_output", return_value={"design": "ok"}) as checked:
-            out = validate_step(PIN, ITEM, BUNDLE, CONTEXT, TEXT, tree=tree)
+            out = validate_step(self.pin, self.item, self.bundle, self.context, self.text, tree=tree)
         self.assertEqual(out, {"design": "ok"})
-        self.assertEqual(checked.call_args.args, (PIN, ITEM, ANSWER, CONTEXT))
+        self.assertEqual(checked.call_args.args, (self.pin, self.item, self.answer, self.context))
         self.assertEqual(checked.call_args.kwargs.get("tree"), tree)
 
     def test_validate_step_falls_back_when_the_callee_takes_no_tree_keyword(self):
@@ -75,9 +117,9 @@ class TreeWiringGuard(unittest.TestCase):
             return {"design": "ok"}
 
         with patch("sofa.planning.checked_output", four_named):
-            out = validate_step(PIN, ITEM, BUNDLE, CONTEXT, TEXT, tree="/source")
+            out = validate_step(self.pin, self.item, self.bundle, self.context, self.text, tree="/source")
         self.assertEqual(out, {"design": "ok"})
-        self.assertEqual(seen, [(PIN, ITEM, ANSWER, CONTEXT)])
+        self.assertEqual(seen, [(self.pin, self.item, self.answer, self.context)])
 
 
 class DispatchTreeGuard(unittest.TestCase):
@@ -97,32 +139,41 @@ class DispatchTreeGuard(unittest.TestCase):
     so no provider turn is served and diwan's classification-research tool contract never
     refuses the turn with HTTP 400 before any runner validate logic runs.
     test_an_unsettled_turn_is_refused_before_the_answer_is_parsed pins the unmetered-turn
-    refusal ahead of result()/checked_output inside the same route block.
+    refusal ahead of result()/checked_output inside the same route block. A host without
+    real git or sqlite3 skips these cases by name instead of failing inside the fixture.
     """
 
-    def dispatch_once(self, charged=True, text=TEXT):
-        import hashlib
-        import os
-        import subprocess
-        import tempfile
+    def setUp(self):
+        # Fresh payload per case: the answer text comes from the builder, never a module
+        # constant a sibling case could have mutated.
+        self.payload = payloads()
+
+    def bootstrap(self, root):
+        """The real dispatch fixture: a git repository at a revision and a SQLite Ledger.
+
+        The cases exist to catch a dropped tree hop in the real coordinator, so the
+        fixture keeps real git and a real Ledger rather than doubles; only a host
+        without either skips, and the skip names the missing tool instead of an ERROR
+        from a CalledProcessError or sqlite3.OperationalError raised in the body.
+        """
+        import sqlite3
         from pathlib import Path
-        from unittest.mock import Mock
 
-        import sofa.research
         from diwan import Ledger
-        from sofa.runner import dispatch
 
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp).resolve()
-            repo, state = root / "repo", root / "state"
-            repo.mkdir()
-            state.mkdir()
+        require_dispatch_prerequisites()
+        repo, state = Path(root) / "repo", Path(root) / "state"
+        repo.mkdir()
+        state.mkdir()
 
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=repo, check=True,
+                                  capture_output=True, text=True).stdout.strip()
 
+        try:
+            # A real repository: the runner cuts its sparse worktree from this revision.
             git("init")
+            # Identity and signing off: the fixture commit must not read a global config.
             git("config", "user.email", "fixture@example.invalid")
             git("config", "user.name", "Fixture")
             git("config", "commit.gpgsign", "false")
@@ -130,6 +181,33 @@ class DispatchTreeGuard(unittest.TestCase):
             git("add", "README.md")
             git("commit", "-m", "fixture")
             revision = git("rev-parse", "HEAD")
+            # 1 and 1 are the ledger's per-run token and cost cap; the stub's one settled
+            # request has to fit under both, so the fixture meters nothing else.
+            ledger = Ledger.create(root / "ledger.sqlite", 1, 1)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise unittest.SkipTest("dispatch fixture needs a working git: %s" % (exc,)) from None
+        except sqlite3.Error as exc:
+            raise unittest.SkipTest("dispatch fixture needs sqlite3: %s" % (exc,)) from None
+        self.addCleanup(ledger.close)
+        return repo, state, revision, ledger
+
+    def dispatch_once(self, charged=True, text=None):
+        import hashlib
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import Mock
+
+        import sofa.research
+        from sofa.runner import dispatch
+
+        payload = self.payload
+        text = payload.TEXT if text is None else text
+        answer = payload.ANSWER
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            repo, state, revision, ledger = self.bootstrap(root)
 
             description = "Thread the read-only snapshot through runner validation."
             meta = {"schema_version": 1, "next_step": "define-done",
@@ -142,14 +220,19 @@ class DispatchTreeGuard(unittest.TestCase):
             store = Mock()
             store.issue.side_effect = lambda iid: item
             store.memory_keys.return_value = []
+            # Zero-priced local route: only a zero-cost route may delegate response length
+            # to OpenCode, and 100 output tokens keeps the fixture's single turn short.
             route = {"provider": "strata", "model": "local", "version": "fixture", "options": {},
                      "input_usd_per_token": 0, "output_usd_per_token": 0, "max_output_tokens": 100}
+            # Bootstrap metering: one gross step reserve, three corrective iterations and
+            # two correction rounds, the same triple bundle_for_step gives every step.
             bundle = {"queue": "internal-defects", "step": "define-done",
                       "process": "internal-defect", "next": "plan-tasks", "version": "fixture",
                       "skill": "define-done", "skill_version": "v1", "tokens": 100000,
                       "iterations": 3, "allowance": 2, "source_path": "internal",
                       "source_file": None,
                       "policy": {"ranks": {}, "severity": {}, "owner": "fixture-owner"},
+                      # Host capacity probe: 1 cpu and 1 byte floors keep the probe cheap.
                       "host_limits": {"cpu": 1, "memory_bytes": 1, "min_free_memory_bytes": 0,
                                       "workspace_bytes": 1, "min_free_disk_bytes": 0},
                       "timeout": 60, "routes": [route], "prompt": "fixture prompt"}
@@ -178,8 +261,9 @@ class DispatchTreeGuard(unittest.TestCase):
 
             def stub_bridge(ledger_arg, run, route_arg, *args, **kwargs):
                 if charged:
-                    # Meter one settled request, as the real bridge does, so completion is judged
-                    # against charged usage instead of an empty run.
+                    # Meter one settled request as the real bridge does: 10 in / 5 out units
+                    # pin the ledger's per-request metering, so completion is judged against
+                    # charged usage instead of an empty run.
                     request = ledger_arg.begin_request(run, route_arg, 10, 5)
                     ledger_arg.settle(request, "fixture-receipt", route_arg, 10, 5)
                 return StubBridge(kwargs["validate"])
@@ -192,7 +276,7 @@ class DispatchTreeGuard(unittest.TestCase):
                     # resolved, so relocating the check after the with-exit cannot pass.
                     self.assertTrue(os.path.isdir(str(tree)),
                                     "checked_output ran without the snapshot mounted: %r" % (tree,))
-                return dict(ANSWER)
+                return dict(answer)
 
             real_snapshot = sofa.research.snapshot
             mounted = {}
@@ -209,9 +293,6 @@ class DispatchTreeGuard(unittest.TestCase):
                         return inner.__exit__(*exc)
 
                 return Recording()
-
-            ledger = Ledger.create(root / "ledger.sqlite", 1, 1)
-            self.addCleanup(ledger.close)
 
             def transport(**kwargs):
                 return text
