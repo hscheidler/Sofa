@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-6ee0b1fbb03ef5e3224adb8b51c3f3f1",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "080ac77e77d1303bb27090b0",
+    "expires": 1797846489.9963293
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-6ee0b1fbb03ef5e3224adb8b51c3f3f1",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-21T08:48:24Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "1e51f312e9d44ba1bbf0d606d44a240d",
+      "parent": "sofa-c2syapaalam3r53s",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Filed defect claim does not reproduce. src/sofa/delivery.py verify-done branch compares head and sets records = None (evidence from earlier grep of criterion_records at lines 737/970/975/976 and read of 965-985). Real gap is a missing sensor: tests/sofa/test_delivery_records_guards.py holds CheckBuildCriterionRecords regex plus VerifyDoneForwardsRecords `records=` keyword wiring only; grep for stale/!= head/== head in that file returned no hit. tests/sofa/test_delivery_records.py VerifyDoneWiring.test_verify_done_forwards_stored_records_and_refuses_stale_head inspects sofa.implement.Worker.apply_model_step, a different path than Delivery._advance. Severity minor matched indirect_criteria 'recurring extra work confined to one component': search_issues returned 6 open items on the same delivery records/wiring area (sofa-ibia5kfs63x2hasw, sofa-itl6cnlryskdc46b, sofa-3gro5ww6rujdvrkk, sofa-s6itsow5nlpnczo6, sofa-rpkrv3gczixvi4h7, sofa-7fzbvqlzplcj63lz) inside a 2592000s window; likelihood regular from that count plus dedupe compared list of 17. Not trivial: the unpinned line guards a data-durability gate, so downstream effect is expected though unobserved. Risk low: one test file, existing suite pins behaviour, no API change. Cost s: tests/sofa/test_delivery_records_guards.py only, no rewrite. Priority low over class default normal: small, low risk, but benefit partly overlaps sofa-ibia5kfs63x2hasw and sofa-itl6cnlryskdc46b. Runner observation value_threshold median_cost_usd 0.05343 (886 items, window 2592000s) \u2014 benefit is a durability-gate regression guard in the highest-touch component, above that overhead floor, so not not-worth-it. Statistics naming this item: heatmap component score 27.21, coverage 0.7575, provisional, generated 2026-12-20T02:57:34Z; no threshold value supplied with it, so threshold/measurement pair is unknown. Quality review impact 'high' not reproduced: guard exists at f80fa52. Not measured: `python -m unittest tests.sofa.test_delivery_records_guards` (item sensor) not executed; defect-per-change and test-kill-rate density for delivery not available; caller count for Delivery._advance not enumerated.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "value_threshold",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does the stale-records drop stay a silent drop, or should it route to correct/re-run? Sofa-itl6cnlryskdc46b assumes correction/park; the item's own expected text permits the drop. Changes only which assertion the new test writes, not the rating.",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of a test-only patch restores prior state. Affected consumers: none; tests only, no persisted data or task metadata touched. Recovery evidence: full unit-test suite rerun proves prior green state. Residual effects: none. Rollback floor not triggered; no coordination, migration or restore.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: unchanged. Guard exists already; only its sensor missing. src/sofa/delivery.py Delivery._advance verify-done drops stale records: `if (d.get(\"criterion_records\") or {}).get(\"head\") != head: records = None`. Later work cheaper: yes, small. Head-comparison line unpinned, so a refactor removing it keeps both needles green. Component weight: high. Delivery carries heavy open load; dedupe compared 17 delivery items, heatmap score 27.21 coverage 0.7575 (provisional). Confusion cost: medium. Source-needle tests read as covering the gate while the durability drop is untested; false confidence in a gate that routes verdicts. Spread: low. Test-only, nothing copied onward. Fix risk: low. No production code, no API, no caller-visible change."
+      },
+      "pool": "chufu",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "python -m unittest tests.sofa.test_delivery_records_guards; add a test that sets criterion_records to {head: 'a'*40, records: ...} with current head 'b'*40 and asserts check_verification is not called with those records and that the step routes to correct or a clean refusal.",
+          "expected": "verify-done either forwards records only when criterion_records[\"head\"] equals the current head, or explicitly drops/re-runs/refuses stale records so a verdict cannot be contradicted by a prior revision's run. (observed: The stored criterion records carry a head, but the verify-done branch reads only the records value and passes it into check_verification without comparing its stored head to the current head.)",
+          "artifact": "python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-c2syapaalam3r53s",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "1e51f312e9d44ba1bbf0d606d44a240d",
+      "approval_required": false,
+      "impl": {
+        "base": "82425afe40fd5bb3d70e74c6b2f5ae69154f2bda",
+        "branch": "sofa/task-sofa-6ee0b1fbb03ef5e3224adb8b51c3f3f1",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6ee0b1fbb03ef5e3224adb8b51c3f3f1",
+        "head": "82425afe40fd5bb3d70e74c6b2f5ae69154f2bda"
+      }
+    }
+  },
+  "acceptance_criteria": "python -m unittest tests.sofa.test_delivery_records_guards; add a test that sets criterion_records to {head: 'a'*40, records: ...} with current head 'b'*40 and asserts check_verification is not called with those records and that the step routes to correct or a clean refusal. -> verify-done either forwards records only when criterion_records[\"head\"] equals the current head, or explicitly drops/re-runs/refuses stale records so a verdict cannot be contradicted by a prior revision's run. (observed: The stored criterion records carry a head, but the verify-done branch reads only the records value and passes it into check_verification without comparing its stored head to the current head.)",
+  "master_sha256": "47aadb9d585cd00846e95fdc651279a6eda02c65b9a483468450a8258916de04"
+}

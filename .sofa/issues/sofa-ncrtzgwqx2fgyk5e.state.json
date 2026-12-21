@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ncrtzgwqx2fgyk5e",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "abf5a82cffa156fc24914c49",
+    "expires": 1797845405.92883
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:43:35Z",
+  "updated": "2026-12-21T08:33:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.__init__ takes state, ledger, store, bundles positionally and gateway, traces, transport, select_route, allow_crc_skip, approval_paths, approval_lines, output_cap as keywords, so callers depend on positional order and on duck-typed collaborators whose required surface is undeclared. Elsewhere the same store is capability-probed (hasattr memory_put/memory_keys) instead of being an interface. Expected: named/keyword-only collaborators behind declared protocols (or small constructor objects), with the CRC-skip gate and output cap named rather than inline defaults."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Signature confirmed src/sofa/delivery.py Delivery.__init__: `(state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)`.\noutput_cap literal 4096 confirmed; validated by `need(type(output_cap) is int and output_cap > 0, \"expected positive output token cap\")`; later `cap = min(self.output_cap, route[\"max_output_tokens\"])` in Delivery dispatch path.\nallow_crc_skip not named policy: packed into `self.rules = dict(allow_crc_skip=..., approval_paths=..., approval_lines=...)`, same name reused across src/sofa/candidate_checks.py run_checks, baseline.py run_baseline, preflight.py. So flag is a repeated local convention, not an isolated unnamed boolean.\nProtocol precedent exists in repo: src/sofa/inbox.py `class Channel(Protocol)` with typing Protocol import.\nReporter's \"silent fallback\" claim partly true, partly documented intent: src/sofa/promote.py Promoter.record_observation guards `if not (hasattr(self.store, \"memory_put\") and hasattr(self.store, \"memory_keys\")): return self.file_followup(task, m, key, finding)`, with docstring \"lightweight test doubles without the memory API keep the legacy follow-up filing path so the review projection remains testable\". Same probe repeated src/sofa/implement.py (`hasattr(self.store, \"memory_put\") and hasattr(self.store, \"memory_keys\")`) and src/sofa/improvements.py (`if not hasattr(store, \"memory_keys\")`). Real store provides both: src/sofa/storage.py memory_put/memory_keys.\nConstruction sites confirmed positional first four args: src/sofa/chufu.py `Delivery(state, ledger, store, bindings[\"delivery\"], gateway=gateway, ...)`, tests/sofa/delivery_conformance.py (4 sites), tests/sofa/experiment_conformance.py, tests/sofa/recovery_conformance.py, tests/sofa/test_recovery.py `Delivery(tmp, ledger, Mock(), {...}, gateway=gateway, ...)`.\nTests named by item exist: tests/sofa/test_delivery.py, tests/sofa/test_delivery_pin_actor.py. No repo constant named OUTPUT_CAP or policy object found by grep.\nBehavior intent: keyword-only collaborators plus named policy preserve behaviour; construction-time refusal for a missing surface changes behaviour for partial doubles. Class stays refactoring because production store always carries the surface; deciding question recorded in handover.\nNot run: item's unittest command. Not checked: mypy effect of adding Protocols to src/sofa per conventions (mypy src/sofa is a required check).",
+      "step_runs": [
+        "614e4b2edd2a43e8a07a2b9e1337a246"
+      ],
+      "last_step_run": "96a96e354abf49cd96735822ef4e4ec8",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "12375e9fe1d673f681f5f7a24cb063bb919123148ff2a3f7446efdaa499512f6"

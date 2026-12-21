@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-pkrwpljkvhy2r5u3",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8b695e04399d5a208e485d05",
+    "expires": 1797846083.498415
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:45:05Z",
+  "updated": "2026-12-21T08:42:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "New/reworked tests: drive a delivery using only accessor calls (worker.current_step(iid) / worker.delivery_state(iid)) with no literal step string and no ['delivery'] subscript; mutation test renames a step in the table and the consumer test still passes because it never spells the name.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The step vocabulary lives in several places inside delivery (DELIVERY_CONTRACTS, the if/elif chain in _advance, the conditional in freeze_delivery) and the delivery state lives in task['metadata']['sofa']['delivery'] with string keys. A consumer that wants to advance a task or inspect where it is must already know the ordered step names and the dict layout; there is no query saying 'what step is next' or 'what does this delivery currently hold'. Every consumer therefore duplicates the vocabulary, and a step rename or reordering breaks them silently."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source. src/sofa/delivery.py: DELIVERY_CONTRACTS (dict step->contract text) starts ~line 25; freeze_delivery (~122) iterates DELIVERY_CONTRACTS and picks process inline: `(\"validate-and-merge\" if step in (\"adversarial-review\",\"merge-conflict\",\"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\")`; _advance (~787) reads `step, d = m[\"next_step\"], m[\"delivery\"]` from task['metadata']['sofa'] and branches on `step ==` literals (grep -c 'step ==' delivery.py = 11); claim (~553) hardcodes `need(m[\"delivery\"][\"route\"] == \"rework\" and m[\"next_step\"] == \"implement\")` and sets m[\"next_step\"] = \"related-tasks\"; several call sites return `self.store.issue(iid)[\"metadata\"][\"sofa\"][\"next_step\"]` raw. tests/sofa/delivery_conformance.py drives by literal names (advance(\"related-tasks\", ...), advance(\"protect-tests\", ...), advance(\"implement\", ...), advance(\"verify-done\"/\"verify-quality\"/\"review-prepare\"/\"adversarial-review\"/\"check-build\"/\"merge\")) and asserts via def meta() at line 117; tests/sofa/test_delivery_records_guards.py slices _advance source text by markers with _branch('step == \"check-build\"', 'step == \"verify-done\"') and _branch('step == \"verify-done\"', 'step == \"verify-quality\"'). So reporter's observations confirmed: step vocabulary and metadata dict shape are duplicated in source and tests; no accessor for current/next step or delivery state. Requested change adds table + typed state accessor with behavior preserved -> refactoring, not defect (no observed contract break). Constraint found by me: table-izing _advance dispatch would break the two source-slicing _branch tests, so they must be reworked in the same change; item already lists that path. Unknown: full step count/successor order (not enumerated) and whether other consumers outside these two test files read metadata['sofa']['delivery'] (not grepped repo-wide). No missing check changes the route, so no clarification question.",
+      "step_runs": [
+        "02662956732d4383b7da13c6b40fa559"
+      ],
+      "last_step_run": "31444d5aac6c401eb23326493c44765c",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "145f35d3e5596133efeca8ca8b85a880bdf8cbdca3f7437a7528ec819d79a160"

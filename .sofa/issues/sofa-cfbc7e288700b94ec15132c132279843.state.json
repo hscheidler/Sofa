@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-cfbc7e288700b94ec15132c132279843",
-  "rev": 96,
+  "rev": 104,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "480fe994e11692b5f61817a7",
-    "expires": 1797844939.0325387
+    "token": "63d2b6f25410438be9f1b520",
+    "expires": 1797845996.9392529
   },
   "priority": 3,
   "labels": [
@@ -17,7 +17,7 @@
     "sofa:deferred:implement.implement:2",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-21T08:24:41Z",
+  "updated": "2026-12-21T08:43:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -316,25 +316,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release)",
-                "AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran",
-                "FAILED (failures=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 1044,
-                "passed": 1043,
-                "failed": 1
+                "passed": 1044
               },
-              "failures": [
-                "test_controller_claim_refresh_release"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -1617,7 +1609,7 @@
             "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
           }
         ],
-        "corrections": 1,
+        "corrections": 2,
         "referee_rounds": 1,
         "referee_history": [
           {
@@ -1721,56 +1713,66 @@
         },
         "guard_rejections": [],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "c0",
               "path": "tests/sofa/test_operator_json_directory_binding.py",
-              "excerpt": "project_config.initialize_config(self.repo, \"chufu\")"
+              "symbol": "OperatorJsonDirectoryIsNotABinding.test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory",
+              "evidence": "calls project_config.initialize_config(self.repo, \"chufu\"); no pre-prompt assertion; keeps fake prompt recorder, ledger-bytes pin, assertIn('ledger exists but operator binding is missing'), assertIn(str(self.db)), assertNotIsInstance(caught.exception, OSError)"
             },
             {
               "id": "c1,kind-executable",
               "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "def test_directory_operator_json_is_not_a_binding(self):"
+              "symbol": "GuardTests.test_directory_operator_json_is_not_a_binding",
+              "evidence": "Ledger.create(self.db, SOFT, HARD); self.operator.mkdir(); with self.assertRaises(ValueError) as caught: self._run(); assertNotIsInstance(caught.exception, OSError); assertIn(\"ledger exists but operator binding is missing\", message); assertIn(str(self.db), message)"
             },
             {
               "id": "c2",
               "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "self.assertEqual(self.db.read_bytes(), before)\n        self.assertTrue(self.operator.is_dir())\n        self.assertFalse(self.project_json.exists())\n\n    def test_reuse_path_does_not_treat_a_directory_as_a_binding(self):"
+              "symbol": "GuardTests.test_directory_operator_json_is_not_a_binding",
+              "evidence": "before = self.db.read_bytes() ... self.assertEqual(self.db.read_bytes(), before); self.assertTrue(self.operator.is_dir()); self.assertFalse(self.project_json.exists())"
             },
             {
               "id": "c3",
               "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "def test_ledger_missing_with_binding_refuses(self):"
+              "symbol": "GuardTests.test_ledger_missing_with_binding_refuses",
+              "evidence": "self.assertEqual(str(caught.exception), \"operator binding exists but ledger is missing; restore it before running\") \u2014 message untouched in src/sofa/project_config.py initialize_config"
             },
             {
               "id": "c4",
               "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "def test_refuses_ledger_without_operator_binding(self):"
+              "symbol": "GuardTests.test_refuses_ledger_without_operator_binding",
+              "evidence": "refusal text plus db bytes unchanged, no project.json; produced by _refuse_ledger_without_binding(db)"
             },
             {
               "id": "c5",
-              "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "def test_existing_refusal_text_and_carried_pair_are_pinned(self):"
+              "path": "src/sofa/project_config.py",
+              "symbol": "initialize_config previous-binding read",
+              "evidence": "previous = read_json(local_file(private, \"operator.json\")) if binding_file.is_file() else {} \u2014 a real operator.json file still supplies carried timeout/soft/hard (77/10.0/99.0)"
             },
             {
               "id": "c6",
               "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "def test_fresh_init_creates_ledger_sized_from_the_answered_pair(self):"
+              "symbol": "InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
+              "evidence": "create.assert_called_once_with(self.db, SOFT, HARD); self.assertTrue(self.operator.is_file()); fresh-ledger branch keeps Ledger.create(db, soft, hard)"
             },
             {
               "id": "c7",
               "path": "src/sofa/project_config.py",
-              "excerpt": "if \"planner\" not in read_json(source) or binding_file.is_file():"
+              "symbol": "initialize_config reuse path",
+              "evidence": "if \"planner\" not in read_json(source) or binding_file.is_file(): return path \u2014 file test kept, via shared _operator_binding(private) helper"
             },
             {
               "id": "c8",
-              "path": "pyproject.toml",
-              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+              "path": "src/sofa/project_config.py",
+              "symbol": "module-level _operator_binding(private)",
+              "evidence": "single helper near ledger_path returns private / \"operator.json\"; used at reuse path, hoisted refusal, previous-binding read and ledger-block mirror, so ruff E4/E9/F and mypy over src/sofa,src/ottoman,src/diwan see no new diagnostic shape"
             },
             {
               "id": "c9",
-              "path": "tests/sofa/test_lint_rule_set_guard.py",
-              "excerpt": "self.assertEqual(result.returncode, 0, result.stdout + result.stderr)"
+              "path": "src/sofa/project_config.py",
+              "symbol": "initialize_config ledger block",
+              "evidence": "elif not binding_file.is_file(): _refuse_ledger_without_binding(db) \u2014 all four predicates are is_file(), so suite-wide existing pair guards keep their expectations"
             }
           ]
         },
@@ -1898,7 +1900,7 @@
               "id": "c9",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n..............................................................................implement.carry_discarded reason=no_entry key=k-new\n....................................................................................................................................................../usr/lib/python3.13/gettext.py:506: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed18208b0>\n  nelangs.append(nelang)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed13dc7c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................................................................................................{\"time\":\"2026-12-21T08:12:56.989404+00:00\",\"event\":\"controller.started\",\"pid\":925,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-21T08:12:56.990017+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-x_77qrw_/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T08:12:56.990467+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-x_77qrw_/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T08:12:56.990878+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-ih4lions/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-21T08:12:56.990987+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-21T08:12:57.141246+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-x_77qrw_/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T08:12:57.141302+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-21T08:12:57.342124+00:00\",\"event\":\"controller.stopped\",\"pid\":925,\"error\":null}\n................................................................................{\"time\":\"2026-12-21T08:12:57.724725+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpamehmul3/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-21T08:12:57.725154+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpfg0295nr/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-21T08:12:57.725406+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpfg0295nr/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n................................................................................................................................................................................................................................................................................................................................./home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_research_search_filters.py:77: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0b288b0>\n  pool = [row(f\"match-{i:03d}\", \"Flush WAL durability\", \"durable \" * 900)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................../usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0b2bc40>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0b2ba60>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0b2be20>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0b2b790>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0b2b4c0>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0a88a90>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...................<frozen posixpath>:82: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0b2b6a0>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen posixpath>:82: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0b2ba60>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen posixpath>:82: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0a88130>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x753ed0a88400>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n..................................\n----------------------------------------------------------------------\nRan 1044 tests in 24.061s\n\nOK\n",
+              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n..............................................................................implement.carry_discarded reason=no_entry key=k-new\n......................................................................................................................................................<frozen _collections_abc>:808: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498dc6608b0>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498dc22c7c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................................................................................................{\"time\":\"2026-12-21T08:37:37.758229+00:00\",\"event\":\"controller.started\",\"pid\":925,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-21T08:37:37.758982+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-hbvrz5x7/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T08:37:37.759420+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-hbvrz5x7/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T08:37:37.759884+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-3wf9pfr4/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-21T08:37:37.759995+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-21T08:37:37.910816+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-hbvrz5x7/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T08:37:37.910918+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-21T08:37:38.111696+00:00\",\"event\":\"controller.stopped\",\"pid\":925,\"error\":null}\n................................................................................{\"time\":\"2026-12-21T08:37:38.589053+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpfyzzkxaf/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-21T08:37:38.589844+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp0a7np6sb/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-21T08:37:38.590027+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp0a7np6sb/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n................................................................................................................................................................................................................................................................................................................................./home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_research_search_filters.py:77: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db7748b0>\n  pool = [row(f\"match-{i:03d}\", \"Flush WAL durability\", \"durable \" * 900)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................../usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db777c40>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db777a60>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db777e20>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db777790>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db7774c0>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/functools.py:544: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db724a90>\n  def decorating_function(user_function):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...................<frozen posixpath>:82: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db7775b0>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen posixpath>:82: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db7774c0>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen posixpath>:82: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db724130>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7498db724400>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n..................................\n----------------------------------------------------------------------\nRan 1044 tests in 26.175s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -1910,7 +1912,8 @@
           "14a130d836dafaab089cbd4be0180059c802fd20d880e1c2534e4e7cca1d5c52",
           "c78b34bbc2469384c0fb4f12f07f306ecd7dda6a64b09df09def627b5e85931a",
           "ba432eecc649a4b45b196441d0c7ea68ab2977eb2ee5cbb78730694e8c8881dd",
-          "f330d45a823be6ce25bd9a402eac57aea2e1d32f2e329c9f1852f42324b85268"
+          "f330d45a823be6ce25bd9a402eac57aea2e1d32f2e329c9f1852f42324b85268",
+          "8c444c206bb211604c5a6a25cdb73c0c615860aae776fb388e4e22eed43b7920"
         ]
       },
       "remediation": {

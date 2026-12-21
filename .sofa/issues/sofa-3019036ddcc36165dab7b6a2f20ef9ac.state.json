@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
-  "rev": 13,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 14,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "f0f2c700453025ab98daaefa",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-3019036ddcc36165dab7b6a2f20ef9ac",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T08:26:21Z",
+  "updated": "2026-12-21T08:28:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +26,7 @@
       "base": "61d8ccfac1180209d84c67dfd50bc4585ad02240",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/storage.py:60-90 exposes issue(), create(), update()\nsrc/ottoman/store.py:129-134 writes master then state; interrupt leaves persisted body without correction\nsrc/sofa/runner.py:470-471 and :535-538 refuse mismatch only at dispatch, message 'claim or source changed'\nsrc/sofa/report.py has no digest or trusted-record check\ngrep entry_sha256 finds no reader outside runner, intake, project, promote",
+        "basis": "Confirmed by reading checkout. `src/sofa/report.py` build(store, ledger_path, log_dir, project) walks store.list() and returns dict with internal/parked/ledger keys. No sha256 or digest audit anywhere: `grep -n 'digest|sha256' src/sofa/report.py` returned nothing. `src/sofa/storage.py` `Store.issue` (:60) and `Store.list` (:94) give the reader seam the item names. `src/sofa/runner.py` :460-483 refuses a record when source lacks entry_sha256 or title/description, and copies `source_version: source['entry_sha256']`; refusal is at dispatch only, message 'invalid trusted intake record'. `src/sofa/project.py` :64-88 writes metadata.sofa.source.entry_sha256 = sha256(description) and re-corrects when digest differs. Test area exists: tests/sofa/test_report.py plus test_report_protection.py, test_report_regression_guard.py, test_report_render_normalization.py, test_report_render_parity.py; no test_report_digest.py yet. Runner evidence for the underlying window: observation 'the added test module fails: test_interrupted_create_leaves_digest_matching_stored_body', reproduction status 'reproduced', diagnostic_gaps list 'corrupt trusted record invisible in system output' and 'no store-level check or metric asserting entry_sha256 matches stored body after every trusted write'. Not checked at base revision: the alarm-module source defect's own file (not present in this checkout), so I cite only the runner observation text for it, not its path. Not checked: whether `sofa status` shares report.build's data path (only project.py argparse 'report'/'dashboard' subparsers read).",
         "change_risk": "medium",
         "cost_band": "m",
         "disposition": "assessed",
@@ -37,11 +37,12 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "['git revert removes check and its output; no stored data changes', 'read-only pass; no state written']",
+        "rollback": "[\"git revert removes the audit pass and its render lines; report stays read-only, no stored data changed\", \"pass computes sha256 over stored bodies in memory; no state written\", \"prior report output shape restored by the same revert\"]",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "orphaned trusted record becomes visible in operator output; heal step named"
+        "value": "Operator sees orphaned trusted record named in `sofa report`/`status` output. Manual metadata inspection replaced by readout. Heal step named.",
+        "measurement": "null"
       },
       "pool": "chufu",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
@@ -94,7 +95,7 @@
         "tests/sofa/test_report.py",
         "tests/sofa/test_report_digest.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "8c34bc17f3da42659ae3190aded47a29",
       "approval_required": false,
       "source": {
@@ -146,9 +147,10 @@
       },
       "step_runs": [
         "06944fe39ce4440c81982c13eb063a39",
-        "bdb1ce84903641a6b2ec7a224a52ec0d"
+        "bdb1ce84903641a6b2ec7a224a52ec0d",
+        "d703d0020fbd40bf8189436330b6b720"
       ],
-      "last_step_run": "ac004278b3c743a7a4075e9ec1a74322",
+      "last_step_run": "056baf9c5a8d426ca0147c5af5573d4f",
       "grouped_tasks": [
         {
           "id": "sofa-0dd69700537a6f305d415230b6ed44a1",
@@ -200,7 +202,8 @@
           "sofa-0dd69700537a6f305d415230b6ed44a1"
         ],
         "run": "ac004278b3c743a7a4075e9ec1a74322"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "create trusted record, then overwrite metadata.sofa.source.entry_sha256 in its state file; build report data -> output lists the record id with recorded and recomputed digest\ncreate trusted record normally; build report data -> no mismatch entry; audit reports clean\ntrusted record with source lacking entry_sha256 -> output names the id as missing digest, no crash",

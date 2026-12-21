@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-2anmvpmxlwralm43",
-  "rev": 6,
-  "status": "open",
-  "assignee": null,
+  "rev": 13,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "cc9c648dc5e2a1d9149b3aec",
-    "expires": 1797843959.6277897
+    "token": "c0f67c266980a0b30e460320",
+    "expires": 1797846496.6454391
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-enhancements",
+    "sofa:next-design"
   ],
-  "updated": "2026-12-21T08:08:18Z",
+  "updated": "2026-12-21T08:48:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,11 +72,46 @@
       "disposition": "evidence-needed",
       "evidence": "Reporter claim vs code: item says accept has no recorded intent and no reconciliation. src/sofa/delivery.py Delivery.accept already records one: first transaction inserts deliveries row with state 'prepared' ('INSERT INTO deliveries VALUES(?,?,?,?,\\'prepared\\',?)') before touching the ref; replay path returns early when row['state']=='accepted' and raises 'conflicting acceptance replay' on mismatched base/head/evidence; the ref update is guarded and idempotent ('if git(repo, \"rev-parse\", REF) != head: git(repo, \"update-ref\", REF, head, base)') followed by \"UPDATE deliveries SET state='accepted'\". So a crash after 'prepared' replays to completion, not to failure. Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 via git show of the same accept body. Remaining unverified: the third store, ottoman task metadata, is written by persist(self.store, task) in _advance after the accept call (delivery.py call sites near 'self.accept(task, tree)'); no test asserts reconciliation there. No fault-injection test found: grep for crash/fault/half-committed/recovery in tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py returns only an unrelated comment ('Controlled fault injection: this value fails only in the runner's merge-check mount'). tests/sofa/test_delivery_accept_receipts.py pins criterion_records head checks, not durability. Class is enhancement (durability protocol + crash-point sensor), not refactoring, since the requested behavior is a new guarantee; not defect, since the cited observed gap is contradicted by source. Deciding check: write the fault-injection test the item proposes \u2014 mock git update-ref to raise after the 'prepared' insert, re-run accept, and assert the acceptance completes (ref at head, state 'accepted') rather than refusing; a second case for persist failure after accept.",
       "step_runs": [
-        "53da890265e2423cbeb6302d541cd636"
+        "53da890265e2423cbeb6302d541cd636",
+        "fb45f28452a840db8201019e271d71e9",
+        "1c96bac3a2a04e49b98338b9df1d230c",
+        "93015d6405ac47fcb25ace4c27b691fb"
       ],
-      "last_step_run": "0d8bfe72e998463bbbc472fbb9af92a2",
+      "last_step_run": "31de8dc32d5b4906a8c4491719905d4a",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "dedupe"
+      "next_step": "design",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched 8 dedupe-pool items (open + closed in window) with two queries: item title wording, and 'Delivery.accept crash half-committed acceptance recovery intent'. Checked source at revision f80fa52c: src/sofa/delivery.py Delivery.accept inserts deliveries row with state 'prepared' inside self.ledger.transaction() (\"INSERT INTO deliveries VALUES(?,?,?,?,'prepared',?)\") before touching the ref, replays early on row['state']=='accepted', refuses mismatched base/head/evidence ('conflicting acceptance replay'), then guards ref CAS (if git(repo,'rev-parse',REF)!=head: git(repo,'update-ref',REF,head,base)) and sets state='accepted' in a second ledger.transaction(). Third store is persist(self.store, task) called after self.accept at line 1076/1077 (_advance). Closest candidates rejected: sofa-j6zxo2bet7hwtr4b (same component/perspective, but site Delivery.correct and corrections table, fix = single source of truth for correction round) is related durability work, not the same root; sofa-qkknji6lah4vxph3, sofa-2w7akzmcnxojl6va, sofa-iyazfzbio5iuwmzd, sofa-7bdkhyyvupuynoh2, sofa-kg6l5hs62e2o5ilo are refactoring/modularization items re raw SQL, DDL and update-ref ownership at accept/claim - different required fix (owner interface), not crash recovery between accept and store persist; sofa-s6itsow5nlpnczo6 pins accept contract tests, sofa-l23gyitstdwc2ase documents side effects, neither asks for a recovery boundary. No tested fault-injection for crash between accept and persist in tests/sofa/test_delivery.py or tests/sofa/delivery_conformance.py (carried prior grep). Note: potentially stale reporter premise - accept already has prepared-intent replay; remaining real gap is the post-accept store persist not covered by that intent, so item may narrow in refine.",
+        "compared": [
+          "sofa-2w7akzmcnxojl6va",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-7bdkhyyvupuynoh2",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-auonacxh7ajveprx",
+          "sofa-dhynymvehitbmdrc",
+          "sofa-ds4pffaghqs23d3h",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-poiefmsadjqbecbf",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-s6itsow5nlpnczo6",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-zbnzckz7lkqg6d4r"
+        ]
+      },
+      "problem": "Observed: `Delivery.accept` (src/sofa/delivery.py) is not one commit. Transaction 1 inserts `deliveries(...,'prepared',proof)`; transaction 2 runs `git(repo,\"update-ref\",REF,head,base)` then `UPDATE deliveries SET state='accepted'`; `persist(self.store, task)` and `self.store.close(...)` happen only after `accept` returns (delivery.py `_advance` merge branch, ``self.accept(task, tree)`` \u2192 `persist(...)` \u2192 `store.close`). Gap in one testable sentence: a crash after the Git ref write but before the ledger 'accepted' commit, or after that commit but before the store persist/close, leaves no durable record of which side committed, so the item is repaired only if a later retry happens to re-enter merge with unchanged inputs. Expected: one named intent/receipt reconciles Git ref, `deliveries.state`, and store metadata (next_step/close) after any single crash point.\n\nRequest premise is partly false: `accept` DOES record intent ('prepared' row before ref update) and replays from it \u2014 matching repo/base/head/evidence returns early on `state='accepted'`, mismatches raise 'conflicting acceptance replay', guarded `if git(repo,\"rev-parse\",REF)!=head: git(...\"update-ref\"...)` makes retry idempotent, and src/sofa/recovery.py ``inspect`` tolerates a prepared last delivery at head or base (``if target not in ([last[\"head\"], last[\"base\"]] if last[\"state\"] == \"prepared\" else ...)``). What is missing is (a) any marker distinguishing prepared-and-ref-written from prepared-and-not-started, (b) coverage of the accept\u2192store boundary, (c) fault-injection tests.\n\nScenario class/path: every durable side effect that `_advance` performs outside the single store write \u2014 merge/accept (ref+ledger+store), and by the same shape `Delivery.correct` receipt+ledger. Stop at `Delivery.accept`/`merge` + `persist` unless evidence widens it.\n\nRequested edit is partial: intent-before-ref plus crash-point tests pins existing ledger behaviour and leaves accept\u2192store persist unreconciled and `d[\"version\"]/inputs` refusal (delivery.py ``need(d[\"version\"] == ... inputs == digest(...))``) as a permanent stuck state after that window. Class: enhancement (new durability guarantee), not refactoring; not defect for the 'no intent' claim, contradicted by source.\n\nNo Ask a Human needed: scope decidable from source \u2014 cover both boundaries. Unverified item premise (post-accept store persist has no reconciliation test) confirmed only by absence of test names, not by running a fault-injection test; that test remains the deciding check.\n\nCoverage: read src/sofa/delivery.py `accept`/`_advance`/`correct`, src/diwan/__init__.py ``Ledger.transaction``, src/sofa/recovery.py ``Operation.inspect``/``prepare_tree``, src/sofa/planning.py ``persist``, src/sofa/experiment.py accepted/prepared queries, src/sofa/project_gc.py eligibility; greps of tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py found no crash test (only unrelated mount comment).",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Code work in this project: Delivery.accept durability. src/sofa/delivery.py accept owns ref CAS, deliveries ledger, and store persist. Item asks for recovery boundary across those writes, behavior sofa owns. Reporter premise partly false (accept already inserts 'prepared' row before ref), but the gap \u2014 accept returns before persist(self.store,...)/store.close at delivery.py _advance \u2014 is still this project's concern. No scope widening needed; suggested change stays inside existing delivery flow and tests. Whether it is enhancement, defect, or narrower fix belongs to classify/refine."
+      }
     }
   },
   "master_sha256": "940533eb6089daab0c3ee560a8cbe973fc27bc8290098697bfc25b9fbd96cb8b",

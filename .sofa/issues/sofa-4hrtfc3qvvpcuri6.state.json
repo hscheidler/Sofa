@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-4hrtfc3qvvpcuri6",
-  "rev": 1,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ae4023e0da40b5aa8552a25b",
+    "expires": 1797846416.7367933
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:45:27Z",
+  "updated": "2026-12-21T08:48:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,8 +66,18 @@
         "command": "New test: build the pin inputs for a task, call the exposed key function, assert it equals the delivery_key on the dict Delivery.model admits; mutation adding a new task field to the digest changes the key and fails. Grep for the subtraction idiom: grep -rn 'claim_actor\")\\|recovery_event\"' tests/sofa.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.model builds a pin, digests it into delivery_key and admits it through the ledger. Consumers that need to reason about replay/idempotency (the pin-actor sensor is the only visible one) cannot call anything that produces the key: they reconstruct the digest input by dropping the keys that are added after hashing (delivery_key, recovery_event, claim_actor) and compare digests. That is an undocumented assumption about ordering inside a method, and it silently breaks the moment another key is added before or after the digest."
-      }
+      },
+      "research_carry": "- `sed -n '1,80p' /source/src/sofa/delivery.py; echo ---; grep -n \"delivery_key\\|digest\\|pin(\" /source/src/sofa/delivery.py | head -40\n</parameter>\n</function2><//>` -> \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from collections.abc import Mapping from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace from\n- `sed -n '580,640p' /source/src/sofa/delivery.py; echo ---; grep -n \"key_input\\|delivery_key\\|claim_actor\\|_RefusingGateway\\|__new__\" /source/tests/sofa/test_delivery_pin_actor.py | head -30` -> base = git(self.state / \"repo.git\", \"rev-parse\", REF) clean(tree, base) git(tree, \"merge-base\", \"--is-ancestor\", m[\"base\"], base) p = self.bundles[\"implement\"][\"policy\"] risk = p[\"risk\"][m[\"assessment\"][\"change_risk\"]] sev = p[\"severity\"].get(m[\"assessment\"][\"severity\"], {}) perspectives = list(dict.fromkeys(risk[\"review_perspectives\"] + sev.get(\"review_extra_perspectives\", []))) m[\"delivery\"] = d\n- `then_answer=true\n</parameter>\n</function >\n</parameter>\n<function=read_memory>\n<parameter=then_answer>\nfalse\n</parameter>\n</function >\n\\end{instrumental_calls>` -> /bin/sh: 3: Syntax error: newline unexpected",
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52: src/sofa/delivery.py Delivery.model builds pin inline (\"pin = dict(delivery=True, step=step, item=task[\\\"id\\\"]...\"), then key = digest(pin), then admits [dict(pin, delivery_key=key, recovery_event=..., claim_actor=...)]. Comment near the admit states \"claim_actor rides the actually-submitted copy (below) and must stay out of digest(pin): delivery_key must remain byte-identical or the replay lookup above stops matching stored\" runs. digest() is a module-level helper (src/sofa/delivery.py:118). Test tests/sofa/test_delivery_pin_actor.py confirms the reporter's quote: uses Delivery.__new__ + _RefusingGateway, then key_input = {k: v for k, v in candidate.items() if k not in (\"delivery_key\", \"recovery_event\", \"claim_actor\")} and assertEqual(candidate[\"delivery_key\"], digest(key_input)). Reporter's observation matches source: no named function exposes pin->delivery_key; only the pin-actor test reconstructs it. Request is structural extraction preserving behavior (byte-identical delivery_key), hence refactoring, not defect or enhancement. Remaining unknown: no repo-wide grep run for other consumers of the digest-input shape; the named test is the only cited consumer. Not run: any test execution.",
+      "step_runs": [
+        "485f8d265a2a4f2eaeb2a88244a920fa"
+      ],
+      "last_step_run": "02d65c18405c4406a1a27fda345adfc6",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "96dc21e9b748f71a06c9b544187a729967bb257f589069db4484752cb8a25237"
+  "master_sha256": "96dc21e9b748f71a06c9b544187a729967bb257f589069db4484752cb8a25237",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

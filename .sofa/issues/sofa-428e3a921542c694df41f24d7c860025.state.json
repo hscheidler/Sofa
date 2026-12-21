@@ -1,22 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-428e3a921542c694df41f24d7c860025",
-  "rev": 109,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 125,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "39d51b8b1ebfd2da3ab42a74",
-    "expires": 1797845134.9252253
+    "token": "4a9da1d986d61af995176be8",
+    "expires": 1797846384.2557468
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-428e3a921542c694df41f24d7c860025",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.referee:11",
-    "sofa:next-verify-done"
+    "sofa:waiting"
   ],
-  "updated": "2026-12-21T08:25:34Z",
+  "updated": "2026-12-21T08:48:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -48,25 +47,25 @@
       "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
       "done_criteria": [
         {
-          "artifact": "collector snippet python -c replay of Worker.test_inventory, cwd=/source, PYTHONPATH=src, SOFA_TREE_ROOT unset",
-          "check": "cd /source && env -u SOFA_TREE_ROOT PYTHONPATH=src python -c \"import os, sys, unittest; root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd()); sys.path[:0] = [root, os.path.join(root, 'src')]; os.chdir(root); flatten = lambda s: [i for t in s for i in (flatten(t) if isinstance(t, unittest.TestSuite) else [t.id()])]; all_ids = flatten(unittest.defaultTestLoader.discover('tests', 'test_*.py', top_level_dir='.')); bad = sorted(i for i in all_ids if 'FailedTest' in i); promote = [i for i in all_ids if i.startswith('tests.sofa.test_promote.')]; print('ids=%d FailedTest=%d test_promote=%d' % (len(all_ids), len(bad), len(promote))); raise SystemExit(1 if bad or not promote else 0)\"",
-          "expected": "Exit 0 and printed counts satisfy both assertions: no collected id contains 'FailedTest' and tests.sofa.test_promote.* ids present (observed bare replay today: 926 ids, 0 FailedTest, 60 test_promote ids; counts are recorded evidence, the two conditions are the assertions)",
           "id": "C3-inventory-parity",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "bare replay of Worker.test_inventory collector snippet from runner check cwd (worktree root), SOFA_TREE_ROOT unset, PYTHONPATH=src",
+          "check": "env -u SOFA_TREE_ROOT PYTHONPATH=src python -c \"import os, sys, unittest; root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd()); sys.path[:0] = [root, os.path.join(root, 'src')]; os.chdir(root); flatten = lambda s: [i for t in s for i in (flatten(t) if isinstance(t, unittest.TestSuite) else [t.id()])]; all_ids = flatten(unittest.defaultTestLoader.discover('tests', 'test_*.py', top_level_dir='.')); bad = sorted(i for i in all_ids if 'FailedTest' in i); promote = [i for i in all_ids if i.startswith('tests.sofa.test_promote.')]; print('ids=%d FailedTest=%d test_promote=%d' % (len(all_ids), len(bad), len(promote))); raise SystemExit(1 if bad or not promote else 0)\"",
+          "expected": "Exit 0 and printed counts satisfy both assertions: no collected id contains 'FailedTest' and tests.sofa.test_promote.* ids present (observed bare replay today: 926 ids, 0 FailedTest, 60 test_promote ids; counts are recorded evidence, the two conditions are the assertions)"
         },
         {
+          "id": "C4-guard-in-tree-green",
+          "kind": "executable",
           "artifact": "tests/sofa/test_implement.py:137",
           "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v",
-          "expected": "OK (currently green, ran today)",
-          "id": "C4-guard-in-tree-green",
-          "kind": "executable"
+          "expected": "OK (currently green, ran today)"
         },
         {
+          "id": "C6-build-clean",
+          "kind": "executable",
           "artifact": "config/process/process.sofa.yaml:339-340",
           "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
-          "expected": "Both exit 0, no new diagnostic",
-          "id": "C6-build-clean",
-          "kind": "executable"
+          "expected": "Both exit 0, no new diagnostic"
         }
       ],
       "required_links": [
@@ -80,7 +79,7 @@
         "src/sofa/implement.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "human-gate",
       "released_by": "819269016c854dc0a92ccdd222e6227d",
       "approval_required": false,
       "impl": {
@@ -1358,9 +1357,9 @@
           {
             "criterion": "C3-inventory-parity",
             "path": "tests/sofa/test_implement.py",
-            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
-            "wrong_change": "the collector snippet requires SOFA_TREE_ROOT instead of falling back to its own cwd, so the C3 bare replay (env -u SOFA_TREE_ROOT, PYTHONPATH=src only) dies on KeyError and Worker.test_inventory reports an empty inventory as if it were parity",
-            "evidence": "case asserts the fallback os.environ.get('SOFA_TREE_ROOT') or os.getcwd() is present in src/sofa/implement.py Worker.test_inventory; removing the fallback makes the assertIn fail, so the case is red under the wrong change and green at head",
+            "case": "test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
+            "wrong_change": "the collector snippet stops falling back to its own cwd for the tree root and requires SOFA_TREE_ROOT instead, so the C3 bare replay (env -u SOFA_TREE_ROOT, cwd=worktree root) dies on KeyError and the inventory reports [] as if parity held",
+            "evidence": "case pins the documented bare-replay contract in src/sofa/implement.py (test_inventory snippet: root = os.environ.get('SOFA_TREE_ROOT') or os.getcwd()); the exact mutation removes the fallback expression, the guard's assertIn fails, and the runner executes the proof deterministically at head",
             "mutation": {
               "path": "src/sofa/implement.py",
               "old": "os.environ.get('SOFA_TREE_ROOT') or os.getcwd()",
@@ -1370,9 +1369,9 @@
           {
             "criterion": "C4-guard-in-tree-green",
             "path": "tests/sofa/test_implement.py",
-            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
-            "wrong_change": "the collector respells top_level_dir '.' as the tree root ('tests'), so discovery imports tests/<pkg> as the package itself; collected ids shift and modules that import the project become _FailedTest placeholders, which turns the in-tree TestInventoryTests run (the C4 check) red",
-            "evidence": "existing in-tree case builds a temp tree and asserts tests.sofa.test_sample.SampleTests.test_f is collected with zero FailedTest ids; the mutation respells the ids the snippet subprocess returns, so this case fails its assertIn while the rest of the suite is unaffected",
+            "case": "test_inventory_lists_real_cases_not_failed_placeholders",
+            "wrong_change": "the discovery root is respelled from top_level_dir='.' to the start dir as its own top level, so tests/<pkg> imports as the package itself, every module importing the project collects as unittest.loader._FailedTest placeholders, TestInventoryTests goes red, and parity is counted on placeholders",
+            "evidence": "case functionally runs Worker.test_inventory on a temp tree and asserts the real collected id tests.sofa.test_sample.SampleTests.test_f and zero FailedTest ids; the exact mutation ('.' -> 'tests' in the snippet) makes the collector return placeholders, so the case fails at head; this is the wrong change the change's own comment names as the pinned mutation",
             "mutation": {
               "path": "src/sofa/implement.py",
               "old": "top_level_dir='.'",
@@ -1382,9 +1381,9 @@
           {
             "criterion": "C6-build-clean",
             "path": "tests/sofa/test_implement.py",
-            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join",
-            "wrong_change": "the collector computes src with a Path/str slip (root / \"src\" on the str root) instead of a str join, so mypy reports an unsupported operand in src/sofa/implement.py and the configured types command stops exiting 0",
-            "evidence": "case asserts src = os.path.join(root, \"src\") is present in src/sofa/implement.py Worker.test_inventory; replacing it with the Path operator fails the assertIn (and at runtime raises TypeError outside the try block), so the case is red under the wrong change and green at head",
+            "case": "test_inventory_keeps_the_types_safe_str_src_join",
+            "wrong_change": "the collector computes src with a Path/str slip (root / \"src\" on a str root) instead of os.path.join, mypy reports an unsupported operand in src/sofa/implement.py, the configured types command stops exiting 0, and C6 fails",
+            "evidence": "case pins src = os.path.join(root, \"src\") in src/sofa/implement.py; the exact mutation replaces it with root / \"src\", the guard's assertIn fails at head, and the same slip is what makes mypy non-zero; the config side of C6 (process.sofa.yaml:339-340 commands) is already pinned by tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite, so no duplicate is added",
             "mutation": {
               "path": "src/sofa/implement.py",
               "old": "src = os.path.join(root, \"src\")",
@@ -1396,7 +1395,7 @@
         "guard_proofs": [
           {
             "criterion": "C3-inventory-parity",
-            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
+            "case": "test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
             "path": "src/sofa/implement.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
@@ -1405,7 +1404,7 @@
           },
           {
             "criterion": "C4-guard-in-tree-green",
-            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
+            "case": "test_inventory_lists_real_cases_not_failed_placeholders",
             "path": "src/sofa/implement.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
@@ -1414,7 +1413,7 @@
           },
           {
             "criterion": "C6-build-clean",
-            "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join",
+            "case": "test_inventory_keeps_the_types_safe_str_src_join",
             "path": "src/sofa/implement.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
@@ -1428,44 +1427,37 @@
             {
               "id": "C3-inventory-parity",
               "verdict": "unverifiable",
-              "evidence": "Bound check never executed. Runner record: status not-run, reason \"no shell command to run: check is empty or prose, a human must confirm it\", no exit, no output. Check is a multi-line heredoc block; runner's executable-check executor only runs single commands, so no exit code and no printed counts (ids / FailedTest / test_promote) exist at head 9414fdfa3ccf1bf63da2a9b7a483e81077466f64.\nMissing evidence: executed bare replay with SOFA_TREE_ROOT unset, cwd=/source, PYTHONPATH=src, recording exit status plus FailedTest count 0 and tests.sofa.test_promote.* present.\nPartial corroboration, not the artifact: recorded test_inventory at revision 9414fdfa holds no id containing FailedTest and holds tests.sofa.test_promote.* entries \u2014 but that collection ran with SOFA_TREE_ROOT set and cwd=root (Worker.test_inventory), not the unset-fallback bare replay.\nGuard is a real sensor but pins text only: test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root asserts \"os.environ.get('SOFA_TREE_ROOT') or os.getcwd()\" stays in src/sofa/implement.py; mutation os.environ['SOFA_TREE_ROOT'] made it fail (proof pass, head 9414fdfa). Text pin is not the parity measurement.\nMake it pass: rewrite the check as one command the runner can execute (env -u SOFA_TREE_ROOT PYTHONPATH=src python -c '<same snippet + the two assertions>' run in /source), then the record's exit 0 plus both printed conditions verifies it."
+              "evidence": "bound check not executed. criterion record: status not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it', despite full command string carried in record. runner never ran `env -u SOFA_TREE_ROOT PYTHONPATH=src python -c ...` from worktree root. missing evidence: replay exit code plus printed ids / FailedTest / test_promote counts. guard proof pass (test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root failed under mutation removing `os.environ.get('SOFA_TREE_ROOT') or os.getcwd()` fallback in src/sofa/implement.py) pins source text only; full-suite green (1042/1042) does not execute the bare replay; runner inventory collection sets SOFA_TREE_ROOT, so it exercises another path than the unset-var fallback. exact change to make it pass: person runs the replay from worktree root and records exit 0 with counts (expected shape: ids N, FailedTest 0, test_promote >0), or criterion check rewritten as a shell command the runner machinery can parse and execute."
             },
             {
               "id": "C4-guard-in-tree-green",
               "verdict": "pass",
-              "evidence": "Executed record: PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v, exit 0, \"Ran 3 tests ... OK\" \u2014 test_inventory_lists_real_cases_not_failed_placeholders, test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root, test_inventory_keeps_the_types_safe_str_src_join all ok. Sensor is real: mutation top_level_dir '.'\u2192'tests' in src/sofa/implement.py made the case fail under the proof at head 9414fdfa (mutation proof pass). Staleness note reported, not deciding: artifact line hint tests/sofa/test_implement.py:137 moved (head defines sofa at 1104); bound check ran the module by name, so the hint was irrelevant. Full suite at head 1042/1042 exit 0."
+              "evidence": "executed record exit 0: `PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v` -> 'Ran 3 tests in 0.037s', 'OK' (keeps_the_types_safe_str_src_join, lists_real_cases_not_failed_placeholders, snippet_survives_a_bare_replay_without_sofa_tree_root all ok). full suite head 1042/1042 passed unfiltered. all three cases in inventory at revision 9414fdfa. guard proof pass: test_inventory_lists_real_cases_not_failed_placeholders failed under mutation `top_level_dir='.'` -> `top_level_dir='tests'` in src/sofa/implement.py \u2014 real sensor. staleness note reported: artifact tests/sofa/test_implement.py:137 cites sofa, head defines sofa at line 1104; hint only, verdict from executed run."
             },
             {
               "id": "C6-build-clean",
               "verdict": "pass",
-              "evidence": "Executed record: \"python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan\" exit 0; ruff \"All checks passed!\"; mypy \"Success: no issues found in 51 source files\". No new diagnostic vs baseline: parser diagnostics [] at head checks match baseline [] (the mypy 'annotation-unchecked' note lines in raw output are pre-existing notes, not counted diagnostics). Full unit suite head 1042/1042 exit 0 vs baseline 1040/1040; delta is exactly the two added TestInventoryTests guards, suite unfiltered. Sensor is real: mutation src = os.path.join(root, \"src\") \u2192 root / \"src\" made test_inventory_keeps_the_types_safe_str_src_join fail (proof pass, head 9414fdfa)."
+              "evidence": "executed record exit 0: `python -m ruff check .` -> 'All checks passed!'; `python -m mypy src/sofa src/ottoman src/diwan` -> 'Success: no issues found in 51 source files' (annotation-unchecked lines informational notes, exit 0). no new diagnostic: checks diagnostics [] at baseline bca929b and at head, same command configuration compared. guard proof pass: test_inventory_keeps_the_types_safe_str_src_join failed under mutation `src = os.path.join(root, \"src\")` -> `src = root / \"src\"` \u2014 the Path/str slip that breaks mypy is pinned. config side (config/process/process.sofa.yaml:339-340 commands) covered by existing tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite, present in inventory; no duplicate added."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. Three criteria, two executed records, one not-run. Reading bounded: two files plus diff.",
-            "missing": "No shell, by design. Bigger lack: runner's criterion-check executor cannot run heredoc checks, so C3 went not-run with no replacement measurement. No baseline inventory id list, only counts.",
-            "wanted": "C3 check rewritten as a single-line python -c command at define-done. A runner rule rejecting multi-line criterion checks at write time would have surfaced this one round earlier.",
-            "cost": "Effort went to reconciling the not-run record against the inventory and guard proofs, and to scanning the 1000+ id inventory for FailedTest/promote. No re-derivation loops.",
-            "friction": "Artifact line hint 137 already stale at head; ignored cheaply. Description's 'No file edits' vs a diff that edits files \u2014 branch diff is authoritative, noted and moved on.",
-            "cheaper": "yes",
-            "notes": "Round outcome: C4 and C6 verified by executed evidence; C3 unverifiable stops the round per contract. The collector rewrite itself is exactly what the un-executed C3 replay was meant to confirm from outside the runner \u2014 an executor-runnable form of the same replay closes it."
+            "fit": "right-sized. three criteria, three records, three proofs, one diff read in one pass.",
+            "missing": "no executed run for C3; runner parser refused a valid shell command as prose.",
+            "wanted": "C3 check stored as a plain shell script the runner parses; then all three criteria executable.",
+            "cost": "reading diff, records, guards, inventory; resolving not-run vs fail vs pass for C3.",
+            "friction": "criterion record carries the full command yet status not-run with a prose reason \u2014 contradictory, forced re-derivation.",
+            "cheaper": "unsure",
+            "notes": "task description says 'No file edits' yet the diff edits src/sofa/implement.py (Worker.test_inventory) and adds two guard tests to tests/sofa/test_implement.py; scope is the review's call \u2014 flagged here. touchpoint config/process/process.sofa.yaml unreached (file unchanged in diff). no reproduction scenario in this task, so step 6 not applicable."
           },
           "handover": {
-            "done": "Verified this round: C4-guard-in-tree-green pass, C6-build-clean pass, both on executed records (exit 0) with mutation-proven sensors at head 9414fdfa3ccf1bf63da2a9b7a483e81077466f64. Integrity sensors-intact: tests/sofa/test_implement.py diff is two added TestInventoryTests cases only; src/sofa/implement.py Worker.test_inventory rewritten (root baked, chdir, SOFA_TREE_ROOT fallback, str-join src). Full suite 1042/1042, lint/types exit 0, no new diagnostic vs baseline bca929b.",
-            "remains": "C3-inventory-parity unverified: bound check is a heredoc, runner recorded status not-run ('no shell command to run: check is empty or prose'). Criterion must be rewritten as an executable single-line command, then re-run and re-verified.",
-            "next": "Rewrite C3's check to one command, e.g. env -u SOFA_TREE_ROOT PYTHONPATH=src python -c '<collect ids; exit 1 unless no id contains FailedTest and tests.sofa.test_promote.* present>' run with cwd=/source; re-run check-build/verify-done so the record carries an exit code and printed counts.",
-            "decided": "C3 scored unverifiable, not pass: runner record is not-run, and the skill forbids substituting the recorded inventory (collected with SOFA_TREE_ROOT set) for the artifact's unset-fallback bare replay; rejected option was passing C3 on inventory+guard corroboration. C4/C6 scored pass strictly on their executed exit-0 records; staleness note on tests/sofa/test_implement.py:137 reported and not allowed to flip a verdict.",
-            "invariants": "Protected sensors: the three TestInventoryTests cases in tests/sofa/test_implement.py and their mutations (top_level_dir '.'\u2192'tests'; env read without cwd fallback; os.path.join root/src). top_level_dir must stay '.'. Suite stays unfiltered. Checks fixed: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src unittest discover.",
-            "verified": "By runner-executed evidence only: head checks (1042/1042, lint, types, exit 0), baseline checks (1040/1040), C4 module run 3/3 ok, C6 ruff+mypy exit 0, three mutation proofs 'pass' failing each guard's own case. Read diff and both changed files at head.",
-            "assumed": "Baseline mypy 'annotation-unchecked' note lines also existed at baseline (both records show parser diagnostics []); the 1040\u21921042 delta is exactly the two new guard cases, so no test was removed. Branch base bca929b is the protection boundary; guards' cited prior head 6c9af5b6 not re-checked."
+            "done": "C4-guard-in-tree-green pass: executed, exit 0, 3 tests OK. C6-build-clean pass: ruff and mypy exit 0, no new diagnostic vs baseline. integrity sensors-intact. all three guard mutation proofs pass \u2014 all real sensors.",
+            "remains": "C3-inventory-parity unverifiable: bare replay never executed (criterion record not-run). task parks for a person.",
+            "next": "from worktree root run `env -u SOFA_TREE_ROOT PYTHONPATH=src python -c '<collector snippet from src/sofa/implement.py Worker.test_inventory>'`; record exit code and ids / FailedTest / test_promote counts; then close C3 or rewrite its check as an executable shell command.",
+            "decided": "C3 scored unverifiable, not fail: no implementer edit can produce the executed replay; runner machinery refused the command and its own reason names a human. rejected alternative fail: it would loop the implementer on a check only the runner or a person can run. rejected alternative pass: executed-evidence rule forbids scoring pass on a not-run record.",
+            "invariants": "src/sofa/implement.py Worker.test_inventory: top_level_dir='.'; `os.environ.get('SOFA_TREE_ROOT') or os.getcwd()` fallback; `src = os.path.join(root, \"src\")` str join. every guard mutation must keep failing its own case.",
+            "verified": "C4 and C6 against executed records, both exit 0. head checks: lint exit 0, types exit 0, unit 1042/1042 unfiltered vs baseline 1040/1040; delta is exactly the two new guard tests. three mutation proofs pass. inventory at 9414fdfa carries tests.sofa.test_promote.* ids and no FailedTest placeholders.",
+            "assumed": "runner's not-run reason (prose parse) accurate; the bare replay would exit 0 with counts like the C3 expected records \u2014 unproven until someone runs it."
           },
-          "diagnostics": "Baseline (bca929b76e646c82eb72d4447fba20d5121eceb3): lint exit 0 diagnostics []; types exit 0 diagnostics []; unit-tests 1040/1040 exit 0. Head (9414fdfa): lint exit 0 diagnostics []; types exit 0 diagnostics []; unit-tests 1042/1042 exit 0. Same commands, same configuration (process.sofa.yaml check block untouched by diff); delta = 2 added guard cases. No new compiler/analyzer/sanitizer diagnostic.",
-          "promises": "top_level_dir='.' preserved in snippet \u2014 diff keeps it; guard mutation '.'\u2192'tests' pins it. src stays str join os.path.join(root, 'src') \u2014 kept; guard pins it. Bare-replay fallback (SOFA_TREE_ROOT unset \u2192 cwd) implemented and text-pinned. Enumeration failure still returns [] \u2014 try/except (OSError, subprocess.SubprocessError) retained in Worker.test_inventory. No public API change: Worker.test_inventory signature and return shape (list of ids, [] on failure) unchanged; cwd-independence of collection exercised by test_inventory_lists_real_cases_not_failed_placeholders on a synthetic tree, executed green.",
-          "reproduction": "No defect reproduction test bound to this task; N/A. Guards' before/after: text-pinned cases red at protection base (pinned lines absent at base), green at head; mutation proofs at head 9414fdfa all 'pass' (each case failed under its own mutation), so all three are sensors.",
-          "coverage": "Read: full diff base\u2192head; src/sofa/implement.py Worker.test_inventory at head; tests/sofa/test_implement.py TestInventoryTests at head; config/process/process.sofa.yaml (untouched). Runner-executed checks: head lint/types/unit (1042/1042, exit 0), baseline lint/types/unit (1040/1040, exit 0), C4 module run (3/3 ok), C6 ruff+mypy (exit 0), three mutation proofs (pass). Not reached: C3 bare-replay execution (not-run record); rest of src/sofa beyond the diff region only skimmed via supplied source; no baseline inventory id list (counts only), so composition comparison rests on the two-file diff plus 1040\u21921042 count delta.",
-          "unverifiable": [
-            "C3-inventory-parity: bound check is a heredoc the runner's executor treats as prose ('no shell command to run: check is empty or prose'); missing evidence is the executed replay's exit status and printed counts. Criterion not verified as met, so not met this round; rewrite as a single-line executable command."
-          ],
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-428e3a921542c694df41f24d7c860025",
             "notes": [
@@ -1485,7 +1477,7 @@
           }
         },
         "corrections": 1,
-        "referee_rounds": 3,
+        "referee_rounds": 5,
         "referee_history": [
           {
             "round": 1,
@@ -1520,16 +1512,38 @@
             "criteria_changed": true,
             "request": "verify-done failed: C3-inventory-parity unverifiable: Bound check never executed. Runner record: status not-run, reason \"no shell command to run: check is empty or prose, a human must confirm it\", no exit, no output. Check is a multi-line heredoc block; runner's executable-check executor only runs single commands, so no exit code and no printed counts (ids / FailedTest / test_promote) exist at head 9414fdfa3ccf1bf63da2a9b7a483e81077466f64. Missing evidence: executed bare replay with SOFA_TREE_ROOT unset, cwd=/source, PYTHONPATH=src, recording exit ",
             "at": "2026-12-21T07:59:31Z"
+          },
+          {
+            "round": 4,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "Executor refuses shell compound. C3 check opens 'cd /source && env ...'. Record at head 9414fdfa: status not-run, reason 'no shell command to run: check is empty or prose'. Rounds 2-3: heredoc refused, then one-line compound refused, same reason. Verifier prescribes exact fix: single python -c invocation, no 'cd ... &&' shell compound. Cwd evidence: lint 'ruff check .', types 'mypy src/...', unit-tests 'discover -s tests -t .' all exit 0 \u2014 runner check cwd is worktree root, so dropping 'cd /source' keeps bare replay: cwd=tree root, SOFA_TREE_ROOT unset, PYTHONPATH=src. C6 check proves runner splits ';' compounds but not '&&' with 'cd'. Code green: unit-tests 1042/1042, C4 exit 0 'OK', C6 ruff+mypy exit 0 no new diagnostic vs baseline, guard mutation proofs x3 pass. Malformed criterion binding, not code failure.",
+            "instruction": "Adopt the replacement C3-inventory-parity criteria and rerun verify-done, executing the single env -u SOFA_TREE_ROOT PYTHONPATH=src python -c replay from the runner check cwd and recording its exit code plus printed ids/FailedTest/test_promote counts as evidence.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "verify-done failed: C3-inventory-parity unverifiable: criterion record status not-run; reason 'no shell command to run: check is empty or prose, a human must confirm it'. Bound check (replay: cd /source && env -u SOFA_TREE_ROOT ... python -c discovery) never executed by runner; no exit status, no printed id/FailedTest/test_promote counts recorded. Guard sensor real: tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root failed under mutation (src/sofa/implement.py Worker.test_inventory: old",
+            "at": "2026-12-21T08:28:32Z"
+          },
+          {
+            "round": 5,
+            "kind": "unverifiable_criteria",
+            "decision": "park",
+            "root_cause": "Executor refusal, not code failure. Four consecutive C3 amendments all refused: round 2 prose check, round 3 heredoc, round 4 `cd /source &&` compound, round 4\u21925 single `env -u SOFA_TREE_ROOT PYTHONPATH=src python -c \"...\"`. Round 5: valid single command sits verbatim in criteria C3, runner still recorded not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it'. Code evidence green: checks lint+mypy exit 0, unit 1042/1042, C4 pass, C6 pass, three guard mutation proofs pass at head 9414fdfa. Fallback implemented: src/sofa/implement.py Worker.test_inventory `os.environ.get('SOFA_TREE_ROOT') or os.getcwd()`. Missing evidence only an executed bare replay can supply: exit code plus printed ids/FailedTest/test_promote counts. Automation cannot execute after four re-bindings; no repo edit produces it; no parseable spelling proven to exist. Fits park: decision no repository evidence can settle.",
+            "instruction": "From the worktree root run `env -u SOFA_TREE_ROOT PYTHONPATH=src python -c \"<C3 collector snippet from src/sofa/implement.py Worker.test_inventory>\"` and record the exit code plus printed ids/FailedTest/test_promote counts as C3 evidence (expect exit 0, FailedTest 0, test_promote >0), then accept the recorded counts or fix the runner executor's check parsing.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "verify-done failed: C3-inventory-parity unverifiable: bound check not executed. criterion record: status not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it', despite full command string carried in record. runner never ran `env -u SOFA_TREE_ROOT PYTHONPATH=src python -c ...` from worktree root. missing evidence: replay exit code plus printed ids / FailedTest / test_promote counts. guard proof pass (test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root failed under mutation removing `os.environ.g",
+            "at": "2026-12-21T08:46:24Z"
           }
         ],
         "test_inventory_revision": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64",
         "guard_proof_carry": {
           "head": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64",
-          "digest": "dde023581b8bd30df0797c8af3a407781dda36357f0639c11c224b48fb461db4",
+          "digest": "9cce2cfd346889ee45165827fc167eafcecf667500b54eb7f98cc996f0756c0c",
           "proofs": [
             {
               "criterion": "C3-inventory-parity",
-              "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
+              "case": "test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root",
               "path": "src/sofa/implement.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -1538,7 +1552,7 @@
             },
             {
               "criterion": "C4-guard-in-tree-green",
-              "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders",
+              "case": "test_inventory_lists_real_cases_not_failed_placeholders",
               "path": "src/sofa/implement.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -1547,7 +1561,7 @@
             },
             {
               "criterion": "C6-build-clean",
-              "case": "tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join",
+              "case": "test_inventory_keeps_the_types_safe_str_src_join",
               "path": "src/sofa/implement.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -1562,17 +1576,17 @@
             {
               "id": "C3-inventory-parity",
               "path": "src/sofa/implement.py",
-              "excerpt": "os.environ.get('SOFA_TREE_ROOT') or os.getcwd()"
+              "excerpt": "root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd())"
             },
             {
               "id": "C4-guard-in-tree-green",
               "path": "tests/sofa/test_implement.py",
-              "excerpt": "def test_inventory_lists_real_cases_not_failed_placeholders(self):"
+              "excerpt": "def test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root(self):"
             },
             {
               "id": "C6-build-clean",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
+              "path": "src/sofa/implement.py",
+              "excerpt": "src = os.path.join(root, \"src\")"
             }
           ]
         },
@@ -1580,22 +1594,24 @@
           {
             "id": "C3-inventory-parity",
             "path": "src/sofa/implement.py",
-            "excerpt": "os.environ.get('SOFA_TREE_ROOT') or os.getcwd()"
+            "excerpt": "root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd())"
           },
           {
             "id": "C4-guard-in-tree-green",
             "path": "tests/sofa/test_implement.py",
-            "excerpt": "def test_inventory_lists_real_cases_not_failed_placeholders(self):"
+            "excerpt": "def test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root(self):"
           },
           {
             "id": "C6-build-clean",
-            "path": "config/process/process.sofa.yaml",
-            "excerpt": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
+            "path": "src/sofa/implement.py",
+            "excerpt": "src = os.path.join(root, \"src\")"
           }
         ],
         "referee_questions": [
           "unverifiable_criteria | verify-done | verify-done failed: c3-inventory-parity unverifiable: criterion record not-run: reason 'no shell command to run: check is empty or prose, a human must confirm it'. no executed bare-replay count exists. runner-collected head inventory (test_inventory_revision 6c9af5b6) shows no id containing failedtest and tests.sofa.test_promote.* ids present \u2014 but that collection ran with sofa_tree_root set and cwd=worktree root, not the artifact's bare replay (cwd=/source, pythonpath=src only). guard proofs prove the guards are sensors, not that this criterion ho",
-          "unverifiable_criteria | verify-done | verify-done failed: c3-inventory-parity unverifiable: bound check never executed. runner record: status not-run, reason \"no shell command to run: check is empty or prose, a human must confirm it\", no exit, no output. check is a multi-line heredoc block; runner's executable-check executor only runs single commands, so no exit code and no printed counts (ids / failedtest / test_promote) exist at head 9414fdfa3ccf1bf63da2a9b7a483e81077466f64. missing evidence: executed bare replay with sofa_tree_root unset, cwd=/source, pythonpath=src, recording exit"
+          "unverifiable_criteria | verify-done | verify-done failed: c3-inventory-parity unverifiable: bound check never executed. runner record: status not-run, reason \"no shell command to run: check is empty or prose, a human must confirm it\", no exit, no output. check is a multi-line heredoc block; runner's executable-check executor only runs single commands, so no exit code and no printed counts (ids / failedtest / test_promote) exist at head 9414fdfa3ccf1bf63da2a9b7a483e81077466f64. missing evidence: executed bare replay with sofa_tree_root unset, cwd=/source, pythonpath=src, recording exit",
+          "unverifiable_criteria | verify-done | verify-done failed: c3-inventory-parity unverifiable: criterion record status not-run; reason 'no shell command to run: check is empty or prose, a human must confirm it'. bound check (replay: cd /source && env -u sofa_tree_root ... python -c discovery) never executed by runner; no exit status, no printed id/failedtest/test_promote counts recorded. guard sensor real: tests.sofa.test_implement.testinventorytests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root failed under mutation (src/sofa/implement.py worker.test_inventory: old",
+          "unverifiable_criteria | verify-done | verify-done failed: c3-inventory-parity unverifiable: bound check not executed. criterion record: status not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it', despite full command string carried in record. runner never ran `env -u sofa_tree_root pythonpath=src python -c ...` from worktree root. missing evidence: replay exit code plus printed ids / failedtest / test_promote counts. guard proof pass (test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root failed under mutation removing `os.environ.g"
         ],
         "criteria_amendments": [
           {
@@ -1609,6 +1625,12 @@
             "root_cause": "Malformed criterion binding, not code failure. C3-inventory-parity check is multi-line heredoc: cd /source && env -u SOFA_TREE_ROOT PYTHONPATH=src python - <<'PY'. Runner executor runs single commands only. Record at head 9414fdfa: not-run, 'no shell command to run: check is empty or prose', no exit, no printed counts. Round-2 amendment kept heredoc shape, so executor limitation recurs. Code evidence green: head unit 1042/1042 exit 0, C4 module run 3/3 ok, C6 ruff+mypy exit 0, three mutation proofs pass. Bare-replay fallback implemented in src/sofa/implement.py Worker.test_inventory: os.environ.get('SOFA_TREE_ROOT') or os.getcwd(). Guard test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root pins it. Repair mechanical: same replay as one python -c line, lambda-based flatten, identical assertions (exit 0, zero FailedTest ids, tests.sofa.test_promote.* present).",
             "instruction": "Adopt the replacement C3-inventory-parity criteria and rerun verify-done at head, executing the single-line cd /source && env -u SOFA_TREE_ROOT PYTHONPATH=src python -c replay and recording its exit code plus printed ids/FailedTest/test_promote counts as evidence.",
             "at": "2026-12-21T07:59:31Z"
+          },
+          {
+            "round": 4,
+            "root_cause": "Executor refuses shell compound. C3 check opens 'cd /source && env ...'. Record at head 9414fdfa: status not-run, reason 'no shell command to run: check is empty or prose'. Rounds 2-3: heredoc refused, then one-line compound refused, same reason. Verifier prescribes exact fix: single python -c invocation, no 'cd ... &&' shell compound. Cwd evidence: lint 'ruff check .', types 'mypy src/...', unit-tests 'discover -s tests -t .' all exit 0 \u2014 runner check cwd is worktree root, so dropping 'cd /source' keeps bare replay: cwd=tree root, SOFA_TREE_ROOT unset, PYTHONPATH=src. C6 check proves runner splits ';' compounds but not '&&' with 'cd'. Code green: unit-tests 1042/1042, C4 exit 0 'OK', C6 ruff+mypy exit 0 no new diagnostic vs baseline, guard mutation proofs x3 pass. Malformed criterion binding, not code failure.",
+            "instruction": "Adopt the replacement C3-inventory-parity criteria and rerun verify-done, executing the single env -u SOFA_TREE_ROOT PYTHONPATH=src python -c replay from the runner check cwd and recording its exit code plus printed ids/FailedTest/test_promote counts as evidence.",
+            "at": "2026-12-21T08:28:32Z"
           }
         ],
         "criterion_records": {
@@ -1616,7 +1638,7 @@
           "records": {
             "C3-inventory-parity": {
               "id": "C3-inventory-parity",
-              "command": "cd /source && env -u SOFA_TREE_ROOT PYTHONPATH=src python -c \"import os, sys, unittest; root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd()); sys.path[:0] = [root, os.path.join(root, 'src')]; os.chdir(root); flatten = lambda s: [i for t in s for i in (flatten(t) if isinstance(t, unittest.TestSuite) else [t.id()])]; all_ids = flatten(unittest.defaultTestLoader.discover('tests', 'test_*.py', top_level_dir='.')); bad = sorted(i for i in all_ids if 'FailedTest' in i); promote = [i for i in all_ids if i.startswith('tests.sofa.test_promote.')]; print('ids=%d FailedTest=%d test_promote=%d' % (len(all_ids), len(bad), len(promote))); raise SystemExit(1 if bad or not promote else 0)\"",
+              "command": "env -u SOFA_TREE_ROOT PYTHONPATH=src python -c \"import os, sys, unittest; root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd()); sys.path[:0] = [root, os.path.join(root, 'src')]; os.chdir(root); flatten = lambda s: [i for t in s for i in (flatten(t) if isinstance(t, unittest.TestSuite) else [t.id()])]; all_ids = flatten(unittest.defaultTestLoader.discover('tests', 'test_*.py', top_level_dir='.')); bad = sorted(i for i in all_ids if 'FailedTest' in i); promote = [i for i in all_ids if i.startswith('tests.sofa.test_promote.')]; print('ids=%d FailedTest=%d test_promote=%d' % (len(all_ids), len(bad), len(promote))); raise SystemExit(1 if bad or not promote else 0)\"",
               "output": "",
               "truncated": false,
               "status": "not-run",
@@ -1626,7 +1648,7 @@
               "id": "C4-guard-in-tree-green",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v",
               "exit": 0,
-              "output": "test_inventory_keeps_the_types_safe_str_src_join (tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join) ... ok\ntest_inventory_lists_real_cases_not_failed_placeholders (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders) ... ok\ntest_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root (tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.069s\n\nOK\n",
+              "output": "test_inventory_keeps_the_types_safe_str_src_join (tests.sofa.test_implement.TestInventoryTests.test_inventory_keeps_the_types_safe_str_src_join) ... ok\ntest_inventory_lists_real_cases_not_failed_placeholders (tests.sofa.test_implement.TestInventoryTests.test_inventory_lists_real_cases_not_failed_placeholders) ... ok\ntest_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root (tests.sofa.test_implement.TestInventoryTests.test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.037s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -1648,10 +1670,20 @@
           "referee"
         ],
         "last": "referee"
+      },
+      "decision": {
+        "id": "sofa-hyjh67gfatyzqmtn",
+        "run": "sofa-428e3a921542c694df41f24d7c860025",
+        "owner": "vscode",
+        "question": "Referee requests an operator decision for sofa-428e3a921542c694df41f24d7c860025. Needed input: From the worktree root run `env -u SOFA_TREE_ROOT PYTHONPATH=src python -c \"<C3 collector snippet from src/sofa/implement.py Worker.test_inventory>\"` and record the exit code plus printed ids/FailedTest/test_promote counts as C3 evidence (expect exit 0, FailedTest 0, test_promote >0), then accept the recorded counts or fix the runner executor's check parsing.. Root cause: Executor refusal, not code failure. Four consecutive C3 amendments all refused: round 2 prose check, round 3 heredoc, round 4 `cd /source &&` compound, round 4\u21925 single `env -u SOFA_TREE_ROOT PYTHONPATH=src python -c \"...\"`. Round 5: valid single command sits verbatim in criteria C3, runner still recorded not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it'. Code evidence green: checks lint+mypy exit 0, unit 1042/1042, C4 pass, C6 pass, three guard mutation proofs pass at head 9414fdfa. Fallback implemented: src/sofa/implement.py Worker.test_inventory `os.environ.get('SOFA_TREE_ROOT') or os.getcwd()`. Missing evidence only an executed bare replay can su. Resume cursor: verify-done. Approve with the needed input to resume this step, or deny to park the task.",
+        "deadline": "2026-12-28T08:48:23+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "verify-done"
       }
     }
   },
   "acceptance_criteria": "collect ids via defaultTestLoader.discover('tests','test_*.py',top_level_dir='.') and count -> No id contains 'FailedTest'; tests.sofa.test_promote.* ids present (observed today: 926 ids, 0 FailedTest, 60 test_promote ids)\nPYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v -> OK (currently green, ran today)\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> Both exit 0, no new diagnostic",
-  "master_sha256": "186647e8c67b56f36690717d800fa9a77ba6913e179f15aa188d8cca51d75931",
+  "master_sha256": "4bf5a2542cc79366d8544e13e3854922ab9caa6c4a6062d78c56b1d97736853b",
   "notes": "Planning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 6; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 7; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 8; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 9; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 10; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 11; no retry charged"
 }

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-wm2zgsqcbjkvye3j",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2bf986d91c0363e675eed484",
+    "expires": 1797845272.9911816
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:43:17Z",
+  "updated": "2026-12-21T08:29:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Parameterised test feeding None, \"not needed\", [], [..] and a dict/int to each reply-field parser and to the guards path, asserting identical accept/refuse behaviour; python -m unittest tests.sofa.test_delivery.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "optional_edits and parse_scope_expansion accept None, a 'not needed' string, or a list for one reply field and return a list only by convention, while other call sites pass raw reply values (seq(out[\"guards\"], ...)) and therefore get different error behaviour. A caller cannot tell from the signature what shapes are legal or what a refusal looks like. Expected: one boundary parser per reply field returning a typed list and refusing any other shape with a named error; every consumer uses it."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52: src/sofa/delivery.py `_NOT_NEEDED = frozenset({\"none\",\"not needed\",\"not-needed\",\"n/a\",\"no edits needed\"})`. `optional_edits(output)` returns `[]` for None or a lowered `_NOT_NEEDED` string, otherwise returns `raw` unchanged \u2014 no list check at all. `parse_scope_expansion(output)` uses the same None/`_NOT_NEEDED` prelude then `need(isinstance(raw, list), \"scope_expansion must be an array of {path, reason} objects\")` and per-entry dict/path/reason checks. Other reply fields go through `seq()` (src/sofa/planning.py): `need(isinstance(value, list) and (value or empty), \"expected list: \" + field)`. Call sites in delivery.py: `guards = seq(out[\"guards\"], \"pre-implementation guards\")`, `out[\"edits\"] = seq(optional_edits(out), \"edits\", empty=True)`, `edits = seq(optional_edits(out), \"edits\", empty=True)`, `expansions = parse_scope_expansion(out)`. So one model reply field is read by three different tolerance rules (return-raw, list-or-refuse, seq-refuse) \u2014 reporter's spread claim confirmed, and the missing-list case in `optional_edits` is worse than described: a dict reply reaches `commit_edits` unrefused by the parser. No public contract or output schema change requested; work is internal consolidation of parsers plus a named refusal error, i.e. refactoring. Reporter's claimed dict/int divergence at the guards path is not confirmed for `optional_edits` (guards uses `seq`), only the general per-call-site variation is.",
+      "step_runs": [
+        "d0c61b58d989452eb439abc3be453527"
+      ],
+      "last_step_run": "abf2995c18f74a11b84ad940ffeabc39",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "a4d363dd98d40994d8fcf03ea2ebe6cd52d1793728a5f362ddc107fe16d1700d"

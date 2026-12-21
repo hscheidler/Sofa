@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-a008d1622829b869b617b31f3ebc8e14",
-  "rev": 46,
+  "rev": 52,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "679c938f063d7fdf9f953d99",
-    "expires": 1797844986.9450014
+    "token": "f0700aa066762df58c3691fa",
+    "expires": 1797846046.58545
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a008d1622829b869b617b31f3ebc8e14",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:1"
+    "sofa:deferred:implement.implement:1",
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-21T08:24:33Z",
+  "updated": "2026-12-21T08:46:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -123,7 +123,7 @@
         "base": "e2f6e40e086dde292b22c4f54c6497f5bda038b3",
         "branch": "sofa/task-sofa-a008d1622829b869b617b31f3ebc8e14",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a008d1622829b869b617b31f3ebc8e14",
-        "head": "36b96dc6d85add07050052d932718f23a19adf50",
+        "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
         "candidate_ids": [
           "sofa-016bb3905a642ac2948091b256127b1b",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -263,8 +263,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1147,
-                "passed": 1147
+                "total": 1149,
+                "passed": 1149
               },
               "failures": [],
               "passed": true
@@ -311,7 +311,7 @@
         "pending_guard_cases": [
           "test_the_padded_body_digest_is_written_once_with_no_corrective_update"
         ],
-        "protection_head": "36b96dc6d85add07050052d932718f23a19adf50",
+        "protection_head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1016,6 +1016,8 @@
           "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
           "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding",
           "tests.sofa.test_project_config_pair_order.PairPreconditionOrderTest.test_ledger_without_binding_refuses_before_prompts",
+          "tests.sofa.test_project_file.FileIssueTests.test_a_corrective_update_is_never_taken_for_a_padded_body",
+          "tests.sofa.test_project_file.FileIssueTests.test_the_create_path_keeps_one_write_without_the_corrective_block",
           "tests.sofa.test_project_file.FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update",
           "tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
           "tests.sofa.test_project_file_title.FileTitleDispatchTests.test_empty_title_is_not_treated_as_a_missing_title",
@@ -1461,31 +1463,45 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "test_inventory_revision": "36b96dc6d85add07050052d932718f23a19adf50",
+        "test_inventory_revision": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
         "guards": [
           {
             "criterion": "C1",
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update",
             "wrong_change": "create digests the raw padded body instead of the stored stripped body, so a crash after store.create leaves persisted entry_sha256 != sha256(stored body) and dispatch refuses the record",
-            "evidence": "case files padded body 'x  \\t\\n', reads the persisted record, asserts entry_sha256 == sha256(saved description 'x'); a raw-input digest fails that assert at head",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
               "new": "return hashlib.sha256(body.encode()).hexdigest()"
-            }
+            },
+            "evidence": "case files padded body 'x  \\t\\n', reads persisted record, asserts entry_sha256 == sha256(saved description 'x'); under the mutation the persisted digest is of 'x  \\t\\n' and the assert fails at head. Proof passed last round"
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
             "wrong_change": "entry_sha256 digests the raw input instead of the stored stripped body",
-            "evidence": "case files 'Body text with a trailing newline\\n'; the store strips the newline; a raw-input digest mismatches sha256(saved description) and assertEqual fails. Note: at base the corrective second write masks this, so the proof is the exact helper-revert mutation at head, not the differential",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
               "new": "return hashlib.sha256(body.encode()).hexdigest()"
-            }
+            },
+            "evidence": "case files 'Body text with a trailing newline\\n'; store strips newline; under the mutation recorded digest mismatches sha256(saved description). Note: at base the corrective second write masks this, so the proof is the exact helper-revert mutation at head, not the differential. Proof passed last round"
+          },
+          {
+            "criterion": "C3",
+            "path": "tests/sofa/test_project_file.py",
+            "case": "tests.sofa.test_project_file.FileIssueTests.test_a_corrective_update_is_never_taken_for_a_padded_body",
+            "wrong_change": "the create path re-adds the stored-body read-back plus corrective store.update, so a padded body is written twice and metadata.sofa.source is corrected after the create",
+            "evidence": "new case poisons Store.update to raise 'corrective store.update taken'; on implementation reverted to base e2f6e40 the corrective store.update fires for 'x  \\t\\n' and the case fails; at head store.update is never called and the case passes. Differential proof, no mutation fast path"
+          },
+          {
+            "criterion": "C7",
+            "path": "tests/sofa/test_project_file.py",
+            "case": "tests.sofa.test_project_file.FileIssueTests.test_the_create_path_keeps_one_write_without_the_corrective_block",
+            "wrong_change": "file_issue's create path regains the stored-body read-back plus corrective store.update block, restoring the two-write shape the diff removed",
+            "evidence": "new case pins file_issue source via inspect.getsource: assertNotIn 'store.update(' and 'store.issue(saved[\"id\"])', assertIn 'store.create('; on reverted base both literals are present and the case fails, at head it passes. Differential proof. Residual: the 'no new dependency' clause of C7 has no executable sensor"
           }
         ],
         "implement_head": "36b96dc6d85add07050052d932718f23a19adf50",
@@ -1532,26 +1548,26 @@
             {
               "id": "C1",
               "path": "tests/sofa/test_project_file.py",
-              "excerpt": "def test_the_padded_body_digest_is_written_once_with_no_corrective_update(self):",
-              "line": 40
+              "excerpt": "            self.assertEqual(updates, [])   # the digest is right from the first write",
+              "line": 72
             },
             {
               "id": "C2",
               "path": "tests/sofa/test_project_file.py",
-              "excerpt": "def test_the_recorded_digest_is_of_the_stored_body(self):",
-              "line": 16
+              "excerpt": "    def test_the_recorded_digest_is_of_the_stored_body(self):",
+              "line": 20
             },
             {
               "id": "C3",
               "path": "tests/sofa/test_project_file.py",
-              "excerpt": "self.assertEqual(updates, [])   # the digest is right from the first write",
-              "line": 69
+              "excerpt": "    def test_the_padded_body_digest_is_written_once_with_no_corrective_update(self):",
+              "line": 41
             },
             {
               "id": "C7",
               "path": "src/sofa/project.py",
-              "excerpt": "return hashlib.sha256(body.strip().encode()).hexdigest()",
-              "line": 69
+              "excerpt": "    return {\"id\": saved[\"id\"], \"title\": title, \"source\": source, \"revision\": revision}",
+              "line": 101
             }
           ]
         },
@@ -1559,26 +1575,26 @@
           {
             "id": "C1",
             "path": "tests/sofa/test_project_file.py",
-            "excerpt": "def test_the_padded_body_digest_is_written_once_with_no_corrective_update(self):",
-            "line": 40
+            "excerpt": "            self.assertEqual(updates, [])   # the digest is right from the first write",
+            "line": 72
           },
           {
             "id": "C2",
             "path": "tests/sofa/test_project_file.py",
-            "excerpt": "def test_the_recorded_digest_is_of_the_stored_body(self):",
-            "line": 16
+            "excerpt": "    def test_the_recorded_digest_is_of_the_stored_body(self):",
+            "line": 20
           },
           {
             "id": "C3",
             "path": "tests/sofa/test_project_file.py",
-            "excerpt": "self.assertEqual(updates, [])   # the digest is right from the first write",
-            "line": 69
+            "excerpt": "    def test_the_padded_body_digest_is_written_once_with_no_corrective_update(self):",
+            "line": 41
           },
           {
             "id": "C7",
             "path": "src/sofa/project.py",
-            "excerpt": "return hashlib.sha256(body.strip().encode()).hexdigest()",
-            "line": 69
+            "excerpt": "    return {\"id\": saved[\"id\"], \"title\": title, \"source\": source, \"revision\": revision}",
+            "line": 101
           }
         ],
         "criterion_records": {
@@ -1612,7 +1628,8 @@
         },
         "guard_repair_seen": [
           "37612573fecba828180b96604a30752ec0dbbc6e9ada4af4a1c9e0006f160a9d",
-          "b64c968fadb3f6406b205451ea546e00fe9829b115b36332b9eaed4643b46d3f"
+          "b64c968fadb3f6406b205451ea546e00fe9829b115b36332b9eaed4643b46d3f",
+          "a425147ebcc25ae9f45db75b214b235cb2d28a82acfbec85f080af365dcaaa5e"
         ]
       }
     }
