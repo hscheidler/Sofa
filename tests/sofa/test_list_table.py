@@ -11,6 +11,7 @@ construction settles before the compared run.
 
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -123,3 +124,24 @@ class ListTableTests(unittest.TestCase):
             self.assertEqual(code, 0, stderr.getvalue())
             self.assertIn(HEADER, stdout.getvalue())
             self.assertEqual(before, _issues_bytes(repo), "sofa list must not write to the store")
+
+    def test_table_row_carries_the_six_requested_columns(self):
+        # C2: a data row is the six requested values in header order
+        # `<taskid> <title> <priority> <type> <next step> <dependents>`, one
+        # fixed-width terminal line, named columns right-aligned in their width.
+        from sofa import controller, project, tasklist
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _store(tmp)
+            (repo / ".sofa" / "project.json").write_text(PROJECT_JSON, encoding="utf-8")
+            with mock.patch.object(sys, "argv", ["sofa", "list", str(repo)]), \
+                 mock.patch.object(controller, "workflow", return_value=dict(STEPS)), \
+                 mock.patch.object(tasklist, "build_queue", return_value=[dict(ROW)]):
+                stdout, stderr = io.StringIO(), io.StringIO()
+                with redirect_stdout(stdout), redirect_stderr(stderr):
+                    code = project.main()
+        self.assertEqual(code, 0, stderr.getvalue())
+        rows = stdout.getvalue().splitlines()[2:]
+        self.assertEqual(len(rows), 1, rows)
+        self.assertEqual(re.split(r"\s{2,}", rows[0]),
+                         ["s-t1", "Wire", "1", "task", "implement", "0"])
+        self.assertEqual(len(rows[0]), len(HEADER))
