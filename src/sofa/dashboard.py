@@ -2235,8 +2235,8 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
         budget_editor = (
             f'<button type="button" class="budget-display" data-budget-display '
             f'aria-label="Edit Sofa ledger pool budget" title="Edit budget">'
-            f'<span>{_esc(_format_currency(pool_hard))}</span>'
-            f'<span class="budget-edit-icon" aria-hidden="true">✎</span></button>'
+            f'<span class="budget-edit-icon" aria-hidden="true">✎</span>'
+            f'<span class="budget-display-value">{_esc(_format_currency(pool_hard))}</span></button>'
             f'<form class="budget-editor-form" data-budget-form method="post" action="/api/control" hidden>'
             f'<input type="hidden" name="action" value="set-budget">{_token_input(token)}'
             f'<label class="budget-editor"><span class="budget-currency">$</span>'

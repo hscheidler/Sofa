@@ -1422,6 +1422,8 @@ class BudgetEditTests(unittest.TestCase):
         self.assertIn('data-budget-cell data-budget-value="50"', section)
         self.assertIn('class="budget-display"', section)
         self.assertIn('aria-label="Edit Sofa ledger pool budget"', section)
+        self.assertLess(section.index('class="budget-edit-icon"'),
+                        section.index('class="budget-display-value"'))
         self.assertIn('name="action" value="set-budget"', section)
         self.assertIn('name="token" value="tok"', section)
         self.assertIn('name="budget"', section)
@@ -1434,6 +1436,7 @@ class BudgetEditTests(unittest.TestCase):
                / "dashboard.css").read_text(encoding="utf-8")
         self.assertIn(".budget-editor", css)
         self.assertIn("button.budget-ok", css)
+        self.assertIn("font-weight: 400", css)
         script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
                   / "dashboard.js").read_text(encoding="utf-8")
         self.assertIn("initBudgetEditors", script)
