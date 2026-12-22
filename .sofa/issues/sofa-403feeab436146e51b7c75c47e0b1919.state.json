@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-403feeab436146e51b7c75c47e0b1919",
-  "rev": 18,
+  "rev": 20,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,9 +10,10 @@
     "sofa:task-sofa-403feeab436146e51b7c75c47e0b1919",
     "sofa:step-pending",
     "sofa:deferred:operations-planning.classify:1",
-    "sofa:waiting"
+    "sofa:q-operations",
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-21T08:49:56Z",
+  "updated": "2026-12-22T06:35:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -96,7 +97,7 @@
         "tests/sofa/test_dashboard.py",
         "src/sofa/dashboard.py"
       ],
-      "next_step": "human-gate",
+      "next_step": "classify",
       "released_by": "28121da7ea4f4024a1c0c3d19c499fac",
       "approval_required": false,
       "source": {
@@ -206,10 +207,29 @@
         "owner": "vscode",
         "question": "Pin targets sofa.dashboard.make_server/serve and tests/sofa/test_dashboard.py test_http_routes are absent at base a99ac903. Should this item stay test-only (blocked until serving code lands, e.g. post PR #76), or expand to implement the loopback server? Scope choice changes cost_band (s vs m/l) and change_risk (low vs medium). Related to sofa-7a9bd398d15b8b2358edd7e1b1bea7ed (same file, grouped); discovered-from sofa-wvejdyd2uev5jfye. Priority low under both readings: no live bind at base to protect, narrow guard, cheap change. Withheld cost_band and change_risk as scope-dependent.",
         "deadline": "2026-12-28T07:52:14+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "operations",
-        "resume": "classify"
-      }
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Keep this test-only. The loopback serving code is already present in src/sofa/dashboard.py (make_server/serve); add the contract test pinning make_server/serve have no host/addr option and the bound server_address is 127.0.0.1. Do not expand to implement serving.",
+        "at": "2026-12-22T06:35:45.199177+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-qwrkdsnqngb7tepq",
+          "run": "f3ffd1d9ef384c788f2b84420bfb7633",
+          "owner": "vscode",
+          "question": "Pin targets sofa.dashboard.make_server/serve and tests/sofa/test_dashboard.py test_http_routes are absent at base a99ac903. Should this item stay test-only (blocked until serving code lands, e.g. post PR #76), or expand to implement the loopback server? Scope choice changes cost_band (s vs m/l) and change_risk (low vs medium). Related to sofa-7a9bd398d15b8b2358edd7e1b1bea7ed (same file, grouped); discovered-from sofa-wvejdyd2uev5jfye. Priority low under both readings: no live bind at base to protect, narrow guard, cheap change. Withheld cost_band and change_risk as scope-dependent.",
+          "deadline": "2026-12-28T07:52:14+00:00",
+          "state": "approved",
+          "queue": "operations",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Keep this test-only. The loopback serving code is already present in src/sofa/dashboard.py (make_server/serve); add the contract test pinning make_server/serve have no host/addr option and the bound server_address is 127.0.0.1. Do not expand to implement serving.",
+          "at": "2026-12-22T06:35:45.199177+00:00"
+        }
+      ],
+      "operator_answer": "Keep this test-only. The loopback serving code is already present in src/sofa/dashboard.py (make_server/serve); add the contract test pinning make_server/serve have no host/addr option and the bound server_address is 127.0.0.1. Do not expand to implement serving."
     }
   },
   "acceptance_criteria": "Assert 'host' absent from inspect.signature(dashboard.make_server).parameters and dashboard.serve parameters; then patch make_server with a host kwarg and run the case. -> Head passes; added host option fails with the explicit contract message.\nStart make_server(snapshot) and assert server.server_address[0] == '127.0.0.1'; mock bind to '0.0.0.0' and rerun. -> Head binds loopback; wildcard mock fails the case.\nRun PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. -> Full suite green; no stale-claim failure.",

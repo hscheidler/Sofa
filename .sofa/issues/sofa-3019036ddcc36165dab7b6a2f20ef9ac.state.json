@@ -1,20 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
-  "rev": 17,
+  "rev": 19,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "a1b6f63276db0b2706fc2c64",
-    "expires": 1797848135.2642386
+    "token": "9bd0d49b778fc0a750c348de",
+    "expires": 1797848906.81832
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-3019036ddcc36165dab7b6a2f20ef9ac",
-    "sofa:q-ready-for-implementation"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
   ],
-  "updated": "2026-12-21T09:19:01Z",
+  "updated": "2026-12-21T09:28:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -121,7 +122,7 @@
         "tests/sofa/test_report.py",
         "tests/sofa/test_report_digest.py"
       ],
-      "next_step": "worktree",
+      "next_step": "related-tasks",
       "released_by": "8c34bc17f3da42659ae3190aded47a29",
       "approval_required": false,
       "source": {
@@ -231,7 +232,13 @@
         "run": "ac004278b3c743a7a4075e9ec1a74322"
       },
       "disposition": "assessed",
-      "design": "Add one digest-audit pass over the record list `report.build` already walks (src/sofa/report.py `build`, `issues = store.list()`), then render it. No new store method: `Store.list`/`Store.issue` (src/sofa/storage.py) already give body text shaped as `description` (`_shape`, body->description).\n\nPass: for each record whose `metadata.sofa.source` is a dict, sha256(description) vs `source.entry_sha256`; collect `mismatches` [{id, recorded, computed}] and `missing` [id] where the dict lacks entry_sha256. Publish as new top-level key `source_audit` in the `build` return dict; render one `TRUSTED RECORD DIGESTS` block listing each mismatch id plus both digests, and one line for records lacking entry_sha256. Read-only, O(n) local sha256, no build cost, --json carries the same key.\n\nGrouped task sofa-0dd69700537a6f305d415230b6ed44a1 rides the same pass: replace `reproduce=sum(1 for r in entries if _meta(r).get(\"next_step\") == \"reproduce\")` with a status filter (only non-closed entries). Its fixture must use the real four-arg seam `report.build(store, ledger_path, log_dir, project)`; the repro attempt's `TypeError: build() missing 3 required positional arguments` is the evidence.\n\nCandidate heal step (named in item value, not implemented here): operator or a later task re-corrects `entry_sha256` from the stored body via `Store.update`, same idiom as src/sofa/project.py `file_issue`. This item only reports.\n\nBoundary unchanged: report stays read-only (no store write), `build` keeps its four positional params, existing keys keep names and meanings, `render` keeps current sections (new section appended after FAILED WORK before STEP RUNS), `report.outcome`, `_failures`, `_ledger` untouched.\n\nRejected alternative: a `Store.digest_audit()` method in src/sofa/storage.py. Rejected because storage is a thin adapter that \"should keep shrinking\" (module docstring) and the check is presentation logic over records report already holds; a store method would need a second caller to earn its place.\n\nRejected alternative: fix writes in project.py/alarm.py. Rejected: that is parent sofa-owfetryv5ezy3rbc's prevention item; this item exists to surface already-corrupt, hand-edited and foreign-written records.\n\nScope correction: `sofa status` does not share this data path. src/sofa/project.py `main` routes `report` to `report_module.build` and everything else (`status`, `launch`, `shutdown`) to `controller.lifecycle`; the item's status claim is wrong, so the caller-visible surface is `sofa report` (and its `--json`) only. `sofa dashboard` is a separate builder (dashboard_module.build) and stays out.\n\nRisk medium (several files, one component, existing tests pin report behaviour, no public API change). Effect `acceptance_tests_pre_implementation: false`, so no tests written in this pass; criteria name the tests the implement step must add plus the executable CLI check.\n\nReproduction sensor not carried as a criterion: runner test tests/sofa/test_alarm_trusted_record_idiom.py is absent from base 61d8ccf (`git ls-files` empty) and is the alarm write path's fix test, owned by parent sofa-owfetryv5ezy3rbc; this item cannot make it pass and must not gate on it. Its scenario is the audit's target state."
+      "design": "Add one digest-audit pass over the record list `report.build` already walks (src/sofa/report.py `build`, `issues = store.list()`), then render it. No new store method: `Store.list`/`Store.issue` (src/sofa/storage.py) already give body text shaped as `description` (`_shape`, body->description).\n\nPass: for each record whose `metadata.sofa.source` is a dict, sha256(description) vs `source.entry_sha256`; collect `mismatches` [{id, recorded, computed}] and `missing` [id] where the dict lacks entry_sha256. Publish as new top-level key `source_audit` in the `build` return dict; render one `TRUSTED RECORD DIGESTS` block listing each mismatch id plus both digests, and one line for records lacking entry_sha256. Read-only, O(n) local sha256, no build cost, --json carries the same key.\n\nGrouped task sofa-0dd69700537a6f305d415230b6ed44a1 rides the same pass: replace `reproduce=sum(1 for r in entries if _meta(r).get(\"next_step\") == \"reproduce\")` with a status filter (only non-closed entries). Its fixture must use the real four-arg seam `report.build(store, ledger_path, log_dir, project)`; the repro attempt's `TypeError: build() missing 3 required positional arguments` is the evidence.\n\nCandidate heal step (named in item value, not implemented here): operator or a later task re-corrects `entry_sha256` from the stored body via `Store.update`, same idiom as src/sofa/project.py `file_issue`. This item only reports.\n\nBoundary unchanged: report stays read-only (no store write), `build` keeps its four positional params, existing keys keep names and meanings, `render` keeps current sections (new section appended after FAILED WORK before STEP RUNS), `report.outcome`, `_failures`, `_ledger` untouched.\n\nRejected alternative: a `Store.digest_audit()` method in src/sofa/storage.py. Rejected because storage is a thin adapter that \"should keep shrinking\" (module docstring) and the check is presentation logic over records report already holds; a store method would need a second caller to earn its place.\n\nRejected alternative: fix writes in project.py/alarm.py. Rejected: that is parent sofa-owfetryv5ezy3rbc's prevention item; this item exists to surface already-corrupt, hand-edited and foreign-written records.\n\nScope correction: `sofa status` does not share this data path. src/sofa/project.py `main` routes `report` to `report_module.build` and everything else (`status`, `launch`, `shutdown`) to `controller.lifecycle`; the item's status claim is wrong, so the caller-visible surface is `sofa report` (and its `--json`) only. `sofa dashboard` is a separate builder (dashboard_module.build) and stays out.\n\nRisk medium (several files, one component, existing tests pin report behaviour, no public API change). Effect `acceptance_tests_pre_implementation: false`, so no tests written in this pass; criteria name the tests the implement step must add plus the executable CLI check.\n\nReproduction sensor not carried as a criterion: runner test tests/sofa/test_alarm_trusted_record_idiom.py is absent from base 61d8ccf (`git ls-files` empty) and is the alarm write path's fix test, owned by parent sofa-owfetryv5ezy3rbc; this item cannot make it pass and must not gate on it. Its scenario is the audit's target state.",
+      "impl": {
+        "base": "456ff675c43fff99f6c8744f523cb498968af3b9",
+        "branch": "sofa/task-sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+        "head": "456ff675c43fff99f6c8744f523cb498968af3b9"
+      }
     }
   },
   "acceptance_criteria": "create trusted record, then overwrite metadata.sofa.source.entry_sha256 in its state file; build report data -> output lists the record id with recorded and recomputed digest\ncreate trusted record normally; build report data -> no mismatch entry; audit reports clean\ntrusted record with source lacking entry_sha256 -> output names the id as missing digest, no crash",

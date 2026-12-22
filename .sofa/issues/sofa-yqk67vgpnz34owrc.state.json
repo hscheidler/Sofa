@@ -1,16 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-yqk67vgpnz34owrc",
-  "rev": 10,
+  "rev": 12,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:waiting"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-20T22:10:16Z",
+  "updated": "2026-12-22T06:35:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +62,7 @@
       ],
       "last_step_run": "21abc79a96174802a31db4bca18fd907",
       "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
-      "next_step": "human-gate",
+      "next_step": "classify-indirect",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool 3x via search_issues wording queries; 8 matches each, truncated=false; window covers open plus closed within 30d. Inspected tests/sofa/test_runner.py:568 and :595, fixtures at :382.\n\nClosest: sofa-4xwfg5nurwsqs43i\n- overlap: same class AccountingTests; names test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs and test_structured_output_required.\n- reject: root problem differs. sofa-4xwfg5nurwsqs43i wants split one-behavior-per-test plus msg=, named literals. Current item wants thread determinism (barriers), structured refusals, targeted field compare.\n- reject: one fix does not resolve both. Splitting methods leaves ThreadPoolExecutor(pool.map(...)) race and whole-dict assertEqual at test_structured_output_required / test_reporting_blocks_accept_extra_fields_and_blank_free_text in place.\n- reject: sofa-4xwfg5nurwsqs43i claims conditional assert at test_pool_admission...; source :595 has plain pool.map of Ledger.admit, no Refused catch. Its location claim overstated; mine owns the actual conditional branch at :568 offer helper.\n\nOther candidates, all different component concern:\n- sofa-525i6ktqmsumgq62: fixture duplication, worktree/completion scaffold; no race.\n- sofa-nwoa4l7ib5d2xyew: src/sofa/runner.py:result double REPORT_CONTRACT loop; source not test.\n- sofa-lnrevn3caygpa3on: ambient mock fan-out in dispatch tree-wiring tests.\n- sofa-yvns7sapbpjzy435: symlink test platform gate at WorktreeTests.\n- sofa-6vzkkzpovmtpamzd, sofa-dhynymvehitbmdrc: publish and metadata read-modify-write races in source.\n\nSource check: :568 offer() wraps admit in try/except Refused with assertIn inside except, then assertNotEqual(bool(a), bool(b)). :677/:712 assertEqual(result(...), value) whole-dict.\nUnknown: intermittent failure rate not measured; no test run tool here. That unknown does not create a duplicate candidate.",
@@ -120,10 +121,29 @@
         "owner": "vscode",
         "question": "Is whole-dict equality in test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text an intentional round-trip contract? Narrow scope (two concurrency tests only) prices at s; including the equality change prices at m and alters what the tests assert.",
         "deadline": "2026-12-27T07:35:08+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "refactoring",
-        "resume": "classify-indirect"
-      }
+        "resume": "classify-indirect",
+        "actor": "vscode",
+        "answer": "The whole-dict equality in test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text is an intentional canonical round-trip/normalization contract: keep it. Narrow the work to the two concurrency admission tests and their conditional exception assertions (cost s).",
+        "at": "2026-12-22T06:35:45.388990+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-6rmarerduwypswju",
+          "run": "21abc79a96174802a31db4bca18fd907",
+          "owner": "vscode",
+          "question": "Is whole-dict equality in test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text an intentional round-trip contract? Narrow scope (two concurrency tests only) prices at s; including the equality change prices at m and alters what the tests assert.",
+          "deadline": "2026-12-27T07:35:08+00:00",
+          "state": "approved",
+          "queue": "refactoring",
+          "resume": "classify-indirect",
+          "actor": "vscode",
+          "answer": "The whole-dict equality in test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text is an intentional canonical round-trip/normalization contract: keep it. Narrow the work to the two concurrency admission tests and their conditional exception assertions (cost s).",
+          "at": "2026-12-22T06:35:45.388990+00:00"
+        }
+      ],
+      "operator_answer": "The whole-dict equality in test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text is an intentional canonical round-trip/normalization contract: keep it. Narrow the work to the two concurrency admission tests and their conditional exception assertions (cost s)."
     }
   },
   "master_sha256": "bad9f2d0ae6f9d73ac43d058758bdb57864503742becf2273107a73a907a140c"

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-j6zxo2bet7hwtr4b",
-  "rev": 12,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": {
@@ -13,9 +13,10 @@
   "labels": [
     "sofa:step-pending",
     "sofa:deferred:imported-refactoring.classify-indirect:1",
-    "sofa:waiting"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-21T08:54:45Z",
+  "updated": "2026-12-22T06:35:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -76,7 +77,7 @@
       ],
       "last_step_run": "f0596761a67b448f98b92833b764001e",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "human-gate",
+      "next_step": "classify-indirect",
       "duplicate_sources": {
         "sofa-x3h26znoxlei2qxm": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.correct\nObserved: The same round cap is evaluated in delivery (metadata round vs cap) and in the ledger (corrections table), with a TypeError/CorrectionLimit choice selecting the decider and cap_source recording which won.\nExpected: A single authority owns the correction counter; recovery or a mismatched ledger state changes that authority deliberately, not as a side effect of an exception type.\nEvidence: tests/sofa/test_delivery.py defines CountingLedger ('a round past the cap raises CorrectionLimit'), OrderingLedger ('a ledger that cannot order the string round label against the integer cap, so every call raises TypeError; this drives Delivery.correct's own cap fallback') and PermissiveLedger ('its counters are behind after a recovery, so the consult returns normally and delivery's local comparison decides; the durable entry must then name delivery as the decider'). Delivery.correct writes a history entry carrying cap_source.\nSuggested change: Make the ledger the sole correction counter: Delivery.correct asks it and records the returned verdict, deleting the local int-vs-string fallback and the cap_source bookkeeping; if recovery can make ledger counters lag, repair them at recovery time instead of comparing locally.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: tests/sofa/test_delivery.py:DeliveryCorrectionPolicy and CorrectionBranches currently pin both branches; extend them so one ledger is authoritative and assert the non-owner path is unreachable (or that cap_source is always the owner) once the split is removed.\nAffected paths: src/sofa/delivery.py, src/diwan/__init__.py, tests/sofa/test_delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery.correct keeps round/cap in the task metadata and also consults ledger.correction(item, round, cap); the outcome is decided by whichever side fails first, and the history records cap_source to say who decided. The tests exist because the two counters can disagree: CountingLedger raises CorrectionLimit past the cap, OrderingLedger cannot compare the string round label with the int cap so every call raises TypeError and delivery's local comparison takes over, and PermissiveLedger accepts a round delivery considers past the cap because its counters lag after a recovery. Two owners of one bound means the cap is enforced differently depending on call order and recovery state, and a bug in either counter is masked by the other. Expected: exactly one component owns the correction counter and the other is told the verdict; the local fallback is removed or made an explicit, documented authority split.\nFinding key: correction-cap-dual-owner"
       },
@@ -341,10 +342,29 @@
         "owner": "vscode",
         "question": "scope_changes_cost true: if the chosen fix adds an explicit correction intent row to the diwan ledger schema, that is a persistent-format change and the band becomes l with change_risk extreme, not m/high. Runner must pick one store authoritative (m) versus intent row plus max() reconciliation (l).",
         "deadline": "2026-12-28T08:54:45+00:00",
-        "state": "waiting",
+        "state": "approved",
         "queue": "refactoring",
-        "resume": "classify-indirect"
-      }
+        "resume": "classify-indirect",
+        "actor": "vscode",
+        "answer": "Pick one store authoritative: the diwan ledger corrections table is authoritative for correction round/cap accounting; task metadata delivery.round is a mirror reconciled from the ledger on recovery. Do not add a new intent row or change the ledger schema. Cost m, no persistent-format change.",
+        "at": "2026-12-22T06:35:45.109501+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-fyt6ngieqkl2gh7w",
+          "run": "f0596761a67b448f98b92833b764001e",
+          "owner": "vscode",
+          "question": "scope_changes_cost true: if the chosen fix adds an explicit correction intent row to the diwan ledger schema, that is a persistent-format change and the band becomes l with change_risk extreme, not m/high. Runner must pick one store authoritative (m) versus intent row plus max() reconciliation (l).",
+          "deadline": "2026-12-28T08:54:45+00:00",
+          "state": "approved",
+          "queue": "refactoring",
+          "resume": "classify-indirect",
+          "actor": "vscode",
+          "answer": "Pick one store authoritative: the diwan ledger corrections table is authoritative for correction round/cap accounting; task metadata delivery.round is a mirror reconciled from the ledger on recovery. Do not add a new intent row or change the ledger schema. Cost m, no persistent-format change.",
+          "at": "2026-12-22T06:35:45.109501+00:00"
+        }
+      ],
+      "operator_answer": "Pick one store authoritative: the diwan ledger corrections table is authoritative for correction round/cap accounting; task metadata delivery.round is a mirror reconciled from the ledger on recovery. Do not add a new intent row or change the ledger schema. Cost m, no persistent-format change."
     }
   },
   "master_sha256": "0c93fe6b88bdb72bacbf6a700582fa8aac0d8f7ba96fc12a99b30b2111dbea4e",

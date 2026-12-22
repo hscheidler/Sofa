@@ -1,19 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-498c21dbfacf40973ffa1bd83b5f5653",
-  "rev": 21,
+  "rev": 24,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "db6da8f07e5a1bc37673e5c7",
+    "expires": 1797848991.0396214
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-498c21dbfacf40973ffa1bd83b5f5653",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-define-done",
-    "sofa:deferred:operations-planning.define-done:3"
+    "sofa:deferred:operations-planning.define-done:3",
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-21T08:46:18Z",
+  "updated": "2026-12-21T09:33:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -45,24 +47,59 @@
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_report_model_deferrals.py",
-          "check": "Construct active controller log with provider-refusal events for model A and model B. Run report status.",
-          "expected": "Report shows per-model deferral counts for A and B and run total.",
-          "id": "t2-c1",
+          "artifact": "tests/sofa/test_report.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report -v",
+          "expected": "exit 0; every test in the module passes; no failure or error",
+          "id": "dc-guard-report-suite",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_controller_diagnostics.py",
-          "check": "Controller with two approved models; scripted gateway returns HTTP 429 on routed model. Drive tick to refusal.",
-          "expected": "Activity event names step, issue, refused model, provider status 429, reject reason, alternate model left.",
-          "id": "29343a0e-t1-c1",
+          "artifact": "tests/sofa/test_report_render_parity.py `RenderParityGuardTests.test_render_table_agrees_with_the_relabelled_ledger`",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_render_parity -v",
+          "expected": "exit 0; render of a dict without a `deferred` key still prints the relabelled cost table and Total row",
+          "id": "dc-guard-render-parity",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_controller_diagnostics.py",
-          "check": "Controller with two approved models; scripted gateway returns 429 for both. Drive tick to final deferral.",
-          "expected": "Deferral activity event names inventory exhaustion and lists both models tried.",
-          "id": "29343a0e-t1-c2",
+          "artifact": "tests/sofa/test_report_model_deferrals.py `DeferralCountTests` + src/sofa/report.py `_deferrals`",
+          "check": "New test in tests/sofa/test_report_model_deferrals.py (absent at base): write an active controller.log with two `model.deferred` lines for model A and one for model B, point the log record at it, call report.build and report.render",
+          "expected": "build()['deferred'] == {'total': 3, 'per_model': {'A': 2, 'B': 1}}; text has a per-model deferral line naming A=2 and B=1 and a run total 3; test exits 0",
+          "id": "dc-report-count",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_model_deferrals.py `DeferralWindowTests` + src/sofa/report.py `_active_log`/`_deferrals`",
+          "check": "Same module: active log with one `model.deferred` for A plus a dated rotated log with five `model.deferred` lines; call report.build",
+          "expected": "counts match the active log only (A=1, total 1); rotated history is not re-counted; exit 0",
+          "id": "dc-report-active-log",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project.py `main` action `report` calling src/sofa/report.py `build`",
+          "check": "sofa report --json in a scratch project (or PYTHONPATH=src python -c 'from sofa import project; project.main()' report --json .)",
+          "expected": "exit 0; stdout parses as JSON; `deferred.per_model` is an object and `deferred.total` an integer; invocation reaches the report subcommand without error",
+          "id": "dc-report-cli",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml `[tool.ruff]` and `[tool.mypy]` sections",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests && ruff check . && mypy",
+          "expected": "exit 0 for all three; full unfiltered suite, zero failures or errors; no new ruff (E4,E9,F) or mypy diagnostic",
+          "id": "dc-build",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_diagnostics.py + src/sofa/controller.py `defer_model`/`finish`",
+          "check": "Grouped task sofa-4b2baa4: controller with two approved models; scripted gateway returns HTTP 429 on routed model; drive tick to refusal. File absent at base.",
+          "expected": "Activity event names step, issue, refused model, provider status 429, reject reason, alternate model left; test exits 0",
+          "id": "t1-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_diagnostics.py + src/sofa/controller.py `defer_model`/`finish`",
+          "check": "Grouped task sofa-4b2baa4: controller with two approved models; scripted gateway returns 429 for both; drive tick to final deferral",
+          "expected": "Deferral activity event names inventory exhaustion and lists both models tried; test exits 0",
+          "id": "t1-c2",
           "kind": "executable"
         }
       ],
@@ -78,7 +115,7 @@
         "tests/sofa/test_report_model_deferrals.py",
         "tests/sofa/test_controller_diagnostics.py"
       ],
-      "next_step": "define-done",
+      "next_step": "worktree",
       "released_by": "36ad026d2fc94570acd367060ea7ae44",
       "approval_required": false,
       "source": {
@@ -115,9 +152,10 @@
       "step_runs": [
         "a32b4d15a32b4d8bb9a9c783b49e0584",
         "3d636d8aa09f4a87a56409f847ec69f6",
-        "89204c44eef34d35a7eaca0598f98bff"
+        "89204c44eef34d35a7eaca0598f98bff",
+        "bc22a18a3a704bbea6fe1a64e96b1c4c"
       ],
-      "last_step_run": "eacd24133be246cd9d6328a72a1c8ac5",
+      "last_step_run": "c2db08da55ab437c9406a08df1869404",
       "grouped_tasks": [
         {
           "id": "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
@@ -170,7 +208,8 @@
         "run": "4413718f2d2c4b57a46296c2be972658"
       },
       "disposition": "assessed",
-      "research_carry": "- `cd /source && sed -n '1,200p' src/sofa/report.py` -> \"\"\"A read-only status report over a project's work records, step ledger and controller log. No dashboard yet: this presents the work as the queues a user thinks in \u2014 the input queues that accept new issues, the internal queues where work waits, and the outputs that left the backlog \u2014 plus step-run health (fatal vs transient failures) and cost by provider and model. It never writes. \"\"\" import coll\n- `cd /source && sed -n '640,700p' src/sofa/controller.py; echo ====; sed -n '870,890p' src/sofa/controller.py; echo ====; ls tests/sofa | grep -i -E \"report|diagnostic|fallback\"` -> failed_issue(self.repo, self.env, row, name, failure, forced=forced) elif not planner: nxt = self.steps[name][\"next\"] _store(self.repo).update(iid, guard={\"assignee\": ACTOR, \"status\": \"in_progress\"}, set={\"assignee\": None, \"status\": \"open\" if nxt else \"closed\"}, remove=[PREFIX+name, *worker.retries], add=[PREFIX+nxt] if nxt else []) if outcome == \"step.deferred\": # A transient refusal (provider ra"
+      "research_carry": "- `cd /source && sed -n '1,200p' src/sofa/report.py` -> \"\"\"A read-only status report over a project's work records, step ledger and controller log. No dashboard yet: this presents the work as the queues a user thinks in \u2014 the input queues that accept new issues, the internal queues where work waits, and the outputs that left the backlog \u2014 plus step-run health (fatal vs transient failures) and cost by provider and model. It never writes. \"\"\" import coll\n- `cd /source && sed -n '640,700p' src/sofa/controller.py; echo ====; sed -n '870,890p' src/sofa/controller.py; echo ====; ls tests/sofa | grep -i -E \"report|diagnostic|fallback\"` -> failed_issue(self.repo, self.env, row, name, failure, forced=forced) elif not planner: nxt = self.steps[name][\"next\"] _store(self.repo).update(iid, guard={\"assignee\": ACTOR, \"status\": \"in_progress\"}, set={\"assignee\": None, \"status\": \"open\" if nxt else \"closed\"}, remove=[PREFIX+name, *worker.retries], add=[PREFIX+nxt] if nxt else []) if outcome == \"step.deferred\": # A transient refusal (provider ra",
+      "design": "Add `_deferrals(log_dir)` next to `_failures` in src/sofa/report.py. Reuse `_active_log` (symbol), scan the one active controller log only, keep lines containing the literal `\"event\":\"model.deferred\"`, json.loads each, Counter on the `model` field; line without a string `model` is skipped, so total = sum of per-model counts. `build()` adds `deferred=dict(total=n, per_model=dict(counts))`. `render()` prints in the STEP RUNS block `model deferrals (since this launch): total N` plus one line per model, reading `data.get('deferred') or {}` so hand-built render dicts in existing tests stay green. Read-only, no new event, no gateway call, no ledger or schema work. Rejected: (a) folding deferrals into `_failures` transient/fatal classes \u2014 destroys per-model attribution and pollutes the step-error breakdown; (b) a ledger table or persisted aggregate \u2014 needs a write/migration, beyond 'log scan at report time'. Boundaries: `_failures`, `failure_class`, `_relabel_cost`, `_upstream_providers`, queues and OUTPUTS unchanged; JSON only gains keys; `report` CLI flags unchanged. Grouped task sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e keeps its own requirement: emit step/issue/model/status/reject-reason/alternates on each refusal and an exhaustion event naming models tried at src/sofa/controller.py `defer_model`/`finish`; its tests tests/sofa/test_controller_diagnostics.py are absent at base and stay its criteria. This counter depends only on the `model` field already emitted at src/sofa/controller.py `defer_model` (`activity(\"model.deferred\", model=model, reason=reason, retry_seconds=...)`); new fields are additive and ignored here."
     }
   },
   "acceptance_criteria": "Construct active controller log with provider-refusal events for model A and model B. Run report status. -> Report shows per-model deferral counts for A and B and run total.",
