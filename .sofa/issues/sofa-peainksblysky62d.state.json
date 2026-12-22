@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-peainksblysky62d",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:37:21Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c3a22eb0b3f77ab878fc1866206b1d99c834d2c1e310b38a71ac4c14d1ea00ec"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:module docstring vs src/sofa/provider_budget.py:cache_path",
+        "finding_key": "gateway-state-location-docs"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:module docstring vs src/sofa/provider_budget.py:cache_path",
+        "finding_key": "gateway-state-location-docs",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "The only documented state location is the machine gateway home, while a second gateway-owned artifact is persisted under the project state directory with no docstring naming its path, owner or refresh contract.",
+        "expected": "Each persisted gateway artifact documents its scope (machine vs per-project), its path, its writer and its permitted readers, so the two scopes are not presented as one.",
+        "evidence": "gateway_admin docstring: \"State lives under ``$SOFA_GATEWAY_HOME`` (default ``$XDG_STATE_HOME/sofa/gateway``); point it at a host-shared path when more than one container must reach the same gateway.\" and \"one process, one OpenRouter key, one spend database \u2014 shared by every Sofa instance on the host\". provider_budget.cache_path(repo) returns state_dir(repo) / \"provider-budget.json\" (project state dir, per repo) with 0o700 dir creation and temp-file + os.replace; cached() docstring only says \"The last budget the controller read, or None. Status and report read this, never the network.\"",
+        "sensor": "`grep -n 'SOFA_GATEWAY_HOME\\|state_dir\\|provider-budget.json' src/sofa/gateway_admin.py src/sofa/provider_budget.py` and `python -c 'from sofa import provider_budget; print(provider_budget.cache_path(\"/tmp/p\"))'`, compared with the admin docstring's state sentence.",
+        "suggested_change": "Extend the provider_budget module or cache_path/remember docstrings to state that the budget cache is per-project state under state_dir(repo), written atomically by the controller and read by status/report; and qualify the gateway_admin docstring: machine state (config, binding, env file, spend DB) lives under $SOFA_GATEWAY_HOME, while per-project budget metadata lives in the project state dir.",
+        "affected_paths": [
+          "src/sofa/gateway_admin.py",
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway_admin.py:module docstring vs src/sofa/provider_budget.py:cache_path",
+        "expected": "Each persisted gateway artifact documents its scope (machine vs per-project), its path, its writer and its permitted readers, so the two scopes are not presented as one.",
+        "observed": "The only documented state location is the machine gateway home, while a second gateway-owned artifact is persisted under the project state directory with no docstring naming its path, owner or refresh contract.",
+        "command": "`grep -n 'SOFA_GATEWAY_HOME\\|state_dir\\|provider-budget.json' src/sofa/gateway_admin.py src/sofa/provider_budget.py` and `python -c 'from sofa import provider_budget; print(provider_budget.cache_path(\"/tmp/p\"))'`, compared with the admin docstring's state sentence.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The admin module docstring tells operators all gateway state lives under $SOFA_GATEWAY_HOME and that the gateway is machine-scoped, but the provider budget cache is written into the per-repo project state directory. Neither module documents which artifact belongs to which scope or who may read it, so an operator debugging a budget value cannot tell whether to look at machine state or project state."
+      }
+    }
+  },
+  "master_sha256": "cf77b17d3166fb969bd5f317888784b942046130503449d7e0ed74a398a01ac2"
+}

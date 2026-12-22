@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-nlzjo4qqrp7yrhet",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:30:09Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b673054d1062864165429f6e197268673d8b9cc6bafaca833a1eb98bc9a7e682"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:daily_budget_reason/reset_in_reason",
+        "finding_key": "budget-reset-reason-format"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:daily_budget_reason/reset_in_reason",
+        "finding_key": "budget-reset-reason-format",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A durable deferral reason carries a timestamp only as formatted prose; parsing depends on exact wording and the trailing literal `Z`. A human edit, translation, truncation or timezone change makes `reset_in_reason()` return `None`.",
+        "expected": "Persist the reset epoch as a typed/structured value (or a stable machine-readable suffix) and parse that; keep the prose for operators only.",
+        "evidence": "`daily_budget_reason` returns `\"...free daily budget exhausted; resets \" + datetime...strftime(\"%Y-%m-%dT%H:%M:%SZ\")`. `reset_in_reason` uses `re.search(r\"resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b\", reason or \"\")` and `datetime.strptime(m[1], \"%Y-%m-%dT%H:%M:%S\")`. The reset epoch has no structured field, version or stable machine-readable contract.",
+        "sensor": "Add a round-trip test for `daily_budget_reason` -> `reset_in_reason` and a test that changing human-readable prose around the reset does not lose the reset. Static check: `grep -n 'resets \\\\d\\|daily_budget_reason\\|reset_in_reason' src/sofa/gateway.py`.",
+        "suggested_change": "Replace the prose-embedded timestamp with a structured reset field in the deferral record, or introduce a dedicated serialization/deserialization pair with a versioned, machine-readable format.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:daily_budget_reason/reset_in_reason",
+        "expected": "Persist the reset epoch as a typed/structured value (or a stable machine-readable suffix) and parse that; keep the prose for operators only.",
+        "observed": "A durable deferral reason carries a timestamp only as formatted prose; parsing depends on exact wording and the trailing literal `Z`. A human edit, translation, truncation or timezone change makes `reset_in_reason()` return `None`.",
+        "command": "Add a round-trip test for `daily_budget_reason` -> `reset_in_reason` and a test that changing human-readable prose around the reset does not lose the reset. Static check: `grep -n 'resets \\\\d\\|daily_budget_reason\\|reset_in_reason' src/sofa/gateway.py`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`daily_budget_reason()` encodes the reset instant into a human-readable deferral string, and `reset_in_reason()` recovers it with a regex over that prose. This is the durable format consumed after the reason is stored by the ledger; any wording, timezone or truncation change silently loses the reset time."
+      }
+    }
+  },
+  "master_sha256": "bc95cb4e9fe97f015e631a55aaedbccee5c223d7326abbc76a63aa906753013d"
+}

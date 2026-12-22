@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-yqk67vgpnz34owrc",
-  "rev": 20,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 21,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "85b2773fa9d488a71ce34cba",
@@ -12,11 +12,9 @@
   "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:deferred:imported-refactoring.define-done:1",
-    "sofa:next-plan-tasks"
+    "sofa:deferred:imported-refactoring.define-done:1"
   ],
-  "updated": "2026-12-22T23:28:39Z",
+  "updated": "2026-12-22T23:30:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,11 +63,12 @@
         "72d06534ef6246d0bdbc08a2bfe3d236",
         "587af570147e442cb752608fb7503afa",
         "660aa1a39be14a6ba9233c14ebea6f26",
-        "610eb25f16ee4aafb75449e5488b9410"
+        "610eb25f16ee4aafb75449e5488b9410",
+        "b309b1c8ab4e44248427419ee0dfd7cf"
       ],
-      "last_step_run": "9934092a3ea442a180b0042e02109ca8",
+      "last_step_run": "cad4ecf87a314339b46fae8ddd12acf4",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "plan-tasks",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool 3x via search_issues wording queries; 8 matches each, truncated=false; window covers open plus closed within 30d. Inspected tests/sofa/test_runner.py:568 and :595, fixtures at :382.\n\nClosest: sofa-4xwfg5nurwsqs43i\n- overlap: same class AccountingTests; names test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs and test_structured_output_required.\n- reject: root problem differs. sofa-4xwfg5nurwsqs43i wants split one-behavior-per-test plus msg=, named literals. Current item wants thread determinism (barriers), structured refusals, targeted field compare.\n- reject: one fix does not resolve both. Splitting methods leaves ThreadPoolExecutor(pool.map(...)) race and whole-dict assertEqual at test_structured_output_required / test_reporting_blocks_accept_extra_fields_and_blank_free_text in place.\n- reject: sofa-4xwfg5nurwsqs43i claims conditional assert at test_pool_admission...; source :595 has plain pool.map of Ledger.admit, no Refused catch. Its location claim overstated; mine owns the actual conditional branch at :568 offer helper.\n\nOther candidates, all different component concern:\n- sofa-525i6ktqmsumgq62: fixture duplication, worktree/completion scaffold; no race.\n- sofa-nwoa4l7ib5d2xyew: src/sofa/runner.py:result double REPORT_CONTRACT loop; source not test.\n- sofa-lnrevn3caygpa3on: ambient mock fan-out in dispatch tree-wiring tests.\n- sofa-yvns7sapbpjzy435: symlink test platform gate at WorktreeTests.\n- sofa-6vzkkzpovmtpamzd, sofa-dhynymvehitbmdrc: publish and metadata read-modify-write races in source.\n\nSource check: :568 offer() wraps admit in try/except Refused with assertIn inside except, then assertNotEqual(bool(a), bool(b)). :677/:712 assertEqual(result(...), value) whole-dict.\nUnknown: intermittent failure rate not measured; no test run tool here. That unknown does not create a duplicate candidate.",
@@ -217,6 +216,52 @@
           "id": "C9",
           "kind": "checklist"
         }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C4",
+            "C6",
+            "C7",
+            "C9"
+          ],
+          "depends_on": [],
+          "description": "tests/sofa/test_runner.py:AccountingTests.test_strata_contention_and_independent_counters: replace offer() helper (body at `def offer(_):` with `except Refused as exc: self.assertIn(...)`) with a worker that appends `(\"admitted\", run)` or `(\"refused\", str(exc))` to an outcome list; add `threading.Barrier(2)` so both threads admit only after setup; join pool, then assert exactly one admitted and one refused with `assertRegex(refusal, \"already has an active run\")`; derive `run` from the admitted outcome. Keep the two-thread contention (that is the behaviour under test), keep post-contention accounting block unchanged. Add `import threading` to the file's import block. No product code, no Ledger API change.",
+          "key": "task-1",
+          "title": "Rewrite contention test to record explicit admission outcomes",
+          "touchpoints": [
+            "tests/sofa/test_runner.py:AccountingTests.test_strata_contention_and_independent_counters",
+            "tests/sofa/test_runner.py:AccountingTests",
+            "src/diwan/__init__.py:Ledger.admit"
+          ]
+        },
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C5",
+            "C6",
+            "C7",
+            "C8"
+          ],
+          "depends_on": [
+            "task-1"
+          ],
+          "description": "tests/sofa/test_runner.py:AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs: delete `with concurrent.futures.ThreadPoolExecutor(2) as pool:` block at `pool.map(lambda p: Ledger(self.path).admit([p]), (a, b))`; admit candidate a then candidate b on main thread, assert both runs truthy. Keep every existing `assertRaisesRegex` refusal block (\"already has an active run\", \"classification slot occupied\", \"invalid project classification slot\") and the cancel/get assertions untouched. Leave whole-dict equality in AccountingTests.test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text byte-identical.",
+          "key": "task-2",
+          "title": "Serialize pool admission test and keep structured refusal asserts",
+          "touchpoints": [
+            "tests/sofa/test_runner.py:AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs",
+            "tests/sofa/test_runner.py:AccountingTests",
+            "tests/sofa/test_runner.py:AccountingTests.test_structured_output_required",
+            "tests/sofa/test_runner.py:AccountingTests.test_reporting_blocks_accept_extra_fields_and_blank_free_text"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-2d9b0257143792e68bbe1b6a72e89fbe",
+        "sofa-a6157f25ff7cf42e5a0feec8db35f0ca"
       ]
     }
   },

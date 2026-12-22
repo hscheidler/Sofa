@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-jic4zlwglirz53im",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:36:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "7d07487b232682a3269620ea0daead617eff75f35146a0e1c8a907200ce75507"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge, _completion",
+        "finding_key": "gateway-entry-contract-undocumented"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge, _completion",
+        "finding_key": "gateway-entry-contract-undocumented",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "No documented contract for the bridge's public entry: parameter meanings (cap, final_reserve, source, tracker, memory, schema, validate, read_issue), required side effects on the ledger and state dict, the return tuple order, or which exception a caller may treat as fallback-permitting.",
+        "expected": "Docstrings (or a named result/state type with documented keys) stating each parameter's meaning, the ledger and state side effects performed, the exception taxonomy with the caller action each permits, and the return tuple order; the exception classes documented at one definition site.",
+        "evidence": "bridge(ledger, run, route, model, gateway, cap, *, record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue) takes 15 parameters and _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue) takes 16, neither with a docstring; gateway.py initialises state = {'used': False, 'charged': False, 'error': None}, Handler.do_POST sets state['used']/state['error'] and _completion sets state['charged']; _completion returns request, tin, tout, choice['message'] positionally (consumed as result[3]['content'] in tests/sofa/test_gateway_context.py); NotDispatched and CredentialsExpired carry one-line docstrings ('Only this permits fallback' / 'Operator repair required') while BudgetExceeded is defined mid-module with none and is the only one singled out in `except NotDispatched`.",
+        "sensor": "`python -c 'import sofa.gateway as g; print(g.bridge.__doc__, g._completion.__doc__)'`; `python -m unittest tests.sofa.test_gateway_context` for behaviour that the docstring must describe.",
+        "suggested_change": "Add docstrings to bridge() and _completion() covering parameters, the state keys they read/write ('used', 'charged', 'error'), ledger.begin_request/settle/not_sent/pause calls, tracker/memory/schema/validate/read_issue roles, the return tuple order, and the NotDispatched/CredentialsExpired/BudgetExceeded caller contract; move BudgetExceeded next to the other two so the taxonomy has one documented definition site.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge, _completion",
+        "expected": "Docstrings (or a named result/state type with documented keys) stating each parameter's meaning, the ledger and state side effects performed, the exception taxonomy with the caller action each permits, and the return tuple order; the exception classes documented at one definition site.",
+        "observed": "No documented contract for the bridge's public entry: parameter meanings (cap, final_reserve, source, tracker, memory, schema, validate, read_issue), required side effects on the ledger and state dict, the return tuple order, or which exception a caller may treat as fallback-permitting.",
+        "command": "`python -c 'import sofa.gateway as g; print(g.bridge.__doc__, g._completion.__doc__)'`; `python -m unittest tests.sofa.test_gateway_context` for behaviour that the docstring must describe.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The two functions that external callers and tests actually use have no docstrings describing purpose, inputs, side effects, errors or return shape, and the only prose about the failure taxonomy is two one-line class docstrings. A caller cannot learn from the code that a call books and settles ledger requests, mutates state['charged'], emits tracker events, or which exception permits fallback. This is missing information on the component's most important interface."
+      }
+    }
+  },
+  "master_sha256": "22097eca1d5cf303fef723bdb5107b087a0791bc1318c30965f05e878980e367"
+}

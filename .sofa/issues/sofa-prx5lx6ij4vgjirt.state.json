@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-prx5lx6ij4vgjirt",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:30:30Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9b53eb5ab2f96dbc5b99cd91f33bd474e7f7c348ab7731d79302ce45110bbb49"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:LiteLLM.reported_costs",
+        "finding_key": "litellm-reported-cost-memory"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:LiteLLM.reported_costs",
+        "finding_key": "litellm-reported-cost-memory",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The authoritative cost figure used for ledger settlement is not durable across a gateway restart or crash between inference and settlement.",
+        "expected": "The reported cost is written through to the durable ledger/store before `infer()` returns, or settlement is performed synchronously so no crash window exists.",
+        "evidence": "`self.reported_costs: dict[str, float] = {}` is initialized in `LiteLLM.__init__` with the comment: \"Provider-reported request cost keyed by request id: concurrent completions on one gateway cannot overwrite each other's figure before settlement reads it.\" The map is not persisted; `_completion` books with `ledger.begin_request` and settles later, so the read-after-infer path depends on process-local state.",
+        "sensor": "Add a test that runs `infer()` with a fake gateway, simulates a restart before settlement, and asserts the reported cost is recoverable; static check: `grep -n 'reported_costs' src/sofa/gateway.py`.",
+        "suggested_change": "Persist the provider cost keyed by request id through the ledger interface at inference time, or settle the request inside `infer()` so the cost cannot be lost.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:LiteLLM.reported_costs",
+        "expected": "The reported cost is written through to the durable ledger/store before `infer()` returns, or settlement is performed synchronously so no crash window exists.",
+        "observed": "The authoritative cost figure used for ledger settlement is not durable across a gateway restart or crash between inference and settlement.",
+        "command": "Add a test that runs `infer()` with a fake gateway, simulates a restart before settlement, and asserts the reported cost is recoverable; static check: `grep -n 'reported_costs' src/sofa/gateway.py`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`LiteLLM` stores authoritative provider costs in a process-local dict keyed by request id, explicitly for later settlement. If the gateway process restarts or crashes after `infer()` returns and before the ledger settles, that cost is gone; the ledger must fall back to an estimate and can under- or over-book spend."
+      }
+    }
+  },
+  "master_sha256": "b5397dbe64a53f946feb5195b094f59a5d00ae43013e6e71150c9e94f18edb1d"
+}

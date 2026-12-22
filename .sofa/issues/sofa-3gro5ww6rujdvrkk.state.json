@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-3gro5ww6rujdvrkk",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-21T07:01:37Z",
+  "updated": "2026-12-22T23:37:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,6 +60,9 @@
         "command": "Add cases to tests/sofa/test_delivery_records.py AcceptBehaviour that build the same fixture with records head 'b'*40 and assert Refused with the 'missing independent verification' message, and one that adds an extra key to the receipt reply and asserts refusal (python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_accept_receipts -v).",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The two clauses that keep Delivery.accept from advancing the experiment ref to an unverified or differently-revisioned candidate \u2014 stored verification head == head, and criterion records head == the head being accepted \u2014 are only pinned by inspect.getsource needles. The executed behaviour tests always set criterion_records head to the acceptance head, so the refusal path is never observed. A behavioural regression that keeps the line but changes what it compares (worktree HEAD instead of the candidate head, records head compared against the worktree, or the record gate skipped when records are empty) stays green."
+      },
+      "duplicate_sources": {
+        "sofa-s6itsow5nlpnczo6": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.accept; tests/sofa/test_delivery_accept_receipts.py; tests/sofa/test_delivery_records.py:AcceptWiring\nObserved: No test observes a mismatched records head being refused; the contract exists only as text that survives unless the exact statement is reformatted.\nExpected: Behavioural contract tests that exercise accept with a records head differing from the acceptance head and with a widened receipt, asserting the refusal type and message, so both refactors and regressions are classified correctly.\nEvidence: tests/sofa/test_delivery_accept_receipts.py: `accept_text()` is `re.sub(r\"\\s+ \", \" \", inspect.getsource(Delivery.accept))` and the guards assert `self.assertIn('d[\"verification\"][\"head\"] == head', text, ...)` and `assertEqual(accept_text().count(<needle>), 1, ...)`; test_delivery_records.py AcceptWiring asserts `self.assertIn('records.get(\"head\") == head', text)`. The sibling AcceptBehaviour fixture (`object.__new__(Delivery)`, stubbed ledger/Db/Tx) always sets `criterion_records={\"head\": self.HEAD, ...}` and varies only the exit code, so the mismatched-head refusal is never executed.\nSuggested change: Extract accept's candidate checks into a small pure function (e.g. candidate_refusal(d, task, head, records)) that can be called directly from tests, and assert its typed refusal for stale head, mismatched records head and widened receipt instead of reading acceptance source text.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: New test tests/sofa/test_delivery_records.py:AcceptBehaviour.test_mismatched_records_head_refuses using the existing stubbed fixture, asserting Refused (not a text needle); python -m unittest tests.sofa.test_delivery_records -v; the existing source-text cases can then be reduced.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_accept_receipts.py, tests/sofa/test_delivery_records.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe acceptance preconditions (stored verification bound to this head, records head equal to the accepted head, receipt equality over model fields only) are asserted as whitespace-normalised source text. A refactor breaks the guards without changing behaviour, and a behavioural regression inside the pinned text passes as long as the string survives. Expected: executed cases that call accept with a stale-head records map and a mismatched receipt and assert a typed refusal.\nFinding key: accept-contract-only-source-needles"
       }
     }
   },

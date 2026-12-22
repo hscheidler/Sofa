@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-omocqzidhhbnm44r",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-22T23:14:26Z",
+  "updated": "2026-12-22T23:32:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,5 +61,6 @@
       }
     }
   },
-  "master_sha256": "2c5acd0581e11b6cccfb31c82c74221c30f960dedaf0d3e18277055ad31c99ae"
+  "master_sha256": "2c5acd0581e11b6cccfb31c82c74221c30f960dedaf0d3e18277055ad31c99ae",
+  "notes": "Re-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:json_body\nObserved: Return type is overloaded with two meanings and no parsed/failed flag.\nExpected: Raise Refused on malformed JSON (or return a typed result with a parsed flag); keep the success return shape explicit.\nEvidence: The observation records src/sofa/gateway.py:json_body returning json.loads(raw) on success and raw.decode('utf-8', errors='backslashreplace') on failure.\nSuggested change: Change json_body to raise Refused for malformed bodies or return a small result object with value and parsed fields; update callers that intentionally accept raw text to use a separate named helper.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add cases to tests/sofa/test_gateway_local_json.py: malformed input raises or returns a named failure, while valid JSON string input is returned as JSON and distinguishable.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_local_json.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\njson_body returns json.loads(raw) on success and a decoded string on parse failure. A legitimate JSON string response and a malformed body are indistinguishable by type, so a caller may treat an upstream fault as valid data.\nFinding key: json-body-ambiguous-return"
 }

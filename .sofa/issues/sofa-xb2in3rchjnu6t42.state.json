@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-xb2in3rchjnu6t42",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:02:41Z",
+  "updated": "2026-12-22T23:32:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,7 +71,10 @@
       ],
       "last_step_run": "6bce5b97aca74a1cb9a6d2f7668ee6e2",
       "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-zhbmzvgepygw7zho": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:review_result / sev_rank / worsened; src/sofa/promote.py:SEVERITY / severity_rank; src/sofa/model_values.py:SEVERITIES / FINDING_STATUSES\nObserved: One concept (how bad is a finding, is it open) is ranked by model_values' canonical enum, promote's tuple index and delivery's rank map; adding or reordering a severity edits several sites and the orderings can diverge.\nExpected: A single exported ordering with one rank function, consumed by both the delivery-side pooling and promote's stricter/route_review decision.\nEvidence: promote.py defines `SEVERITY = (\"trivial\", \"minor\", \"major\", \"critical\", \"unknown\")` and `severity_rank` computes `SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)` after `canonical_enum(severity, SEVERITIES)`; delivery keeps its own SEVERITY_RANK (`{name: rank for rank, name in enumerate(SEVERITY[:-1])}`) with sev_rank/worsened (tests/sofa/test_delivery.py imports `sev_rank, worsened` from sofa.delivery) and imports `finding_status` from promote to decide openness, while promote imports FINDING_STATUSES from model_values.\nSuggested change: Define SEVERITY ordering and rank() once in model_values, delete promote's SEVERITY/severity_rank and delivery's SEVERITY_RANK, and have both import the shared ordering; keep finding_status in one module.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: New test asserting delivery's sev_rank/worsened and promote.severity_rank agree for every member of model_values.SEVERITIES (and for an unknown value), replacing local tuples; python -m unittest tests.sofa.test_delivery.\nAffected paths: src/sofa/delivery.py, src/sofa/promote.py, src/sofa/model_values.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery's review aggregation, promote's escalation routing and model_values' canonical enums each define or re-derive severity ordering, so the same finding can rank differently depending on which module asks. Expected: model_values exports the single ordered severity/status vocabulary; delivery and promote consume it and never re-implement index math or fallbacks.\nFinding key: severity-vocabulary-split"
+      }
     }
   },
   "master_sha256": "fff0c558386a0aa08aa495e57f3f74df23f00fccfaf3f274b1d690aea71a9523"

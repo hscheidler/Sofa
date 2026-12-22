@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-f64qimu4zxhhsh6m",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:35:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "17b6f232178bdd9b7582e71e5ecdf007a8b9a6c3ca26cbdef700fa8bf5d70942"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:binding/load_binding",
+        "finding_key": "gateway-binding-typed"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:binding/load_binding",
+        "finding_key": "gateway-binding-typed",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Consumers must know the binding's raw key names and whether a missing env_file is a KeyError or a Refused. A renamed or optional key requires coordinated edits across gateway_admin, provider_budget, and tests.",
+        "expected": "A Binding object exposes endpoint, env_file, and master_key through validated fields/methods, so missing or malformed values fail in one documented place.",
+        "evidence": "provider_budget.credential calls `gateway_admin.read_env_file(binding[\"env_file\"])[\"OPENROUTER_API_KEY\"]`; provider_budget.from_gateway calls `gateway_admin.load_binding()` and checks `if not binding.get(\"env_file\")`; gateway_admin's status/down/up/auth_headers read binding keys directly. tests/sofa/test_gateway_admin.py exercises load_binding/save_binding through raw dictionaries.",
+        "sensor": "Add gateway_admin binding tests for missing/renamed keys, then run `python -m unittest tests.sofa.test_gateway_admin` and any provider_budget tests.",
+        "suggested_change": "Replace the binding dict with a dataclass (or at least a validated accessor) and route load_binding, save_binding, status/down/up, auth_headers, and provider_budget through it.",
+        "affected_paths": [
+          "src/sofa/gateway_admin.py",
+          "src/sofa/provider_budget.py",
+          "tests/sofa/test_gateway_admin.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway_admin.py:binding/load_binding",
+        "expected": "A Binding object exposes endpoint, env_file, and master_key through validated fields/methods, so missing or malformed values fail in one documented place.",
+        "observed": "Consumers must know the binding's raw key names and whether a missing env_file is a KeyError or a Refused. A renamed or optional key requires coordinated edits across gateway_admin, provider_budget, and tests.",
+        "command": "Add gateway_admin binding tests for missing/renamed keys, then run `python -m unittest tests.sofa.test_gateway_admin` and any provider_budget tests.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The binding is a raw dict with endpoint, env_file, and master_key. Different consumers read it directly, and provider_budget repeats checks around the env_file key instead of using a shared accessor."
+      }
+    }
+  },
+  "master_sha256": "d1c74beeb20d6ab1efaab24b606d5ad2c86148699c9980bc9f150eed75f8c838"
+}

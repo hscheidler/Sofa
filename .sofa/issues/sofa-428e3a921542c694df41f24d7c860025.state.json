@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-428e3a921542c694df41f24d7c860025",
-  "rev": 132,
+  "rev": 138,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "60c8c5ed72fbf1c6071cfef6",
-    "expires": 1797985704.1935928
+    "token": "54089eb49192e94378078810",
+    "expires": 1797985981.5473728
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-428e3a921542c694df41f24d7c860025",
     "sofa:deferred:implement.referee:11",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-review-prepare"
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review",
+    "sofa:retry:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-22T23:28:46Z",
+  "updated": "2026-12-22T23:33:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -80,7 +81,7 @@
         "src/sofa/implement.py",
         "tests/sofa/test_implement.py"
       ],
-      "next_step": "review-prepare",
+      "next_step": "adversarial-review",
       "released_by": "819269016c854dc0a92ccdd222e6227d",
       "approval_required": false,
       "impl": {
@@ -1691,6 +1692,172 @@
             "verified": "Static: read diff for src/sofa/implement.py Worker.test_inventory and tests/sofa/test_implement.py TestInventoryTests additions.",
             "assumed": "Operator answer's check outputs (C3 ids=1042 FailedTest=0 test_promote=67; C4 OK; C6 exit 0) are accurate; no local command execution was available in this step."
           }
+        },
+        "review": {
+          "base": "bca929b76e646c82eb72d4447fba20d5121eceb3",
+          "head": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64",
+          "stat": "src/sofa/implement.py        | 25 ++++++++++++++++++-------\n tests/sofa/test_implement.py | 16 ++++++++++++++++\n 2 files changed, 34 insertions(+), 7 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1042,
+                  "passed": 1042
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C3-inventory-parity",
+                "verdict": "pass",
+                "evidence": "Runner criterion record is not-run (executor reason: 'no shell command to run: check is empty or prose'), so no executed nonzero exit stands against a pass. Operator then executed the exact artifact command at head 9414fdfa from the worktree root with SOFA_TREE_ROOT unset and PYTHONPATH=src (recorded in operator_answer): exit 0, ids=1042, FailedTest=0, test_promote=67. Both assertions the criterion names hold: no collected id contains 'FailedTest' and tests.sofa.test_promote.* ids are present. Corroborated at the same head by the supplied test_inventory (test_inventory_revision 9414fdfa): zero _FailedTest entries and many tests.sofa.test_promote.* cases; head unit suite collects and passes 1042/1042, matching ids=1042. Per the criterion's expected, counts are recorded evidence and the two conditions are the assertions. Guard test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root is a proven sensor: removing the 'os.environ.get('SOFA_TREE_ROOT') or os.getcwd()' fallback made the case fail at head (guard_proofs proof=pass, head 9414fdfa)."
+              },
+              {
+                "id": "C4-guard-in-tree-green",
+                "verdict": "pass",
+                "evidence": "Executed record: 'PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v' exit 0, output 'Ran 3 tests in 0.037s ... OK' \u2014 all three cases green including test_inventory_lists_real_cases_not_failed_placeholders. Cases present in test_inventory at revision 9414fdfa; full unfiltered suite green at head (1042/1042). Staleness note reported (artifact cites tests/sofa/test_implement.py:137; symbol sofa now defined at src/sofa/implement.py:1104); per the rules the note does not flip the executed result. Guard is a proven sensor: mutation top_level_dir='.' -> 'tests' made the case fail at head (guard_proofs proof=pass)."
+              },
+              {
+                "id": "C6-build-clean",
+                "verdict": "pass",
+                "evidence": "Executed record: 'python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan' exit 0 \u2014 ruff 'All checks passed!', mypy 'Success: no issues found in 51 source files'. Head full-check records match the baseline record (lint and types exit 0, parsed diagnostics [] on both sides, identical configured commands), so no new diagnostic; the annotation-unchecked lines are pre-existing mypy notes outside the parsed diagnostics, not a configuration change. Guard is a proven sensor: mutation 'src = os.path.join(root, \"src\")' -> 'src = root / \"src\"' made the case fail at head (guard_proofs proof=pass)."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Three criteria, executed records at hand, one reconciliation needed.",
+              "missing": "Runner criterion executor refused C3's executable command as prose ('no shell command to run'); no runner-side execution of the bare replay exists in the records.",
+              "wanted": "Criterion executor that runs env-prefixed compound commands (env -u VAR ... python -c ...); would have avoided the operator round-trip for C3.",
+              "cost": "Effort went to reconciling C3's not-run record against operator_answer and the supplied head-revision inventory; scanning inventory for FailedTest and test_promote ids. No re-runs possible (no shell).",
+              "friction": "C4 staleness note (line 137 vs sofa at implement.py:1104) carried but needed no action; no other forced work.",
+              "cheaper": "unsure",
+              "notes": "Operator answer plus test_inventory at 9414fdfa made C3 decidable without a shell; three executed mutation proofs made sensor status directly checkable."
+            },
+            "handover": {
+              "done": "verify-done scored all 3 done criteria of sofa-428e3a921542c694df41f24d7c860025 at head 9414fdfa: C3-inventory-parity pass, C4-guard-in-tree-green pass, C6-build-clean pass. Integrity sensors-intact. No criterion failed or unverifiable.\nremains: implement graph continues: verify-quality -> review-prepare. Review owns scope: diff edits src/sofa/implement.py (Worker.test_inventory) and adds two cases to tests/sofa/test_implement.py, both declared touchpoints; task description says 'No file edits' \u2014 review to weigh that tension against the touchpoints.\nnext: runner advances the cursor to verify-quality per config/process/process.sofa.yaml implement graph.\ndecided: C3 scored pass on the operator-executed bare replay (exit 0, ids=1042 FailedTest=0 test_promote=67, recorded in operator_answer) plus the supplied test_inventory at revision 9414fdfa (zero FailedTest ids, test_promote ids present); rejected unverifiable \u2014 the runner not-run record names an executor limitation, not missing evidence, and the head-revision inventory corroborates both assertions the criterion defines as its assertions.\ninvariants: full unfiltered suite stays green (now 1042/1042); snippet keeps top_level_dir='.' (mutation '.'->'tests' pins it); SOFA_TREE_ROOT fallback 'os.environ.get('SOFA_TREE_ROOT') or os.getcwd()' and 'src = os.path.join(root, \"src\")' pinned by guard cases; configured check commands in config/process/process.sofa.yaml unchanged.\nverified: executed records read: C4 exit 0 'Ran 3 tests OK'; C6 exit 0 ruff+mypy clean; head suite 1042/1042 vs baseline 1040/1040 at bca929b7, no new diagnostic, same build configuration; three guard mutation proofs pass at head 9414fdfa; integrity judged on implement diff vs protection boundary \u2014 test-file changes purely additive.\nassumed: operator bare-replay counts taken as recorded \u2014 verify-done has no shell and did not re-execute C3; src/sofa outside the supplied diff unread; protection-commit boundary assumed to carry the two new guard cases (additive either way, so the verdict is unaffected).",
+              "remains": "none",
+              "next": "none",
+              "decided": "none",
+              "invariants": "none",
+              "verified": "none",
+              "assumed": "none"
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-428e3a921542c694df41f24d7c860025",
+              "notes": [
+                {
+                  "kind": "range",
+                  "criterion": "C4-guard-in-tree-green",
+                  "path": "tests/sofa/test_implement.py",
+                  "range": "137",
+                  "symbol": "sofa",
+                  "line": 1104,
+                  "message": "tests/sofa/test_implement.py:137 cites sofa, which head defines at line 1104",
+                  "head": "sofa = {\"done_criteria\": [], \"impl\": {\"base\": \"a\" * 40,"
+                }
+              ],
+              "checked": 2,
+              "skipped": []
+            }
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "cause: snippet was cwd- and sys.path-dependent, failing when replayed from another directory or with a stale `src`. evidence: `src/sofa/implement.py` `Worker.test_inventory` now bakes `root = str(Path(tree).resolve())`, embeds `root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd())`, prepends `[root, os.path.join(root, 'src')]`, chdirs, and runs with `cwd=root` and `env['SOFA_TREE_ROOT']=root`; `top_level_dir='.'` resolves to root, matching the guard's mutation. Operator evidence at head 9414fdfa: bare replay from worktree root with SOFA_TREE_ROOT unset and PYTHONPATH=src gave exit 0, ids=1042, FailedTest=0, test_promote=67. expected: real collected ids regardless of starting directory, no FailedTest placeholders. observed: 0 FailedTest, 60->67 test_promote ids. status: addressed.",
+              "review-test-evidence": "evidence: `tests/sofa/test_implement.py` adds `test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root` and `test_inventory_keeps_the_types_safe_str_src_join`; operator ran `PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v` (green) and the C3 bare-replay exit-0 counts. caveat: both new tests are source-substring assertions (`assertIn` on the text of `implement.py`), not behavioral tests of `test_inventory`; they pin spelling and would break on a behavior-preserving refactor, and do not themselves execute the snippet. C6-build-clean: operator reports ruff and mypy exit 0 with no new diagnostic. status: addressed (minor test-strength note only).",
+              "review-readability": "evidence: the new docstring/comment block in `Worker.test_inventory` explains why root/src are baked in, why `top_level_dir` stays '.', and why the snippet falls back to cwd. The comment accurately describes the code. status: addressed.",
+              "review-error-handling": "evidence: snippet fallback avoids a KeyError on missing `SOFA_TREE_ROOT` and does not silently report an empty inventory as parity; `return [...] if p.returncode == 0 else []` and `except (OSError, subprocess.SubprocessError)` are unchanged from base. residual minor: `Path(tree).resolve()` sits outside the try block, so an OSError there is not swallowed, unlike the subprocess call; `tree` is an existing valid directory and the docstring states best-effort. status: addressed (minor residual, not blocking)."
+            },
+            "retrospective": {
+              "fit": "Yes; small two-file change plus two tests, fully reviewable from the supplied diff and operator evidence.",
+              "missing": "Full `config/process/process.sofa.yaml` and the runner check output files; only the diff, criteria and operator answer were supplied.",
+              "wanted": "Runner-attached raw stdout of the three executable checks (C3, C4, C6) rather than a summarized operator answer, so exit codes and counts could be confirmed directly.",
+              "cost": "Reading the diff against the skill checklist; verifying the new tests are substring assertions; deriving severity per finding; no commands could be run (no tools), so all check results rest on the operator answer.",
+              "friction": "Skill demands a JSON verdict while step rules say prediction only; resolved by giving probability plus checklist rather than an LGTM verdict.",
+              "cheaper": "unsure",
+              "notes": "Evidence base is static reading of the diff plus the operator's recorded execution (C3: exit 0, ids=1042, FailedTest=0, test_promote=67; C4 green; C6 exit 0)."
+            },
+            "handover": {
+              "done": "Reviewed base bca929b7..head 9414fdfa for sofa-428e3a921542c694df41f24d7c860025: Worker.test_inventory env/cwd-robust collection in src/sofa/implement.py, two new tests in tests/sofa/test_implement.py.",
+              "remains": "Human/runner confirmation that the C3 replay was run at exactly head 9414fdfa with SOFA_TREE_ROOT unset, and that ruff/mypy output is attached verbatim.",
+              "next": "Accept evidence; if stronger test evidence wanted, replace the two source-substring tests with a behavioral test invoking Worker.test_inventory from a foreign cwd.",
+              "decided": "Did not reject on the source-substring tests: they pin spelling only, but the change is small and the behavior was exercised by the C3 bare replay (accepted over demanding a behavioral rewrite).",
+              "invariants": "top_level_dir must remain '.' (guard mutation '.' -> 'tests'); snippet must fall back to os.getcwd() when SOFA_TREE_ROOT is unset; src join must stay str-based for mypy.",
+              "verified": "Static: read diff for src/sofa/implement.py Worker.test_inventory and tests/sofa/test_implement.py TestInventoryTests additions.",
+              "assumed": "Operator answer's check outputs (C3 ids=1042 FailedTest=0 test_promote=67; C4 OK; C6 exit 0) are accurate; no local command execution was available in this step."
+            }
+          },
+          "criteria": [
+            {
+              "id": "C3-inventory-parity",
+              "kind": "executable",
+              "artifact": "bare replay of Worker.test_inventory collector snippet from runner check cwd (worktree root), SOFA_TREE_ROOT unset, PYTHONPATH=src",
+              "check": "env -u SOFA_TREE_ROOT PYTHONPATH=src python -c \"import os, sys, unittest; root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd()); sys.path[:0] = [root, os.path.join(root, 'src')]; os.chdir(root); flatten = lambda s: [i for t in s for i in (flatten(t) if isinstance(t, unittest.TestSuite) else [t.id()])]; all_ids = flatten(unittest.defaultTestLoader.discover('tests', 'test_*.py', top_level_dir='.')); bad = sorted(i for i in all_ids if 'FailedTest' in i); promote = [i for i in all_ids if i.startswith('tests.sofa.test_promote.')]; print('ids=%d FailedTest=%d test_promote=%d' % (len(all_ids), len(bad), len(promote))); raise SystemExit(1 if bad or not promote else 0)\"",
+              "expected": "Exit 0 and printed counts satisfy both assertions: no collected id contains 'FailedTest' and tests.sofa.test_promote.* ids present (observed bare replay today: 926 ids, 0 FailedTest, 60 test_promote ids; counts are recorded evidence, the two conditions are the assertions)"
+            },
+            {
+              "id": "C4-guard-in-tree-green",
+              "kind": "executable",
+              "artifact": "tests/sofa/test_implement.py:137",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v",
+              "expected": "OK (currently green, ran today)"
+            },
+            {
+              "id": "C6-build-clean",
+              "kind": "executable",
+              "artifact": "config/process/process.sofa.yaml:339-340",
+              "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "Both exit 0, no new diagnostic"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-428e3a921542c694df41f24d7c860025",
+          "head": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64",
+          "base": "bca929b76e646c82eb72d4447fba20d5121eceb3",
+          "opened": true,
+          "number": 440,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/440"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Actual risk matches classified low.\nDiff changes only Worker.test_inventory collection snippet in src/sofa/implement.py.\nTests added in tests/sofa/test_implement.py TestInventoryTests pin the snippet.\nNo public API, wire format, migration, persistent format, concurrency or irreversible effect changes.\nRollback is a single patch revert.\nLow perspective set and reviewer cap suffice.\nreview-behavior and review-test-evidence are required and included.",
+          "evidence": "Inspected supplied diff for src/sofa/implement.py Worker.test_inventory: snippet now uses os.environ.get('SOFA_TREE_ROOT') or os.getcwd(), prepends root and root/src, chdirs to root, and keeps discover('tests', 'test_*.py', top_level_dir='.').\nInspected supplied diff for tests/sofa/test_implement.py TestInventoryTests: two new tests assert SOFA_TREE_ROOT fallback text and src = os.path.join(root, \"src\").\nTouchpoints list names config/process/process.sofa.yaml, but supplied diff does not modify it.\nOperator answer records C3 bare replay: exit 0; ids=1042 FailedTest=0 test_promote=67.\nNo caller-visible contract change found in diff; change remains internal collection behavior with local tests.",
+          "head": "9414fdfa3ccf1bf63da2a9b7a483e81077466f64"
         }
       },
       "remediation": {
@@ -1732,5 +1899,5 @@
   },
   "acceptance_criteria": "collect ids via defaultTestLoader.discover('tests','test_*.py',top_level_dir='.') and count -> No id contains 'FailedTest'; tests.sofa.test_promote.* ids present (observed today: 926 ids, 0 FailedTest, 60 test_promote ids)\nPYTHONPATH=src python -m unittest tests.sofa.test_implement.TestInventoryTests -v -> OK (currently green, ran today)\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> Both exit 0, no new diagnostic",
   "master_sha256": "4bf5a2542cc79366d8544e13e3854922ab9caa6c4a6062d78c56b1d97736853b",
-  "notes": "Planning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 6; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 7; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 8; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 9; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 10; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 11; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 4; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 5; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 6; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 7; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 8; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 9; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 10; no retry charged\nPlanning paused: Refused: Your last reply was rejected: invalid amended criteria: invalid criterion: C3-inventory-parity. Return the whole answer again.; deferred 11; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }
