@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-ifzgd2mpm6hpw6nb",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:11:54Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d7bea7ba96421508439aa377b4546a2a4058cc812145c8ec44c891d48b83507f"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "gateway-window-accounting-drift"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "gateway-window-accounting-drift",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "With `source is None`, the first formula counts only message content, while the later formula serializes full message dictionaries; role/tool metadata can be omitted from the admission bound but included later.",
+        "expected": "Admission, compaction, and booking use the same `_window_size`/`token_estimate` computation on the same serialized request.",
+        "evidence": "The first admission check uses `sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`; the post-compaction loop uses `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`; `_window_size` is documented as the request window cost but is bypassed.",
+        "sensor": "Add a context test with `source=None` and a message carrying tool_calls/metadata; assert the first booked bound equals `_window_size(request)` and equals the post-compaction formula.",
+        "suggested_change": "Extract one request-measurement helper and call it for both admission checks and booking; delete the inline content-only shortcut.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion",
+        "expected": "Admission, compaction, and booking use the same `_window_size`/`token_estimate` computation on the same serialized request.",
+        "observed": "With `source is None`, the first formula counts only message content, while the later formula serializes full message dictionaries; role/tool metadata can be omitted from the admission bound but included later.",
+        "command": "Add a context test with `source=None` and a message carrying tool_calls/metadata; assert the first booked bound equals `_window_size(request)` and equals the post-compaction formula.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`_completion` measures request size with two different formulas and bypasses the documented `_window_size` seam, so the ledger can book a bound that does not match the compaction threshold."
+      }
+    }
+  },
+  "master_sha256": "d40a92b9566a7378f2bc38f6b75bc75635a9c62f9f841e5d97bd04683624be52"
+}

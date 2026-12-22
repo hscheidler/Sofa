@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-d007bba4266561870d7fe68191d88d7a",
-  "rev": 181,
+  "rev": 185,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f10b9afde9838a27eca02e3a",
-    "expires": 1797984182.8395703
+    "token": "1dac73f180517592b05605a4",
+    "expires": 1797984993.1682537
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-d007bba4266561870d7fe68191d88d7a",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-22T23:03:02Z",
+  "updated": "2026-12-22T23:16:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -127,7 +127,7 @@
         "config/process/process.sofa.yaml:338-342",
         "tests/sofa/test_mypy_config_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "2cb8282cff7c4c949fa3b325d3a5b1e6",
       "approval_required": false,
       "impl": {
@@ -1518,104 +1518,104 @@
             "criterion": "c1",
             "path": "tests/sofa/test_check_post_kill_drain.py",
             "case": "tests.sofa.test_check_post_kill_drain.PostKillDrainTests.test_run_returns_bounded_past_timeout_and_records_124",
-            "wrong_change": "post-kill drain unbounded again: a setsid escapee keeps the captured pipes open after the group kill and checks.run() outlives its timeout (~13s vs pinned < 5.0); also caught: the timeout not recorded as exit 124 with passed False, or the pre-kill output 'escapee-alive' dropped from the record",
-            "evidence": "method: differential. Prior proof record at head bcc37c228f2: case fails with src/sofa/checks.py reverted to base 114ef3a \u2014 the revert IS the named wrong change (base _subprocess re-enters an unbounded communicate() after killpg and waits the escapee pipe) \u2014 and passes at head where the bounded drain returns near timeout + DRAIN_GRACE. run() call repaired per the criterion note (passes commands, timeout=1.0); protected assertions kept verbatim: exit 124, passed False, elapsed >= 1.0 and < 5.0, plus the c8 half assertIn('escapee-alive', output)."
+            "wrong_change": "post-kill drain unbounded again: a setsid escapee keeps the captured pipes open after the group kill and checks.run() outlives its timeout (~13s versus pinned < 5.0); also caught: timeout not recorded as exit 124 with passed False, or the pre-kill output 'escapee-alive' dropped from the record",
+            "evidence": "method: differential. Proof recorded at head bcc37c228f2: case fails with src/sofa/checks.py reverted to base 114ef3a (base _subprocess re-enters an unbounded communicate() after killpg; escapee pipe blocks run()) and passes at head. run() call repaired per c1 note; protected assertions kept verbatim: exit 124, passed False, elapsed >= 1.0 and < 5.0, plus the c8 output half assertIn('escapee-alive', output)."
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_checks.py",
             "case": "tests.sofa.test_checks.CheckTests.test_a_timeout_is_not_a_pass",
             "wrong_change": "run() stops mapping a check timeout to exit 124 with passed False (TimeoutExpired swallowed, or the timeout record written as exit 0)",
+            "evidence": "method: mutation fast path; proof pass recorded at head bcc37c228f2. Under the mutation assertEqual(record['exit'], 124) fails. Differential alone weak: case injects its own execute double, no _subprocess involvement.",
             "mutation": {
               "path": "src/sofa/checks.py",
               "old": "            exit_code, output = 124, _partial(exc) + \"timed out\"",
               "new": "            exit_code, output = 0, _partial(exc) + \"timed out\""
-            },
-            "evidence": "method: mutation fast path. Under the mutation assertEqual(record['exit'], 124) fails; passes at head. Differential alone is weak (case injects its own execute double, no _subprocess involvement)."
+            }
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_checks.py",
             "case": "tests.sofa.test_checks.CheckTests.test_a_diagnostic_fails_even_though_the_exit_is_zero",
-            "wrong_change": "run() keeps executing later commands after the first failed check (stop-at-first-failure dropped); the filtered/empty-suite half is pinned by tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+            "wrong_change": "run() keeps executing later commands after the first failed check (stop-at-first-failure dropped)",
+            "evidence": "method: mutation fast path; proof pass recorded at head bcc37c228f2. Under the mutation the one-output fake raises IndexError on the second command and len(calls) == 1 fails. Filtered/empty-suite half pinned by tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass. Differential alone weak: execute doubles only.",
             "mutation": {
               "path": "src/sofa/checks.py",
               "old": "        if not passed:\n            break",
               "new": "        if not passed:\n            continue"
-            },
-            "evidence": "method: mutation fast path. Under the mutation the one-output fake raises IndexError on the second command and len(calls) == 1 fails; passes at head. Differential alone is weak (execute doubles, no _subprocess involvement)."
+            }
           },
           {
             "criterion": "c4",
             "path": "tests/sofa/test_criterion_checks.py",
             "case": "tests.sofa.test_criterion_checks.ExecutionTests.test_timeout_and_oserror_are_not_run",
-            "wrong_change": "run_criteria records a timed-out criterion as a pass (exit 0 / status executed / no timeout reason) instead of not-run with exit 124; per-criterion containment pinned by tests.sofa.test_criterion_checks.ExecutionTests.test_budget_exhaustion_records_not_run_for_remaining and tests.sofa.test_criterion_checks.ExecutionTests.test_prose_or_empty_check_is_not_run_with_reason",
+            "wrong_change": "run_criteria records a timed-out criterion as a pass (exit 0, status executed, no timeout reason) instead of not-run with exit 124 and the output it wrote",
+            "evidence": "method: mutation fast path; proof pass recorded at head bcc37c228f2. Under the mutation assertEqual(record['exit'], 124) fails. Kept-output half carried by tests.sofa.test_criterion_checks.ExecutionTests.test_timed_out_criterion_still_records_the_output_it_wrote. Stale citation 54-104 is a hint; records defined at line 22 at head. Differential alone weak: base also maps timeout to 124.",
             "mutation": {
               "path": "src/sofa/checks.py",
               "old": "record.update(exit=124, reason=\"timeout after %ss: the check did not finish\" % limit,",
               "new": "record.update(exit=0, reason=\"timeout after %ss: the check did not finish\" % limit,"
-            },
-            "evidence": "method: mutation fast path. Under the mutation assertEqual(record['exit'], 124) fails; passes at head. The kept-output half is carried by the registered case tests.sofa.test_criterion_checks.ExecutionTests.test_timed_out_criterion_still_records_the_output_it_wrote. Differential alone is weak (base also maps timeout to 124). Stale citation 54-104 is a hint only; records is defined at line 22 at head."
+            }
           },
           {
             "criterion": "c5",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "the drain rework leaves a new ruff diagnostic in src/sofa/checks.py (unused import, F401 under the pinned F rule), so lint is no longer exit-zero versus baseline",
+            "wrong_change": "the drain rework leaves a new ruff diagnostic in src/sofa/checks.py (F401 unused import), so lint is no longer exit-zero versus baseline",
+            "evidence": "method: mutation fast path; proof pass recorded at head bcc37c228f2. Stray import makes ruff exit nonzero; assertEqual(returncode, 0) fails in the existing case. Differential alone weak: reverted base is lint-clean.",
             "mutation": {
               "path": "src/sofa/checks.py",
               "old": "import os\nimport re\nimport select",
               "new": "import os\nimport re\nimport select\nimport statistics"
-            },
-            "evidence": "method: mutation fast path. With the stray import present ruff exits nonzero and assertEqual(returncode, 0) fails in the existing case; passes at head. Differential alone is weak (reverted base is lint-clean)."
+            }
           },
           {
             "criterion": "c6",
             "path": "tests/sofa/test_mypy_config_guard.py",
             "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "the drain code leaves a new mypy diagnostic in src/sofa/checks.py (mistyped _read_bounded buffer list fed os.read bytes), so types is no longer exit-zero versus baseline",
+            "wrong_change": "the drain rework leaves a new mypy diagnostic in src/sofa/checks.py (a stray module-level annotation mypy flags as [assignment]), so the pinned types command is no longer exit-zero versus baseline",
+            "evidence": "method: mutation fast path; re-declared after the prior weak proof, root cause named. Every function in src/sofa/checks.py is unannotated and mypy's default check_untyped_defs=false skips unannotated bodies, so the prior mutation (chunks list[bytes] to list[str]) put its arg-type errors inside _read_bounded, mypy stayed exit 0, and the case stayed green. Guard case itself is healthy: the assertion was reached both rounds, so no test edit. New mutation puts the diagnostic at module level, which mypy always checks, and changes no runtime value, so the only red case is this guard: mypy exits nonzero and assertEqual(result.returncode, 0) fails with the diagnostic as message. The case imports no sofa module, so no import-time masking. Differential alone weak: reverting src/sofa/checks.py to base 114ef3a is type-clean, so the case cannot fail on the revert; mutation is the proof.",
             "mutation": {
               "path": "src/sofa/checks.py",
-              "old": "    chunks: list[bytes] = []",
-              "new": "    chunks: list[str] = []"
-            },
-            "evidence": "retry repair of the previously weak guard proof, confirmed in-tree this round. Prior round: no exact mutation declared, runner fell back to the differential, which is inherently weak here (reverting checks.py to base type-checks clean, so the case cannot fail on the revert), and the stale shared .mypy_cache could answer exit 0 without rechecking a mutated source. Guard repaired in-tree (scope expansion recorded 2026-12-20T07:33:51Z, head a4b9203): the pinned mypy argv now runs with MYPY_CACHE_DIR at a per-run temp dir, so assertEqual(result.returncode, 0) is reached on every execution; assertion kept verbatim, nothing weakened or deleted. Exact mutation below models the declared wrong change: mistyping the buffer list makes mypy report arg-type errors in _read_bounded (bytes appended to list[str], b\"\".join over list[str]), so the case fails under the mutation and passes at head."
+              "old": "OUTPUT_LIMIT = 16384",
+              "new": "OUTPUT_LIMIT: str = 16384"
+            }
           },
           {
             "criterion": "c7",
             "path": "tests/sofa/test_process_check_commands_guard.py",
             "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
             "wrong_change": "the profile's unit-tests entry loses expect: full-unfiltered-suite-passed, so a filtered, empty or failed suite passes the merge metric; the dynamic half is pinned by tests.sofa.test_checks.CheckTests.test_a_filtered_or_empty_suite_is_not_a_pass",
+            "evidence": "method: mutation fast path; proof pass recorded at head bcc37c228f2. Demoted expect makes assertIn(UNIT, text) fail in the existing static guard. Differential alone weak: yaml untouched by the revert.",
             "mutation": {
               "path": "config/process/process.sofa.yaml",
               "old": "expect: full-unfiltered-suite-passed",
               "new": "expect: exit-zero"
-            },
-            "evidence": "method: mutation fast path. With the expect demoted, assertIn(UNIT, text) fails in the existing static guard; passes at head. Differential alone is weak (yaml untouched by the revert)."
+            }
           },
           {
             "criterion": "c8",
             "path": "tests/sofa/test_check_post_kill_drain.py",
             "case": "tests.sofa.test_check_post_kill_drain.PostKillDrainDocstringGuard.test_docstring_states_the_bounded_drain_and_its_residual_limit",
             "wrong_change": "the residual-limit statement or the named DRAIN_GRACE constant is dropped from src/sofa/checks.py, so the documented limit (abandoned Popen or session escapee may outlive run()) is undocumented; the output-keeping half is pinned by c1's 'escapee-alive' assertion and the c4 output case",
+            "evidence": "method: mutation fast path; proof pass recorded at head bcc37c228f2. Case asserts checks.DRAIN_GRACE == 2.0 and that the module source states the residual-limit sentence and 'outlive'; renamed phrase fails assertIn. Also fails differentially: the revert removes DRAIN_GRACE entirely (AttributeError).",
             "mutation": {
               "path": "src/sofa/checks.py",
               "old": "The residual limit after the grace: an",
               "new": "The hard cap after the grace: an"
-            },
-            "evidence": "method: mutation fast path. The case asserts checks.DRAIN_GRACE == 2.0 and that the module source states the residual-limit sentence and 'outlive'; with the phrase renamed, assertIn fails; passes at head. Also fails differentially (revert removes DRAIN_GRACE entirely, AttributeError)."
+            }
           },
           {
             "criterion": "c9",
             "path": "tests/sofa/test_checks.py",
             "case": "tests.sofa.test_checks.CheckTests.test_the_execute_seam_still_receives_tree_command_timeout",
-            "wrong_change": "the execute seam stops receiving (tree, command, timeout), or run()'s signature (tree, commands, *, timeout, execute) changes; the signature half is also pinned by tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible",
+            "wrong_change": "the execute seam stops receiving (tree, command, timeout), or run()'s signature (tree, commands, *, timeout, execute) changes",
+            "evidence": "method: mutation fast path; proof pass recorded at head bcc37c228f2. With the timeout argument dropped, the three-argument execute fake raises TypeError and the case fails. Signature half also pinned by tests.sofa.test_check_timeout_grandchildren.RunSignatureCompatTests.test_run_signature_stays_compatible. Stale citation line 72 is a hint; run defined at line 271 at head. Differential alone weak: run() identical at base.",
             "mutation": {
               "path": "src/sofa/checks.py",
               "old": "            exit_code, output = execute(tree, c[\"cmd\"], timeout)",
               "new": "            exit_code, output = execute(tree, c[\"cmd\"])"
-            },
-            "evidence": "method: mutation fast path. The case injects an execute that records the (tree, command, timeout) triple; with the timeout argument dropped, the three-argument fake raises TypeError and the case fails; passes at head. Differential alone is weak (run() is identical at base). Stale citation line 72 is a hint only; run is defined at line 271 at head."
+            }
           }
         ],
         "acknowledgement": {
@@ -1623,7 +1623,7 @@
             {
               "id": "c1",
               "path": "tests/sofa/test_check_post_kill_drain.py",
-              "excerpt": "\"expect\": \"exit-zero\"}], timeout=1.0)"
+              "excerpt": "report = checks.run(tree, [{\"name\": \"escapee\","
             },
             {
               "id": "c2",
@@ -1633,12 +1633,12 @@
             {
               "id": "c3",
               "path": "tests/sofa/test_checks.py",
-              "excerpt": "def test_a_filtered_or_empty_suite_is_not_a_pass(self):"
+              "excerpt": "self.assertFalse(run(\".\", COMMANDS, execute=execute)[\"passed\"])"
             },
             {
               "id": "c4",
               "path": "tests/sofa/test_criterion_checks.py",
-              "excerpt": "def test_timeout_and_oserror_are_not_run(self):"
+              "excerpt": "self.assertTrue(\"timeout\" in reason or \"timed out\" in reason)"
             },
             {
               "id": "c5",
@@ -1648,12 +1648,12 @@
             {
               "id": "c6",
               "path": "src/sofa/checks.py",
-              "excerpt": "def _read_bounded(stream, grace):"
+              "excerpt": "chunks: list[bytes] = []"
             },
             {
               "id": "c7",
               "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests"
             },
             {
               "id": "c8",
@@ -1671,7 +1671,7 @@
           {
             "id": "c1",
             "path": "tests/sofa/test_check_post_kill_drain.py",
-            "excerpt": "\"expect\": \"exit-zero\"}], timeout=1.0)"
+            "excerpt": "report = checks.run(tree, [{\"name\": \"escapee\","
           },
           {
             "id": "c2",
@@ -1681,12 +1681,12 @@
           {
             "id": "c3",
             "path": "tests/sofa/test_checks.py",
-            "excerpt": "def test_a_filtered_or_empty_suite_is_not_a_pass(self):"
+            "excerpt": "self.assertFalse(run(\".\", COMMANDS, execute=execute)[\"passed\"])"
           },
           {
             "id": "c4",
             "path": "tests/sofa/test_criterion_checks.py",
-            "excerpt": "def test_timeout_and_oserror_are_not_run(self):"
+            "excerpt": "self.assertTrue(\"timeout\" in reason or \"timed out\" in reason)"
           },
           {
             "id": "c5",
@@ -1696,12 +1696,12 @@
           {
             "id": "c6",
             "path": "src/sofa/checks.py",
-            "excerpt": "def _read_bounded(stream, grace):"
+            "excerpt": "chunks: list[bytes] = []"
           },
           {
             "id": "c7",
             "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests"
           },
           {
             "id": "c8",
@@ -1927,8 +1927,7 @@
         ],
         "referee_questions": [
           "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_run_returns_bounded_past_timeout_and_records_124 (tests.sofa.test_check_post_kill_drain.postkilldraintests.test_run_returns_bounded_past_timeout_and_records_124) | assertionerror: 1 != 124 | failed (failures=1)"
-        ],
-        "last_correction": "guard proof failed: c6 (tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check, src/sofa/checks.py): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken; mutation fast path: the guard stayed green under the mutation"
+        ]
       },
       "remediation": {
         "actions": [

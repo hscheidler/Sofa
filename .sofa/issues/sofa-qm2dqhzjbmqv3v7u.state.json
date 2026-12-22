@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-qm2dqhzjbmqv3v7u",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:13:15Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "57bcd540df1f639980589db71ffd7f306281a83262523a23f05f9edefa34fb4b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge.Handler.do_POST",
+        "finding_key": "gateway-bridge-state-and-request-path"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge.Handler.do_POST",
+        "finding_key": "gateway-bridge-state-and-request-path",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "A provider error or failure after response start is represented by unconstrained shared-dict keys rather than an explicit request outcome, so callers and tests cannot distinguish validation, streaming, and completion failures reliably.",
+        "expected": "A request object owns used/charged/error/response_started transitions; validation, streaming, provider delegation, and response framing are separable units with explicit outcomes.",
+        "evidence": "`do_POST` performs turn-reuse refusal, body/alias validation, tool-stripping message sanitization, SSE heartbeat thread setup, `_completion` delegation, OpenAI/SSE response framing, and error capture into `state['error']`; `bridge` shares `state = {'used': False, 'charged': False, 'error': None}` across nested scopes, and `self.response_started` is informal per-request state.",
+        "sensor": "Add focused bridge tests for reused turn, invalid body, streaming success, and provider error after headers; assert the request-state transitions and error type without driving the full provider loop.",
+        "suggested_change": "Extract a per-request state object and split `do_POST` into validation, streaming setup, completion delegation, and response framing functions; have `bridge` propagate an explicit outcome rather than a shared error key.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge.Handler.do_POST",
+        "expected": "A request object owns used/charged/error/response_started transitions; validation, streaming, provider delegation, and response framing are separable units with explicit outcomes.",
+        "observed": "A provider error or failure after response start is represented by unconstrained shared-dict keys rather than an explicit request outcome, so callers and tests cannot distinguish validation, streaming, and completion failures reliably.",
+        "command": "Add focused bridge tests for reused turn, invalid body, streaming success, and provider error after headers; assert the request-state transitions and error type without driving the full provider loop.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The bridge request path mixes validation, streaming, provider delegation, response framing, and mutable lifecycle state, making failure modes hard to classify and test."
+      }
+    }
+  },
+  "master_sha256": "98cbfac01ec9c89506274d122e4fb6bf0c179101e2639d531ba19ea0df35138e"
+}

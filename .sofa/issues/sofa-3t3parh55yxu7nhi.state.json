@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-3t3parh55yxu7nhi",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:17:30Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "58da6b57eaabb9ace6cb41fef561bdead7b4ea6c2a7b43396a19af602b7a1058"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:module",
+        "finding_key": "gateway-module-big-ball-of-mud"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:module",
+        "finding_key": "gateway-module-big-ball-of-mud",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "At least five unrelated reasons to edit one module: HTTP framing, provider transport, spend policy, context accounting, schema validation, and telemetry.",
+        "expected": "Modules with one change driver each: gateway_bridge (HTTP/SSE), gateway_client (LiteLLM transport), gateway_budget (free-tier policy), gateway_context (compaction/accounting), gateway_schema (final-answer validation), and gateway_telemetry (Langfuse).",
+        "evidence": "The module hosts bridge/Handler/Server/SSE heartbeat, LiteLLM.health/.infer and spend-DB reconciliation, next_utc_midnight/daily_budget_reset/daily_budget_reason/reset_in_reason, research_margin/research_reserve/compact_research/_drop_oldest_blurb_line/_shrink_latest_round/token_estimate, _shape/answer_problem/TOOL_MARKUP, and Langfuse.publish across roughly 27 top-level definitions.",
+        "sensor": "Add a structural guard test asserting bridge server and Langfuse live outside sofa.gateway; run python -m unittest discover -s tests/sofa -p 'test_gateway_*.py'.",
+        "suggested_change": "Extract the bridge server, LiteLLM client, budget policy, research-context compaction, final-answer validation, and telemetry into sibling modules; keep gateway.py as the bridge-facing facade.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py",
+          "tests/sofa/test_gateway_local_json.py",
+          "tests/sofa/test_gateway_optimizer.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:module",
+        "expected": "Modules with one change driver each: gateway_bridge (HTTP/SSE), gateway_client (LiteLLM transport), gateway_budget (free-tier policy), gateway_context (compaction/accounting), gateway_schema (final-answer validation), and gateway_telemetry (Langfuse).",
+        "observed": "At least five unrelated reasons to edit one module: HTTP framing, provider transport, spend policy, context accounting, schema validation, and telemetry.",
+        "command": "Add a structural guard test asserting bridge server and Langfuse live outside sofa.gateway; run python -m unittest discover -s tests/sofa -p 'test_gateway_*.py'.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The module docstring scopes gateway.py to the trusted side of a one-turn bridge, but the file also owns the bridge HTTP/SSE server, LiteLLM transport and spend reconciliation, free-tier budget policy, research-context compaction, final-answer schema checking, and Langfuse publishing. A budget-window change and a streaming-envelope change currently collide in one file."
+      }
+    }
+  },
+  "master_sha256": "ee5d555e05ebbe43691caf76cc04a14716685f8488ce8a35bbe809d641b4081c"
+}

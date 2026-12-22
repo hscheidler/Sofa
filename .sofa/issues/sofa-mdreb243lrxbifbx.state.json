@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-mdreb243lrxbifbx",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a1871dfdbee17bacbe4bafd8",
+    "expires": 1797984920.6512017
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T07:43:02Z",
+  "updated": "2026-12-22T23:17:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-dxuazeszwpxcgtfh": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS and VerifyRecords cases\nObserved: The same test body asserts opposite expected results based on the implementation signature, so it can pass while the wrong contract ships.\nExpected: Test the current documented contract unconditionally, or split pre/post-change tests and fail if the records parameter is absent where required.\nEvidence: `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters`; then `if ACCEPTS_RECORDS: self.assertFalse(check_verification(..., records=records))` / `else: self.assertTrue(check_verification(out, {\"c1\"}))`.\nSuggested change: Make the records cases unconditional for the current contract and keep any version compatibility in a separate, explicitly skipped test.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Remove records from check_verification's signature in a scratch copy and run the file; the case should fail or be explicitly skipped, not flip to assertTrue.\nAffected paths: tests/sofa/test_delivery_records.py, src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ntests/sofa/test_delivery_records.py computes ACCEPTS_RECORDS at import and branches each records case so expected polarity flips with the shipped signature. A missing records parameter makes the test assert True where it asserts False when present; a red run does not identify which contract is violated.\nFinding key: accepts-records-conditional"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 in /source: tests/sofa/test_delivery_records.py defines ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters (line 23) and four VerifyRecords cases branch on it \u2014 test_pass_contradicted_by_nonzero_exit and test_unverifiable_on_executed_record_is_not_pass flip assertFalse->assertTrue/assertFalse, test_records_argument_is_optional skips the records=None assert, test_pass_on_executed_zero_exit_and_not_run flips to two-arg assertTrue. src/sofa/delivery.py:check_verification(output, defined, records=None) already ships the parameter (line 315) and every caller passes it: src/sofa/delivery.py:983 check_verification(out, defined, records=records), src/sofa/implement.py:2794 same, plus delivery.py:980 criterion_records=records. So the capability flag is stale pre-change scaffolding; the else branches are dead and a records regression would invert instead of failing. Change is test-structure only, behavior unchanged: refactoring. Not defect (no shipped behavior wrong), not ktlo (records is an internal sofa API, no external contract cited). Reporter's claim reproduced from source, not from a run; unknown: whether any downstream branch/test still depends on the two-arg pre-change surface (no such caller found in src/sofa/*.py).",
+      "step_runs": [
+        "bfbcccceb7504e809093f2a29d8fd1ba"
+      ],
+      "last_step_run": "59ba3669754845e097adcd9e7e8822e5",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "13ef210a3aefd63063ec289140c0aa083cecad7ac8cc26878ac98a916226e46e"

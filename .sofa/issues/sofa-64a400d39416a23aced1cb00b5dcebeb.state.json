@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-64a400d39416a23aced1cb00b5dcebeb",
-  "rev": 19,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 24,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "98ecdae1f6d21a08d023f326",
+    "expires": 1797984975.6210878
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-64a400d39416a23aced1cb00b5dcebeb",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-verify-quality",
+    "sofa:deferred:implement.verify-quality:1"
   ],
-  "updated": "2026-12-22T23:02:35Z",
+  "updated": "2026-12-22T23:16:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +64,7 @@
       "touchpoints": [
         "src/sofa/delivery.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "verify-quality",
       "released_by": "6f8132aaf6e5473dbdc81f9e848cb60a",
       "approval_required": false,
       "impl": {
@@ -2974,10 +2979,45 @@
               "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
             }
           ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Bound guard checks for c1 executed. tests/sofa/test_delivery_transition_atomicity.py TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses + test_apply_scope_expansion_does_not_alias_impl_dict: mutation proofs 'pass' at head 99a5d2af, detail 'the guard case failed under the mutation' \u2014 deepcopy\u2192live-alias mutation and impl-copy\u2192in-place mutation each fail their own case, so both guards are sensors. tests/sofa/test_delivery_transition_publish.py TransitionPublish both cases in inventory at head: persist called once with fully applied state (round=1, route=implementation, history step=implement, next_step=implement); refusal propagates. Full suite at head: unit-tests exit 0, 2644/2644 unfiltered (baseline 2640/2640; delta +4 = the four new guard cases, none removed); lint + mypy exit 0, no diagnostics vs baseline. Diff read: src/sofa/delivery.py Delivery.correct deep-copies live metadata, publish() shows persist the applied copy, restores in finally, adopts into live only after success; apply_scope_expansion assigns m['impl'] a fresh dict instead of aliasing the caller's impl. Criterion record c1 status not-run (check field is prose, no command, reason 'human must confirm it'); a not-run record contradicts nothing, and the bound guard cases plus green full suite supply the executed evidence. Diff contains only src/sofa/delivery.py plus two new test files \u2014 no existing acceptance test edited, deleted, or weakened."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. One criterion; all executed evidence supplied in inputs; no re-derivation needed.",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "Effort went to reconciling the not-run criterion record against the executed guard proofs; rest was direct read of diff and counts.",
+            "friction": "c1 check field is prose so record is not-run with reason 'human must confirm'; criterion truth actually lives in the guard channel; two evidence channels had to be joined by hand.",
+            "cheaper": "unsure",
+            "notes": "criterion_staleness notes empty; no flag flips. Changed files: src/sofa/delivery.py + two new guard test files only; scope beyond that belongs to review."
+          },
+          "handover": {
+            "done": "Task sofa-64a400d39416a23aced1cb00b5dcebeb verified: integrity sensors-intact, criterion c1 pass. Change: src/sofa/delivery.py copy-and-commit boundary in Delivery.correct and apply_scope_expansion; new guards tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py.",
+            "remains": "Runner reads this verdict: all criteria pass and nothing is contradicted (c1 record not-run, no executed nonzero exit), so advance to verify-quality; no rework round needed.",
+            "next": "Runner: continue advance() from verify-done with d['verification'] bound to head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29.",
+            "decided": "c1 scored pass despite its not-run record: the guards bound to c1 were executed \u2014 both mutation proofs 'pass' (case failed under mutation) and all four guard cases green in the unfiltered suite 2644/2644 vs baseline 2640/2640. Rejected unverifiable: executed guard evidence exists, so unverifiable would park a decidable task for a person.",
+            "invariants": "No existing acceptance test edited or deleted. Full unfiltered suite command pinned: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Guard cases must stay registered in the inventory at the verified head.",
+            "verified": "From supplied records only (no shell): diff read in full; guard_proofs show 'pass' with detail 'the guard case failed under the mutation' at head 99a5d2af; head checks exit 0 (lint, mypy, unit 2644/2644) vs baseline 2640/2640; the four new cases present in test_inventory at 99a5d2af.",
+            "assumed": "Mutation proofs and suite ran against this diff as the records state (head labels match 99a5d2af); not re-executed here."
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-64a400d39416a23aced1cb00b5dcebeb",
+            "notes": [],
+            "checked": 2,
+            "skipped": []
+          }
         }
       }
     }
   },
   "acceptance_criteria": "Inject a store whose persist() raises and assert the task dict is unchanged after Delivery.correct/apply_scope_expansion (mirroring the RecordingStore in tests/sofa/test_delivery.py); a partial mutation surfaces as a diff on the task metadata. -> State changes are applied to a working copy and published by a single guarded persist, so the task either holds the old state or the fully applied new one. (observed: Persisted task state is edited by direct key assignment on shared dicts at several call sites, with no copy-and-commit boundary.)",
-  "master_sha256": "a037ee5db5167c3bc786ab2cf1e1474f9b6479a1ef9c0ccccff4a2439670f0c0"
+  "master_sha256": "a037ee5db5167c3bc786ab2cf1e1474f9b6479a1ef9c0ccccff4a2439670f0c0",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }
