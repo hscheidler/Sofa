@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-4hrtfc3qvvpcuri6",
-  "rev": 7,
+  "rev": 9,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b0e2b36bc62e3ef313ce6cb3",
+    "expires": 1797987359.2519734
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-22T23:02:35Z",
+  "updated": "2026-12-22T23:57:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,11 +71,45 @@
       "disposition": "assessed",
       "evidence": "Verified in /source at revision f80fa52: src/sofa/delivery.py Delivery.model builds pin inline (\"pin = dict(delivery=True, step=step, item=task[\\\"id\\\"]...\"), then key = digest(pin), then admits [dict(pin, delivery_key=key, recovery_event=..., claim_actor=...)]. Comment near the admit states \"claim_actor rides the actually-submitted copy (below) and must stay out of digest(pin): delivery_key must remain byte-identical or the replay lookup above stops matching stored\" runs. digest() is a module-level helper (src/sofa/delivery.py:118). Test tests/sofa/test_delivery_pin_actor.py confirms the reporter's quote: uses Delivery.__new__ + _RefusingGateway, then key_input = {k: v for k, v in candidate.items() if k not in (\"delivery_key\", \"recovery_event\", \"claim_actor\")} and assertEqual(candidate[\"delivery_key\"], digest(key_input)). Reporter's observation matches source: no named function exposes pin->delivery_key; only the pin-actor test reconstructs it. Request is structural extraction preserving behavior (byte-identical delivery_key), hence refactoring, not defect or enhancement. Remaining unknown: no repo-wide grep run for other consumers of the digest-input shape; the named test is the only cited consumer. Not run: any test execution.",
       "step_runs": [
-        "485f8d265a2a4f2eaeb2a88244a920fa"
+        "485f8d265a2a4f2eaeb2a88244a920fa",
+        "288003e2cfa348289dfa00eb4aa03c88"
       ],
-      "last_step_run": "02d65c18405c4406a1a27fda345adfc6",
-      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "dedupe"
+      "last_step_run": "e455362542b9416297b5e09f1c06d896",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched 8 candidates via search_issues for delivery_key/pin/digest/exposed function. Item: pin and delivery_key built inline in src/sofa/delivery.py Delivery.model (pin dict at ~602, key=digest(pin) ~606); tests/sofa/test_delivery_pin_actor.py reconstructs key_input by excluding delivery_key/recovery_event/claim_actor. sofa-j3n3kiqv6ji7kcwx concerns unversioned mutable replay identity/migration, not exposing key construction API. sofa-kg6l5hs62e2o5ilo concerns unindexed json_extract replay lookup and per-instance DDL. sofa-oe2qy5fwxkry27a4 concerns Delivery construction via __new__/hand-wired collaborators. None fixes same issue: extracting a named pin(task, bundle, route, version)->(pin, delivery_key) function and rewiring the test. No matching open or recently closed duplicate found. Did not run tests; source inspection confirms only Delivery.model computes digest(pin).",
+        "compared": [
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-7z2igerxz53cautg",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-oe2qy5fwxkry27a4",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-rf4omlr6enbovo6f",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-vgozuz7mkjk4lwow",
+          "sofa-xb2in3rchjnu6t42"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery.model (pin digest / delivery_key)",
+          "sensor": "New test: build the pin inputs for a task, call the exposed key function, assert it equals the delivery_key on the dict Delivery.model admits; mutation adding a new task field to the digest changes the key and fails. Grep for the subtraction idiom: grep -rn 'claim_actor\")\\|recovery_event\"' tests/sofa.",
+          "expected": "A named function produces the pin and its delivery_key from the task and route inputs, Delivery.model calls it, and a consumer/test calls the same function instead of guessing the excluded fields.",
+          "observed": "The only way for a consumer to check the key contract is to intercept the ledger admission and subtract field names by hand; nothing declares which fields feed the key.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Delivery.model builds a pin, digests it into delivery_key and admits it through the ledger. Consumers that need to reason about replay/idempotency (the pin-actor sensor is the only visible one) cannot call anything that produces the key: they reconstruct the digest input by dropping the keys that are added after hashing (delivery_key, recovery_event, claim_actor) and compare digests. That is an undocumented assumption about ordering inside a method, and it silently breaks the moment another key is added before or after the digest."
+        }
+      }
     }
   },
   "master_sha256": "96dc21e9b748f71a06c9b544187a729967bb257f589069db4484752cb8a25237",

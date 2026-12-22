@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-pkrwpljkvhy2r5u3",
-  "rev": 4,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "67dee8ffda456d4fd11fc6e7",
+    "expires": 1797987351.541994
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect",
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-22T23:02:40Z",
+  "updated": "2026-12-22T23:57:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,12 +71,63 @@
       "disposition": "assessed",
       "evidence": "Verified at /source. src/sofa/delivery.py: DELIVERY_CONTRACTS (dict step->contract text) starts ~line 25; freeze_delivery (~122) iterates DELIVERY_CONTRACTS and picks process inline: `(\"validate-and-merge\" if step in (\"adversarial-review\",\"merge-conflict\",\"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\")`; _advance (~787) reads `step, d = m[\"next_step\"], m[\"delivery\"]` from task['metadata']['sofa'] and branches on `step ==` literals (grep -c 'step ==' delivery.py = 11); claim (~553) hardcodes `need(m[\"delivery\"][\"route\"] == \"rework\" and m[\"next_step\"] == \"implement\")` and sets m[\"next_step\"] = \"related-tasks\"; several call sites return `self.store.issue(iid)[\"metadata\"][\"sofa\"][\"next_step\"]` raw. tests/sofa/delivery_conformance.py drives by literal names (advance(\"related-tasks\", ...), advance(\"protect-tests\", ...), advance(\"implement\", ...), advance(\"verify-done\"/\"verify-quality\"/\"review-prepare\"/\"adversarial-review\"/\"check-build\"/\"merge\")) and asserts via def meta() at line 117; tests/sofa/test_delivery_records_guards.py slices _advance source text by markers with _branch('step == \"check-build\"', 'step == \"verify-done\"') and _branch('step == \"verify-done\"', 'step == \"verify-quality\"'). So reporter's observations confirmed: step vocabulary and metadata dict shape are duplicated in source and tests; no accessor for current/next step or delivery state. Requested change adds table + typed state accessor with behavior preserved -> refactoring, not defect (no observed contract break). Constraint found by me: table-izing _advance dispatch would break the two source-slicing _branch tests, so they must be reworked in the same change; item already lists that path. Unknown: full step count/successor order (not enumerated) and whether other consumers outside these two test files read metadata['sofa']['delivery'] (not grepped repo-wide). No missing check changes the route, so no clarification question.",
       "step_runs": [
-        "02662956732d4383b7da13c6b40fa559"
+        "02662956732d4383b7da13c6b40fa559",
+        "d15e6e28291f4bb5b73c513fbf8680fa"
       ],
-      "last_step_run": "31444d5aac6c401eb23326493c44765c",
-      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "dedupe"
+      "last_step_run": "9c0e2ccb60bc4365b55ffe856fcdd773",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Checked 10 candidates (runner-supplied + issue search; 2592000s pool window; searches: 'delivery state accessor current_step delivery_state state_of metadata delivery', 'step table DELIVERY_CONTRACTS _advance freeze_delivery vocabulary', 'typed delivery state state_of open findings criterion records', 'delivery_conformance meta() subscript next_step'). Closest sofa-cpzmcmozfre2wsbj: same step-table half, but scope spans implement.py validate_model_output, Worker.route, promote.Promoter.validate; no Delivery typed state accessor, no consumer-test sensor. sofa-hwd4pfkibapwh32r: split _advance only. sofa-5o6ddcfgquns6fn5 and sofa-l23gyitstdwc2ase: docs only. sofa-7fzbvqlzplcj63lz, sofa-fprj3wd5b2grnt4b, sofa-jeaoljkzikwy2jba, sofa-4hrtfc3qvvpcuri6: atomic commit, renames, test size, pin digest \u2014 different fixes. Confirmed at /source: src/sofa/delivery.py has no state_of/current_step/delivery_state; Delivery.claim checks m[\"delivery\"][\"route\"]=='rework' and m[\"next_step\"]=='implement' at 576; freeze_delivery re-spells names at 122-131; _advance reads step,d=m[\"next_step\"],m[\"delivery\"] at 798; tests/sofa/delivery_conformance.py meta() subscripts metadata['sofa'] at 117; tests/sofa/test_delivery_records_guards.py _branch slices 'step == \"check-build\"' to 'step == \"verify-done\"'. Step table and state accessor distinct fixes; related to cpzm, not duplicate. Unknowns: full step list not enumerated; repo-wide uses of metadata['sofa']['delivery'] not grepped.",
+        "compared": [
+          "sofa-046be80a15a655c0f199e1cf2b883f9b",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-2anmvpmxlwralm43",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-5o6ddcfgquns6fn5",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "sofa-c2syapaalam3r53s",
+          "sofa-cpzmcmozfre2wsbj",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2",
+          "sofa-fprj3wd5b2grnt4b",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-klrwp3yjxbluhv6j",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-lhh4dlwjftggnpmp",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-nhnzsa3tucem5fgt",
+          "sofa-pjlrml4lp6qtngvc",
+          "sofa-qhltwxwbnkh5zwey",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-txkiql4ft5ygkfox",
+          "sofa-uzrkkg2chqtxn7h4"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery._advance / Delivery.claim",
+          "sensor": "New/reworked tests: drive a delivery using only accessor calls (worker.current_step(iid) / worker.delivery_state(iid)) with no literal step string and no ['delivery'] subscript; mutation test renames a step in the table and the consumer test still passes because it never spells the name.",
+          "expected": "Delivery exposes a typed view of one delivery (current step, next step, round, open findings, stored evidence) and a single step table that _advance, freeze_delivery and the contracts read, so consumers ask for state instead of decoding metadata.",
+          "observed": "Consumers can only learn the workflow by copying its string constants and the shape of a private dict; the source itself is the interface.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The step vocabulary lives in several places inside delivery (DELIVERY_CONTRACTS, the if/elif chain in _advance, the conditional in freeze_delivery) and the delivery state lives in task['metadata']['sofa']['delivery'] with string keys. A consumer that wants to advance a task or inspect where it is must already know the ordered step names and the dict layout; there is no query saying 'what step is next' or 'what does this delivery currently hold'. Every consumer therefore duplicates the vocabulary, and a step rename or reordering breaks them silently."
+        }
+      }
     }
   },
-  "master_sha256": "145f35d3e5596133efeca8ca8b85a880bdf8cbdca3f7437a7528ec819d79a160"
+  "master_sha256": "145f35d3e5596133efeca8ca8b85a880bdf8cbdca3f7437a7528ec819d79a160",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }
