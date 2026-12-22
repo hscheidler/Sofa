@@ -130,7 +130,8 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
 - **Sidebar agent (shipped in M3 as Assistant):** the sidebar is a browser frontend for an
   OpenCode session managed by the server-side bridge in `src/sofa/dashboard_agent.py`, outside the
   read-only handler. `OpenCodeRunner` tracks the managed OpenCode CLI child, reuses one session
-  id, and takes its default model route from the registry's `assistant` pool
+  id until the operator resets it, enables OpenCode's automatic compaction
+  (`compaction: {"auto": True}`), and takes its default model route from the registry's `assistant` pool
   (`openrouter/deepseek/deepseek-v4.1-flash-1214`, declared by `assistant_pool` in
   `config/models/models.yaml` and resolved through `model_pools.resolve`); the provider is injected
   into OpenCode from the operator gateway env file or environment key. The assistant has full
@@ -147,8 +148,11 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   secret-like keys are dropped), assistant messages stream over Server-Sent Events at
   `/api/agent/events`, and the agent may propose a control action only as a pending card. A
   delegated write runs only through `/api/agent/confirm` after explicit operator confirmation.
-  The bridge keeps model credentials and session state server-side and sends no credentials to
-  the browser. The panel is always present in the layout (no top-bar toggle button).
+  `POST /api/agent/reset` (the panel's New session button) stops any in-flight turn, clears the
+  conversation/proposals/context, and starts a fresh OpenCode session id; `reset` SSE updates
+  other open panels. The bridge keeps model credentials and session state server-side and sends
+  no credentials to the browser. The panel is always present in the layout (no top-bar toggle
+  button).
 - **Data storage:** the existing work-item store and read-only SQLite ledger. No new database,
   queue, search index or table is added; settlement records the provider-reported request cost in
   an additive nullable `requests.reported_cost` column (older ledgers are migrated with an
@@ -212,7 +216,7 @@ routes remain read-only; control actions delegate to existing entry points.
 | `/assets/<name>` | `GET` local static asset from the fixed allow-list (`dashboard.css`, `dashboard.js`, `chart.umd.min.js`) | `src/sofa/assets/` via confined lookup in `src/sofa/dashboard.py` | shipped M3 |
 | `/api/agent/state` | `GET` JSON: sidebar messages, proposals, context and busy/closed state | `DashboardAgent` in `src/sofa/dashboard_agent.py` | shipped M3 |
 | `/api/agent/events` | `GET` Server-Sent Events: sidebar state, message, proposal, context and status events | `DashboardAgent` SSE stream in `src/sofa/dashboard_agent.py` | shipped M3 |
-| `/api/agent/context`, `/api/agent/message`, `/api/agent/confirm` | `POST` JSON with the control token: allow-listed page context update, operator message, or explicit proposal confirmation/rejection | `DashboardAgent` in `src/sofa/dashboard_agent.py`; confirmed proposals delegate through `ControlSurface` | shipped M3 |
+| `/api/agent/context`, `/api/agent/message`, `/api/agent/confirm`, `/api/agent/reset` | `POST` JSON with the control token: allow-listed page context update, operator message, explicit proposal confirmation/rejection, or fresh-session reset that clears the conversation | `DashboardAgent` in `src/sofa/dashboard_agent.py`; confirmed proposals delegate through `ControlSurface` | shipped M3 |
 
 **Freshness rule (implemented for M1):** each page and API request rebuilds the snapshot from the
 store, controller and ledger instead of serving one captured launch-time mapping. `serve` and
@@ -456,6 +460,8 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   assistant has full workspace access through the OpenCode tools (`read`/`write`/`edit`/`bash`/
   `glob`/`grep`/`list` and the rest), so it can inspect the repository and carry out coding,
   testing and git work directly, while dashboard control actions still use confirmation cards.
+  OpenCode automatic compaction bounds a long-running session using OpenCode's own mechanism;
+  the New session button resets the conversation and starts a fresh OpenCode session id.
   OpenCode error events surface their actual message. It is named Assistant rather than Copilot to
   avoid trademark confusion.
 

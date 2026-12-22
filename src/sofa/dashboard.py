@@ -2563,7 +2563,9 @@ def _render_agent_panel() -> list[str]:
         '<aside id="agent-panel" class="agent-panel" aria-label="Sofa Assistant sidebar">',
         '<div class="agent-head"><div class="brand-mark">AI</div>'
         '<div><h2>Sofa Assistant</h2><div class="card-sub">OpenCode sidebar bridge</div></div>'
-        '<span class="agent-status" id="agent-status"></span></div>',
+        '<span class="agent-status" id="agent-status"></span>'
+        '<button id="agent-reset" type="button" class="small ghost agent-reset" '
+        'title="Clear this conversation and start a fresh OpenCode session">New session</button></div>',
         '<div id="agent-context" class="agent-context">Syncing page context…</div>',
         '<div id="agent-messages" class="agent-messages">'
         '<div class="agent-empty">Ask about the current page, findings, budgets or next steps. '
@@ -2707,7 +2709,8 @@ ASSET_FILES = {
     "dashboard.js": "application/javascript; charset=utf-8",
     "dashboard.css": "text/css; charset=utf-8",
 }
-AGENT_PATHS = frozenset({"/api/agent/context", "/api/agent/message", "/api/agent/confirm"})
+AGENT_PATHS = frozenset({"/api/agent/context", "/api/agent/message", "/api/agent/confirm",
+                         "/api/agent/reset"})
 
 
 def _asset_path(name: str) -> Path | None:
@@ -3044,6 +3047,9 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
             elif path == "/api/agent/message":
                 data = agent.send(payload.get("text"))
                 self._json(200, data)
+            elif path == "/api/agent/reset":
+                data = agent.reset()
+                self._json(200, {"ok": True, "state": data})
             else:
                 confirm_raw = payload.get("confirm", True)
                 data = agent.confirm(str(payload.get("id") or ""), confirm_raw is not False)

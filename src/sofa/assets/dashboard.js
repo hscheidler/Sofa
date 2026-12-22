@@ -198,10 +198,12 @@
     const input = document.getElementById("agent-input");
     const contextLine = document.getElementById("agent-context");
     const statusLine = document.getElementById("agent-status");
+    const resetButton = document.getElementById("agent-reset");
     const seenMessages = new Set();
     const seenProposals = {};
     const timezone = currentTimezone();
     let currentModel = "Assistant";
+    let currentSession = null;
 
     function setStatus(text) {
       if (statusLine) statusLine.textContent = text;
@@ -213,6 +215,17 @@
 
     function scrollMessages() {
       if (messages) messages.scrollTop = messages.scrollHeight;
+    }
+
+    function clearConversation() {
+      seenMessages.clear();
+      Object.keys(seenProposals).forEach((key) => delete seenProposals[key]);
+      if (!messages) return;
+      messages.innerHTML = "";
+      const empty = document.createElement("div");
+      empty.className = "agent-empty";
+      empty.textContent = "Started a fresh session. Ask about the current page, findings, budgets or next steps.";
+      messages.appendChild(empty);
     }
 
     function appendMessage(message) {
@@ -298,11 +311,25 @@
 
     function renderState(state) {
       if (!state) return;
+      if (state.session) {
+        if (currentSession && state.session !== currentSession) clearConversation();
+        currentSession = state.session;
+      }
       if (state.model) setModel(state.model);
       (state.messages || []).forEach(appendMessage);
       (state.proposals || []).forEach(appendProposal);
       if (state.context) renderContext(state.context);
       panel.classList.toggle("offline", state.running === false);
+    }
+
+    function renderReset(state) {
+      clearConversation();
+      if (state) {
+        if (state.session) currentSession = state.session;
+        if (state.model) setModel(state.model);
+        panel.classList.toggle("offline", state.running === false);
+        if (state.context) renderContext(state.context);
+      }
     }
 
     function renderContext(context) {
@@ -361,7 +388,7 @@
       source.onerror = () => {
         panel.classList.add("offline");
       };
-      ["message", "proposal", "context", "status"].forEach((kind) => {
+      ["message", "proposal", "context", "status", "reset"].forEach((kind) => {
         source.addEventListener(kind, (event) => {
           let data = null;
           try { data = JSON.parse(event.data); } catch (err) { data = null; }
@@ -371,6 +398,7 @@
             seenProposals[data.id] = seenProposals[data.id] || null;
             appendProposal(data);
           } else if (kind === "context") renderContext(data);
+          else if (kind === "reset") renderReset(data);
           else if (kind === "status") {
             if (data.model) setModel(data.model);
             panel.classList.toggle("offline", data.running === false);
@@ -402,6 +430,22 @@
         if (event.key === "Enter" && !event.shiftKey) {
           event.preventDefault();
           form.dispatchEvent(new Event("submit", {cancelable: true, bubbles: true}));
+        }
+      });
+    }
+
+    if (resetButton) {
+      resetButton.addEventListener("click", async () => {
+        if (!window.confirm("Start a fresh Sofa Assistant session and clear this conversation?")) return;
+        resetButton.disabled = true;
+        try {
+          const data = await postJson("/api/agent/reset", {});
+          renderReset(data.state || data);
+          await syncContext();
+        } catch (err) {
+          appendMessage({role: "assistant", text: err.message || "Session reset failed", error: true});
+        } finally {
+          resetButton.disabled = false;
         }
       });
     }

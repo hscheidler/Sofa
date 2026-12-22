@@ -349,6 +349,7 @@ class M3HtmlTests(unittest.TestCase):
         self.assertIn('/assets/chart.umd.min.js', html)
         self.assertIn('/assets/dashboard.js', html)
         self.assertIn('id="agent-panel"', html)
+        self.assertIn('id="agent-reset"', html)
         self.assertIn('data-chart="spend-series"', html)
         self.assertIn('data-chart="provider-spend"', html)
         self.assertIn("Provider budget low", html)
@@ -511,6 +512,83 @@ class AgentTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(failing.state()["proposals"][0]["status"], "failed")
 
+    def test_reset_clears_conversation_and_switches_session(self):
+        class Runner:
+            def __init__(self):
+                self.session = "ses_dashboard"
+                self.stopped = 0
+
+            def __call__(self, prompt, context):
+                return {"reply": "Hello", "proposal": {"action": "pause",
+                                                       "payload": {"reason": "x"}}}
+
+            def reset_session(self, session=None):
+                self.stopped += 1
+                self.session = session or "ses_fallback"
+                return self.session
+
+        runner = Runner()
+        agent = DashboardAgent(runner=runner)
+        subscriber = agent.subscribe()
+        agent.update_context({"tab": "status"})
+        agent.send("hello")
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and not agent.state()["proposals"]:
+            time.sleep(0.01)
+        self.assertEqual(len(agent.state()["messages"]), 2)
+        old_session = agent.state()["session"]
+        state = agent.reset()
+        self.assertNotEqual(state["session"], old_session)
+        self.assertTrue(state["session"].startswith("ses_"))
+        self.assertEqual(state["messages"], [])
+        self.assertEqual(state["proposals"], [])
+        self.assertEqual(state["context"], {})
+        self.assertEqual(runner.stopped, 1)
+        self.assertEqual(runner.session, state["session"])
+        events = []
+        while not subscriber.empty():
+            events.append(subscriber.get_nowait())
+        self.assertTrue(any(event["type"] == "reset" for event in events))
+
+    def test_reset_discards_an_in_flight_reply(self):
+        entered = threading.Event()
+        release = threading.Event()
+
+        class Runner:
+            session = "ses_dashboard"
+
+            def __call__(self, prompt, context):
+                entered.set()
+                release.wait(2)
+                return "stale answer"
+
+            def reset_session(self, session=None):
+                self.session = session
+                return self.session
+
+        runner = Runner()
+        agent = DashboardAgent(runner=runner)
+        agent.send("slow question")
+        self.assertTrue(entered.wait(2))
+        state = agent.reset()
+        self.assertTrue(state["session"].startswith("ses_"))
+        self.assertFalse(state["busy"])
+        release.set()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and agent.state()["busy"]:
+            time.sleep(0.01)
+        self.assertEqual(agent.state()["session"], state["session"])
+        self.assertEqual(agent.state()["messages"], [])
+        self.assertEqual(agent.state()["proposals"], [])
+
+    def test_reset_button_and_script_hook(self):
+        html = dashboard._html(_snapshot(), "status", csrf_token="tok").decode("utf-8")
+        self.assertIn('id="agent-reset"', html)
+        script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
+                  / "dashboard.js").read_text(encoding="utf-8")
+        for needle in ("agent-reset", "/api/agent/reset", "renderReset", 'kind === "reset"'):
+            self.assertIn(needle, script)
+
     def test_opencode_runner_reports_missing_binary(self):
         with mock.patch("sofa.dashboard_agent.shutil.which", return_value=None):
             with self.assertRaisesRegex(RuntimeError, "not installed"):
@@ -559,6 +637,17 @@ class AgentTests(unittest.TestCase):
                 body=json.dumps({"id": proposal["id"], "confirm": True}).encode(), headers=headers)
             self.assertEqual(status, 200)
             self.assertEqual(control.calls, [("pause", "http")])
+            old_session = state["session"]
+            status, _headers, body = _request(
+                port, "POST", "/api/agent/reset", body=b"{}", headers=headers)
+            self.assertEqual(status, 200)
+            reset_state = json.loads(body)["state"]
+            self.assertNotEqual(reset_state["session"], old_session)
+            self.assertEqual(reset_state["messages"], [])
+            self.assertEqual(reset_state["proposals"], [])
+            status, _headers, body = _request(port, "GET", "/api/agent/state")
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body)["session"], reset_state["session"])
 
             conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
             try:
@@ -1214,8 +1303,13 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("deepseek/deepseek-v4.1-flash-1214", provider["models"])
         self.assertEqual(config["model"], "openrouter/deepseek/deepseek-v4.1-flash-1214")
         self.assertEqual(config["permission"], {"*": "allow"})
+        self.assertEqual(config["compaction"], {"auto": True})
         self.assertNotIn("free", runner.model)
         self.assertGreaterEqual(runner.timeout, 3600)
+        old_session = runner.session
+        new_session = runner.reset_session()
+        self.assertNotEqual(new_session, old_session)
+        self.assertEqual(runner.session, new_session)
         prompt = DashboardAgent(runner=OpenCodeRunner("/repo", model="opencode/demo"))._prompt("hi", {})
         self.assertIn("full access", prompt)
         self.assertIn("source code", prompt)
