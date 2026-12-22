@@ -26,6 +26,7 @@ class _Connection:
 class _Ledger:
     def __init__(self):
         self.db = sqlite3.connect(":memory:")
+        self.db.row_factory = sqlite3.Row
         self.db.execute(
             "CREATE TABLE deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,"
             "repo TEXT,state TEXT,evidence TEXT)"
@@ -46,7 +47,7 @@ def _inventory_xml(path, names):
 
 
 def _check_report(directory, revision, phase, names):
-    directory.mkdir()
+    directory.mkdir(parents=True)
     rows = []
     for name, command, _ in COMMANDS:
         row = {"name": name, "command": command, "revision": revision,
@@ -98,6 +99,7 @@ class AcceptReplayDeterminismTests(unittest.TestCase):
             verification = {
                 "run": "verify-run",
                 "integrity": "sensors-intact",
+                "head": head,
                 "criteria": [{"id": "c1", "verdict": "pass", "evidence": "ok"}],
             }
             task = {
@@ -161,7 +163,7 @@ class AcceptReplayDeterminismTests(unittest.TestCase):
 
             row = ledger.db.execute(
                 "SELECT state FROM deliveries WHERE item=?", (item,)).fetchone()
-            self.assertEqual(("accepted",), row)
+            self.assertEqual(("accepted",), tuple(row))
             count = ledger.db.execute("SELECT COUNT(*) FROM deliveries").fetchone()[0]
             self.assertEqual(1, count)
 
