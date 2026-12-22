@@ -446,12 +446,18 @@ def _default_model_call(repo):
         base = op.get("base")
         if not isinstance(alias, str) or not alias or not isinstance(base, str) or not base:
             raise SelfImprovementError("operator model binding names no usable model or gateway base")
+        messages = [{"role": "user", "content": prompt}]
         payload = {
             "model": alias,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages,
             "stream": False,
             "max_tokens": int(op.get("output") or 16384),
         }
+        from sofa import gateway_optimizer
+        extra_body = gateway_optimizer.request_extra_body(
+            alias, gateway_optimizer.current(repo), messages)
+        if extra_body is not None:
+            payload["extra_body"] = extra_body
         if op.get("json_mode"):
             payload["response_format"] = {"type": "json_object"}
         url = base.rstrip("/") + "/chat/completions"

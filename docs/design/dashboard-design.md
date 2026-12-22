@@ -336,7 +336,8 @@ and redirect `303` to the local previous page on success. A foreign or cross-sit
 | `decide` | `decide` in `src/sofa/decisions.py` — the operator `decide` entry point; the answer is the operator's own text |
 | `guidance` | `record_operator_guidance` in `src/sofa/decisions.py` — records steering guidance on the work item for delivery at the next step boundary |
 | `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
-| `set-budget` | `set_budget` in `src/diwan/__init__.py` — sets the project pool soft/hard budget from a positive USD amount, records a budget event, and clears a stale ledger `budget-exhausted` pause when the new hard limit covers settled spend; provider, unreconciled-request and operator pauses stay intact |
+| `set-budget` | `set_budget` in `src/diwan/__init__.py` - sets the project pool soft/hard budget from a positive USD amount, records a budget event, and clears a stale ledger `budget-exhausted` pause when the new hard limit covers settled spend; provider, unreconciled-request and operator pauses stay intact |
+| `set-gateway-optimizer` | `set_optimizer` in `src/sofa/gateway_optimizer.py` - persists `gateway_optimizer` (`speed` or `cost`) in the project's `.sofa/project.json` |
 
 The System Status controls expose only the lifecycle choices an operator needs: the Controller
 controls card lays two matching Start/Stop and Update sub-cards horizontally side by side with
@@ -430,7 +431,7 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
 - **Experiments (shipped read path):** checkpoint summaries over `experiment_report.summarize`
   showing measures, accepted merges, spend, unfinished/parked counts, quality cohorts and
   sample-size/run detail, with damaged checkpoints reported as error cards.
-- **Settings (shipped read-only):** paths/project table including the normalized git remote URL;
+- **Settings (shipped; ledger budget and gateway optimizer editable):** paths/project table including the normalized git remote URL; a `gateway optimizer` dropdown in Paths and project with `speed` (default) and `cost`, submitting `/api/control` `set-gateway-optimizer` to persist the project setting used for OpenRouter request routing;
   a dedicated Provider and pool budgets card with provider/pool, budget, current spend, remaining
   budget, remaining time and state columns for each registered provider and the Sofa ledger pool:
   the local `strata` provider is shown with an unlimited/unmetered budget, unlimited remaining

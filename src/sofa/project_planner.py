@@ -13,6 +13,7 @@ from urllib.error import HTTPError
 from .activity import activity, record
 from .gateway import (NotDispatched, daily_budget_reason, daily_budget_reset, json_body, local_json,
                       reported_usage_cost)
+from . import gateway_optimizer
 from diwan import Ledger, Refused, encode
 from .opencode import run_turn
 from .profile import ROOT, digest, load_profile, profile_name, resource
@@ -465,9 +466,10 @@ def structured_output_unsupported(exc):
 
 
 class StaticModel:
-    def __init__(self, op, log=None, *, schema=None, research=False):
+    def __init__(self, op, log=None, *, schema=None, research=False, repo=None):
         self.op = op
         self.log = log
+        self.repo = Path(repo) if repo is not None else None
         self.schema = schema
         self.research = research
         self.strata = False
@@ -506,6 +508,15 @@ class StaticModel:
                 if self.schema is not None else {"type": "json_object"})
         if max_output is not None:
             body["max_tokens"] = max_output
+        if self.repo is not None:
+            optimizer = gateway_optimizer.current(self.repo)
+        else:
+            configured = self.op.get("gateway_optimizer")
+            optimizer = (gateway_optimizer.normalize(configured) if configured is not None
+                         else gateway_optimizer.DEFAULT_OPTIMIZER)
+        extra_body = gateway_optimizer.request_extra_body(route["model"], optimizer, messages, tools)
+        if extra_body is not None:
+            body["extra_body"] = extra_body
         url = self.op["base"]+"/chat/completions"
         if self.log:
             prefix = len(self.previous_messages)
@@ -692,7 +703,7 @@ def plan(repo, private, log, path):
     bundle["final_answer_reserve_seconds"] = op.get("final_answer_reserve_seconds", 0)
     bundle["prompt"] += "\nUse the shortest answer that satisfies this step. Don't repeat the issue or omit required evidence."
     research = step in RESEARCH_STEPS
-    model = StaticModel(op, log, schema=answer_schema(bundle), research=research)
+    model = StaticModel(op, log, schema=answer_schema(bundle), research=research, repo=repo)
     serve_store = partial(serving, repo, os.environ)
     with serve_store() as store:
         dispatch(Ledger(ledger_path(repo)), store, LocalTraces(private), model, bundle,

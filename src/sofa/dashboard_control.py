@@ -143,6 +143,11 @@ class ControlSurface:
         return result if isinstance(result, dict) else {
             "soft_usd": float(amount), "hard_usd": float(amount)}
 
+    def set_gateway_optimizer(self, optimizer: Any, actor: str = "operator") -> dict[str, Any]:
+        """Persist the project's speed/cost gateway optimizer setting."""
+        from . import gateway_optimizer
+        return gateway_optimizer.set_optimizer(self.repo, optimizer)
+
     def start(self, reason: str) -> dict[str, Any]:
         self._controller_reason(reason)
         result = self._launch_controller()

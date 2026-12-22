@@ -1337,7 +1337,7 @@ class Worker:
             raise NotDispatched(reason) from exc
         if run is None:
             raise Refused("no budget for implementation step " + step)
-        gateway = StaticModel(dict(self.op, model=route["model"]), self.log)
+        gateway = StaticModel(dict(self.op, model=route["model"]), self.log, repo=self.repo)
         try:
             gateway.health(route)
         except Exception as exc:

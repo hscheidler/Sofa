@@ -78,7 +78,7 @@ LIST_TABS: dict[str, dict[str, Any]] = {
 FILTER_KEYS = ("status", "queue", "step", "type", "priority")
 CONTROL_PATH = "/api/control"
 CONTROL_ACTIONS = ("start", "stop", "update", "pause", "resume", "restart", "decide",
-                   "guidance", "retrospective", "set-budget")
+                   "guidance", "retrospective", "set-budget", "set-gateway-optimizer")
 CONTROL_TOKEN_HEADER = "X-Sofa-Control-Token"
 
 
@@ -2207,6 +2207,24 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
                          f'target="_blank" rel="noopener noreferrer">{_esc(text)}</a></td></tr>')
         else:
             lines.append(f"<tr><td>{_esc(key)}</td><td class=\"path\">{_esc(_text(value))}</td></tr>")
+    from . import gateway_optimizer
+    optimizer = gateway_optimizer.DEFAULT_OPTIMIZER
+    raw_optimizer = settings.get("gateway_optimizer")
+    if isinstance(raw_optimizer, str):
+        try:
+            optimizer = gateway_optimizer.normalize(raw_optimizer)
+        except ValueError:
+            optimizer = gateway_optimizer.DEFAULT_OPTIMIZER
+    options = "".join(
+        f'<option value="{_esc(value)}"{" selected" if value == optimizer else ""}>{_esc(value)}</option>'
+        for value in gateway_optimizer.OPTIMIZERS)
+    lines.append(
+        '<tr><td>gateway optimizer</td><td>'
+        '<form class="gateway-optimizer-form" method="post" action="/api/control">'
+        '<input type="hidden" name="action" value="set-gateway-optimizer">'
+        + _token_input(token) +
+        f'<select name="gateway_optimizer" aria-label="Gateway optimizer">{options}</select>'
+        '<button type="submit" class="small">Save</button></form></td></tr>')
     lines.append("</tbody></table></section>")
 
     provider_spend: dict[str, float] = {}
@@ -2929,6 +2947,7 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         actor_raw = payload.get("actor")
         actor = actor_raw.strip() if isinstance(actor_raw, str) and actor_raw.strip() else "operator"
         gate = decision = item = guidance_text = human = ""
+        optimizer = ""
         answer = ""
         if action == "decide":
             # Local console without users/auth: omit actor and the delegate resolves the gate owner.
@@ -2950,10 +2969,16 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 raw_answer = reason
             gate, decision, answer = raw_gate.strip(), raw_decision.strip(), raw_answer.strip()
         else:
-            if action not in ("start", "stop", "update", "set-budget"):
+            if action not in ("start", "stop", "update", "set-budget", "set-gateway-optimizer"):
                 if not isinstance(reason, str) or not reason.strip():
                     self._json(400, {"ok": False, "error": "missing reason"})
                     return
+        if action == "set-gateway-optimizer":
+            raw_optimizer = payload.get("gateway_optimizer")
+            if not isinstance(raw_optimizer, str) or not raw_optimizer.strip():
+                self._json(400, {"ok": False, "error": "missing gateway_optimizer"})
+                return
+            optimizer = raw_optimizer.strip()
         reason_text = reason.strip() if isinstance(reason, str) else ""
 
         if action in ("guidance", "retrospective"):
@@ -2993,6 +3018,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 state = control.guidance(item, guidance_text, actor)
             elif action == "set-budget":
                 state = control.set_budget(payload.get("budget"), actor)
+            elif action == "set-gateway-optimizer":
+                state = control.set_gateway_optimizer(optimizer, actor)
             else:
                 state = control.retrospective(item, reason_text, human, actor)
         except (Refused, ValueError, KeyError) as exc:

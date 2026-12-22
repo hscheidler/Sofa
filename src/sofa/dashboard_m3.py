@@ -346,10 +346,12 @@ def _collect_settings(repo: Path | str | None, project: Any, ledger_path: Any,
             budget = cached(Path(repo))
         except Exception:
             budget = None
+    from . import gateway_optimizer
     return {
         "project_config": config,
         "paths": {"ledger": str(ledger_path), "logs": str(logs), "repo": str(repo or ""),
                   "git_remote": _git_remote(repo)},
+        "gateway_optimizer": gateway_optimizer.current(repo),
         "provider_budget": budget,
         "model_pools": _model_pool_rows(repo, config),
         "model_providers": _model_provider_kinds(),
