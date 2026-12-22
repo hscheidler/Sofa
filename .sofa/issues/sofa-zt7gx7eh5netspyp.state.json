@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-zt7gx7eh5netspyp",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:19:47Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a0ba1014b3e612785d3bfee46a2eda1407956c0d3c8866973cd7e1aa6956ef2d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion vs _window_size",
+        "finding_key": "gateway-window-size-duplication"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion vs _window_size",
+        "finding_key": "gateway-window-size-duplication",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Two different accounting formulas for one measurement; the first is source-dependent and can differ from the second for the same messages.",
+        "expected": "A single source-independent _window_size used for every admission and compaction check.",
+        "evidence": "_window_size is documented as the request window cost (serialized size in tokens plus reserved output). _completion computes the first check as sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64 and the post-compaction check as sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64.",
+        "sensor": "Unit test _window_size and _completion at the threshold with source None and non-None; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.",
+        "suggested_change": "Route both checks through _window_size(messages, output) or one helper that always serializes json.dumps(message); remove the content-only shortcut.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion vs _window_size",
+        "expected": "A single source-independent _window_size used for every admission and compaction check.",
+        "observed": "Two different accounting formulas for one measurement; the first is source-dependent and can differ from the second for the same messages.",
+        "command": "Unit test _window_size and _completion at the threshold with source None and non-None; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_window_size is documented as the single request-window cost function, but _completion bypasses it with two inline formulas that differ. The first check uses content-only serialization when source is None; the post-compaction check always serializes the full message. Booking and compaction can therefore measure different request sizes."
+      }
+    }
+  },
+  "master_sha256": "19422652a1b2ef9b7581700db5a7f3c5336169f48467080916ffa4dedec6a119"
+}

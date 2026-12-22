@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-fs7qpeyakk7all3t",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:24:02Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3ce1be6061591f36539512adb6c563234e0ee4283dccc47d1a7ca823903c7ed8"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:module",
+        "finding_key": "gateway-module-split"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:module",
+        "finding_key": "gateway-module-split",
+        "impact": "high",
+        "effort": "xl",
+        "confidence": "high",
+        "observed": "Multiple independent responsibilities and change drivers live in one module.",
+        "expected": "Separate modules for bridge serving, provider transport, budget policy, research context, schema validation, and telemetry, with explicit ownership boundaries.",
+        "evidence": "The module docstring scopes it to 'the trusted side of a one-turn OpenCode bridge', yet the file defines bridge/Handler/Server, LiteLLM.health/.infer, next_utc_midnight/daily_budget_reset/daily_budget_reason/reset_in_reason, research_margin/research_reserve/compact_research/_drop_oldest_blurb_line/_shrink_latest_round, _shape/answer_problem, and Langfuse.publish across roughly 27 top-level definitions.",
+        "sensor": "python -m unittest discover -s tests/sofa -p 'test_gateway*.py' must stay green after extraction; add an import-boundary check that each extracted module imports only its own layer.",
+        "suggested_change": "Extract bridge/Server, LiteLLM client, budget/reset policy, research compaction, schema validation, and Langfuse into modules; keep gateway.py as a thin facade or remove it.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:module",
+        "expected": "Separate modules for bridge serving, provider transport, budget policy, research context, schema validation, and telemetry, with explicit ownership boundaries.",
+        "observed": "Multiple independent responsibilities and change drivers live in one module.",
+        "command": "python -m unittest discover -s tests/sofa -p 'test_gateway*.py' must stay green after extraction; add an import-boundary check that each extracted module imports only its own layer.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "gateway.py is a large module scoped to a one-turn bridge but owns HTTP/SSE serving, LiteLLM transport, free-tier budget policy, research compaction, answer-schema validation, and telemetry. Unrelated change axes share one file and one public surface; a budget-window change and a streaming-envelope change touch disjoint regions of the same module."
+      }
+    }
+  },
+  "master_sha256": "16acb0a3df96c61fa1676ec163ba999e556dfc5779f0ec0ea741bfa54e39021f"
+}

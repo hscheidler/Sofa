@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-nocwe7xr65ottj3l",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:20:30Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "00605dff4496ee4602476138754643c304296102a3aaef90f0d579a9e70f129d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:module",
+        "finding_key": "gateway-admin-module-split"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:module",
+        "finding_key": "gateway-admin-module-split",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A change to the catalog join contract, binding format, or process lifecycle all land in gateway_admin; the same join key is created in three views and removed in three views.",
+        "expected": "Separate modules for catalog/config rendering, binding/env persistence, and process/probe lifecycle, each with one change driver and no knowledge of the other's internal row shapes.",
+        "evidence": "The module combines installed_catalog/upstream_of/route_string/named_routes/with_upstream/build_config/config_text/write_config, read_env_file/load_binding/save_binding, up/down/resolve_litellm, and probe/status. installed_catalog sets 'upstream' on row, litellm_params, and model_info; build_config pops it from params, row, and model_info. down uses os.kill(pid, 15), and probe/up embed timing defaults.",
+        "sensor": "Existing python -m unittest discover -s tests/sofa -p 'test_gateway_admin.py'; add import-boundary tests that catalog rendering does not import subprocess and process lifecycle does not import build_config.",
+        "suggested_change": "Extract gateway_catalog/gateway_config, gateway_binding, and gateway_process modules; resolve the upstream join key once at the parity boundary instead of setting and popping it across three views.",
+        "affected_paths": [
+          "src/sofa/gateway_admin.py",
+          "tests/sofa/test_gateway_admin.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway_admin.py:module",
+        "expected": "Separate modules for catalog/config rendering, binding/env persistence, and process/probe lifecycle, each with one change driver and no knowledge of the other's internal row shapes.",
+        "observed": "A change to the catalog join contract, binding format, or process lifecycle all land in gateway_admin; the same join key is created in three views and removed in three views.",
+        "command": "Existing python -m unittest discover -s tests/sofa -p 'test_gateway_admin.py'; add import-boundary tests that catalog rendering does not import subprocess and process lifecycle does not import build_config.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "gateway_admin renders LiteLLM config, persists secrets/bindings, spawns and kills processes, and probes HTTP from one module. Catalog schema changes, config rendering changes, binding format changes, and process lifecycle changes all edit the same file. The upstream join key is synthesized in three row views and then stripped in the renderer, showing the coupling concretely."
+      }
+    }
+  },
+  "master_sha256": "63b61187f47e8a6d0c299939b24f66b0c3cfde5b2d484fd881ed91342ba15886"
+}

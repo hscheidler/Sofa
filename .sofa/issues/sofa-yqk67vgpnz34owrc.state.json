@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-yqk67vgpnz34owrc",
-  "rev": 15,
+  "rev": 20,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2e3e5125e08fff8dd8a14a47",
-    "expires": 1797985023.377753
+    "token": "85b2773fa9d488a71ce34cba",
+    "expires": 1797985719.4816709
   },
   "priority": 3,
   "labels": [
     "sofa:step-pending",
     "sofa:q-refactoring",
-    "sofa:next-define-done"
+    "sofa:deferred:imported-refactoring.define-done:1",
+    "sofa:next-plan-tasks"
   ],
-  "updated": "2026-12-22T23:17:03Z",
+  "updated": "2026-12-22T23:28:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,11 +64,12 @@
         "a18abfb88c5c4e0e8acfeea8a16f6799",
         "72d06534ef6246d0bdbc08a2bfe3d236",
         "587af570147e442cb752608fb7503afa",
-        "660aa1a39be14a6ba9233c14ebea6f26"
+        "660aa1a39be14a6ba9233c14ebea6f26",
+        "610eb25f16ee4aafb75449e5488b9410"
       ],
-      "last_step_run": "3efc82b3eb6f49059599ba35ecc6f361",
+      "last_step_run": "9934092a3ea442a180b0042e02109ca8",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "define-done",
+      "next_step": "plan-tasks",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool 3x via search_issues wording queries; 8 matches each, truncated=false; window covers open plus closed within 30d. Inspected tests/sofa/test_runner.py:568 and :595, fixtures at :382.\n\nClosest: sofa-4xwfg5nurwsqs43i\n- overlap: same class AccountingTests; names test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs and test_structured_output_required.\n- reject: root problem differs. sofa-4xwfg5nurwsqs43i wants split one-behavior-per-test plus msg=, named literals. Current item wants thread determinism (barriers), structured refusals, targeted field compare.\n- reject: one fix does not resolve both. Splitting methods leaves ThreadPoolExecutor(pool.map(...)) race and whole-dict assertEqual at test_structured_output_required / test_reporting_blocks_accept_extra_fields_and_blank_free_text in place.\n- reject: sofa-4xwfg5nurwsqs43i claims conditional assert at test_pool_admission...; source :595 has plain pool.map of Ledger.admit, no Refused catch. Its location claim overstated; mine owns the actual conditional branch at :568 offer helper.\n\nOther candidates, all different component concern:\n- sofa-525i6ktqmsumgq62: fixture duplication, worktree/completion scaffold; no race.\n- sofa-nwoa4l7ib5d2xyew: src/sofa/runner.py:result double REPORT_CONTRACT loop; source not test.\n- sofa-lnrevn3caygpa3on: ambient mock fan-out in dispatch tree-wiring tests.\n- sofa-yvns7sapbpjzy435: symlink test platform gate at WorktreeTests.\n- sofa-6vzkkzpovmtpamzd, sofa-dhynymvehitbmdrc: publish and metadata read-modify-write races in source.\n\nSource check: :568 offer() wraps admit in try/except Refused with assertIn inside except, then assertNotEqual(bool(a), bool(b)). :677/:712 assertEqual(result(...), value) whole-dict.\nUnknown: intermittent failure rate not measured; no test run tool here. That unknown does not create a duplicate candidate.",
@@ -148,8 +150,76 @@
           "at": "2026-12-22T06:35:45.388990+00:00"
         }
       ],
-      "operator_answer": "The whole-dict equality in test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text is an intentional canonical round-trip/normalization contract: keep it. Narrow the work to the two concurrency admission tests and their conditional exception assertions (cost s)."
+      "operator_answer": "The whole-dict equality in test_structured_output_required and test_reporting_blocks_accept_extra_fields_and_blank_free_text is an intentional canonical round-trip/normalization contract: keep it. Narrow the work to the two concurrency admission tests and their conditional exception assertions (cost s).",
+      "research_carry": "- `cd /source && sed -n '1,80p' tests/sofa/test_runner.py && echo \"=====SEC=====\" && sed -n '360,420p' tests/sofa/test_runner.py && echo \"=====CONC=====\" && sed -n '550,640p' tests/sofa/test_runner.py` -> import concurrent.futures import json import sqlite3 import subprocess import tempfile import time import unittest from pathlib import Path from unittest.mock import patch from diwan import Ledger, PROJECT_ACTOR, Refused, identity, units from sofa.runner import (FIELDS, internal_style, operator_answer_note, result, validate_step, worktree) class OperatorAnswerNoteTests(unittest.TestCase): def test\n- `read_memory` -> \n- `read_memory` -> \n- `cd /source && timeout 120 python -m unittest tests.sofa.test_runner.AccountingTests 2>&1 | tail -30` -> ====================================================================== ERROR: test_wall_clock_budget_controls_each_request_and_tool (tests.sofa.test_runner.AccountingTests.test_wall_clock_budget_controls_each_request_and_tool) ---------------------------------------------------------------------- Traceback (most recent call last): File \"/source/tests/sofa/test_runner.py\", line 413, in setUp self.l\n- `cd /source && ulimit -n && ls /tmp | head && mkdir -p /home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-4e4afdd28cc14526ae8e5340e10d2bb2-0/sofa-opencode-v2/tmp/opencode/leadger && TMPDIR=/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/home-4e4afdd28cc14526ae8e5340e10d2bb2-0/sofa-opencode-v2/tmp/opencode/leadger timeout 120 python -m unittest tests.sofa.test_runner.AccountingTests.test_strata_contention_and_independent_counters tests.sofa.test_runner.AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs 2>&1 | tail -15` -> 64 mkdir: cannot create directory '/home/vscode/devtools/state': Read-only file system\n- `cd /source && ulimit -Hn; bash -c 'ulimit -n 1024 2>&1; ulimit -n'; grep -n \"def admit\\|Refused(\" src/diwan/__init__.py | head -40` -> 64 bash: line 1: ulimit: open files: cannot modify limit: Operation not permitted 64 14:class Refused(RuntimeError): 153: raise Refused(\"no such hold: \" + key) 163: raise Refused(f\"recovery hold {row['key']}: {row['detail']}\") 214: def admit(self, candidates): 223: raise Refused(p[\"paused\"]) 228: raise Refused(\"recovery event owns Chufu slot: \" + event[\"id\"]) 237: raise Refused(\"invalid project cl\n- `cd /source && sed -n '60,140p' src/diwan/__init__.py && echo \"=====\" && sed -n '170,260p' src/diwan/__init__.py` -> def project_flat_rate_pin(pin): \"\"\"A project-controller-owned attempt the controller may retire without inventing a receipt: a flat-rate local route, a fully metered approved planner route, or a classifier pin. Either way the ledger keeps the reservation and records unknown usage for a request that was in flight.\"\"\" routes = pin.get(\"routes\", []) if not (pin.get(\"claim_actor\") == PROJECT_ACTOR and\n- `cd /source && timeout 100 python -m unittest tests.sofa.test_runner.AccountingTests.test_strata_contention_and_independent_counters tests.sofa.test_runner.AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs 2>&1 | tail -12; echo \"===SHA===\"; git rev-parse HEAD; echo \"===PROTECT===\"; grep -rn \"protected\" config/process/process.sofa.yaml | head -20` -> return next(self.gen) File \"/source/src/diwan/__init__.py\", line 188, in transaction db = self.connection() File \"/source/src/diwan/__init__.py\", line 182, in connection db.execute(\"PRAGMA synchronous=NORMAL\") ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ sqlite3.OperationalError: disk I/O error ---------------------------------------------------------------------- Ran 2 tests in 0.028s FAILED (errors=2\n- `cd /source && grep -rn \"test_runner\\|protected_tests\\|protected_files\\|protected_paths\" config/process/process.sofa.yaml | head -20; echo \"===CHECKS===\"; grep -n \"project_checks\" -A 15 config/process/process.sofa.yaml | head -30` -> ===CHECKS=== 152: requires: [item, workspace, project_checks.sofa], 153- cost: m, retry: { max: 2, delays: [10m] }, 154- signals: [reproduced, not-reproduced], 155- not_reproduced_kinds: [missing-information, environment-mismatch, not-in-current-build] } 156- bisect-blame: { mechanism: model, role: sensor, skill: bisect-blame, 157- requires: [item, reproduction, git_history], cost: m, 158- signals",
+      "design": "Scope (operator sofa-6rmarerduwypswju, binding): two concurrency admission tests only, tests/sofa/test_runner.py. Whole-dict equality in test_structured_output_required / test_reporting_blocks_accept_extra_fields_and_blank_free_text stays (intentional round-trip contract).\n\nWhy (source f80fa52): AccountingTests.test_strata_contention_and_independent_counters helper `offer()` does `try: return Ledger(self.path).admit([row]) except Refused as exc: self.assertIn(\"already has an active run\", str(exc))` with no return -> the refusal branch silently returns None; then `pool.map(offer, range(2))` + `assertNotEqual(bool(a), bool(b))` depends on thread scheduling. AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs admits two DIFFERENT items (a, b) via `pool.map` - no conflict by construction, so the ThreadPoolExecutor adds scheduling only. Ledger.admit runs inside `transaction()` = `BEGIN IMMEDIATE`, so concurrent admits serialize; exactly one wins, the other raises Refused.\n\nFix, task 1 (test_strata_contention_and_independent_counters): keep the two-thread contention (that is the behavior under test), add `threading.Barrier(2)` so both threads start after setup and each admission attempt waits, and record outcomes into a list instead of asserting inside the handler: worker appends (\"admitted\", run) or (\"refused\", str(exc)). After `pool.shutdown`, assert exactly one admitted and exactly one refused, and `assertRegex(refusal_text, \"already has an active run\")`. No conditional assertion, no swallowed branch, outcome deterministic because SQLite ordering is the only source of nondeterminism and it only swaps which thread wins. Rejected: leave try/except and only add a barrier - the handler still skips its assert on the admitted thread and returns None, so a broken refusal assertion stays green. Rejected: sequential admit instead of threads - loses the contention being tested.\n\nFix, task 2 (test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs): delete the ThreadPoolExecutor; admit candidate a, then candidate b on the main thread, assert both non-None. The refusals this test actually owns (same item, occupied classifier slot, invalid project slot) are already asserted with assertRaisesRegex on `self.ledger`; keep each of those untouched. Rejected: keep pool.map - it races nothing since items differ; rejected: merge into test 1 - different concern, dedupe pool already rejected one-fix-for-both with sofa-4xwfg5nurwsqs43i.\n\nFiles/components: tests/sofa/test_runner.py only (AccountingTests, two methods, plus `import threading`). No product code, no src/diwan change, no Ledger API change, no on-disk change (per-test tempfile TemporaryDirectory).\nBoundaries: refusal message texts \"already has an active run\", \"classification slot occupied\", \"invalid project classification slot\", \"iteration limit\", \"correction limit\" keep their current regex; the post-contention accounting block (begin_request/settle/iteration limit/correction limit/usage) keeps its assertions; whole-dict equality tests untouched; tests/sofa/test_runner.py other 100+ tests unchanged.\nBuild rule (every task, every level): `python -m ruff check .` exit 0, `python -m mypy src/sofa src/ottoman src/diwan` exit 0, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` full unfiltered suite exit 0, zero failures, no new ruff/mypy diagnostic (config/process/process.sofa.yaml project_checks.sofa).\nRisk medium (classification): test-only change, but sensor cannot run in this sandbox - `python -m unittest tests.sofa.test_runner.AccountingTests...` errors in setUp with `sqlite3.OperationalError: disk I/O error` at `Ledger.connection`'s `PRAGMA synchronous=NORMAL`, so no pre-change green proof; low requires that proof, so medium.\nCost band s. acceptance_tests_pre_implementation=false at medium -> write no new acceptance tests; criteria bind to the existing sensor and static properties.\n\nKnown open items: baseline sensor red here is an environment fault (TMPDIR/sqlite in this sandbox), not the defect; it is not a defect of the product and is not filed as one. The item's claim that test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs has a conditional assertion is false in source - only its thread-scheduling dependency is real.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests (module sensor from item check/sensor field)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests -v (run in a working temp dir; note this sandbox fails in setUp with sqlite disk I/O, so a red here is environment, not candidate)",
+          "expected": "exit 0, all AccountingTests pass, zero failures/errors; no new diagnostic",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests.test_strata_contention_and_independent_counters, AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.AccountingTests.test_strata_contention_and_independent_counters tests.sofa.test_runner.AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs run 10x in a loop (for i in $(seq 10); do ... || exit 1; done)",
+          "expected": "exit 0 on every iteration, zero failures; proves rewritten fixtures are deterministic, not scheduling-dependent",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests two methods, source text of offer()/pool.map section",
+          "check": "python - <<'PY' ast-parse tests/sofa/test_runner.py; for the two named methods assert: no ast.Try whose handler catches Refused and whose body contains ast.Assert; no attribute call ThreadPoolExecutor in test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs; test_strata_contention_and_independent_counters contains a `threading.Barrier` call; PY",
+          "expected": "exit 0: no assert inside a Refused handler in the two tests, no ThreadPoolExecutor in the pool test, barrier present in the contention test",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests.test_strata_contention_and_independent_counters; AccountingTests.test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs (assertRaisesRegex block)",
+          "check": "python - <<'PY' ast-parse; in test_strata_contention_and_independent_counters assert the refused outcome text is checked against regex \"already has an active run\" (assertRegex/assertRaisesRegex anywhere in the method); in test_pool_admission_excludes_same_model_same_issue_and_non_pool_runs assert assertRaisesRegex nodes for \"already has an active run\", \"classification slot occupied\", \"invalid project classification slot\" remain; PY",
+          "expected": "exit 0: refusal texts stay asserted, no refusal branch left unasserted",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "repository diff vs base revision for tests/sofa/test_runner.py",
+          "check": "git diff --name-only <base_revision> -- tests/sofa/test_runner.py and git diff --name-only <base_revision> excluding tests/sofa/test_runner.py",
+          "expected": "tests/sofa/test_runner.py is modified; no other path modified (no src/diwan, no other test file), so no product behavior changed",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa commands lint and types",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0 for both; no new ruff or mypy diagnostic on the candidate (import threading used, no unused import)",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa unit-tests command; suite including tests/sofa/test_runner.py",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, full unfiltered suite, zero failures, no new diagnostic (runner records counts; no absolute count pinned)",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests.test_structured_output_required; AccountingTests.test_reporting_blocks_accept_extra_fields_and_blank_free_text",
+          "check": "Read tests/sofa/test_runner.py:AccountingTests.test_structured_output_required and AccountingTests.test_reporting_blocks_accept_extra_fields_and_blank_free_text; confirm the `assertEqual(result(json.dumps(value), bundle), value)` whole-dict assertions are byte-identical to base",
+          "expected": "unchanged, per operator decision sofa-6rmarerduwypswju",
+          "id": "C8",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py:AccountingTests.test_strata_contention_and_independent_counters body after pool.join",
+          "check": "Read the rewritten contention test; confirm the post-contention block (begin_request FREE 12,8, settle local-1 10,6, Refused \"iteration limit\", correction x2, Refused \"correction limit\", complete/published, usage (10,6,0)) still asserts the same counters",
+          "expected": "counter/limit coverage preserved, only the admission handoff rewritten",
+          "id": "C9",
+          "kind": "checklist"
+        }
+      ]
     }
   },
-  "master_sha256": "bad9f2d0ae6f9d73ac43d058758bdb57864503742becf2273107a73a907a140c"
+  "master_sha256": "bad9f2d0ae6f9d73ac43d058758bdb57864503742becf2273107a73a907a140c",
+  "notes": "Planning paused: URLError: <urlopen error [Errno 111] Connection refused>; deferred 1; no retry charged"
 }

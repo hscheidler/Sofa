@@ -1,25 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-2anmvpmxlwralm43",
-  "rev": 31,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 36,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1ddb38ddb30641d139b599b6",
-    "expires": 1797984908.9408724
+    "token": "41907906782cfcbb0b996e5a",
+    "expires": 1797985533.1446872
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:q-internal-enhancements",
     "sofa:planning-rerun:enhancement.design:1",
     "sofa:deferred:enhancement.design:1",
-    "sofa:next-classify",
     "sofa:deferred:enhancement.classify:1"
   ],
-  "updated": "2026-12-22T23:15:08Z",
+  "updated": "2026-12-22T23:27:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,18 +70,21 @@
         "scenario": "Delivery.accept advances the experiment ref with git update-ref, reads and updates the ledger's deliveries table, and the delivery state is persisted through the store metadata in a separate write. There is no visible transaction or write-ordering protocol across these three durable stores, so a crash between them leaves either the ref advanced while the delivery record still names the old head, or the delivery/ledger row committed while the ref did not move. The compare-and-swap on update-ref makes a simple retry fail rather than complete recovery."
       },
       "research_carry": "- `cd /source && sed -n '520,560p' src/sofa/delivery.py && echo ===ACCEPT && sed -n '728,830p' src/sofa/delivery.py` -> from .promote import finding_status findings = {} for key, items in occurrences.items(): open_items = [f for f in items if finding_status(f) == \"open\"] pool = open_items or items findings[key] = max(pool, key=lambda f: sev_rank(f[\"severity\"])) return (\"blocked\" if blocked else \"reject\" if findings else \"LGTM\"), findings class Delivery: \"\"\"Trusted coordinator API. Never expose this object, Git refs\n- `cd /source && sed -n '1015,1120p' src/sofa/delivery.py && echo ===PERSIST && grep -n \"def persist\" -A 30 src/sofa/planning.py` -> # Same rule for the reviewers' previous_findings packet: an unlabelled or blank stored row reads # as unknown head, so no reviewer is told a prior demand was made against this candidate. The # packet line above stays byte-identical to the one the review-delta guards pin; the label is # applied to the built packet, after it, never inline. context[\"previous_findings\"] = labelled(context[\"previous_fi\n- `cd /source && grep -n \"class Operation\" -A 120 src/sofa/recovery.py | head -160` -> 70:class Operation: 71- def __init__(self, controller, event): 72- self.controller, self.id = controller, event 73- self.ledger, self.state = controller.ledger, controller.worker.state 74- 75- def progress(self, db): 76- db.execute(\"UPDATE recovery_ops SET progress=? WHERE id=?\", (time.time(), self.id)) 77- 78- @staticmethod 79- def provider_health(gateway, route): 80- try: 81- gateway.health(rout\n- `cd /source && grep -rn \"prepared\\|half-committed\\|fault\\|crash\\|reconcile\" tests/sofa/test_delivery.py tests/sofa/delivery_conformance.py src/sofa/delivery.py src/sofa/recovery.py | head -60` -> tests/sofa/delivery_conformance.py:45: // Controlled fault injection: this value fails only in the runner's merge-check mount. src/sofa/delivery.py:220: impl = m.setdefault(\"impl\", {}) src/sofa/delivery.py:468: # crashing the delivery loop: the finding still reaches the reader, which is the point of the label. A src/sofa/delivery.py:516: occurrences.setdefault(key, []).append(dict(f, signature=key\n- `cd /source && sed -n '255,345p' src/sofa/recovery.py` -> if exc.status != 404: raise by_id[iid] = {} return by_id[iid] issues = [] with self.ledger.transaction() as db: deliveries = list(db.execute(\"SELECT * FROM deliveries ORDER BY rowid\")) corrections = dict(db.execute(\"SELECT item,count(*) FROM corrections GROUP BY item\")) active = list(db.execute(\"SELECT id,item,state,pin FROM runs WHERE state IN ('reserved','publishing')\")) for row in db.execute(\"S\n- `cd /source && grep -n \"def update\\|def close\\|def issue\\|def claim_ready\" -A 15 /source/src/diwan/__init__.py | head -80; echo ===STORE; grep -rn \"class Store\\|def update\\|def close\" src/sofa/storage.py src/sofa/store.py 2>/dev/null | head` -> 197: def close(self): 198- \"\"\"Release this thread's connection (the WAL checkpoints on the last close).\"\"\" 199- db = getattr(self.local, \"db\", None) 200- if db is not None: 201- db.close() 202- self.local.db = None 203- 204- def __del__(self): 205- try: 206- self.close() 207- except Exception: 208- pass 209- 210- @staticmethod 211- def event(db, kind, detail): 212- db.execute(\"INSERT INTO events(k",
-      "disposition": "evidence-needed",
+      "disposition": "assessed",
       "evidence": "Reporter claim vs code: item says accept has no recorded intent and no reconciliation. src/sofa/delivery.py Delivery.accept already records one: first transaction inserts deliveries row with state 'prepared' ('INSERT INTO deliveries VALUES(?,?,?,?,\\'prepared\\',?)') before touching the ref; replay path returns early when row['state']=='accepted' and raises 'conflicting acceptance replay' on mismatched base/head/evidence; the ref update is guarded and idempotent ('if git(repo, \"rev-parse\", REF) != head: git(repo, \"update-ref\", REF, head, base)') followed by \"UPDATE deliveries SET state='accepted'\". So a crash after 'prepared' replays to completion, not to failure. Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 via git show of the same accept body. Remaining unverified: the third store, ottoman task metadata, is written by persist(self.store, task) in _advance after the accept call (delivery.py call sites near 'self.accept(task, tree)'); no test asserts reconciliation there. No fault-injection test found: grep for crash/fault/half-committed/recovery in tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py returns only an unrelated comment ('Controlled fault injection: this value fails only in the runner's merge-check mount'). tests/sofa/test_delivery_accept_receipts.py pins criterion_records head checks, not durability. Class is enhancement (durability protocol + crash-point sensor), not refactoring, since the requested behavior is a new guarantee; not defect, since the cited observed gap is contradicted by source. Deciding check: write the fault-injection test the item proposes \u2014 mock git update-ref to raise after the 'prepared' insert, re-run accept, and assert the acceptance completes (ref at head, state 'accepted') rather than refusing; a second case for persist failure after accept.",
       "step_runs": [
         "53da890265e2423cbeb6302d541cd636",
         "fb45f28452a840db8201019e271d71e9",
         "1c96bac3a2a04e49b98338b9df1d230c",
         "93015d6405ac47fcb25ace4c27b691fb",
-        "9c41a558f6f242859a68e3a0f049fe60"
+        "9c41a558f6f242859a68e3a0f049fe60",
+        "7612dbadc7254eacbf96003d1e30f22e",
+        "2c522baf0ce24ed8b3c74f27ec4a6587",
+        "64badee692ea4fc39982089f927c32dd"
       ],
-      "last_step_run": "9750f9e652f34a109a6dbc29f8eedb8f",
+      "last_step_run": "f4d3c825eb7740f6ad0c380ed3424f45",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "classify",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched 8 dedupe-pool items (open + closed in window) with two queries: item title wording, and 'Delivery.accept crash half-committed acceptance recovery intent'. Checked source at revision f80fa52c: src/sofa/delivery.py Delivery.accept inserts deliveries row with state 'prepared' inside self.ledger.transaction() (\"INSERT INTO deliveries VALUES(?,?,?,?,'prepared',?)\") before touching the ref, replays early on row['state']=='accepted', refuses mismatched base/head/evidence ('conflicting acceptance replay'), then guards ref CAS (if git(repo,'rev-parse',REF)!=head: git(repo,'update-ref',REF,head,base)) and sets state='accepted' in a second ledger.transaction(). Third store is persist(self.store, task) called after self.accept at line 1076/1077 (_advance). Closest candidates rejected: sofa-j6zxo2bet7hwtr4b (same component/perspective, but site Delivery.correct and corrections table, fix = single source of truth for correction round) is related durability work, not the same root; sofa-qkknji6lah4vxph3, sofa-2w7akzmcnxojl6va, sofa-iyazfzbio5iuwmzd, sofa-7bdkhyyvupuynoh2, sofa-kg6l5hs62e2o5ilo are refactoring/modularization items re raw SQL, DDL and update-ref ownership at accept/claim - different required fix (owner interface), not crash recovery between accept and store persist; sofa-s6itsow5nlpnczo6 pins accept contract tests, sofa-l23gyitstdwc2ase documents side effects, neither asks for a recovery boundary. No tested fault-injection for crash between accept and persist in tests/sofa/test_delivery.py or tests/sofa/delivery_conformance.py (carried prior grep). Note: potentially stale reporter premise - accept already has prepared-intent replay; remaining real gap is the post-accept store persist not covered by that intent, so item may narrow in refine.",
@@ -116,7 +117,194 @@
         "in_scope": true,
         "reason": "Code work in this project: Delivery.accept durability. src/sofa/delivery.py accept owns ref CAS, deliveries ledger, and store persist. Item asks for recovery boundary across those writes, behavior sofa owns. Reporter premise partly false (accept already inserts 'prepared' row before ref), but the gap \u2014 accept returns before persist(self.store,...)/store.close at delivery.py _advance \u2014 is still this project's concern. No scope widening needed; suggested change stays inside existing delivery flow and tests. Whether it is enhancement, defect, or narrower fix belongs to classify/refine."
       },
-      "design": "CHOSEN APPROACH\n- Extend existing `deliveries` intent row from two states to three: `prepared` (existing insert, before ref), `ref_written` (new, after `git update-ref`, before final `accepted`), `accepted` (existing). No new table, no column, no migration: `state` is text in `src/sofa/delivery.py` `CREATE TABLE IF NOT EXISTS deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,...)`.\n- `src/sofa/delivery.py` `Delivery.accept`: keep first `ledger.transaction()` insert of `'prepared'` with `proof = digest(d)` (already before ref). Add a second transaction after passing validations that writes `UPDATE deliveries SET state='ref_written' WHERE item=?` only when row state is `prepared`. Then the existing ref transaction: `if git(repo,\"rev-parse\",REF)!=head: git(repo,\"update-ref\",REF,head,base)` followed by `UPDATE deliveries SET state='accepted'`.\n- Replay branch becomes explicit per state: `accepted` -> return (existing); `ref_written` -> if `git rev-parse REF == base`, perform `update-ref REF head base`, then set `accepted`; if `== head`, skip ref, set `accepted`; any other ref -> `Refused(\"half-committed acceptance: experiment ref moved\")` with item/base/head in message; `prepared` -> keep current guarded path.\n- `src/sofa/recovery.py` `Operation.inspect`: currently tolerates prepared last delivery at head or base (`if target not in ([last[\"head\"], last[\"base\"]] if last[\"state\"] == \"prepared\" else ...)`). Extend same tolerance to `ref_written` and add an `issues` entry naming `half-committed acceptance` when ref is neither.\n- `src/sofa/delivery.py` `Delivery._advance` merge branch currently: `self.accept(task, tree)` -> `m[\"next_step\"]=\"closed-successful\"` -> `persist(self.store, task, ...)` -> `store.close`. Add pre-flight: before `need(d[\"version\"] == self.version and d[\"inputs\"] == digest(...), \"delivery inputs or policy changed\")`, query `deliveries` for `item=iid`; if row state is `accepted` and stored state refers to same head, treat acceptance as authoritative and resume at `closed-successful` instead of refusing on input drift. This closes the stuck-state after the accept->persist window.\n- `store.close` and final `persist` stay idempotent: `_advance` already returns early on `next_step=='closed-successful'` and calls `store.close` only `if task[\"status\"] != \"closed\"`.\n\nINTERFACES\n- Persisted data: `deliveries.state` domain becomes `prepared|ref_written|accepted`; keyed by `item`, unique `head`, holds `base`, `repo`, `evidence`.\n- `Delivery.accept(task, tree)`: no signature change; returns None; refusal messages unchanged except new named `half-committed acceptance: ...`.\n- New private helper `Delivery._delivery_state(db, iid)` reading one row, if implementation wants shared logic; optional.\n- Data flow: ledger txn insert prepared -> ledger txn marker ref_written -> git CAS -> ledger txn accepted -> `_advance` persist -> `store.close`. Every crash point has a row state that a retry maps to a completion or a named refusal.\n- Third-party deps: none new. SQLite via `src/diwan/__init__.py` `Ledger.transaction` (`BEGIN IMMEDIATE`, commit/rollback); git via existing `git(...)` argv helper. Uses existing conventions: refusal via `need`/`Refused`, single acceptance row, flock `delivery.lock` in `Delivery.advance`.\n\nUSER EXPERIENCE\n- No UI/CLI. Operator surface is `recovery inspect` output and merge error text. States: clean (no delivery row), prepared-not-started (tolerated, no issue), ref_written (tolerated; next merge completes), accepted (clean), conflicting (named `half-committed acceptance` refusal). Message names item, base, head and the fix: rerun merge on unchanged head or reset experiment ref to base. Compared to git's own `OH_NO`-style ref CAS and SQLite WAL recovery: reuse \"one intent row plus replay\" instead of inventing a journal service.\n\nSECURITY\n- No external surface. Inputs are task metadata head/base and fixed `REF` constant; git called with argv list, no shell interpolation; head/base already validated by `clean(tree, head)`/`rev-parse`; SQL uses placeholders. Trust boundary unchanged: stored `sofa.delivery` is trusted coordinator data, `state` values are internal literals. Threats checked: injection (parameterized SQL, argv git), path traversal (no new paths), SSRF/secrets (none), resource exhaustion (one row per item), DoS (extra transaction bounded).\n\nPERFORMANCE\n- One extra UPDATE per acceptance, one extra SELECT per advance. Row count = items accepted (~hundreds in window). Latency delta under a millisecond on local SQLite; accepted-path complexity O(1). Boundary: concurrent advances serialized by `flock` on `delivery.lock`; huge ledger unaffected (indexed by primary key `item`).\n\nREJECTED ALTERNATIVES\n- Reuse only `prepared` and add tests: rejected because replay already completes by inspection but cannot distinguish prepared-before-ref from prepared-after-ref, and input drift still sticks; no named refusal.\n- Single transaction spanning git + SQLite: rejected, cross-store, impossible; git commit cannot roll back on SQLite rollback.\n- Separate acceptance-receipt table or WAL journal: rejected, duplicates the existing unique-head row and needs migration for no new guarantee.\n- Two-phase git temp ref (`update-ref` to temp then final): rejected, more moving parts than the guarded CAS already present; no crash scenario it fixes.\n\nRISKS AND TRADE-OFFS ACCEPTED\n- New state literal reaches readers of `deliveries.state`; `recovery.inspect`, `experiment.py` accepted queries, `project_gc.py` eligibility must treat `ref_written` as in-flight, not accepted. Mitigation: acceptance counted only on `accepted`; grep these readers in implementation.\n- `ref_written` marker written before git can be stale if git then fails legitimately; retry corrects it. Trade-off: rare extra refusal if ref moved by operator.\n- Inputs-drift bypass is scoped to a durable `accepted` row for the same head; if item was superseded, head mismatch still refuses.\n- Fault tests use monkeypatched `git`/`persist`, not real process kill; assumption recorded.\n\nREQUIREMENT RECONCILIATION\n- \"accept performs independent writes with no recorded intent\": CORRECTED \u2014 source shows `INSERT INTO deliveries VALUES(?,?,?,?,'prepared',?)` before ref and replay on `accepted`; claim contradicted.\n- \"records in-progress intent before ref\": MET already.\n- \"orders ref update and ledger/store writes idempotently\": PARTLY MET; corrected to explicit `ref_written` marker plus pre-ref marker so every crash point is distinguishable.\n- \"recovery completes or refuses by name\": MET by new state replay and `half-committed acceptance` refusal; `recovery.inspect` names issue.\n- \"store metadata persisted separately, no reconciliation\": MET by `_advance` accepted-row resume and existing idempotent `persist`/`store.close`.\n- \"add crash-point tests for each ordering\": DEFERRED to define-done/implementation as the acceptance sensor; design specifies the two mocks.\n- \"keyed by item/head/base inside transaction\": MET by existing row; no new table.\n\nASSUMPTIONS\n- Explicit: `tests/sofa/test_delivery.py` and `tests/sofa/delivery_conformance.py` have no crash test today (grep only found unrelated `Controlled fault injection` comment); if false, extend existing case instead of new file.\n- Explicit: no reader outside `src/sofa/delivery.py`, `src/sofa/recovery.py`, `src/sofa/experiment.py`, `src/sofa/project_gc.py`, `src/diwan/__init__.py` switches on `deliveries.state`; if false, widen the state handling.\n- Implicit: `digest(d)` proof is stable across retry with unchanged inputs; input drift is exactly what `need(d[\"version\"]...)` refuses.\n- Implicit: `git(repo,\"rev-parse\",REF)` is cheap and side-effect free; CAS guard makes repeat safe.\n\nCOVERAGE\n- Read: `src/sofa/delivery.py` `accept` (lines ~728-800 shown), `_advance` merge branch (`self.accept(task, tree)` -> persist -> close), `src/sofa/planning.py` `persist`, `src/diwan/__init__.py` `Ledger.transaction`, `src/sofa/recovery.py` `inspect` delivery tolerance. Not reached before time stop: full `deliveries` DDL body, `experiment.py` prepared/accepted queries in current checkout, `project_gc.py` eligibility, and running the fault-injection check; those are named remains."
+      "design": "SCOPE NARROWED\n- Chosen: make the existing `deliveries` intent row three-state so a crash point is distinguishable and replay completes or refuses by name. States: `prepared` (existing insert, before ref), `ref_written` (new marker, committed before `git update-ref`), `accepted` (existing). No new table, no column, no DDL migration: `src/sofa/delivery.py Delivery.__init__` DDL `deliveries(item TEXT PRIMARY KEY,base,head UNIQUE,repo,state,evidence)`, `state` is text.\n- `src/sofa/delivery.py Delivery.accept`: keep txn 1 (`INSERT ... 'prepared'`, proof=digest(d), `need(git rev-parse REF)==base` when no row). Add txn 2 before the ref touch: `UPDATE deliveries SET state='ref_written' WHERE item=? AND state='prepared'`. Then existing txn 3: `if git(rev-parse REF)!=head: git update-ref REF head base` + `UPDATE ... state='accepted'`.\n- Replay on existing row: `accepted` -> return (kept). `ref_written` -> if ref==base do the guarded update-ref; if ref==head skip ref; else `Refused('half-committed acceptance: ...')` naming item/base/head. `prepared` -> keep current path (legacy rows written by old code may already sit at head; they must still complete, not refuse).\n- `src/sofa/recovery.py Operation.inspect` branch `if target not in ([last[\"head\"], last[\"base\"]] if last[\"state\"] == \"prepared\" else [last[\"head\"]])` -> tolerate `ref_written` the same as `prepared`, and emit issue text `half-committed acceptance ...` instead of `experiment ref differs from accepted ledger` when the ref is neither head nor base and the row is in flight.\n- `src/sofa/experiment.py` observation: `prepared_deliveries=... WHERE state='prepared'` -> also select `ref_written` so an in-flight acceptance is not silently dropped; accepted projection still `state='accepted'` only.\n\nBOUNDARIES (unchanged behaviour)\n- `Delivery.accept(task, tree)` signature, return value None, and every existing refusal string except the new named half-committed one.\n- `src/sofa/project_gc.py _deliveries` `if row['state'] != ACCEPTED: continue` needs NO change: `ref_written` is not an acceptance.\n- `Delivery._advance` merge branch (`self.accept(task, tree)` -> `m[\"next_step\"]=\"closed-successful\"` -> `persist(self.store, task...)` -> `self.store.close`) and its `need(d[\"version\"] == self.version and d[\"inputs\"] == digest(...), \"delivery inputs or policy changed\")` guard stay as-is. The post-accept store window already replays because accept returns early on `accepted`.\n- Existing protected tests `tests/sofa/test_delivery.py CandidateEvidence/MergeConflictContract` and `tests/sofa/delivery_conformance.py CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge` must still pass unedited.\n\nREJECTED\n- Input-drift bypass in `_advance` (resume `closed-successful` from an accepted row when version/inputs changed): rejected. Not a crash path; lets a policy/inputs change be silently accepted; would need its own guarantee and test. Revert stays local then.\n- New receipt table / WAL journal / two-phase temp ref: rejected, duplicates the unique-head row or adds moving parts without a new crash class.\n- Single transaction spanning git + SQLite: rejected, impossible cross-store.\n- Tests-only change (add crash tests, no marker): rejected, cannot distinguish prepared-before-ref from prepared-after-ref and cannot name a half-committed acceptance.\n\nROLLBACK\n- Revert patch restores code; ledgers may retain rows with `state='ref_written'`. Old readers: project_gc ignores them (safe), experiment.py drops them from observation, recovery.inspect claims `experiment ref differs from accepted ledger`. So rollback is coordinated: drain in-flight acceptances (retry merge) before deploy, or run one cleanup `UPDATE deliveries SET state='prepared' WHERE state='ref_written'`. Recorded as coordinated reversibility.\n\nCOMPONENTS TOUCHED\n- `src/sofa/delivery.py` (accept), `src/sofa/recovery.py` (Operation.inspect), `src/sofa/experiment.py` (observation queries), plus new fault-injection test module and one recovery/observation test case. `src/sofa/project_gc.py` read only.\n\nUNRESOLVED\n- none blocking; no Ask a Human. Legacy `prepared`+ref==head decided above: complete, do not refuse.",
+      "assessment": {
+        "basis": "class=enhancement. Reporter premise false: src/sofa/delivery.py Delivery.accept (read at f80fa52c) inserts 'prepared' row before ref ('INSERT INTO deliveries VALUES(?,?,?,?,'prepared',?)'), replays early on state='accepted', refuses 'conflicting acceptance replay', CAS guard 'if git(repo,\"rev-parse\",REF)!=head' before update-ref, then 'UPDATE deliveries SET state='accepted'' in same ledger transaction. Not defect: no observed misbehavior; crash after 'prepared' replays to completion. Not refactoring: adds new state literal 'ref_written', named refusal, new guarantee. Residual real gaps confirmed by grep: recovery.py inspect tolerates only state=='prepared' (line ~280); experiment.py queries prepared/accepted only (~254-255); project_gc.py ACCEPTED='accepted' (~41); grep of tests/sofa/test_delivery*.py and delivery_conformance.py found no fault-injection/crash test (only unrelated mount comment). Impact=prospective-benefit: durability hardening, no evidenced stuck item; likelihood/severity not-applicable: enhancement, crash window rare with existing replay as partial workaround. Risk=high: change_risk criteria met - persisted deliveries.state contract crosses module readers (delivery.py, recovery.py, experiment.py, project_gc.py), and coverage of changed behavior missing (no crash test). Extreme rejected: no b-tree format change, no new component dependencies - text state column extended. Rejected defect/minor reading: primary claim contradicted by source; crash-after-accepted retry replays accept early and resumes. Cost=l over m: reporter effort l; chosen scope spans delivery.py accept+_advance, recovery.py inspect, state readers, plus new fault-injection tests; m lost because state-contract readers make it multi-module. Priority=low: impact prospective only (no blocked workflow, replay already covers prepared window) lowers; cost l lowers; risk high lowers; normal rejected because no evidenced current beneficiary or stuck item. value=modest: benefit real but unmeasured; not-worth-it rejected - durable-ledger guarantee is core factory data, benefit not below overhead floor.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "runner-observed value_threshold (median_cost_usd 0.0524, 904 items, 30d window) cited as the not-worth-it floor; item benefit exceeds it, so schedule-eligible.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "coordinated",
+        "rollback": "Revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "reported-only",
+        "value": "modest"
+      },
+      "done_criteria": [
+        {
+          "artifact": "pyproject.toml [tool.ruff.lint] select; src/sofa/delivery.py Delivery.accept",
+          "check": "`python -m ruff check .` in candidate tree",
+          "expected": "exit 0; no new ruff diagnostic under pinned select E4,E9,F",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.mypy] files; src/sofa/delivery.py Delivery.accept",
+          "check": "`python -m mypy src/sofa src/ottoman src/diwan`",
+          "expected": "exit 0; no new mypy diagnostic",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa unit-tests",
+          "check": "`PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` full unfiltered suite",
+          "expected": "exit 0; full unfiltered suite, zero failures and zero errors; no new unittest diagnostic",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept (marker txn before `git(repo,\"update-ref\",REF,head,base)`); tests/sofa/test_delivery_accept_crash.py",
+          "check": "New case in tests/sofa/test_delivery_accept_crash.py (class AcceptCrashReplay) patches sofa.delivery.git so `update-ref` raises CalledProcessError on first call; runs accept on a new candidate; reads `SELECT state FROM deliveries WHERE item=?`",
+          "expected": "row state == 'ref_written' (not 'prepared'); experiment ref still at base; no acceptance recorded; the crash point is distinguishable. Red at revision f80fa52c (state stays 'prepared')",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept replay branch for `ref_written` at ref==base; tests/sofa/test_delivery_accept_crash.py",
+          "check": "Same module: after the c4 crash, re-run accept with unchanged task inputs",
+          "expected": "no refusal; ref == head; deliveries.state == 'accepted'; exactly one row for item",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept replay branch for `ref_written` at ref==head; tests/sofa/test_delivery_accept_crash.py",
+          "check": "Same module: patch git to commit `update-ref` then raise; re-run accept",
+          "expected": "no refusal; ref == head; deliveries.state == 'accepted'. Green today as a guard (prepared+ref==head completes) and must stay green after the marker",
+          "id": "c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept; tests/sofa/test_delivery_accept_crash.py",
+          "check": "Same module: seed a `deliveries` row state='ref_written' matching item/base/head/evidence, move experiment ref to an unrelated commit, call accept",
+          "expected": "raises Refused whose message contains 'half-committed acceptance' and names item, base, head. Red at f80fa52c (message is 'experiment target moved; no merge' or 'conflicting acceptance replay')",
+          "id": "c7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/recovery.py Operation.inspect delivery tolerance branch ('experiment ref differs from accepted ledger')",
+          "check": "New case driving src/sofa/recovery.py Operation.inspect on a ledger holding one `ref_written` row: (a) ref==base, (b) ref at an unrelated commit",
+          "expected": "(a) no issue for that item; (b) one issue tuple naming the item with text starting 'half-committed acceptance'. Red at f80fa52c (reports 'experiment ref differs from accepted ledger')",
+          "id": "c8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/experiment.py observation point, prepared_deliveries query",
+          "check": "New case feeding a ledger DB with one `prepare`-stage and one `ref_written` row through src/sofa/experiment.py observation builder (`prepared_deliveries=_sqlrows(db, \"SELECT item,base,head FROM deliveries WHERE state='prepared'\")`)",
+          "expected": "in-flight query returns both prepared and ref_written rows; accepted projection returns only the 'accepted' row. Red at f80fa52c (ref_written row dropped)",
+          "id": "c9",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery.py CandidateEvidence, MergeConflictContract; src/sofa/delivery.py Delivery.accept row-equality need",
+          "check": "Existing tests/sofa/test_delivery.py CandidateEvidence/MergeConflictContract plus new case: seed matching row with different repo/base/head/evidence, call accept",
+          "expected": "Refused 'conflicting acceptance replay' unchanged; suite exit 0",
+          "id": "c10",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+          "check": "tests/sofa/delivery_conformance.py CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge run unedited",
+          "expected": "passes; merge path still reaches closed-successful with one accepted row and idempotent retry",
+          "id": "c11",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery._advance merge branch (`self.accept(task, tree)` -> `persist` -> `store.close`); tests/sofa/test_delivery_accept_crash.py",
+          "check": "New case: patch planning.persist to raise once after accept returns in the merge branch, then advance the same item again with unchanged inputs",
+          "expected": "first call raises with ledger state 'accepted' and ref at head; second advance returns 'closed-successful' and task status closed",
+          "id": "c12",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept; src/sofa/project_gc.py _deliveries; src/sofa/delivery.py Delivery._advance",
+          "check": "Diff review of candidate: `git diff` on Delivery.accept shows no signature change and no new refusal string other than the 'half-committed acceptance' one; `src/sofa/project_gc.py _deliveries` and Delivery._advance input-drift guard untouched",
+          "expected": "no public API change; project_gc accepts only state 'accepted'; input-drift bypass absent",
+          "id": "c13",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c4",
+            "c5",
+            "c6",
+            "c7"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/delivery.py Delivery.accept. Keep txn1 'INSERT ... \"prepared\"' and CAS need(git rev-parse REF)==base when no row. Add txn2 before ref touch: \"UPDATE deliveries SET state='ref_written' WHERE item=? AND state='prepared'\". Keep txn3 guarded update-ref then \"UPDATE ... state='accepted'\". Replay branch on existing row: 'accepted' return; 'ref_written' -> ref==base do guarded update-ref, ref==head skip ref, else Refused('half-committed acceptance: ' + item/base/head); 'prepared' keeps current path (legacy prepared+ref==head completes). Signature, None return, existing refusal strings unchanged. New fault-injection module tests/sofa/test_delivery_accept_crash.py class AcceptCrashReplay, patch sofa.delivery.git so update-ref raises CalledProcessError; assert distinguishable crash point and replay completion.",
+          "key": "t1-accept-marker-replay",
+          "title": "Add ref_written marker txn and replay branches in Delivery.accept",
+          "touchpoints": [
+            "src/sofa/delivery.py Delivery.accept (txn1 prepared insert, new txn2 ref_written, txn3 update-ref + accepted)",
+            "src/sofa/delivery.py Delivery.accept replay branches (row['state'] 'accepted'/'prepared'/'ref_written')",
+            "tests/sofa/test_delivery_accept_crash.py new module class AcceptCrashReplay"
+          ]
+        },
+        {
+          "criteria": [
+            "c8"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/recovery.py Operation.inspect delivery branch (currently `if target not in ([last[\"head\"], last[\"base\"]] if last[\"state\"] == \"prepared\" else [last[\"head\"]])`, 'experiment ref differs from accepted ledger'). Treat 'ref_written' like 'prepared' for head/base tolerance; when ref neither head nor base and row in flight emit 'half-committed acceptance' naming item. No change for 'accepted'. Add case seeding one ref_written row: ref==base -> no issue; unrelated commit -> one issue tuple starting 'half-committed acceptance'.",
+          "key": "t2-recovery-tolerant",
+          "title": "Tolerate ref_written in recovery Operation.inspect",
+          "touchpoints": [
+            "src/sofa/recovery.py Operation.inspect (delivery tolerance branch, 'experiment ref differs from accepted ledger')",
+            "tests/sofa/test_recovery.py RecoveryEvidence (new case) or new focused case module"
+          ]
+        },
+        {
+          "criteria": [
+            "c9"
+          ],
+          "depends_on": [],
+          "description": "Edit src/sofa/experiment.py observation point: prepared_deliveries query `SELECT item,base,head FROM deliveries WHERE state='prepared'` -> also select 'ref_written' (state IN ('prepared','ref_written')). Accepted projection stays state='accepted' only. Add case feeding one prepared and one ref_written row: in-flight query returns both, accepted projection returns only accepted row.",
+          "key": "t3-experiment-observation",
+          "title": "Include ref_written rows in experiment observation",
+          "touchpoints": [
+            "src/sofa/experiment.py observation builder prepared_deliveries query (near accepted deliveries=_sqlrows)",
+            "tests/sofa/test_experiment.py ExperimentReports (new case)"
+          ]
+        },
+        {
+          "criteria": [
+            "c10",
+            "c11",
+            "c12",
+            "c13",
+            "c1",
+            "c2",
+            "c3"
+          ],
+          "depends_on": [
+            "t1-accept-marker-replay"
+          ],
+          "description": "Keep existing pins green unedited: tests/sofa/test_delivery.py CandidateEvidence/MergeConflictContract (add case seeding matching row with different repo/base/head/evidence -> Refused 'conflicting acceptance replay') and tests/sofa/delivery_conformance.py CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge. Add case in tests/sofa/test_delivery_accept_crash.py: patch planning.persist (imported in src/sofa/delivery.py) to raise once after accept returns in _advance merge branch, then advance again unchanged; first raises with ledger accepted+ref at head, second returns 'closed-successful' and task closed. Do not add input-drift bypass in _advance; leave project_gc.py _deliveries and need(d['version']/inputs) guard untouched. Run ruff, mypy, full unfiltered unittest suite.",
+          "key": "t4-boundaries-and-store-window",
+          "title": "Pin contract boundaries, accept-to-store replay, full suite",
+          "touchpoints": [
+            "tests/sofa/test_delivery_accept_crash.py (persist fault case)",
+            "tests/sofa/test_delivery.py CandidateEvidence/MergeConflictContract (new conflicting-replay case)",
+            "tests/sofa/delivery_conformance.py CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge (run unedited)",
+            "src/sofa/delivery.py Delivery._advance merge branch (self.accept(task, tree) -> persist -> store.close) untouched behavior",
+            "src/sofa/project_gc.py _deliveries read-only check"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-44c7aeef1fb8dc0dfb5f6d0da39b62fe",
+        "sofa-637f1ca4e98d7e9164a739dab8d0a705",
+        "sofa-7692fde85482d96327488f3d100a650b",
+        "sofa-9f185b3b625d57f82289d93492d3ff7e"
+      ]
     }
   },
   "master_sha256": "940533eb6089daab0c3ee560a8cbe973fc27bc8290098697bfc25b9fbd96cb8b",

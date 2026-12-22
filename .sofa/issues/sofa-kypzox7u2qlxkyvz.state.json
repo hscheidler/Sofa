@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-kypzox7u2qlxkyvz",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:21:12Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2098d59e2964b29321460473b7c7ae1f402293a879cf14ab52d371b033da611b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge/Handler.do_POST",
+        "finding_key": "gateway-bridge-handler-state"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge/Handler.do_POST",
+        "finding_key": "gateway-bridge-handler-state",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Seven responsibilities in one request method and an unconstrained state dictionary shared across three scopes.",
+        "expected": "Handler only translates HTTP requests and responses; a RequestContext owns used/charged/error; a service owns completion and response framing.",
+        "evidence": "do_POST enforces capability-path/turn refusal (self.path != path + '/chat/completions', state['used']), validates body size and alias, strips tools from messages, starts an SSE heartbeat thread, delegates to _completion, builds OpenAI/SSE envelopes and usage chunks, and captures state['error'] with a 400 fallback; it also sets self.response_started. The state dict {'used','charged','error'} is initialized in bridge, written by do_POST and _completion, and read by bridge's finally.",
+        "sensor": "Add handler tests for refused path, oversized body, streaming setup, and error propagation; current gateway tests do not exercise bridge.",
+        "suggested_change": "Introduce a RequestContext dataclass for lifecycle state and a BridgeService for completion/envelope framing; keep Handler.do_POST as a thin parse/validate/delegate/write adapter.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge/Handler.do_POST",
+        "expected": "Handler only translates HTTP requests and responses; a RequestContext owns used/charged/error; a service owns completion and response framing.",
+        "observed": "Seven responsibilities in one request method and an unconstrained state dictionary shared across three scopes.",
+        "command": "Add handler tests for refused path, oversized body, streaming setup, and error propagation; current gateway tests do not exercise bridge.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The request handler carries path/turn refusal, body validation, message sanitization, streaming heartbeat setup, completion delegation, OpenAI/SSE envelope framing, and error capture. Lifecycle state is a bare string-keyed dict shared across bridge, do_POST, and _completion. This obscures the HTTP contract and makes response/state changes risky."
+      }
+    }
+  },
+  "master_sha256": "97a48e49e5aa8c306b8bcdb8ae81aae216bdacbc086cb5f5451cc3342d8f02ca"
+}

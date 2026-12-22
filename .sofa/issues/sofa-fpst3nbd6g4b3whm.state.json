@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-fpst3nbd6g4b3whm",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fe72b8a06c0190757c3ee289",
+    "expires": 1797985350.1339192
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:50:04Z",
+  "updated": "2026-12-22T23:26:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Mutation: make the fixture raise `TypeError` or feed a review payload missing a required key. The test should fail with the unexpected exception, not pass as a refusal.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Acceptance and review negative-path tests currently accept broad exception classes, so fixture errors or malformed review payloads can be misread as the intended refusal. This weakens the evidence for safety refusals."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "- Item asks to tighten test assertions only: `tests/sofa/test_delivery_records.py:694` `with self.assertRaises(Exception) as caught:` around `self._accept(1)` followed by `assertIn(\"missing independent verification\", str(caught.exception))`.\n- `AcceptBehaviour._accept` (tests/sofa/test_delivery_records.py) calls real `Delivery.accept` (src/sofa/delivery.py:728); its candidate `need(...)` raises `Refused(\"missing independent verification, protected sensor or LGTM on this candidate\")` via `need` (src/sofa/planning.py:153) and `Refused` (src/diwan/__init__.py:14).\n- `tests/sofa/test_delivery.py:56` `with self.assertRaises((Refused, KeyError)):` calls `review_result({\"review-behavior\": {\"probability\": 1.0}}, [\"review-behavior\"])`; `review_result` (src/sofa/delivery.py:476) indexes `r[\"change_risk\"]` directly, so missing key raises `KeyError`, which the test accepts as valid.\n- Sibling test `test_missing_verification_fields_are_a_clean_refusal` (tests/sofa/test_delivery.py:59) already asserts only `Refused` for `check_verification` and comment says \"never a KeyError\".\n- History: broad assertions introduced by commits `d6e754e` (`(Refused, KeyError)`) and `067674d` (`assertRaises(Exception)`).\n- Classification: tightening test assertions preserves the tests' intent (refusal) and changes no production behavior; the real behavior change to `review_result` is not requested by the item. The item is a test-evidence quality refactoring.",
+      "step_runs": [
+        "b1279fdda35b4c7cabfd0c1b81cddeba"
+      ],
+      "last_step_run": "c1850c82902146cba62acc15156a14f8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d379aa4f3a5017c702d9c337b71dafa4e66ebf7f6ebdb72e545085a3941fc3b9"
