@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-jeaoljkzikwy2jba",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2506349217e75ce422578b53",
+    "expires": 1797986572.1406374
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T08:03:48Z",
+  "updated": "2026-12-22T23:45:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-w7vey7nhrqxp53l5": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/delivery_conformance.py:CompiledDelivery, DeliveryGatePersonContract, MergeApprovalRouting, ReviewResumeAfterKill\nObserved: Setup and advance sequence are copy-pasted; each test exercises many behaviours and multiple workflows, so a change to the fixture must be replicated and failures are unattributed.\nExpected: A shared fixture builder/factory plus small tests that isolate one delivery contract each, with named assertions.\nEvidence: DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate, MergeApprovalRouting.test_merge_approval_gate_stays_direct_and_records_approval_gate and ReviewResumeAfterKill.test_killed_review_child_replays_only_unsettled_perspectives each rebuild the project fixture and advance through related-tasks, protect-tests, implement, check-build, verify-done, verify-quality, review-prepare. CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge additionally loops `for n in (1, 2, 3)` with branches on n and dozens of assertions without messages.\nSuggested change: Extract a fixture helper (project repo + store + ledger + Delivery + plan/advance helpers), then split each class's scenario into focused cases and add assertion messages for the multi-round transitions.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.delivery_conformance\nAffected paths: tests/sofa/delivery_conformance.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nFour test classes in delivery_conformance.py repeat the same temp-dir/env/git/PROJECT/initialize/serving/Ledger/StepResults/Delivery/plan_task setup and the same related-tasks..review-prepare advance sequence, and several run the whole workflow before making a single assertion. Fixture drift is copied everywhere, and a failure gives no localised signal.\nFinding key: conformance-duplication-eager"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52cec: tests/sofa/delivery_conformance.py (557 lines) has 4 classes and 4 test methods total: CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge (line 78), DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate (line 311), MergeApprovalRouting.test_merge_approval_gate_stays_direct_and_records_approval_gate (line 383), ReviewResumeAfterKill.test_killed_review_child_replays_only_unsettled_perspectives (line 455). The main method loops `for n in (1, 2, 3):` (lines 251-266) with `new = 3 if n == 2 else -n`, `changes = [edit(old, new)] if n != 1 else [test/unit.cpp edit]`, asserting `advance(\"check-build\") == (\"implement\" if n == 1 else \"parked\")` and checking `\"protected sensor changed\"` for n==1; it also drives claim, related-tasks, protect-tests, implement, check-build, verify-done, verify-quality, review-prepare, adversarial-review, rework, human-gate, merge, idempotent re-advance, a ConnectionError outage injection, and a second task with protected-sensor failure. 63 assert* calls in the file, all without message arguments (grep of `assert.*, \"` returns only lines where a dict literal follows the comma, e.g. lines 148-244). Fixture setup (fixture.json load, TemporaryDirectory /var/tmp, git init/config, PROJECT write, initialize(state, src, base), serving, Ledger.create, StepResults, Delivery(...), plan_task, advance) is duplicated in all four classes (lines 79-118, 312-352, 384-424, 456-502), and the advance sequence related-tasks/protect-tests/implement/check-build/verify-done/verify-quality/review-prepare is repeated at lines 353-362, 425-434, 502-512. This is purely a test-structure/readability change with no behavioural change, so class refactoring. Not evidence-needed: the code facts are determinable by inspection and the item's own sensor (`python -m unittest tests.sofa.delivery_conformance -v`) is a verification step for the implementation, not a missing check that changes the route. Not clarification-needed: no operator-owned scope question; the shared fixture is internal design. Nuances the implementer must respect (assumed-to-exist cross-file coupling, verified by grep): tests/sofa/test_c4_acceptance_needles_pin.py pins exact literal assertion substrings in delivery_conformance.py (NEEDLES: `self.assertEqual([f[\"head\"] for f in meta()[\"delivery\"][\"open_findings\"].values()],`, `...stored[\"review\"][\"findings\"]...`, `...proofs`}, {base})`, `...previous_findings...`), so those assertions must survive verbatim; tests/sofa/test_review_resume_guards.py (ReviewFixtureSignalGuard) requires exactly `os.kill(os.getpid(), signal.SIGSTOP)` and `os.kill(pid, signal.SIGKILL)` lines and `pid = os.fork()` before `def stop_here():`; tests/sofa/experiment_conformance.py and tests/sofa/recovery_conformance.py import `PROJECT`, `edit` (and `fixture`) from delivery_conformance, so those module-level names must stay; tests/sofa/m12_sandbox.py stages DELIVERY_HELPERS {delivery_conformance.py, planning_conformance.py, store_conformance.py, test_runner.py} and expects delivery-evidence.json and review-evidence.json outputs; test_suite_integrity.py lists delivery_conformance.py. Runner/mock wiring (`select_route=lambda step, i: bundles[step][\"routes\"][int(step != \"implement\")]`, route index by step) is also replicated. Not run: the conformance suite needs the sandboxed fixture.json staged by m12_sandbox/m14_sandbox, so no test was executed here.",
+      "step_runs": [
+        "06763edf2b9643a299946fce97db4191"
+      ],
+      "last_step_run": "0b16ffcab4cd4557a095272a8f69b1b2",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "e75f4d80886da95232230c907c4533a1af66bfb3b3e7189670b79645b1636b63"

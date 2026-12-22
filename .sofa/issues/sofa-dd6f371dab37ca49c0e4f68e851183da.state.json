@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-dd6f371dab37ca49c0e4f68e851183da",
-  "rev": 32,
+  "rev": 34,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "befee28d95736e3ac25f47f7",
+    "expires": 1797986796.73356
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-dd6f371dab37ca49c0e4f68e851183da",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T06:19:20Z",
+  "updated": "2026-12-22T23:47:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -98,7 +102,7 @@
         "tests/sofa/planning_conformance.py:177-182 (expired-path pin, unchanged run)",
         "src/sofa/decisions.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "179080fd087348fb90ca4c85195bf733",
       "approval_required": false,
       "impl": {
@@ -1827,7 +1831,6 @@
           }
         ],
         "corrections": 2,
-        "last_correction": "check-build failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)",
         "scope_expansions": [
           {
             "path": "src/sofa/decisions.py",
@@ -1869,6 +1872,72 @@
             "criteria_changed": false,
             "request": "Correction limit 2 reached: check-build failed: unit-tests: FAIL: test_unrelated_keyerror_is_not_swallowed (tests.sofa.test_decisions_deadline_guard.TickDeadlineReadGuard.test_unrelated_keyerror_is_not_swallowed) | AssertionError: KeyError not raised | FAILED (failures=1)",
             "at": "2026-12-20T05:11:29Z"
+          }
+        ],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1-repro-sensor",
+              "path": "src/sofa/decisions.py",
+              "excerpt": "        deadline = d.get(\"deadline\")\n        if not isinstance(deadline, str):\n            continue\n        try:\n            expires = datetime.fromisoformat(deadline.replace(\"Z\", \"+00:00\"))\n        except (TypeError, ValueError):\n            continue"
+            },
+            {
+              "id": "c2-answer-path-guard",
+              "path": "src/sofa/decisions.py",
+              "excerpt": "def decide(store, waiter, gate_id, action, actor, answer, *, now=None):\n    \"\"\"Operator entry point, not an agent tool. Serialize expiry and manual decisions.\"\"\""
+            },
+            {
+              "id": "c3-expiry-still-expires",
+              "path": "src/sofa/decisions.py",
+              "excerpt": "            results.append(decide(store, item[\"id\"], d[\"id\"], \"expired\", \"sofa-deadline\",\n                                  \"Decision deadline elapsed\", now=now))"
+            },
+            {
+              "id": "c4-build-clean",
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }\n      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+            },
+            {
+              "id": "c5-containment-scope",
+              "path": "src/sofa/decisions.py",
+              "excerpt": "        try:\n            expires = datetime.fromisoformat(deadline.replace(\"Z\", \"+00:00\"))\n        except (TypeError, ValueError):\n            continue"
+            },
+            {
+              "id": "c6-decide-boundary",
+              "path": "src/sofa/decisions.py",
+              "excerpt": "            overdue = now >= datetime.fromisoformat(d[\"deadline\"])"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1-repro-sensor",
+            "path": "src/sofa/decisions.py",
+            "excerpt": "        deadline = d.get(\"deadline\")\n        if not isinstance(deadline, str):\n            continue\n        try:\n            expires = datetime.fromisoformat(deadline.replace(\"Z\", \"+00:00\"))\n        except (TypeError, ValueError):\n            continue"
+          },
+          {
+            "id": "c2-answer-path-guard",
+            "path": "src/sofa/decisions.py",
+            "excerpt": "def decide(store, waiter, gate_id, action, actor, answer, *, now=None):\n    \"\"\"Operator entry point, not an agent tool. Serialize expiry and manual decisions.\"\"\""
+          },
+          {
+            "id": "c3-expiry-still-expires",
+            "path": "src/sofa/decisions.py",
+            "excerpt": "            results.append(decide(store, item[\"id\"], d[\"id\"], \"expired\", \"sofa-deadline\",\n                                  \"Decision deadline elapsed\", now=now))"
+          },
+          {
+            "id": "c4-build-clean",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }\n      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+          },
+          {
+            "id": "c5-containment-scope",
+            "path": "src/sofa/decisions.py",
+            "excerpt": "        try:\n            expires = datetime.fromisoformat(deadline.replace(\"Z\", \"+00:00\"))\n        except (TypeError, ValueError):\n            continue"
+          },
+          {
+            "id": "c6-decide-boundary",
+            "path": "src/sofa/decisions.py",
+            "excerpt": "            overdue = now >= datetime.fromisoformat(d[\"deadline\"])"
           }
         ]
       }

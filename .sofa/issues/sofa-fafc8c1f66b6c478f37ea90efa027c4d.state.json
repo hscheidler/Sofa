@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-  "rev": 101,
+  "rev": 105,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ab9be213933a387844a6d622",
-    "expires": 1797986209.3626077
+    "token": "bc61a4d55496eaf917df5b1e",
+    "expires": 1797986638.48156
   },
   "priority": 2,
   "labels": [
@@ -15,10 +15,10 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.check-build:2",
     "sofa:deferred:implement.verify-done:1",
-    "sofa:next-protect-tests",
-    "sofa:deferred:implement.protect-tests:2"
+    "sofa:deferred:implement.protect-tests:2",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-22T23:36:49Z",
+  "updated": "2026-12-22T23:43:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -116,7 +116,7 @@
         "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard (unchanged, stays green)",
         "tests/sofa/test_runner.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "e171ed5f42c44c39a37daf6aaf9a4bd9",
       "approval_required": false,
       "impl": {
@@ -2829,7 +2829,82 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "C6-tree-wiring-guards-green",
+            "path": "tests/sofa/test_runner_tree_wiring.py",
+            "case": "tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output",
+            "wrong_change": "validate_step stops forwarding the mounted tree to checked_output (passes tree=None), so base-revision citation checks are skipped",
+            "evidence": "TreeWiringGuard also pins tree=None default, ValueError refusal and four-argument fallback. Runner-recorded head checks at cd8d519c: unit-tests 2516/2516 passed; lint exit 0; types exit 0.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "return _tree_checked_output(checked_output, pin, item, value, context, tree)",
+              "new": "return _tree_checked_output(checked_output, pin, item, value, context, None)"
+            }
+          },
+          {
+            "criterion": "C7-dispatch-tree-cases-green",
+            "path": "tests/sofa/test_runner_tree_wiring.py",
+            "case": "tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree",
+            "wrong_change": "dispatch's validate closure stops forwarding the mounted answer_tree to validate_step (tree=None), so closure-hop citations are not checked against the snapshot",
+            "evidence": "DispatchTreeGuard also pins final-hop tree forwarding and unmetered-turn refusal precedence. Full unfiltered suite 2516/2516 passed at head cd8d519c.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "            return validate_step(pin, item, bundle, context, text, tree=answer_tree,\n                                 checked_output=resolved[\"checked_output\"])",
+              "new": "            return validate_step(pin, item, bundle, context, text, tree=None,\n                                 checked_output=resolved[\"checked_output\"])"
+            }
+          },
+          {
+            "criterion": "C8-gate-cases-green",
+            "path": "tests/sofa/test_gates.py",
+            "case": "tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+            "wrong_change": "dispatch's new collaborators keyword loses its None default and becomes required, breaking existing gate callers that omit it",
+            "evidence": "test_gates exercises runner dispatch with the unchanged pre-seam call shape and asserts no gate reopen plus preserved session. Runner-recorded head checks: unit-tests 2516/2516 passed.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "             classifier_slot=None, collaborators=None):",
+              "new": "             collaborators, classifier_slot=None):"
+            }
+          },
+          {
+            "criterion": "C9-signature-and-callers-unchanged",
+            "path": "tests/sofa/test_runner_collaborators_seam.py",
+            "case": "tests.sofa.test_runner_collaborators_seam.ValidateStepInjectionGuard.test_validate_step_uses_the_injected_checked_output",
+            "wrong_change": "validate_step drops or ignores the keyword-only checked_output injection and always calls the ambient planning.checked_output",
+            "evidence": "Differential against base fails because base validate_step has no checked_output parameter. AccountingTests.test_checked_output_keeps_one_call_site_inside_validate_step also pins the single late planning import inside validate_step. Head suite 2516/2516 passed."
+          },
+          {
+            "criterion": "C10-lint-gate",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "src/sofa/runner.py gains an unused import and trips the pinned ruff F401 rule",
+            "evidence": "Runner-recorded head lint check `python -m ruff check .` exited 0 at cd8d519c. Guard case runs the pinned ruff check.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge",
+              "new": "from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge\nimport os as unused_lint_probe"
+            }
+          },
+          {
+            "criterion": "C11-mypy-gate",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "src/sofa/runner.py introduces an incompatible top-level annotated assignment and fails the pinned mypy check",
+            "evidence": "Runner-recorded head types check `python -m mypy src/sofa src/ottoman src/diwan` exited 0 at cd8d519c. Guard case runs the pinned mypy check.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "from .sandbox import CAPACITY_PROBE",
+              "new": "from .sandbox import CAPACITY_PROBE\n_mypy_probe: int = \"not an int\""
+            }
+          },
+          {
+            "criterion": "C12-full-suite",
+            "path": "tests/sofa/test_runner_collaborators_seam.py",
+            "case": "tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators",
+            "wrong_change": "dispatch ignores the injected collaborators mapping, so the new seam is absent from the full-suite path and dispatch fails to forward checked_output at both validate_step hops",
+            "evidence": "Full unfiltered suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` passed 2516/2516 at head cd8d519c. Differential against base fails because base dispatch has no collaborators parameter."
+          }
+        ],
         "implement_head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
         "corrections": 2,
         "referee_rounds": 2,
@@ -2953,34 +3028,41 @@
         "guard_proofs": [],
         "guard_rejections": [],
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "C6-tree-wiring-guards-green",
-              "evidence": "src/sofa/runner.py:validate_step keeps `tree=None` default and `_tree_checked_output` keeps the four-argument fallback, so tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard keeps its four cases (no-tree default, ValueError refusal surfaced, tree forwarding, callee without a tree keyword). Head content unchanged by this reply; no edit needed. Prior round recorded the bound run exit 2 only because the check string cd's to /source, which is absent in the worktree."
+              "path": "tests/sofa/test_runner_tree_wiring.py",
+              "excerpt": "class TreeWiringGuard(unittest.TestCase):\n    def test_validate_step_callers_without_a_tree_stay_green(self):"
             },
             {
               "id": "C7-dispatch-tree-cases-green",
-              "evidence": "src/sofa/runner.py:dispatch forwards `tree=answer_tree, checked_output=resolved[\"checked_output\"]` at both hops (the validate closure and the in-block final resolution), and tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once mounts a real git snapshot with the unmetered-turn refusal kept ahead of result()/checked_output."
+              "path": "tests/sofa/test_runner_tree_wiring.py",
+              "excerpt": "    def dispatch_once(self, charged=True, text=TEXT):\n        import hashlib\n        import os\n        import subprocess\n        import tempfile"
             },
             {
               "id": "C8-gate-cases-green",
-              "evidence": "tests/sofa/test_gates.py:RunnerDoesNotReopenGateTests calls dispatch with positional ledger, store, traces, gateway, bundle; src/sofa/runner.py:dispatch adds only keyword-only parameters after bundle, so that call keeps its arguments and behaviour."
+              "path": "tests/sofa/test_gates.py",
+              "excerpt": "class RunnerDoesNotReopenGateTests(unittest.TestCase):\n    \"\"\"C12: dispatch consumes an approved decision; it never re-gates the thread."
             },
             {
               "id": "C9-signature-and-callers-unchanged",
-              "evidence": "src/sofa/runner.py:dispatch head is `classifier_slot=None, collaborators=None):` (keyword-only, defaulted) and validate_step is `tree=None, *, checked_output=None`. No caller edited: src/sofa/decisions.py:refill, src/sofa/decisions.py:recover_projections, src/sofa/project_planner.py:plan, tests/sofa/test_gates.py and tests/sofa/planning_conformance.py are absent from the diff."
+              "path": "src/sofa/runner.py",
+              "excerpt": "def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,\n             observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,\n             classifier_slot=None, collaborators=None):"
             },
             {
               "id": "C10-lint-gate",
-              "evidence": "pyproject.toml [tool.ruff.lint] still pins `select = [\"E4\", \"E9\", \"F\"]` with no ignore/exclude; src/sofa/runner.py imports the two collaborator modules whole inside dispatch and keeps the single `from .planning import checked_output` inside validate_step, so no new E4/E9/F. Prior round recorded ruff exit 0 with zero diagnostics."
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
             },
             {
               "id": "C11-mypy-gate",
-              "evidence": "pyproject.toml [tool.mypy] keeps `files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]` and the yaml-only override, no suppression key; validate_step reads the injected value before the late import so no redefinition diagnostic. Prior round recorded mypy exit 0 with zero diagnostics."
+              "path": "pyproject.toml",
+              "excerpt": "files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]"
             },
             {
               "id": "C12-full-suite",
-              "evidence": "tests/sofa/test_runner_collaborators_seam.py guards the seam: ValidateStepInjectionGuard proves the injected checked_output runs (ambient double raises), DispatchCollaboratorsGuard asserts `self.assertEqual(resolved, [DESIGN, DESIGN])` across both hops. Prior round recorded 2516/2516 exit 0 on the full unfiltered suite."
+              "path": "tests/sofa/test_runner_collaborators_seam.py",
+              "excerpt": "class DispatchCollaboratorsGuard(unittest.TestCase):\n    \"\"\"C9 sensor: dispatch drives the injected collaborators through both hops."
             }
           ]
         },
@@ -2988,22 +3070,22 @@
           {
             "id": "C6-tree-wiring-guards-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
-            "excerpt": "def test_validate_step_callers_without_a_tree_stay_green(self):"
+            "excerpt": "class TreeWiringGuard(unittest.TestCase):\n    def test_validate_step_callers_without_a_tree_stay_green(self):"
           },
           {
             "id": "C7-dispatch-tree-cases-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
-            "excerpt": "def test_dispatch_resolves_the_final_output_against_the_mounted_tree(self):"
+            "excerpt": "    def dispatch_once(self, charged=True, text=TEXT):\n        import hashlib\n        import os\n        import subprocess\n        import tempfile"
           },
           {
             "id": "C8-gate-cases-green",
             "path": "tests/sofa/test_gates.py",
-            "excerpt": "class RunnerDoesNotReopenGateTests(unittest.TestCase):"
+            "excerpt": "class RunnerDoesNotReopenGateTests(unittest.TestCase):\n    \"\"\"C12: dispatch consumes an approved decision; it never re-gates the thread."
           },
           {
             "id": "C9-signature-and-callers-unchanged",
             "path": "src/sofa/runner.py",
-            "excerpt": "classifier_slot=None, collaborators=None):"
+            "excerpt": "def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,\n             observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,\n             classifier_slot=None, collaborators=None):"
           },
           {
             "id": "C10-lint-gate",
@@ -3017,8 +3099,8 @@
           },
           {
             "id": "C12-full-suite",
-            "path": "src/sofa/runner.py",
-            "excerpt": "        \"park_failed\": planning_module.park_failed,\n    }\n    if collaborators:\n        resolved.update(collaborators)"
+            "path": "tests/sofa/test_runner_collaborators_seam.py",
+            "excerpt": "class DispatchCollaboratorsGuard(unittest.TestCase):\n    \"\"\"C9 sensor: dispatch drives the injected collaborators through both hops."
           }
         ],
         "verification": {
@@ -3126,7 +3208,6 @@
             "criterion_staleness skipped tests/sofa/test_runner.py (criterion 'guard'): cited source over size cap \u2014 note recorded; does not flip any verdict"
           ]
         },
-        "last_correction": "criterion C6-tree-wiring-guards-green has no executed guard proof | criterion C7-dispatch-tree-cases-green has no executed guard proof | criterion C8-gate-cases-green has no executed guard proof | criterion C9-signature-and-callers-unchanged has no executed guard proof | criterion C10-lint-gate has no executed guard proof | criterion C11-mypy-gate has no executed guard proof | criterion C12-full-suite has no executed guard proof",
         "criteria_amendments": [
           {
             "round": 2,
@@ -3135,12 +3216,6 @@
             "at": "2026-12-22T23:07:53Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Six bound criteria C6/C7/C8/C10/C11/C12 start `cd /source &&`. Runner env has no /source: every record exited 2, `/bin/sh: 1: cd: can't cd to /source` \u2014 checks never ran. Head evidence green at cd8d519c: lint exit 0, types exit 0, suite 2516/2516 (checks.unit-tests); guard_proofs 9/9 pass; C9 pass. Diff not implicated. Root cause: malformed criterion bindings hardcode a mount path absent from verify environment, not a failed implementation. Amendment: prefix each bound command with `cd \"$(git rev-parse --show-toplevel)\"` (repo-root-resolving, robust to any runner cwd); ids, kinds, artifacts, expected strings unchanged \u2014 no assertion strength touched, no guard weakened.",
-          "instruction": "Re-run the six amended bound criterion commands (C6, C7, C8, C10, C11, C12) from the repository checkout root so each executes and records exit 0 \u2014 no source change is needed; head cd8d519c is already green at 2516/2516.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
           "records": {

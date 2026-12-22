@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-x3rjoij2qfwkhj3z",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:41:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "e723d761e5ef135a1d7286fd64779538851712c6c6282f7a126d98e729ae9769"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_price_headroom.py:catalog_text / installed_catalog callers (VerifierRoutePriceHeadroomTest, DeepseekPriceRuleTest, CatalogBoundaryGuardTest)",
+        "finding_key": "gateway-live-installed-catalog-dependency"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_price_headroom.py:catalog_text / installed_catalog callers (VerifierRoutePriceHeadroomTest, DeepseekPriceRuleTest, CatalogBoundaryGuardTest)",
+        "finding_key": "gateway-live-installed-catalog-dependency",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Test outcomes depend on the host's installed gateway catalog rather than only on code under test; a missing or drifted installation can turn guarded assertions into failures or into absence checks that pass vacuously.",
+        "expected": "Keep a small explicit fixture for behavior tests, and have separate contract tests that assert the shipped catalog file exists and satisfies the documented invariants without treating missing data as ordinary test input.",
+        "evidence": "`catalog_text()` does `project_config.local_file(project_config.SHARED / \"config\" / \"gateway\", \"strata.yaml\").read_text()`, and tests call `installed_catalog()`. The docstring says the catalog is read through `installed_catalog`, so the loader is guarded, but the file is external to the test body.",
+        "sensor": "Run `python -m unittest tests.sofa.test_gateway_price_headroom` against an empty or missing `config/gateway/strata.yaml`; current tests fail on read or skip/vacuous checks. After fixing, fixture-based tests should be independent of install state and contract tests should fail explicitly with a clear message.",
+        "suggested_change": "Split fixture-based unit tests from shipped-catalog contract tests; load the catalog once through a test helper that fails loudly when absent, and pass fixture rows to tests that need specific shapes.",
+        "affected_paths": [
+          "tests/sofa/test_gateway_price_headroom.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_price_headroom.py:catalog_text / installed_catalog callers (VerifierRoutePriceHeadroomTest, DeepseekPriceRuleTest, CatalogBoundaryGuardTest)",
+        "expected": "Keep a small explicit fixture for behavior tests, and have separate contract tests that assert the shipped catalog file exists and satisfies the documented invariants without treating missing data as ordinary test input.",
+        "observed": "Test outcomes depend on the host's installed gateway catalog rather than only on code under test; a missing or drifted installation can turn guarded assertions into failures or into absence checks that pass vacuously.",
+        "command": "Run `python -m unittest tests.sofa.test_gateway_price_headroom` against an empty or missing `config/gateway/strata.yaml`; current tests fail on read or skip/vacuous checks. After fixing, fixture-based tests should be independent of install state and contract tests should fail explicitly with a clear message.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The price-headroom tests read the installed catalog from disk through `catalog_text()` and `installed_catalog()`. A missing, stale, or operator-modified install changes test inputs without any visible fixture, causing failures or vacuous absence checks; this is a test determinism and mystery-guest issue."
+      }
+    }
+  },
+  "master_sha256": "a03960d640b97e2f09147b7a2178ef1261dfd7df0ed727c1010ad5b72c3bbde7"
+}

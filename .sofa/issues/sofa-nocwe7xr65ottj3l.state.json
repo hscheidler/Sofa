@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-nocwe7xr65ottj3l",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-22T23:20:30Z",
+  "updated": "2026-12-22T23:43:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,5 +62,6 @@
       }
     }
   },
-  "master_sha256": "63b61187f47e8a6d0c299939b24f66b0c3cfde5b2d484fd881ed91342ba15886"
+  "master_sha256": "63b61187f47e8a6d0c299939b24f66b0c3cfde5b2d484fd881ed91342ba15886",
+  "notes": "Re-observed by quality daily review (review-readability) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component gateway \u00b7 file level\nLocation: src/sofa/gateway_admin.py:module\nObserved: One module changes for catalog schema, config shape, binding format, env-file format, process lifecycle and probe behaviour; the join-key invariant is expressed twice (set then strip) across three views with no single owner.\nExpected: Catalog upward-join derivation, rendered config generation, binding/env-file persistence, and process/HTTP supervision are separate modules or clearly sectioned units with the join-key rule implemented once (e.g. a single iterator over route-bearing rows used by both with_upstream/installed_catalog and the parity readers).\nEvidence: Recorded observation: 'The module combines gateway catalog/config rendering (installed_catalog, upstream_of, route_string, named_routes, with_upstream, build_config, config_text, write_config), secret and binding persistence (read_env_file, load_binding, save_binding), OS process lifecycle (up, down, resolve_litellm), and HTTP probing/status (probe, status) in one file'; 'The `upstream` join key is set in three views in installed_catalog (row, litellm_params, model_info) and then removed from the same three views in build_config'; route_string/named_routes/installed_catalog each re-test the same three mapping shapes ('model', 'litellm_params.model', 'model_name').\nSuggested change: Move catalog derivation (upstream_of, route_string, named_routes, with_upstream, installed_catalog) to one module, keep build_config/config_text/write_config in a rendering module, and keep binding/probe/up/down in the admin module; implement the join-key set/strip in one helper each.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: medium\nCheck/sensor: `python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_gateway_price_headroom tests.sofa.test_gateway_deepseek_headroom tests.install.test_gateway_probe_degrade` plus a grep asserting the string 'upstream' is set in exactly one catalog-walking function and removed in exactly one config-rendering function.\nAffected paths: src/sofa/gateway_admin.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ngateway_admin.py mixes catalog join-key derivation (installed_catalog/with_upstream/route_string/named_routes), config rendering (build_config/config_text/write_config), binding/env-file persistence (load_binding/save_binding/read_env_file), process lifecycle (up/down/resolve_litellm) and HTTP probing (probe/status) in one 268-nonblank-line module. Worse, a reader has to hold the 'upstream' join key invariant across three functions: installed_catalog writes it into row, litellm_params and model_info (with comments citing a parity-test KeyError('upstream')), and build_config pops it from the same three views. Splitting rendering from persistence/supervision and naming the join-key contract in one place makes both the catalog shape and the config output comprehensible in isolation.\nFinding key: gateway-admin-mixed-responsibilities"
 }

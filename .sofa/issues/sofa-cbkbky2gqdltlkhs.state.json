@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-cbkbky2gqdltlkhs",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:45:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "7795ec2d7f5fe924ff82caec550ad38e09247bf37df8bd39003394f85b658588"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "gateway",
+        "level": "file",
+        "location": "src/sofa/provider_budget.py:interval",
+        "finding_key": "provider-budget-interval-literals"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "file",
+        "location": "src/sofa/provider_budget.py:interval",
+        "finding_key": "provider-budget-interval-literals",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The tier thresholds are numeric literals duplicated from named constants in the same module, with no comment linking them.",
+        "expected": "Each comparison uses a named constant, and the tier definition (day -> MAX_INTERVAL, hour -> MID_INTERVAL, otherwise MIN_INTERVAL) is visible from the constant names alone.",
+        "evidence": "Recorded observation: `interval()` compares against bare literals `if left > 86400: return MAX_INTERVAL` and `if left > 3600: return MID_INTERVAL` while the module already names MAX_INTERVAL=3600, MID_INTERVAL=300 and MIN_INTERVAL=60 \u2026 the 3600 threshold is an unnamed literal that duplicates MAX_INTERVAL's value, so changing the constant would silently not change the branch threshold.",
+        "sensor": "`python -m unittest tests.sofa.test_provider_budget` (or whichever test exercises interval) plus `grep -n \"86400\\|3600\" src/sofa/provider_budget.py` showing only constant definitions, no bare comparisons.",
+        "suggested_change": "Define DAY_SECONDS = 86400 (and reuse MAX_INTERVAL in the hour comparison) or define POLL_THRESHOLDS names; replace the bare 86400/3600 comparisons.",
+        "affected_paths": [
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/provider_budget.py:interval",
+        "expected": "Each comparison uses a named constant, and the tier definition (day -> MAX_INTERVAL, hour -> MID_INTERVAL, otherwise MIN_INTERVAL) is visible from the constant names alone.",
+        "observed": "The tier thresholds are numeric literals duplicated from named constants in the same module, with no comment linking them.",
+        "command": "`python -m unittest tests.sofa.test_provider_budget` (or whichever test exercises interval) plus `grep -n \"86400\\|3600\" src/sofa/provider_budget.py` showing only constant definitions, no bare comparisons.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "interval() compares against bare literals 86400 and 3600 while the module already defines MAX_INTERVAL=3600, MID_INTERVAL=300, MIN_INTERVAL=60 for the same cadences. A reader must check whether 3600 is intended to equal MAX_INTERVAL, and changing MAX_INTERVAL would silently not move the branch threshold. Replace the literals with named constants (e.g. DAY_SECONDS and MAX_INTERVAL) and say in one line which constant pair defines each tier."
+      }
+    }
+  },
+  "master_sha256": "00f312d9c33dcf10f630e90cd2f950c56f177b788cb5603f363c6b9d278bd88d"
+}

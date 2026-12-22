@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-f4ua4pbnn6gcv5a5",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:40:50Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "bae1b7a7f1bcdc19532c77212a259adb43110319663cd3c65483890083d49cee"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_price_headroom.py:LedgerRateSourceTest.test_openrouter_rates_read_both_declared_cost_fields and CatalogBoundaryGuardTest.test_zero_price_classifier_rule_stays_intact",
+        "finding_key": "gateway-global-gateway-rows-monkeypatch"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_price_headroom.py:LedgerRateSourceTest.test_openrouter_rates_read_both_declared_cost_fields and CatalogBoundaryGuardTest.test_zero_price_classifier_rule_stays_intact",
+        "finding_key": "gateway-global-gateway-rows-monkeypatch",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Shared module state is mutated by direct assignment, so concurrent or interleaved tests can observe the fake rows; a parallel runner can leave the module in a modified state.",
+        "expected": "Use `mock.patch.object(project_config, \"gateway_rows\", ...)` or a helper context manager so restoration is guaranteed by the test framework and the mutation is scoped to the test.",
+        "evidence": "`original = project_config.gateway_rows; project_config.gateway_rows = lambda: [row, local]` with restoration in `finally`. Other tests in the component use `mock.patch.object`, e.g. `test_gateway_local_json.py` patches `gateway.build_opener`.",
+        "sensor": "Run the price-headroom tests with a parallel/random-order runner or insert a test that reads `project_config.gateway_rows` between the assignment and finally; direct assignment is observable. Replacing with `patch.object` removes the shared write.",
+        "suggested_change": "Replace manual save/restore of `project_config.gateway_rows` with `mock.patch.object(project_config, \"gateway_rows\", new=...)` or a small context-manager helper in both tests.",
+        "affected_paths": [
+          "tests/sofa/test_gateway_price_headroom.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_price_headroom.py:LedgerRateSourceTest.test_openrouter_rates_read_both_declared_cost_fields and CatalogBoundaryGuardTest.test_zero_price_classifier_rule_stays_intact",
+        "expected": "Use `mock.patch.object(project_config, \"gateway_rows\", ...)` or a helper context manager so restoration is guaranteed by the test framework and the mutation is scoped to the test.",
+        "observed": "Shared module state is mutated by direct assignment, so concurrent or interleaved tests can observe the fake rows; a parallel runner can leave the module in a modified state.",
+        "command": "Run the price-headroom tests with a parallel/random-order runner or insert a test that reads `project_config.gateway_rows` between the assignment and finally; direct assignment is observable. Replacing with `patch.object` removes the shared write.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Two tests assign and restore `project_config.gateway_rows` directly instead of using `mock.patch.object`. If tests are run in parallel or an interleaved test observes the module, the mutated global leaks; the finally block only protects sequential failures."
+      }
+    }
+  },
+  "master_sha256": "cc892848bfe2b331eb4a8cb2715b89e9df207deb3acb6deb177f3eaac14772aa"
+}

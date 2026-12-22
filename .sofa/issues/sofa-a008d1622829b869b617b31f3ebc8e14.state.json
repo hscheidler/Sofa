@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-a008d1622829b869b617b31f3ebc8e14",
-  "rev": 64,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 65,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "4c56016ebf6792cdf9102b34",
@@ -14,10 +14,10 @@
     "sofa:task-sofa-a008d1622829b869b617b31f3ebc8e14",
     "sofa:deferred:implement.protect-tests:2",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-risk-audit",
-    "sofa:q-pull-request"
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review"
   ],
-  "updated": "2026-12-22T23:38:04Z",
+  "updated": "2026-12-22T23:39:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -87,7 +87,7 @@
         "src/sofa/project.py:62-89",
         "tests/sofa/test_project_file.py"
       ],
-      "next_step": "risk-audit",
+      "next_step": "adversarial-review",
       "released_by": "feb6ab2d429446f18190c076f3a24fbb",
       "approval_required": true,
       "decision": {
@@ -1965,6 +1965,19 @@
           "opened": true,
           "number": 443,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/443"
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 2,
+          "rationale": "Classified change_risk is high; actual risk confirmed high, no downgrade. Diff is code-only in two files: src/sofa/project.py adds public helper stored_digest(body) and src/sofa/project.py file_issue computes entry_sha256 before a single store.create. Persisted metadata value changes; on-disk format and schema do not. Public helper addition and persisted digest value keep this at high. Rollback is code revert with stored records unchanged, but the coordinated metadata-repair caveat was accepted by operator answer, so high stands, not low or medium. Actual risk is not extreme: no layer-boundary, dependency or b-tree format change; no irreversible effect because persisted records written by the new code carry the correct digest. Minimum sufficient perspectives are review-behavior (one-write digest, dedupe early return, unchanged return dict) and review-test-evidence (existing C2 test still pins steady state, new tests poison store.update for crash-window and C3, C7 source check). review-error-handling omitted: only a corrective branch is deleted, no new error path. review-state-resources omitted: write count decreases. review-data-durability, review-architecture, review-component-design omitted: no migration, format, layer or new dependency; operator approved rollback caveat. review-readability omitted: small documented helper. Two reviewers, within high cap of 3, one per selected perspective.",
+          "evidence": "Inspected supplied revision-bound diff base e2f6e40e086dde292b22c4f54c6497f5bda038b3 to head 13470b96a1528fdf574dba69150cc3c5bd73f6bb, touchpoints [src/sofa/project.py:62-89, tests/sofa/test_project_file.py], task assessment and criteria C1/C2/C3/C7. Confirmed src/sofa/project.py adds stored_digest with hashlib.sha256(body.strip().encode()).hexdigest() and file_issue sets digest = stored_digest(description) before store.create. Confirmed deleted block 'stored = store.issue(saved[\"id\"]).get(\"description\") or \"\"' plus corrective store.update are gone; return dict {'id','title','source','revision'} unchanged. Confirmed tests/sofa/test_project_file.py adds test_the_padded_body_digest_is_written_once_with_no_corrective_update (asserts updates == [] and digest of stored 'x'), test_a_corrective_update_is_never_taken_for_a_padded_body (store.update raises AssertionError), and test_the_create_path_keeps_one_write_without_the_corrective_block (inspect.getsource(file_issue) asserts no 'store.update(' or store.issue(saved[\"id\"]) and store.create present). Existing tests/sofa/test_project_file.py steady-state test untouched. Confirmed no new dependency: hashlib already used, inspect is stdlib. Confirmed assessment records C1 alarm test absent at HEAD 61d8ccfac and its oracle ported into tests/sofa/test_project_file.py per plan. Not inspected on disk: workspace read tools unavailable in this step; authority is supplied diff and assessment.",
+          "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb"
         }
       }
     }
