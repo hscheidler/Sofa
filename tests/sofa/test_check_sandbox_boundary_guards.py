@@ -24,7 +24,7 @@ from sofa import controller, project_planner, research
 
 
 class CheckSandboxBoundaryGuards(unittest.TestCase):
-    """The docstring-only record leaves the refusal machinery intact."""
+    """The failure-contract fix leaves the refusal machinery intact."""
 
     def test_the_boundary_refusal_machinery_stays_untouched(self):
         # Discriminator first: red on revert to the protection base.

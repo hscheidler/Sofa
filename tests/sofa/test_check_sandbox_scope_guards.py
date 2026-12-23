@@ -15,7 +15,7 @@ from sofa import research
 
 
 class CheckSandboxScopeGuards(unittest.TestCase):
-    """The docstring-only change stays confined and stays in the suite."""
+    """The failure-contract fix stays confined and stays in the suite."""
 
     def test_check_sandbox_gains_no_temporary_directory_scope(self):
         doc = inspect.getdoc(research.check_sandbox)
