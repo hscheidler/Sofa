@@ -9,13 +9,17 @@ import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Iterator, Mapping
 from contextlib import nullcontext
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
+from typing import Any
 
 from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
+from .model_values import canonicalize_step_output
 from .planning import planning_input, structured_text
 from .sandbox import CAPACITY_PROBE
 
@@ -219,6 +223,11 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
 
 
 def worktree(state, checkout, revision, name, source_file=None):
+    """Create and verify this item's bare repo and detached sparse worktree under `state`.
+
+    Raises ValueError for a malformed revision or name, or for a state directory that overlaps the
+    checkout, and Refused when the existing worktree is unsafe or differs from the pinned revision.
+    """
     if not re.fullmatch(r"[a-f0-9]{40}", revision) or not re.fullmatch(r"[a-f0-9]{32}", name):
         raise ValueError("invalid worktree revision or name")
     state, checkout = Path(state).resolve(strict=True), Path(checkout).resolve(strict=True)
@@ -257,8 +266,10 @@ def worktree(state, checkout, revision, name, source_file=None):
         git("init", "--bare", "--quiet", str(repo))
     for _ in range(2):
         if not tree.exists():
+            from .git_guard import worktree_admin_lock
             git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
-            git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
+            with worktree_admin_lock(repo):
+                git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
             # Routing needs at most the profile's source document, never executable repo-local OpenCode
             # configuration. A project with no source document gets an empty worktree; the model reads the
             # real revision through the read-only /source snapshot, not this directory.
