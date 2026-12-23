@@ -18,12 +18,11 @@ class ResearchCarryWriteGuard(unittest.TestCase):
     """protect-tests guard for the research-carry lost-update sensor (criterion c1).
 
     Contract under test: persisting the run-scoped research-carry digest must
-    not rewrite unrelated metadata. The fake store gains a concurrent key on
-    the stored record between ``issue()`` and ``update()``; the base
-    read-modify-write passes the stale whole-metadata snapshot back and the
-    modeled store semantics (an object value replaces the stored one) drop
-    the concurrent key. Red at base by design: the case states the contract
-    the concurrency fix must implement, never today's output.
+    not rewrite unrelated metadata. The fake store appends a concurrent step run
+    after ``issue()`` and before ``update()``; a stale whole-metadata write
+    replaces the array and drops it, while a revision compare-and-swap is
+    refused and retried from a fresh read. Red at base by design: the case
+    states the contract the concurrency fix must implement, never today's output.
     """
 
     DIGEST = "sha256:guard-concurrent"
@@ -31,16 +30,15 @@ class ResearchCarryWriteGuard(unittest.TestCase):
     def test_a_concurrent_metadata_key_survives_the_research_carry_write(self):
         from sofa.runner import _remember_research
 
-        stored = {"sofa": {"schema_version": 1}}
+        stored = {"sofa": {"schema_version": 1, "step_runs": ["existing-run"]}}
 
         class ConcurrentStore:
-            """Store whose record gains a concurrent key after the first read.
+            """Store whose record gains a concurrent step run before the write.
 
-            Whole-metadata updates merge at the top level with object values
-            replacing the stored object, so the caller's stale ``sofa``
-            snapshot silently drops what another writer added under it. Every
-            other accepted shape (a field-scoped update, a patch merge, or an
-            unknown store API) merges instead and keeps the concurrent key.
+            Whole-metadata updates merge nested objects and replace arrays, the
+            real store semantics, so the caller's stale ``sofa.step_runs``
+            snapshot drops what another writer appended. A revision
+            compare-and-swap refuses that write and the fresh read keeps it.
             """
 
             def __init__(self):
@@ -51,25 +49,22 @@ class ResearchCarryWriteGuard(unittest.TestCase):
 
             def issue(self, iid):
                 self.reads.append(iid)
-                snapshot = json.loads(json.dumps(stored))
-                if not self.concurrent:
-                    # The controller appends step_runs after the caller read.
-                    stored["sofa"]["step_runs"] = ["controller-run-1"]
-                    self.concurrent = True
-                    self.rev += 1
-                return {"id": iid, "rev": self.rev, "metadata": snapshot}
+                return {"id": iid, "rev": self.rev,
+                        "metadata": json.loads(json.dumps(stored))}
 
             def update(self, iid, **kwargs):
                 self.updates.append({"item": iid, **kwargs})
-                expected = kwargs.get("expected_revision")
+                if not self.concurrent:
+                    # Another writer appends a step run after the caller's snapshot.
+                    stored["sofa"]["step_runs"].append("controller-run-1")
+                    self.concurrent = True
+                    self.rev += 1
+                expected = kwargs.get("expected_revision", kwargs.get("guard"))
                 if expected is not None and expected != self.rev:
                     raise ValueError("stale write: the record moved since the read")
                 if isinstance(kwargs.get("metadata"), dict):
-                    # Modeled store semantics for a whole-metadata write: the
-                    # passed object replaces the stored one, so anything
-                    # written after the caller read is silently lost.
-                    for key, value in kwargs["metadata"].items():
-                        stored[key] = value
+                    # Real store semantics: nested objects merge, arrays replace.
+                    self._merge(kwargs["metadata"])
                 else:
                     self._merge({key: value for key, value in kwargs.items()
                                  if isinstance(value, dict)})
@@ -106,31 +101,39 @@ class ResearchCarryWriteGuard(unittest.TestCase):
                 return merge_call
 
             def _merge(self, patch):
+                # Real store semantics: nested objects merge, arrays replace.
                 for key, value in patch.items():
                     if isinstance(value, dict) and isinstance(stored.get(key), dict):
-                        stored[key] = {**stored[key], **value}
+                        self._merge_into(stored[key], value)
                     else:
-                        stored[key] = value
+                        stored[key] = json.loads(json.dumps(value))
+
+            def _merge_into(self, target, patch):
+                for key, value in patch.items():
+                    if isinstance(value, dict) and isinstance(target.get(key), dict):
+                        self._merge_into(target[key], value)
+                    else:
+                        target[key] = json.loads(json.dumps(value))
 
         store = ConcurrentStore()
         with patch("sofa.research.research_carry", return_value=self.DIGEST):
             _remember_research(store, "sofa-guard", "attempt-log")
-        self.assertEqual(stored["sofa"].get("step_runs"), ["controller-run-1"],
-                         "the research-carry write dropped a concurrent writer's key")
+        self.assertEqual(stored["sofa"].get("step_runs"),
+                         ["existing-run", "controller-run-1"],
+                         "the research-carry write dropped a concurrent step run")
         self.assertEqual(stored["sofa"].get("research_carry"), self.DIGEST,
                          "the research-carry digest must still be persisted")
         # grep half of c1: a whole-metadata store.update(..., metadata=...) write
-        # may remain only when the helper re-read the record first (read/merge/CAS);
-        # the base single-read stale-snapshot write is the named wrong change.
+        # must carry the revision compare-and-swap, or be a field-scoped update.
         calls = ast.parse(inspect.getsource(_remember_research))
-        rereads = [node for node in ast.walk(calls) if isinstance(node, ast.Call)
-                   and isinstance(node.func, ast.Attribute) and node.func.attr == "issue"]
         whole = [node for node in ast.walk(calls) if isinstance(node, ast.Call)
                  and isinstance(node.func, ast.Attribute) and node.func.attr == "update"
                  and any(keyword.arg == "metadata" for keyword in node.keywords)]
-        self.assertTrue(not whole or len(rereads) > 1,
-                        "the research-carry write is still a whole-metadata "
-                        "read-modify-write with no re-read")
+        guarded = [node for node in whole
+                   if any(keyword.arg in ("expected_revision", "guard")
+                          for keyword in node.keywords)]
+        self.assertTrue(not whole or len(guarded) == len(whole),
+                        "a whole-metadata update must carry a revision compare-and-swap")
 
 
 class OperatorAnswerNoteTests(unittest.TestCase):
