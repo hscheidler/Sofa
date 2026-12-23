@@ -260,19 +260,22 @@ def last_check_counts(last_check):
 class Promoter(Worker):
     @staticmethod
     def _accepts(fn, *names):
-        """Whether a probe, scope or filing callable accepts these keyword parameters.
+        """Whether a callable accepts every requested keyword parameter.
 
         A subclass or test double written against the historical two-argument or four-argument signature
-        still runs; the real methods accept the turn head and probes, so review threads them explicitly.
+        still runs: a positional-only catch-all does not accept keywords, and an uninspectable callable
+        keeps the historical call instead of assuming the new parameters.
         """
         try:
             params = inspect.signature(fn).parameters
         except (TypeError, ValueError):
+            return False
+        kinds = {name: p.kind for name, p in params.items()}
+        if any(kind is inspect.Parameter.VAR_KEYWORD for kind in kinds.values()):
             return True
-        if any(p.kind in (inspect.Parameter.VAR_POSITIONAL, inspect.Parameter.VAR_KEYWORD)
-               for p in params.values()):
-            return True
-        return all(name in params for name in names)
+        return all(kinds.get(name) in (inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                                       inspect.Parameter.KEYWORD_ONLY)
+                   for name in names)
 
     def perspectives(self, m, head=None):
         """The review perspectives the task's risk and severity select, and the reviewer cap.
@@ -1060,7 +1063,7 @@ class Promoter(Worker):
                 continue
             probe = self.probe_base
             if head is not None and self._accepts(probe, "head"):
-                result = probe(finding, base, head)
+                result = probe(finding, base, head=head)
             else:
                 result = probe(finding, base)
             probes[signature] = result

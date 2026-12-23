@@ -145,3 +145,75 @@ class PromoterReviewTurnStateTests(unittest.TestCase):
         filed = promoter.store.items[2]
         self.assertEqual(filed["metadata"]["sofa"]["origin"]["head_revision"], HEAD_TWO)
         self.assertIn("base probe: present", filed["description"])
+
+    def test_accepts_requires_keyword_capability(self):
+        """_accepts is keyword-call aware; positional catch-alls and uninspectable callables fall back."""
+        class ArgsOnly:
+            def perspectives(self, m, *args):
+                return ([], 0)
+
+        class KeywordOnly:
+            def perspectives(self, m, *, head=None):
+                return ([], 0)
+
+        class Kwargs:
+            def perspectives(self, m, **kwargs):
+                return ([], 0)
+
+        class Uninspectable:
+            def __call__(self, *args, **kwargs):
+                return ([], 0)
+
+            @property
+            def __signature__(self):
+                raise ValueError("no signature")
+
+        self.assertFalse(Promoter._accepts(ArgsOnly().perspectives, "head"))
+        self.assertTrue(Promoter._accepts(KeywordOnly().perspectives, "head"))
+        self.assertTrue(Promoter._accepts(Kwargs().perspectives, "head"))
+        self.assertFalse(Promoter._accepts(Uninspectable(), "head"))
+
+    def test_probe_base_keyword_only_head_is_threaded(self):
+        """A keyword-only probe_base receives the review turn's head."""
+        class KeywordOnlyProbe(_TurnPromoter):
+            def probe_base(self, finding, base, *, head=None):
+                self.probed_head = head
+                return "present"
+
+        promoter = KeywordOnlyProbe()
+        finding = {"attribution": "pre-existing-unrelated", "location": "src/x.py:1", "symbol": "Symbol"}
+        in_scope, out_of_scope, probes = promoter.scope_by_base({"sig": finding}, BASE, head=HEAD_TWO)
+        self.assertEqual(promoter.probed_head, HEAD_TWO)
+        self.assertEqual(in_scope, {})
+        self.assertEqual(out_of_scope, {"sig": finding})
+        self.assertEqual(probes, {"sig": "present"})
+
+    def test_args_only_perspective_double_still_runs(self):
+        """A *args-only perspectives double is called with its historical signature."""
+        class ArgsOnlyPerspectives(_TurnPromoter):
+            def perspectives(self, m, *args):
+                return ([], 0)
+
+        promoter = ArgsOnlyPerspectives()
+        task = {"id": "task-args-only", "title": "Args only", "description": "guard"}
+        m = {"done_criteria": [], "touchpoints": [], "impl": {"base": BASE}}
+        with ExitStack() as stack:
+            self._patches(stack)
+            promoter.current_head = HEAD_ONE
+            promoter.review(task, m)
+        self.assertEqual(promoter.projections, ["merge"])
+
+    def test_kwargs_only_probe_base_receives_head(self):
+        """A **kwargs-only probe_base receives the review turn's head as a keyword."""
+        class KwargsProbe(_TurnPromoter):
+            def probe_base(self, finding, base, **kwargs):
+                self.probed_head = kwargs.get("head")
+                return "present"
+
+        promoter = KwargsProbe()
+        finding = {"attribution": "pre-existing-unrelated", "location": "src/x.py:1", "symbol": "Symbol"}
+        in_scope, out_of_scope, probes = promoter.scope_by_base({"sig": finding}, BASE, head=HEAD_TWO)
+        self.assertEqual(promoter.probed_head, HEAD_TWO)
+        self.assertEqual(in_scope, {})
+        self.assertEqual(out_of_scope, {"sig": finding})
+        self.assertEqual(probes, {"sig": "present"})
