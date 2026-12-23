@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-092d677e0863e4e60e662261e6efcd9f",
-  "rev": 10,
+  "rev": 12,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b6a7fcf829525fe4a992912e",
+    "expires": 1797994640.8000278
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-092d677e0863e4e60e662261e6efcd9f",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-22T23:02:34Z",
+  "updated": "2026-12-23T01:58:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,7 +44,7 @@
         "value": "A refused init names its state and discarded answer count in the CLI output."
       },
       "pool": "chufu",
-      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_project_config_pair_order.py",
@@ -62,6 +66,27 @@
           "expected": "Both pass; pinned refusal texts and budget-failure wording unchanged.",
           "id": "c3-guard-intact",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_order.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_order -v",
+          "expected": "Both cases pass: ValueError raised, patched prompt call count 0, project.json absent or byte-identical.",
+          "id": "ec34c93a-c1-order-test-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_order.py",
+          "check": "Run the two constructed states (binding-without-ledger from src/sofa/project_config.py:517; ledger-without-binding mirror)",
+          "expected": "Each refusal text asserted verbatim; prompt counter asserted 0 per state.",
+          "id": "ec34c93a-c2-fault-per-state",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_order.py",
+          "check": "Temporarily move the pair check below the prompt loop, rerun the test module, then restore",
+          "expected": "Test fails reporting prompts_asked > 0; restored tree passes.",
+          "id": "ec34c93a-c3-mutation-triggers",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -70,8 +95,12 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/project_config.py",
+        "src/sofa/project.py",
+        "tests/sofa/test_project_config_pair_order.py"
+      ],
+      "next_step": "classify",
       "released_by": "449fec0d160c4e0cb8915da57ced47d2",
       "approval_required": false,
       "source": {
@@ -199,9 +228,68 @@
         ]
       },
       "step_runs": [
-        "d3b8f506952f41a89015726980b67152"
+        "d3b8f506952f41a89015726980b67152",
+        "33e0c042132c47a19b33580d070f88b5"
       ],
-      "last_step_run": "5f279ee95f6740209fa08253a9129e09"
+      "last_step_run": "31aef6787d0f4a6d8a442be483e6ec34",
+      "grouped_tasks": [
+        {
+          "id": "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "title": "Pin refusal-before-prompt order for both pair states",
+          "description": "Add tests/sofa/test_project_config_pair_order.py: construct both mismatched states in a temp repo (operator.json + .sofa/ present, no ledger; ledger present, no operator.json binding), patch builtins.input/getpass/sys.stdin to count attempts, call initialize_config, assert ValueError refusal and zero prompt attempts. Also assert no write_json ran (project.json unchanged/absent). Test lives beside the guard that pins refusal text; texts stay exactly as pinned.\n\nMechanism: executable regression pin at earliest checkable point.\nLocation: src/sofa/project_config.py initialize_config, prompts :405-500, refusal :517, Ledger.create :520, writes :523/:525.\nShows: any reordering of prompts above preconditions; failure names which pair state.\nCost: test-only, init path only, no runtime cost.",
+          "parent": "sofa-k5f3cecz7tnmlgzh",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_project_config_pair_order.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_order -v",
+              "expected": "Both cases pass: ValueError raised, patched prompt call count 0, project.json absent or byte-identical.",
+              "id": "c1-order-test-green",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_config_pair_order.py",
+              "check": "Run the two constructed states (binding-without-ledger from src/sofa/project_config.py:517; ledger-without-binding mirror)",
+              "expected": "Each refusal text asserted verbatim; prompt counter asserted 0 per state.",
+              "id": "c2-fault-per-state",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_config_pair_order.py",
+              "check": "Temporarily move the pair check below the prompt loop, rerun the test module, then restore",
+              "expected": "Test fails reporting prompts_asked > 0; restored tree passes.",
+              "id": "c3-mutation-triggers",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "reproduction.observation: prompts run before refusal, added module fails; sed src/sofa/project_config.py:475-517 shows operator.json read, prompts :500, refusal :517, writes :523/:525; guard test absent from HEAD tree.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Delete tests/sofa/test_project_config_pair_order.py; no runtime path touched.",
+            "scope_changes_cost": false,
+            "severity": "trivial",
+            "source_trust": "confirmed-in-code",
+            "value": "Reordering prompts back above preconditions fails a test instead of costing an answered interview."
+          },
+          "base": "e76264a4797bb1cda2fab3e4cccd97db2688d92c"
+        }
+      ],
+      "grouping": {
+        "evidence": "Both tasks change initialize_config refusal path in src/sofa/project_config.py:517 and share test file tests/sofa/test_project_config_pair_order.py (current c1 artifact equals candidate artifact). Current adds pair_state/prompts_asked error fields + src/sofa/project.py stderr line; candidate adds the test asserting refusal before prompts and zero prompt attempts on both pair states. One implementation satisfies both: hoist precondition, expose prompts_asked==0, test it. Other candidates touch unrelated areas (write_json durability, gateway_rows, help parser metavar, launch divergence in controller.py).",
+        "members": [
+          "sofa-b0d00c60be326c493e148a99ec34c93a"
+        ],
+        "run": "31aef6787d0f4a6d8a442be483e6ec34"
+      }
     }
   },
   "acceptance_criteria": "Construct binding-without-ledger, call initialize_config, catch raised error -> Error exposes pair_state=='binding-without-ledger' and prompts_asked==0; str(error) equals prior pinned text.\nRun bin/sofa init against a mismatched temp repo (HOME/XDG_STATE_HOME isolated) -> Nonzero exit; stderr names pair state and prompts_asked; .sofa/project.json not written.\nPYTHONPATH=src python -m unittest tests.sofa.test_chufu_init_budget_guard tests.sofa.test_project_config_pair_order -> Both pass; pinned refusal texts and budget-failure wording unchanged.",

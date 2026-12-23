@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-eqefqhu7wnbfg27r",
-  "rev": 4,
-  "status": "open",
-  "assignee": null,
+  "rev": 7,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "642b9b54a50d690e327b67b6",
-    "expires": 1797991527.8139446
+    "token": "11215919b9c079d2f7020603",
+    "expires": 1797994446.386088
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-defects",
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T01:47:17Z",
+  "updated": "2026-12-23T01:54:06Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,13 +68,46 @@
       "disposition": "context-only",
       "evidence": "Current src/sofa/delivery.py:Delivery.claim (lines 553-566) already serializes admission: `with (self.state / \"delivery.lock\").open(\"a\") as lock: fcntl.flock(lock, fcntl.LOCK_EX)` then `with self.ledger.transaction() as db:` checking holds, active_event, `SELECT paused FROM pool`, active runs, and in_progress rows before `return self._claim()`, which calls `self.capacity()` and `offers(self.store, self.actor)` (store claim) inside the same lock. `Ledger.transaction` (src/diwan/__init__.py:187-194) uses `BEGIN IMMEDIATE`. `Recovery.claim` (src/sofa/recovery.py:336-341) also wraps with recovery.lock. No concurrency test with two SQLite connections or paused-pool toggle exists (grep of tests/sofa found none); the item's claim that no lock/transaction exists is stale against this revision. Note pool pause writes (`UPDATE pool SET paused=...`, src/diwan/__init__.py:270) do not take delivery.lock, so a pause committing after claim's read can still race; that is a narrower residual observation, not the described missing admission lock.",
       "step_runs": [
-        "2e23485971dc4461a2f59335edbfbd8c"
+        "2e23485971dc4461a2f59335edbfbd8c",
+        "75b7580d0c4044ae9a1057f06a3c5cd5"
       ],
-      "last_step_run": "96c2bc9a487443a5a091b5554276ee91",
+      "last_step_run": "3b6b7d60892c4de8ab258fae332e50da",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe",
+      "next_step": "classify",
       "duplicate_sources": {
         "sofa-iyazfzbio5iuwmzd": "Work class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.claim\nObserved: The pause control and the exclusive-admission control are evaluated outside the ledger transaction that admits the run, so both can be bypassed by a concurrent pause or claim; storage for runs/pool has two owners with no interface.\nExpected: Pause and in-flight checks are evaluated inside the ledger's own transaction (or by a ledger API call that refuses the admit), so no run can be admitted while the pool is paused or another run is in flight; delivery holds no SQL against the ledger schema.\nEvidence: Recorded high-confidence broken-modularization evidence: Delivery.__init__ runs \"CREATE TABLE IF NOT EXISTS deliveries(...)\"; claim reads \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\"; accept reads \"SELECT * FROM deliveries WHERE item=?\"; accept also mutates the repository ref directly via git(repo, \"update-ref\", REF, head, base).\nSuggested change: Add ledger entry points that (a) report pause and in-flight state inside the admit transaction and (b) own the deliveries row, then replace delivery's raw SQL with those calls; keep the ref update behind the same guard, re-asserting the pause state immediately before the CAS update-ref.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: A test that pauses the pool between Delivery.claim's capacity/paused read and ledger.admit (monkeypatched read) and asserts no run is admitted, plus a source guard asserting src/sofa/delivery.py contains no 'SELECT'/'CREATE TABLE'/'INSERT' over ledger tables (python -m unittest tests.sofa.test_delivery -v).\nAffected paths: src/sofa/delivery.py, src/diwan/__init__.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery creates and queries ledger tables directly (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT 1 FROM runs WHERE state NOT IN (...), SELECT * FROM deliveries WHERE item=?) and then admits the run through ledger.admit as a separate step. The pause flag and the single-in-flight-run rule are therefore advisory: a human pausing the pool, or a second delivery claiming the same slot, between the read and the admit is not observed, and the admission proceeds. The same queries also drift from the ledger's own schema and invariants, so an authorization-relevant state (paused, run state) is read without the owner's transaction.\nFinding key: delivery-ledger-sql-pause-toctou"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates rejected. sofa-qkknji6lah4vxph3 targets SQL ownership, not admission atomicity. sofa-yljerone4evmuwba targets probe cost, not concurrent admission. sofa-iyazfzbio5iuwmzd is context-only and overlaps a narrower ownership angle. Current claim already serializes: src/sofa/delivery.py:Delivery.claim holds exclusive delivery.lock, enters Ledger.transaction (BEGIN IMMEDIATE, src/diwan/__init__.py), checks pause and active runs, then runs _claim inside same transaction. Concurrent claim or ledger pause write blocks on lock or write transaction. No candidate describes this missing lock; item is stale, not duplicate. No concurrent two-connection test found in tests/sofa.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-325q3k45dnc37cr4",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-ifzgd2mpm6hpw6nb",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-lvwq2jyy44bscfqy",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-ssiwkzgerllfapyh",
+          "sofa-yljerone4evmuwba",
+          "sofa-yqk67vgpnz34owrc"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery.claim",
+          "sensor": "Add a concurrent claim test with two SQLite connections and a paused-pool toggle; assert exactly one claim succeeds at capacity limit and none succeeds while paused.",
+          "expected": "One atomic admission: BEGIN IMMEDIATE plus a conditional INSERT ... WHERE NOT EXISTS, a capacity reservation row, or a lock/lease around capacity()+claim().",
+          "observed": "Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Delivery.claim()/capacity() perform separate reads of pool paused state, active runs and host capacity before the claim is recorded. There is no single conditional transaction, so a pause or competing claim can slip between check and write; concurrent workers can oversubscribe the host, and a paused pool can still admit a delivery."
+        }
       }
     }
   },

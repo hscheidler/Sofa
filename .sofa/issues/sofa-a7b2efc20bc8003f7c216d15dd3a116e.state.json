@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
-  "rev": 15,
+  "rev": 18,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d9c944b4b7ac7d548b6d29c7",
-    "expires": 1797993318.2480536
+    "token": "9fb882c1c0cf6db85fecb0d4",
+    "expires": 1797994393.8666549
   },
   "priority": 2,
   "labels": [
@@ -15,9 +15,10 @@
     "sofa:q-operations",
     "sofa:step-pending",
     "sofa:deferred:operations-planning.group-operations:1",
-    "sofa:next-classify"
+    "sofa:next-classify",
+    "sofa:deferred:operations-planning.classify:1"
   ],
-  "updated": "2026-12-23T01:37:01Z",
+  "updated": "2026-12-23T01:57:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -386,10 +387,11 @@
           "sofa-c10c98a2f595b858d6c35795784e3dfd"
         ],
         "run": "a5090976f3004695b1469914be67feee"
-      }
+      },
+      "research_carry": "- `cd /source && ls tests/ottoman && grep -n \"def _atomic_write\\|def health\\|def create\\|def update\\|fsync\\|os.replace\" src/ottoman/store.py | head -60 && echo \"---\" && git log -1 --oneline && echo \"---\" && ls src/sofa/project.py && grep -n \"def project_store\\|health()\" src/sofa/project.py | head` -> __init__.py test_store.py 59:def _atomic_write(path, text): 63: another process catch a half-written file (\"missing front matter\") and abort the step. os.replace is atomic 69: os.replace(temp, path) 103: def health(self): 140: def create(self, *, title, body=\"\", type=\"chore\", labels=(), metadata=None, links=(), 164: def update(self, iid, *, set=None, add_labels=(), remove_labels=(), metadata=None,\n- `cd /source && sed -n '1,180p' src/ottoman/store.py` -> \"\"\"The git-plain-files adapter. Issues are text: stable master data in ``issues/<id>.md`` (YAML front matter plus a Markdown body) and operational state in ``issues/<id>.state.json``. Memory notes are ``memory/<key>.md`` and attachments are content-addressed under ``attachments/``. Everything lives under the project's ``.sofa/`` directory and is meant to be committed; the service owns the git oper\n- `cd /source && grep -n \"fsync\\|class \\|def test\" tests/ottoman/test_store.py | head -60 && echo \"---\" && git status --short | head && git branch -a | head` -> 12:class MergeTests(unittest.TestCase): 13: def test_arrays_replace_and_scalars_overwrite(self): 20: def test_a_writer_appends_by_handing_back_the_whole_array(self): 25: def test_null_removes_a_key(self): 29:class TrackerTests(unittest.TestCase): 35: def test_create_and_get_round_trip(self): 44: def test_ids_are_unique_and_opaque(self): 49: def test_master_and_state_split(self): 59: def test_metad\n- `cd /source && grep -rn \"_atomic_write_bytes\\|durability_harness\" src tests | head -20; echo \"---\"; sed -n '29,125p' tests/ottoman/test_store.py; echo \"---\"; grep -n \"def \" src/ottoman/store.py | head -60` -> --- class TrackerTests(unittest.TestCase): def setUp(self): self.tmp = tempfile.TemporaryDirectory() self.tracker = Tracker(Path(self.tmp.name) / \".sofa\", prefix=\"sofa\") self.addCleanup(self.tmp.cleanup) def test_create_and_get_round_trip(self): issue = self.tracker.create(title=\"Fix the thing\", body=\"Details.\", type=\"defect\", labels=[\"sofa:q-internal-issues\"], priority=3) self.assertTrue(issue[\"i\n- `cd /source && sed -n '1,80p' src/sofa/project.py; echo \"---\"; grep -n \"fsync\" -r src | head -20; echo \"---\"; sed -n '225,275p' src/sofa/project_gc.py; sed -n '55,85p' src/sofa/backup.py` -> \"\"\"Initialize a project-owned Store store. No experiment, budget or model setup.\"\"\" import argparse import hashlib import json import os import re import subprocess import sys from collections import Counter from contextlib import contextmanager from pathlib import Path from .storage import Store, StoreError from .intake import import_records, proposals from diwan import Refused # The project stor\n- `cd /source && python - <<'PY'\nimport os, tempfile, sys\nsys.path.insert(0,'src')\nfrom pathlib import Path\nfrom ottoman.store import Tracker\nevents=[]\nof, orp = os.fsync, os.replace\nos.fsync = lambda fd: (events.append(('fsync',)), of(fd))[1]\nos.replace = lambda a,b: (events.append(('replace', str(b).split('/')[-1])), orp(a,b))[1]\nwith tempfile.TemporaryDirectory() as d:\n    t=Tracker(Path(d)/'.sofa', prefix='sofa')\n    i=t.create(title='x')\n    t.update(i['id'], set={'body':'y'})\nprint(events)\nprint('health', t.health())\nprint('fsync test exists', Path('tests/ottoman/test_atomic_write_fsync.py').exists())\nimport unittest\nprint('test count', sum(1 for l in open('tests/ottoman/test_store.py') if 'def test' in l))\nPY` -> [('replace', 'sofa-4ksai6x5vnbxa7ob.md'), ('replace', 'sofa-4ksai6x5vnbxa7ob.state.json'), ('replace', 'sofa-4ksai6x5vnbxa7ob.md'), ('replace', 'sofa-4ksai6x5vnbxa7ob.state.json')] health {'tracker': 'sofa', 'root': '/tmp/tmppr_0s0j6/.sofa', 'issues': 0, 'schema': 1} fsync test exists False test count 20\n- `cd /source && grep -n \"def _write\\|def health\\|def project_store\" src/ottoman/store.py src/sofa/project.py && sed -n '126,135p' src/ottoman/store.py && sed -n '39,47p' src/sofa/project.py && grep -n \"import os\" src/ottoman/store.py` -> src/ottoman/store.py:103: def health(self): src/ottoman/store.py:129: def _write(self, iid, front, state, body, *, event=None): src/sofa/project.py:39:def project_store(repo, env, *, initialize, progress=lambda msg: None, rollback=None): state = json.loads(state_path.read_text(encoding=\"utf-8\")) return front, state, body def _write(self, iid, front, state, body, *, event=None): _atomic_write(self."
     }
   },
   "acceptance_criteria": "Drive Tracker.create/update through the harness with fsync effects discarded and read the harness verdict. -> verdict is not-durable and names the missing fsync step\nDrive the same write through the harness with real fsync kept. -> verdict is durable; recorded order is temp fsync, os.replace, parent-dir fsync for both .md and .state.json\nRun the harness against a deliberately broken _atomic_write stub that replaces without fsync. -> harness fails the durable case and reports the path and write that was not durable",
   "master_sha256": "cc64904c06817f45b7b1e44f3beebc36dee4006185dd8ed0a72a315fca271641",
-  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: .state.json; deferred 1; no retry charged"
 }
