@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-87333d036ad8d9f3659016573f4d7803",
-  "rev": 74,
+  "rev": 85,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "29bf089388955553a7af684a",
-    "expires": 1798017524.8034182
+    "token": "09d80de645c6f7d15fef0297",
+    "expires": 1798022984.5573387
   },
   "priority": 0,
   "labels": [
@@ -16,7 +16,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T08:21:15Z",
+  "updated": "2026-12-23T09:50:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -2947,16 +2947,26 @@
           "noop": [
             {
               "id": "c1",
-              "path": "tests/sofa/test_delivery_state_accessor_contract.py",
-              "excerpt": "def test_accessor_follows_a_step_renamed_in_the_delivery_table(self):"
+              "path": "src/sofa/delivery.py",
+              "excerpt": "def delivery_state(self, iid) -> DeliveryState:"
+            },
+            {
+              "id": "c1",
+              "path": "src/sofa/delivery.py",
+              "excerpt": "DELIVERY_STEPS = {"
             }
           ]
         },
         "noop": [
           {
             "id": "c1",
-            "path": "tests/sofa/test_delivery_state_accessor_contract.py",
-            "excerpt": "def test_accessor_follows_a_step_renamed_in_the_delivery_table(self):"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "def delivery_state(self, iid) -> DeliveryState:"
+          },
+          {
+            "id": "c1",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "DELIVERY_STEPS = {"
           }
         ],
         "guard_proof_carry": {
@@ -2980,32 +2990,39 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Runner-executed evidence at head 5dd77eebe15f: lint exit 0, mypy exit 0, full suite exit 0 with 2662/2662 passed (baseline 2656/2656, +6 new cases). Guard proof for c1 pass: differential proof, guard case failed with src/sofa/delivery.py reverted to 940b93eb2951. Implemented in src/sofa/delivery.py: DELIVERY_STEPS maps 14 steps to StepSpec(contract, process, successor); DELIVERY_CONTRACTS derived from it; freeze_delivery iterates DELIVERY_STEPS using spec.process; every `nxt =` in Delivery._advance reads DELIVERY_STEPS[step].successor; DeliveryState(step, next_step, round, base, head, open_findings, evidence) plus Delivery.state_of/current_step/delivery_state. Guard case tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table is in the collected inventory: it reads step/successor dynamically from DELIVERY_STEPS, patches a rename, and asserts current_step(iid)/delivery_state(iid) return the renamed step/successor with no literal step string and no ['delivery'] subscript in assertions. Note: criterion_records c1 status not-run because the check text is prose with no shell command, so the executed guard proof and full-suite run are the deciding evidence."
+              "evidence": "Full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exited 0 (2665/2665 passed); inventory contains `tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table`; differential guard proof for c1 is `pass` (case failed with implementation reverted to `5dd77eebe15f`). The test reads `step`/`spec` from `DELIVERY_STEPS`, patches the table with renamed step and successor, then asserts via `worker.current_step(\"sofa-renamed\")` and `worker.delivery_state(\"sofa-renamed\")` only; it uses no literal step name and no `['delivery']` subscript."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one source file src/sofa/delivery.py plus two new test files; all evidence in one pass.",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "Reading the diff, guard proof record and full-suite result; no retries or rework.",
-            "friction": "Criterion c1 check is prose, so run_criteria records not-run and the guard proof plus full-suite inventory had to serve as the executed sensor.",
+            "fit": "Right-sized: one source file, one new acceptance file, one new guard.",
+            "missing": "None; runner supplied lint, type, full-suite and differential guard results.",
+            "wanted": "None.",
+            "cost": "Most effort went to matching c1's prose check to the executed guard proof and suite result.",
+            "friction": "Criterion record was prose-only and reported not-run, even though the runner executed the c1 guard proof.",
             "cheaper": "unsure",
-            "notes": "Counts match exactly: baseline 2656 + 6 new cases (5 contract, 1 guard) = 2662."
+            "notes": "No additional check was needed beyond the runner-executed evidence."
           },
           "handover": {
-            "done": "Verified task sofa-87333d036ad8d9f3659016573f4d7803 at head 5dd77eebe15f9b6c53ed7ec57e8f5e36c128f712: c1 pass, integrity sensors-intact.",
-            "remains": "none for this verify-done step; runner owns retry/rework/parking.",
-            "next": "If runner continues the delivery, next workflow step is verify-quality.",
-            "decided": "Integrity sensors-intact because the diff adds only new test files (tests/sofa/test_delivery_state_accessor_contract.py, tests/sofa/test_delivery_state_accessor_guards.py); no existing acceptance test was edited or deleted.",
-            "invariants": "src/sofa/delivery.py DELIVERY_STEPS order and successors keep the workflow: related-tasks->protect-tests->implement->check-build->verify-done->verify-quality->review-prepare->adversarial-review->merge->closed-successful; freeze_delivery freezes only the 10 contract steps.",
-            "verified": "Runner executed lint exit 0, mypy exit 0, unit-tests exit 0 2662/2662; guard differential proof pass against base 940b93eb2951.",
-            "assumed": "none"
+            "done": "Verified c1 at head a1304242581144c673b766c99971b0dd57b20465; integrity is sensors-intact; lint, types and full suite all exited 0; c1 differential guard proof passed.",
+            "remains": "None.",
+            "next": "No verifier action; proceed with the review steps.",
+            "decided": "Scored c1 pass from the executed differential guard proof plus green full suite; rejected unverifiable because the runner supplied executed evidence for the c1 guard despite the prose criterion record being not-run.",
+            "invariants": "Acceptance tests were not edited or deleted; DELIVERY_STEPS remains the single delivery step vocabulary.",
+            "verified": "`python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; full unittest discovery exit 0 with 2665/2665 passed; c1 guard proof `pass` against reverted implementation 5dd77eebe15f.",
+            "assumed": "The c1 guard case is the intended sensor for the accessor-driven rename criterion; the runner's proof record links that case to c1."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-87333d036ad8d9f3659016573f4d7803",
             "notes": [],
             "checked": 1,
             "skipped": []
+          },
+          "executions": {
+            "c1": {
+              "id": "c1",
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
           }
         },
         "scope_expansions": [
@@ -3760,7 +3777,6 @@
             "head_revision": "5dd77eebe15f9b6c53ed7ec57e8f5e36c128f712"
           }
         },
-        "last_correction": "check-build failed: unit-tests: ERROR: test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality (tests.sofa.test_delivery_records.VerifyDoneWiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality) | ValueError: substring not found | FAILED (errors=1)",
         "review_responses": {
           "f74ec47fc2f74b479cddabc0e97ff5ff3c793d6d530f5a9e36b3c075380565ea": "_advance dispatches on StepSpec.action read from DELIVERY_STEPS; literal step marker comments removed.",
           "efc1208cf268d68cf6518bac24d3ca2ae25602c42cfa95bf00e4d47888d49208": "DeliveryState fields are current_step and successor; state_of maps metadata next_step to current_step.",
@@ -3769,9 +3785,10 @@
           "1ecb3ef683657ef88a36db3d1e9638791a35122bf539697c92888b5a9c063090": "verify-done comment now states DELIVERY_STEPS successor invariant; no removed literal claimed.",
           "ea24a8aeaff2b18bbf52f4237873b2ce7b8d41fcd7cc06b176af3289087f3479": "Removed literal `# step == ...` marker comments; guards now anchor on DELIVERY_STEPS action values."
         },
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_questions": [
-          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: error: test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality (tests.sofa.test_delivery_records.verifydonewiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality) | valueerror: substring not found | failed (errors=1)"
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: error: test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality (tests.sofa.test_delivery_records.verifydonewiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality) | valueerror: substring not found | failed (errors=1)",
+          "correction_limit | implement | correction limit 3 reached: no-op acknowledgement evidence cites no existing file: worker.current_step/delivery_state"
         ],
         "referee_history": [
           {
@@ -3788,6 +3805,17 @@
             "criteria_changed": false,
             "request": "Correction limit 3 reached: check-build failed: unit-tests: ERROR: test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality (tests.sofa.test_delivery_records.VerifyDoneWiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality) | ValueError: substring not found | FAILED (errors=1)",
             "at": "2026-12-23T08:13:50Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Mechanical no-op acknowledgement validation failure, not a code or test defect. Runner checks at head a1304242581144c673b766c99971b0dd57b20465 pass: lint exit 0, types exit 0, unit-tests 2665/2665, c1 differential guard proof pass, integrity sensors-intact. Supplied diff already contains fixes for all review findings: src/sofa/delivery.py has DELIVERY_STEPS, DeliveryState with current_step/successor, Delivery.state_of using (task.get('metadata') or {}).get('sofa') and m.get('delivery') or {}, ValueError for unknown nonempty step, and _advance dispatch via action = spec.action if spec else '' with every nxt = DELIVERY_STEPS[step].successor; the verify-done comment now says the successor comes from DELIVERY_STEPS. Last implement attempt edited nothing (already implemented) and submitted acknowledgement evidence 'worker.current_step/delivery_state', which is a bare symbol, not an existing file path, so delivery's no_op check rejected it: 'no-op acknowledgement evidence cites no existing file: worker.current_step/delivery_state'.",
+            "instruction": "Re-submit the implement step with no code or test edits and a no-op acknowledgement whose evidence entries cite existing repo-relative files plus exact head content (e.g. src/sofa/delivery.py: 'class DeliveryState', 'def current_step(self, iid) -> str:', 'def delivery_state(self, iid) -> DeliveryState:', 'def state_of(self, task) -> DeliveryState:', DELIVERY_STEPS and action-based _advance branches; tests/sofa/test_delivery_state_accessor_contract.py: 'def test_accessor_follows_a_step_renamed_in_the_delivery_table(self):'; tests/sofa/test_delivery_state_accessor_guards.py) instead of the bare symbol string 'worker.current_step/delivery_state', then rerun ruff, mypy and the full unittest suite to confirm the head stays green.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: no-op acknowledgement evidence cites no existing file: worker.current_step/delivery_state",
+            "at": "2026-12-23T09:46:05Z"
           }
         ]
       },

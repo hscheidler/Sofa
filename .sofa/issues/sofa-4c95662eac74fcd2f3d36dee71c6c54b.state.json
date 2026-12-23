@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
-  "rev": 88,
-  "status": "open",
-  "assignee": null,
+  "rev": 99,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4ec7dd1b41aec2d2f6d3e3c1",
-    "expires": 1798017481.7964969
+    "token": "ea9675e12f353ff473487f6a",
+    "expires": 1798023412.1640868
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-4c95662eac74fcd2f3d36dee71c6c54b",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.protect-tests:2",
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T08:24:06Z",
+  "updated": "2026-12-23T09:56:52Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -83,14 +84,14 @@
         "tests/sofa/test_check_sandbox_boundary_guards.py",
         "tests/sofa/test_check_sandbox_scope_guards.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "91d6aecd575e46e8890d6cf760c11e12",
       "approval_required": false,
       "impl": {
         "base": "bfae9e542c9ca662192c5260a26327c8c43514ee",
         "branch": "sofa/task-sofa-4c95662eac74fcd2f3d36dee71c6c54b",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-4c95662eac74fcd2f3d36dee71c6c54b",
-        "head": "a1f63c3a8a0e30698308b7fe2d7433171d8e9fab",
+        "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -243,7 +244,7 @@
           ],
           "passed": true
         },
-        "protection_head": "9c03f712e04e9c9f1e421ede0a2fa23a9b15db7e",
+        "protection_head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2700,7 +2701,7 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "a1f63c3a8a0e30698308b7fe2d7433171d8e9fab",
+        "test_inventory_revision": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1",
         "guard_pending": "unit-tests: ERROR: test_the_boundary_refusal_machinery_stays_untouched (tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_the_boundary_refusal_machinery_stays_untouched) | AttributeError: module 'sofa.research' has no attribute 'check_research' | FAILED (errors=1)",
         "pending_guard_cases": [
           "test_docstring_records_the_failure_contract",
@@ -2708,37 +2709,81 @@
         ],
         "guards": [
           {
-            "criterion": "work description: the check_sandbox docstring records the failure contract (nonzero returncode, probe timeout, spawn OSError all surface as diwan Refused naming the failed step)",
+            "criterion": "work description: check_sandbox docstring records the failure contract (nonzero returncode, probe timeout, spawn OSError -> diwan.Refused naming failed step)",
             "path": "tests/sofa/test_check_sandbox_docstring_contract.py",
             "case": "tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxDocstringContract.test_docstring_records_the_failure_contract",
-            "wrong_change": "the failure contract is lost or never recorded: the check_sandbox docstring is absent, omits one of the three failure modes (nonzero probe returncode, probe timeout, spawn OSError), or drops the consequence clause that every failure surfaces as a diwan Refused naming the failed step",
-            "evidence": "case registered in test_inventory at head 9c03f712. Proof method=differential: with src/sofa/research.py reverted to base bfae9e542c9ca662192c5260a26327c8c43514ee the docstring is absent, the leading assertIsNotNone discriminator trips and the case FAILS; at head it PASSES (full unfiltered suite green, 2451/2451, includes this case). Asserts the recorded contract (token pins returncode/timeout/oserror/refused/step), never the current output. Optional exact mutation declared (docstring removal) as fast path."
+            "wrong_change": "the check_sandbox docstring is removed, or one of the recorded failure-contract tokens (returncode, timeout, oserror, refused, step) disappears",
+            "evidence": "case in supplied test_inventory. At head the docstring exists and carries every pinned token. The optional mutation removes the docstring; the case fails at its leading assertIsNotNone discriminator before the token loop. Asserts the recorded contract, not current output. No sandbox is spawned.",
+            "mutation": {
+              "path": "src/sofia/research.py",
+              "old": "    \"\"\"Verify the offline sandbox can run read-only source research.\n\n    Failure contract: every way the probe can fail surfaces as a diwan Refused\n    naming the failed step, so the controller defers and retires the attempt\n    instead of crashing. A spawn OSError (missing bwrap, prlimit or unshare), a\n    subprocess.TimeoutExpired when the probe exceeds its 5 s wall clock, and a\n    nonzero returncode from the probe command each raise Refused here.\n    \"\"\"\n",
+              "new": ""
+            }
           },
           {
             "criterion": "C1-boundary-diff",
             "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
             "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_the_boundary_refusal_machinery_stays_untouched",
-            "wrong_change": "the fix stops being docstring-only and reworks the refusal machinery it records: check_sandbox gains parameters or a code path instead of only a docstring, check_research stops surfacing a failing sandbox as diwan.Refused, or controller.ERRORS drops diwan.Refused so a failing sandbox crashes the controller instead of deferring and retiring the attempt",
-            "evidence": "case registered in test_inventory at head 9c03f712. Proof method=differential: docstring discriminator asserted first, so the case FAILS with src/sofa/research.py reverted to bfae9e54 and PASSES at head (suite green 2451/2451). Machinery pins read from the criterion, located by symbol not line: inspect.signature(research.check_sandbox) parameter-free, diwan.Refused in controller.ERRORS, project_planner.check_research({}) refuses, and a failing sandbox propagates diwan.Refused through check_research via mock.patch.object(project_planner, \"check_sandbox\") - no sandbox spawned, no network."
+            "wrong_change": "check_sandbox gains a parameter, controller.ERRORS stops catching diwan.Refused, or project_planner.check_research stops surfacing a failing sandbox as diwan.Refused",
+            "evidence": "case in supplied test_inventory. Pins parameter-free check_sandbox signature, diwan.Refused membership in controller.ERRORS, unapproved check_research refusal, and mocked sandbox refusal propagating through check_research with mock_check.call_count == 1 and the exact side_effect message. Optional mutation adds a check_sandbox parameter; the signature assertion fails while the docstring discriminator still passes.",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "def check_sandbox():",
+              "new": "def check_sandbox(extra=None):"
+            }
+          },
+          {
+            "criterion": "work description: a probe timeout surfaces as diwan.Refused naming the failed step",
+            "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
+            "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_probe_timeout_surfaces_as_refused_naming_the_failed_step",
+            "wrong_change": "subprocess.TimeoutExpired escapes check_sandbox instead of being converted to diwan.Refused",
+            "evidence": "case in supplied test_inventory. Patches research.sandbox_command and research.subprocess.run to raise TimeoutExpired; asserts diwan.Refused text contains 'offline shell check failed' and 'timed out'. Optional mutation deletes the TimeoutExpired conversion branch; the raw exception escapes and the case fails.",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "    except subprocess.TimeoutExpired as exc:\n        raise Refused(\"offline shell check failed: the probe step timed out after 5 s; verify sed, awk, git and \"\n                      \"/dev/null inside Bubblewrap, prlimit, and unprivileged namespaces\") from exc\n",
+              "new": ""
+            }
+          },
+          {
+            "criterion": "work description: a spawn OSError surfaces as diwan.Refused naming the failed step",
+            "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
+            "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_spawn_oserror_surfaces_as_refused_naming_the_failed_step",
+            "wrong_change": "a spawn OSError escapes check_sandbox instead of being converted to diwan.Refused",
+            "evidence": "case in supplied test_inventory. Patches research.sandbox_command and research.subprocess.run to raise OSError('spawn failed'); asserts diwan.Refused text contains 'offline shell check failed' and 'spawn'. Optional mutation deletes the OSError conversion branch; the raw OSError escapes and the case fails.",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "    except OSError as exc:\n        raise Refused(\"offline shell check failed: the probe step could not spawn in the sandbox: \"\n                      f\"{exc}\") from exc\n",
+              "new": ""
+            }
           },
           {
             "criterion": "C7-tempdir-scope",
             "path": "tests/sofa/test_check_sandbox_scope_guards.py",
             "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_check_sandbox_gains_no_temporary_directory_scope",
-            "wrong_change": "check_sandbox gains unrequested scope: a TemporaryDirectory/mkdtemp temp-dir clause appears inside check_sandbox whose spawn OSError path is untested and does not go through the same Refused conversion the recorded contract documents",
-            "evidence": "case registered in test_inventory at head 9c03f712. Proof method=differential: docstring discriminator first, FAILS on revert to bfae9e54, PASSES at head. Pins the criterion promise by symbol: inspect.getsource(research.check_sandbox) contains neither 'TemporaryDirectory' nor 'mkdtemp'."
+            "wrong_change": "check_sandbox gains unrequested TemporaryDirectory/mkdtemp temp-dir scope",
+            "evidence": "case in supplied test_inventory. Asserts the recorded contract first, then inspects check_sandbox source and rejects 'TemporaryDirectory' and 'mkdtemp'. Optional mutation inserts a TemporaryDirectory reference into check_sandbox; the source scan fails. At head the probe needs no temp dir.",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "    try:\n        p = subprocess.run(",
+              "new": "    tempfile.TemporaryDirectory\n    try:\n        p = subprocess.run("
+            }
           },
           {
             "criterion": "C8-build-and-full-suite",
             "path": "tests/sofa/test_check_sandbox_scope_guards.py",
             "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_recorded_contract_stays_inside_the_full_unfiltered_suite",
-            "wrong_change": "the protection is silently dropped from the full unfiltered discovery: the guard module is renamed out of the test_*.py pattern so the contract guard stops running inside check-build's unfiltered unit-tests command, or the recorded contract is removed so the discriminator stops firing",
-            "evidence": "case registered in test_inventory at head 9c03f712. Proof method=differential: docstring discriminator first, FAILS on revert to bfae9e54, PASSES at head. Pins the guard module's own presence in the suite (tests.sofa.test_check_sandbox_scope_guards carries the registered stem) and complements, without duplicating, the command-text pins in tests/sofa/test_process_check_commands_guard.py. C8's own executable leg stays the project_checks.sofa commands run by check-build: lint exit 0, mypy exit 0, unit-tests 2451/2451 at head."
+            "wrong_change": "the recorded check_sandbox failure contract is removed so the guard's discriminator stops firing, or the guard module leaves the test_*.py discovery shape",
+            "evidence": "case in supplied test_inventory. Asserts the recorded contract first, then asserts the guard module resolves to a test_*.py file and carries the test_check_sandbox module name. Optional mutation removes the docstring; the discriminator fails. Supplied check record at head: lint exit 0, types exit 0, unit-tests 2454/2454 passed.",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "    \"\"\"Verify the offline sandbox can run read-only source research.\n\n    Failure contract: every way the probe can fail surfaces as a diwan Refused\n    naming the failed step, so the controller defers and retires the attempt\n    instead of crashing. A spawn OSError (missing bwrap, prlimit or unshare), a\n    subprocess.TimeoutExpired when the probe exceeds its 5 s wall clock, and a\n    nonzero returncode from the probe command each raise Refused here.\n    \"\"\"\n",
+              "new": ""
+            }
           }
         ],
         "implement_head": "a1f63c3a8a0e30698308b7fe2d7433171d8e9fab",
         "criterion_records": {
-          "head": "a1f63c3a8a0e30698308b7fe2d7433171d8e9fab",
+          "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1",
           "records": {
             "C1-boundary-diff": {
               "id": "C1-boundary-diff",
@@ -2752,7 +2797,7 @@
               "id": "C8-build-and-full-suite",
               "command": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "All checks passed!\nsrc/sofa/failure.py:295: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:106: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:612: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:381: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:492: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:297: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:298: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:420: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:831: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1068: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:846: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:169: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:290: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1758: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1741: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1749: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1753: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 64 source files\nreport\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmpc_7u1g0d/out/heatmap.html\n.....install: gateway present: /fast/tmpon38_b0l/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp_1sr3iry/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp_1sr3iry/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmp1p41l0ff/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp1p41l0ff/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.............................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n..............................................................................................................................................................................{\"time\":\"2026-12-23T08:19:06.976125+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T08:19:06.976386+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T08:19:06.976730+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7815575a1300>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x781556a72a70>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.......................................................................................................................................................................{\"time\":\"2026-12-23T08:19:12.929568+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-23T08:19:12.931368+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpi0v4lejv/.sofa/project.json\"}\n...............................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n........................................................................................................................................................................{\"time\":\"2026-12-23T08:19:18.850603+00:00\",\"event\":\"controller.started\",\"pid\":2927,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-23T08:19:18.851300+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-x3a9nwi2/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T08:19:18.851932+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-x3a9nwi2/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T08:19:18.852227+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-x3a9nwi2/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T08:19:18.852489+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-ro5zhm1o/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-23T08:19:18.852601+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-23T08:19:19.002245+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-x3a9nwi2/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T08:19:19.002478+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-23T08:19:19.203178+00:00\",\"event\":\"controller.stopped\",\"pid\":2927,\"error\":null}\n....................................................................................................................................{\"time\":\"2026-12-23T08:19:21.492436+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpwr9755s9/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-23T08:19:21.492930+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpwv04x6_7/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-23T08:19:21.493116+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpwv04x6_7/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n.....................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n.......................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n",
+              "output": "All checks passed!\nsrc/sofa/failure.py:295: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:106: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:612: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:381: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:492: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:297: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:298: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:420: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:831: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1068: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:846: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:169: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:290: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1758: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1741: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1749: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1753: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 64 source files\nreport\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmpythbx69v/out/heatmap.html\n.....install: gateway present: /fast/tmp70ofz6s0/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpzpbssa6w/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpzpbssa6w/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmpufjcsk1z/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpufjcsk1z/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.............................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n..............................................................................................................................................................................{\"time\":\"2026-12-23T09:46:09.224641+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T09:46:09.224911+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T09:46:09.225275+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b3d5953a020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b3d58c0a3e0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.......................................................................................................................................................................{\"time\":\"2026-12-23T09:46:15.211877+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-23T09:46:15.213696+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpudcwq4ev/.sofa/project.json\"}\n...............................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n........................................................................................................................................................................{\"time\":\"2026-12-23T09:46:21.115519+00:00\",\"event\":\"controller.started\",\"pid\":2927,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-23T09:46:21.116037+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-nggw2ou1/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T09:46:21.116636+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-nggw2ou1/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T09:46:21.116954+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-nggw2ou1/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T09:46:21.117215+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-kpag16ng/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-23T09:46:21.117359+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-23T09:46:21.267015+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-nggw2ou1/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T09:46:21.267275+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-23T09:46:21.468141+00:00\",\"event\":\"controller.stopped\",\"pid\":2927,\"error\":null}\n....................................................................................................................................{\"time\":\"2026-12-23T09:46:23.567440+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp5lv2qhv7/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-23T09:46:23.567800+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp2fx2stsd/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-23T09:46:23.567976+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp2fx2stsd/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n.....................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n.......................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
@@ -2760,14 +2805,14 @@
           }
         },
         "guard_proof_carry": {
-          "head": "9c03f712e04e9c9f1e421ede0a2fa23a9b15db7e",
-          "digest": "c5bd6cf843d4bf1a758293e56ca45c9c9b02bda74b15b678e5f35ef595a2de82",
+          "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1",
+          "digest": "792eca3057f23ffd285d467b3bd968cf99d701b1f00b331d2c192ccf48b260df",
           "proofs": [
             {
-              "criterion": "work description: the check_sandbox docstring records the failure contract (nonzero returncode, probe timeout, spawn OSError all surface as diwan Refused naming the failed step)",
+              "criterion": "work description: check_sandbox docstring records the failure contract (nonzero returncode, probe timeout, spawn OSError -> diwan.Refused naming failed step)",
               "case": "tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxDocstringContract.test_docstring_records_the_failure_contract",
-              "path": null,
-              "head": "9c03f712e04e9c9f1e421ede0a2fa23a9b15db7e",
+              "path": "src/sofia/research.py",
+              "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1",
               "proof": "pass",
               "method": "differential",
               "detail": "the guard case failed with the implementation reverted to bfae9e542c9c"
@@ -2775,87 +2820,120 @@
             {
               "criterion": "C1-boundary-diff",
               "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_the_boundary_refusal_machinery_stays_untouched",
-              "path": null,
-              "head": "9c03f712e04e9c9f1e421ede0a2fa23a9b15db7e",
+              "path": "src/sofa/research.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to bfae9e542c9c"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
+            },
+            {
+              "criterion": "work description: a probe timeout surfaces as diwan.Refused naming the failed step",
+              "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_probe_timeout_surfaces_as_refused_naming_the_failed_step",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
+            },
+            {
+              "criterion": "work description: a spawn OSError surfaces as diwan.Refused naming the failed step",
+              "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_spawn_oserror_surfaces_as_refused_naming_the_failed_step",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
             },
             {
               "criterion": "C7-tempdir-scope",
               "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_check_sandbox_gains_no_temporary_directory_scope",
-              "path": null,
-              "head": "9c03f712e04e9c9f1e421ede0a2fa23a9b15db7e",
+              "path": "src/sofa/research.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to bfae9e542c9c"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
             },
             {
               "criterion": "C8-build-and-full-suite",
               "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_recorded_contract_stays_inside_the_full_unfiltered_suite",
-              "path": null,
-              "head": "9c03f712e04e9c9f1e421ede0a2fa23a9b15db7e",
+              "path": "src/sofa/research.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to bfae9e542c9c"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
             }
           ]
         },
         "guard_proofs": [
           {
-            "criterion": "work description: the check_sandbox docstring records the failure contract (nonzero returncode, probe timeout, spawn OSError all surface as diwan Refused naming the failed step)",
+            "criterion": "work description: check_sandbox docstring records the failure contract (nonzero returncode, probe timeout, spawn OSError -> diwan.Refused naming failed step)",
             "case": "tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxDocstringContract.test_docstring_records_the_failure_contract",
-            "path": null,
-            "head": "a1f63c3a8a0e30698308b7fe2d7433171d8e9fab",
-            "proof": "weak",
+            "path": "src/sofia/research.py",
+            "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1",
+            "proof": "pass",
             "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "detail": "the guard case failed with the implementation reverted to bfae9e542c9c"
           },
           {
             "criterion": "C1-boundary-diff",
             "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_the_boundary_refusal_machinery_stays_untouched",
-            "path": null,
-            "head": "a1f63c3a8a0e30698308b7fe2d7433171d8e9fab",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
+          },
+          {
+            "criterion": "work description: a probe timeout surfaces as diwan.Refused naming the failed step",
+            "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_probe_timeout_surfaces_as_refused_naming_the_failed_step",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
+          },
+          {
+            "criterion": "work description: a spawn OSError surfaces as diwan.Refused naming the failed step",
+            "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_spawn_oserror_surfaces_as_refused_naming_the_failed_step",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
           },
           {
             "criterion": "C7-tempdir-scope",
             "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_check_sandbox_gains_no_temporary_directory_scope",
-            "path": null,
-            "head": "a1f63c3a8a0e30698308b7fe2d7433171d8e9fab",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
           },
           {
             "criterion": "C8-build-and-full-suite",
             "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_recorded_contract_stays_inside_the_full_unfiltered_suite",
-            "path": null,
-            "head": "a1f63c3a8a0e30698308b7fe2d7433171d8e9fab",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "1c1b944851fcc6321e1eda73fd84ec5ce7a493a1"
           }
         ],
         "guard_rejections": [],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "C1-boundary-diff",
-              "path": "src/sofa/research.py",
-              "excerpt": "Failure contract: a nonzero returncode from the probe command, a timeout"
+              "evidence": "src/sofa/research.py::check_sandbox stays parameter-free; head body adds only docstring plus try/except TimeoutExpired+OSError raising Refused. src/sofa/controller.py::ERRORS keeps Refused. src/sofa/project_planner.py::check_research refuses {} and still calls check_sandbox. src/diwan/__init__.py::Refused untouched. Diff touches only research.py plus three tests/sofa/test_check_sandbox_*.py files."
             },
             {
               "id": "C7-tempdir-scope",
-              "path": "src/sofa/research.py",
-              "excerpt": "p = subprocess.run([*sandbox_command(), \"/usr/bin/prlimit\", \"--\", \"/bin/sh\", \"-ec\","
+              "evidence": "src/sofa/research.py::check_sandbox body is only subprocess.run probe plus returncode raise; no TemporaryDirectory, no mkdtemp. Guard tests/sofa/test_check_sandbox_scope_guards.py asserts getsource free of both."
             },
             {
               "id": "C8-build-and-full-suite",
-              "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
-              "excerpt": "project_planner.check_research({\"source_research\": \"offline-read-only-history\"})"
+              "evidence": "config/process/process.sofa.yaml::project_checks.sofa three commands byte-identical. previous_verification record: ruff exit 0, mypy exit 0, unittest 2451/2451 exit 0. Stale count 873/875 noted; substantive requirement met."
             }
           ]
         },
@@ -3647,16 +3725,12 @@
             "head_revision": "9c03f712e04e9c9f1e421ede0a2fa23a9b15db7e"
           }
         },
-        "last_correction": "guard proof failed: work description: the check_sandbox docstring records the failure contract (nonzero returncode, probe timeout, spawn OSError all surface as diwan Refused naming the failed step) (tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxDocstringContract.test_docstring_records_the_failure_contract, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 3 more line(s)",
         "review_responses": {
-          "4e11df94005540ade971bf70b21d1648981e5813169fe5b3d2e535a3bced909e": "Boundary case now keeps mock handle; asserts mock_check.call_count == 1 and caught Refused text == 'offline shell check failed' (tests/sofa/test_check_sandbox_boundary_guards.py).",
-          "eef99a67f5d552808d080a853ffad1f18d4e98c1aef666da6dc621fad38ed3bd": "check_sandbox now wraps probe: TimeoutExpired and OSError raise diwan.Refused naming failed step (src/sofa/research.py); added 3 real behavior tests stubbing sandbox_command + subprocess.run for timeout, OSError, nonzero returncode.",
-          "a3d40a1da187dfeff4b7648e49e1d92def0223c31e2314c0c4298f3363cbdfb1": "Removed 'or True' tautology; guard asserts inspect.getsourcefile(CheckSandboxScopeGuards) basename starts test_.",
-          "2986ae5c6a991f01ff9ab5b2807df086064d7f96613f7de2389f1f3d9c5f8289": "Same fix: discovery assertion now checks guard module's own file, not research.py basename; module docstring made honest."
-        },
-        "guard_repair_seen": [
-          "1aaed20c25bbf659ed3bf68b24a8eec2dc5028063d9a013f11169d948481afb4"
-        ]
+          "4e11df94005540ade971bf70b21d1648981e5813169fe5b3d2e535a3bced909e": "Head tests/sofa/test_check_sandbox_boundary_guards.py test_the_boundary_refusal_machinery_stays_untouched already holds mock_check and asserts call_count == 1 and caught message == 'offline shell check failed'. No edit needed.",
+          "eef99a67f5d552808d080a853ffad1f18d4e98c1aef666da6dc621fad38ed3bd": "Head src/sofa/research.py check_sandbox wraps subprocess.run: TimeoutExpired and OSError raise diwan.Refused naming failed step. Boundary guards patch subprocess.run and call real check_sandbox for all three modes. No edit needed.",
+          "a3d40a1da187dfeff4b7648e49e1d92def0223c31e2314c0c4298f3363cbdfb1": "Head tests/sofa/test_check_sandbox_scope_guards.py drops 'or True'; asserts real test_*.py basename on guard module source file. No edit needed.",
+          "2986ae5c6a991f01ff9ab5b2807df086064d7f96613f7de2389f1f3d9c5f8289": "Head scope guard derives guard_file from inspect.getsourcefile(CheckSandboxScopeGuards), not research.py; tautology gone. No edit needed."
+        }
       },
       "step_carry": {
         "adversarial-review": {
@@ -3672,5 +3746,5 @@
   },
   "acceptance_criteria": "diff property: `git diff <base> -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py` prints nothing -> empty diff: fix confined to src/sofa/research.py; check_sandbox signature, Refused type, health/check_research/controller ERRORS untouched (project_planner.py:440, :154-162, controller.py:43)\nno new TemporaryDirectory in check_sandbox at this revision; if the implement revision adds one, its OSError goes through the same conversion -> at f8a4a0a5 check_sandbox creates no temp dir (read: 210-218 only subprocess.run), so no temp-dir clause is required; adding one would be unrequested scope\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> ruff and mypy exit 0 with no new diagnostic; unittest 875/875 pass (currently 873 passed, 2 errors). Hard rule at every risk level.",
   "master_sha256": "8113498535aeafb3ef71463a2e64948ba3f3932421f4fca352bdba3c809ce57c",
-  "notes": "Sofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
+  "notes": "Sofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged"
 }

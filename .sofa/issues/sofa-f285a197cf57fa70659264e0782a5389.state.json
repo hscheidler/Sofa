@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-f285a197cf57fa70659264e0782a5389",
-  "rev": 64,
+  "rev": 76,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4688b4d171d02382e9682bf8",
+    "expires": 1798022511.6250093
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-f285a197cf57fa70659264e0782a5389",
     "sofa:deferred:validate-and-merge.adversarial-review:5",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T08:37:31Z",
+  "updated": "2026-12-23T09:43:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -46,8 +50,8 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.",
-          "expected": "Use a deterministic stop/cleanup with a parent-side timeout, and avoid host-specific /proc mount detection or gate it explicitly. (observed: Process-control timing and host mount layout decide test outcome; a child hang can block the suite.)",
+          "check": "PYTHONPATH=src python -m unittest -v tests.sofa.test_stopped_child_conformance_guard",
+          "expected": "Exit 0 and both guard cases pass: a child that never calls stop_here() causes stopped_child to raise TimeoutError after the parent deadline and leave the child pid reaped; PROJECT['test/unit.cpp'] contains std::getenv(\"SOFA_UNIT_FAULT\") and contains no /proc/self/mountinfo or /merge- scan.",
           "artifact": "Run"
         }
       ],
@@ -61,7 +65,7 @@
         "tests/sofa/delivery_conformance.py",
         "tests/sofa/test_stopped_child_conformance_guard.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "protect-tests",
       "released_by": "c2d734af204c46dda306246fee6b956b",
       "approval_required": false,
       "impl": {
@@ -2899,32 +2903,7 @@
           "test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped",
           "test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo"
         ],
-        "guards": [
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_stopped_child_conformance_guard.py",
-            "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped",
-            "wrong_change": "stopped_child does not enforce the interruption boundary under a bounded parent-side wait: it yields before the child reaches stop_here() or drops the parent timeout, so a child that never reaches stop_here() can be handed back early or block the suite.",
-            "evidence": "Guard forks a child that never calls stop_here(); requires stopped_child to raise a non-AssertionError within 75s and leave the child pid reaped. Head has a 30s parent deadline plus SIGKILL/waitpid cleanup. Base has no parent timeout and waits for the child's 90s alarm, failing the 75s bound. Supplied mutation makes stopped_child yield immediately; guard fails fast.",
-            "mutation": {
-              "path": "tests/sofa/delivery_conformance.py",
-              "old": "    deadline = time.monotonic() + _STOP_TIMEOUT_SECONDS\n    try:\n        while True:\n            waited, status = os.waitpid(pid, os.WUNTRACED | os.WNOHANG)\n            if waited == pid:\n                break\n            if time.monotonic() >= deadline:\n                raise TimeoutError(\n                    f\"fixture child did not stop within {_STOP_TIMEOUT_SECONDS:.0f}s\"\n                )\n            time.sleep(0.01)\n        if not os.WIFSTOPPED(status):\n            raise RuntimeError(\n                \"fixture child missed interruption point: \" + str(status)\n            )\n        yield pid\n    finally:",
-              "new": "    try:\n        yield pid\n    finally:"
-            }
-          },
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_stopped_child_conformance_guard.py",
-            "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo",
-            "wrong_change": "The compiled fixture keeps host /proc/self/mountinfo /merge- detection unconditional, so host mount layout decides the test outcome instead of an explicit controlled fault-injection flag.",
-            "evidence": "Guard reads PROJECT['test/unit.cpp']; when /proc/self/mountinfo or /merge- appears it requires the explicit getenv gate. Head uses SOFA_UNIT_FAULT via std::getenv and no mountinfo scan. Base scans /proc/self/mountinfo for /merge- without getenv. Supplied mutation restores the unconditional mountinfo scan and removes getenv; guard fails.",
-            "mutation": {
-              "path": "tests/sofa/delivery_conformance.py",
-              "old": "    if (value() == 1 && std::getenv(\"SOFA_UNIT_FAULT\") != nullptr) ok = false;",
-              "new": "    std::ifstream mounts(\"/proc/self/mountinfo\");\n    for (std::string line; std::getline(mounts,line);)\n        if (line.find(\"/merge-\") != std::string::npos && value() == 1) ok = false;"
-            }
-          }
-        ],
+        "guards": [],
         "implement_head": "0643501a2b361bc1dfb2f727e2d55c1f07ea64d4",
         "corrections": 2,
         "scope_expansions": [
@@ -2936,64 +2915,22 @@
             "at": "2026-12-23T00:23:58Z"
           }
         ],
-        "criterion_records": {
-          "head": "0643501a2b361bc1dfb2f727e2d55c1f07ea64d4",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
-        "guard_proofs": [
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped",
-            "path": "tests/sofa/delivery_conformance.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "0643501a2b361bc1dfb2f727e2d55c1f07ea64d4"
-          },
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo",
-            "path": "tests/sofa/delivery_conformance.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "0643501a2b361bc1dfb2f727e2d55c1f07ea64d4"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
         "acknowledgement": {
           "noop": [
             {
               "id": "c1",
-              "path": "tests/sofa/delivery_conformance.py",
-              "excerpt": "            waited, status = os.waitpid(pid, os.WUNTRACED | os.WNOHANG)\n            if waited == pid:\n                break\n            if time.monotonic() >= deadline:\n                raise TimeoutError(\n                    f\"fixture child did not stop within {_STOP_TIMEOUT_SECONDS:.0f}s\"\n                )\n            time.sleep(0.01)"
-            },
-            {
-              "id": "c1",
-              "path": "tests/sofa/delivery_conformance.py",
-              "excerpt": "    // Controlled fault injection: fail only when the runner sets this flag.\n    if (value() == 1 && std::getenv(\"SOFA_UNIT_FAULT\") != nullptr) ok = false;"
+              "path": "tests/sofa/test_stopped_child_conformance_guard.py",
+              "excerpt": "with self.assertRaises(TimeoutError):"
             }
           ]
         },
         "noop": [
           {
             "id": "c1",
-            "path": "tests/sofa/delivery_conformance.py",
-            "excerpt": "            waited, status = os.waitpid(pid, os.WUNTRACED | os.WNOHANG)\n            if waited == pid:\n                break\n            if time.monotonic() >= deadline:\n                raise TimeoutError(\n                    f\"fixture child did not stop within {_STOP_TIMEOUT_SECONDS:.0f}s\"\n                )\n            time.sleep(0.01)"
-          },
-          {
-            "id": "c1",
-            "path": "tests/sofa/delivery_conformance.py",
-            "excerpt": "    // Controlled fault injection: fail only when the runner sets this flag.\n    if (value() == 1 && std::getenv(\"SOFA_UNIT_FAULT\") != nullptr) ok = false;"
+            "path": "tests/sofa/test_stopped_child_conformance_guard.py",
+            "excerpt": "with self.assertRaises(TimeoutError):"
           }
         ],
         "guard_proof_carry": {
@@ -3026,32 +2963,39 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Both branches satisfied. tests/sofa/delivery_conformance.py:stopped_child has parent deadline _STOP_TIMEOUT_SECONDS=30.0 with os.waitpid(pid, os.WUNTRACED|os.WNOHANG) polling, raises TimeoutError, finally SIGKILL + waitpid with ProcessLookupError/ChildProcessError handling. PROJECT['test/unit.cpp'] replaces /proc/self/mountinfo /merge- scan with std::getenv(\"SOFA_UNIT_FAULT\"). Executed: full suite PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 2658/2658 passed (baseline 2656). Guard cases collected in test_inventory: tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped and ...test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo. Both guard_proofs mutation proofs pass (proof=pass): reverting timeout block fails the timeout guard; restoring mountinfo scan without getenv fails the mountinfo guard. The criterion record itself is not-run because its check is prose; the bound executed guard cases and mutation proofs are the deciding evidence."
+              "evidence": "Pass. Full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2658/2658; inventory contains `tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped` and `tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo`. Runner guard_proofs both `method=mutation`, `proof=pass`; mutation in `tests/sofa/delivery_conformance.py` made each guard fail. Code: `_STOP_TIMEOUT_SECONDS = 30.0`, `os.waitpid(pid, os.WUNTRACED | os.WNOHANG)`, raises `TimeoutError`, SIGKILL/reaps; fixture uses `std::getenv(\"SOFA_UNIT_FAULT\") != nullptr` and has no `/proc/self/mountinfo` or `/merge-`. c1 criterion record is not-run only because its check is prose, not because evidence is absent."
             }
           ],
           "retrospective": {
-            "fit": "right-sized; one helper fix and one new guard file",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "reading the diff, matching guard proofs to criterion",
-            "friction": "criterion check is prose so criterion record is not-run; guard evidence had to carry the verdict",
-            "cheaper": "yes",
-            "notes": "Both the timeout branch and the /proc branch of the 'or' criterion were implemented and guarded."
+            "fit": "Right-sized: one existing conformance fixture plus one new guard module; small diff.",
+            "missing": "No shell for ad-hoc reruns; runner-supplied checks and guard proofs were sufficient.",
+            "wanted": "A direct executed criterion record for c1, or shell access to run the never-stopping child scenario; c1 is prose so runner marked it not-run and proof came via guard_proofs.",
+            "cost": "Effort went to cross-checking c1 across criterion_records, guard_proofs, test_inventory and the delivery_conformance diff; no retries.",
+            "friction": "c1's prose check was not executed as a criterion record, so pass had to be assembled from separate guard proofs and full-suite evidence.",
+            "cheaper": "unsure",
+            "notes": "Pass rests on runner mutation proofs and full suite exit 0; no independent shell run was possible."
           },
           "handover": {
-            "done": "Task sofa-f285a197cf57fa70659264e0782a5389 verified: c1 passes. Diff touches tests/sofa/delivery_conformance.py (added time import, _STOP_TIMEOUT_SECONDS, parent-side polled waitpid deadline, safe SIGKILL/waitpid cleanup, SOFA_UNIT_FAULT env flag in PROJECT['test/unit.cpp']) and adds tests/sofa/test_stopped_child_conformance_guard.py (2 guard cases, declared scope expansion).",
-            "remains": "nothing for verify-done; review proceeds on head f973bc66bbc0a0d29525d9f89b240c82fce6c451",
-            "next": "Proceed to verify-quality/review; no implementer action required.",
-            "decided": "Verdict pass: executed full suite green (2658/2658, exit 0), both guard cases collected, both mutation proofs passed. The not-run prose criterion record was not treated as failure because bound executed guard cases prove both branches.",
-            "invariants": "No existing acceptance test edited or deleted; new guard file is the declared scope expansion; delivery_conformance.py is an allowed touchpoint.",
-            "verified": "Full suite output: tests 2658 passed, exit 0. Baseline suite: 2656 passed, exit 0. Lint ruff exit 0; mypy exit 0. Guard proofs: mutation on stopped_child timeout block failed its guard; mutation restoring mountinfo scan without getenv failed its guard.",
-            "assumed": "None; all claims judged from supplied diff, checks and guard proofs."
+            "done": "Scored c1 pass at head 0643501a2b361bc1dfb2f727e2d55c1f07ea64d4: tests/sofa/delivery_conformance.py adds parent timeout/cleanup and SOFA_UNIT_FAULT gate; tests/sofa/test_stopped_child_conformance_guard.py adds two guard cases.",
+            "remains": "none",
+            "next": "No action; if auditing, read guard_proofs for c1 and the unit-tests check exit 0 2658/2658.",
+            "decided": "c1=pass: both alternatives present and mutation proofs pass; rejected unverifiable because runner executed bound guard cases and full suite, despite c1 criterion record being prose/not-run.",
+            "invariants": "Keep the parent-side `_STOP_TIMEOUT_SECONDS` wait timeout with SIGKILL/reap cleanup; keep the `SOFA_UNIT_FAULT` gate and absence of `/proc/self/mountinfo` and `/merge-` in PROJECT['test/unit.cpp']; keep the unfiltered full suite command.",
+            "verified": "Runner checks: lint exit 0; types exit 0; unit-tests exit 0, 2658/2658; guard_proofs method=mutation proof=pass for both guard cases; test_inventory contains both cases.",
+            "assumed": "Assumed tests/sofa/delivery_conformance.py is the repair subject, not an acceptance sensor added by protection; no existing acceptance test was edited or deleted."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-f285a197cf57fa70659264e0782a5389",
             "notes": [],
             "checked": 1,
             "skipped": []
+          },
+          "executions": {
+            "c1": {
+              "id": "c1",
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
           }
         },
         "prediction": {
@@ -3423,12 +3367,63 @@
             "head_revision": "f973bc66bbc0a0d29525d9f89b240c82fce6c451"
           }
         },
-        "last_correction": "review rejected: major tests/sofa/delivery_conformance.py:PROJECT['test/unit.cpp']; tests/sofa/test_stopped_child_conformance_guard.py:StoppedChildConformanceGuard.test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo: Add a behavioral guard that compiles/runs PROJECT['test/unit.cpp'] with SOFA_UNIT_FAULT set and unset, or at minimum positively assert `std::getenv(\"SOFA_UNIT_FAULT\")` is present and `/proc/self/mountinfo` and `/merge-` are absent; do not rely on the conditiona",
         "review_responses": {
-          "2c390bc95919e45c788c0a3741bdb357adf50570fa55fa645deaf334e2da75b6": "Guard now unconditionally pins std::getenv(\"SOFA_UNIT_FAULT\") and absence of /proc/self/mountinfo and /merge-; removing or renaming flag fails guard.",
-          "a6bd2f11dfd686ae730aedb4705bde37f1c5011047a73c71333d069e0fb78701": "Guard now requires TimeoutError, patches deadline to 3s, asserts elapsed >= timeout - 1.0 and bounded upper time, keeps child reaped assertion.",
-          "ced573af00ef6580222c56745fa16d5f468d16e3f914d233a41b6a84d744f6cb": "Vacuous conditional guard replaced with unconditional positive SOFA_UNIT_FAULT and negative mountinfo assertions; no compiler dependency added."
-        }
+          "2c390bc95919e45c788c0a3741bdb357adf50570fa55fa645deaf334e2da75b6": "Head guard unconditionally asserts std::getenv(\"SOFA_UNIT_FAULT\") present, value()==1 present, /proc/self/mountinfo and /merge- absent; removing or renaming flag branch fails guard.",
+          "a6bd2f11dfd686ae730aedb4705bde37f1c5011047a73c71333d069e0fb78701": "Head guard asserts TimeoutError specifically, lower elapsed bound timeout-1.0, upper bound, and child reaped via ChildProcessError waitpid.",
+          "ced573af00ef6580222c56745fa16d5f468d16e3f914d233a41b6a84d744f6cb": "Head guard positively pins SOFA_UNIT_FAULT and excludes host mountinfo//merge- scan; vacuous conditional gone.",
+          "conformance-controlled-fault-flag-unexercised": "Head guard unconditional flag assertions present; branch removal fails test.",
+          "stopped-child-timeout-guard-accepts-any-exception": "Head guard pins TimeoutError and bounded elapsed.",
+          "unverified-sofa-unit-fault-flag": "Head guard pins explicit flag and rejects mountinfo scan."
+        },
+        "last_correction": "criterion c1 has no executed guard proof",
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 3 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "Root cause: c1 binding unexecutable. Evidence: criterion c1 has kind=executable but check text is prose ('Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.'). Runner recorded 'c1 not-run: no shell command to run: check is empty or prose, a human must confirm it'. verify-done rejects a not-run criterion. Code is not the blocker. Evidence at head 0643501a: tests/sofa/delivery_conformance.py def stopped_child uses _STOP_TIMEOUT_SECONDS = 30.0, os.waitpid(pid, os.WUNTRACED | os.WNOHANG), raises TimeoutError, SIGKILL plus reap in finally. Fixture PROJECT['test/unit.cpp'] uses 'if (value() == 1 && std::getenv(\"SOFA_UNIT_FAULT\") != nullptr) ok = false;' and no '/proc/self/mountinfo' or '/merge-'. Guard tests/sofa/test_stopped_child_conformance_guard.py asserts TimeoutError specifically, elapsed lower and upper bounds, pid reaped, unconditional SOFA_UNIT_FAULT presence, no mountinfo or merge scan. Supplied checks: lint exit 0, types exit 0, unit-tests 2658/2658 exit 0. Supplied guard_proofs: both cases fail under mutation, proof=pass.",
+            "instruction": "Adopt the replacement c1 binding that runs the guard module directly; make no code changes to tests/sofa/delivery_conformance.py or tests/sofa/test_stopped_child_conformance_guard.py, then rerun the checks and complete verify-done.",
+            "at": "2026-12-23T09:40:35Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Root cause: c1 binding unexecutable. Evidence: criterion c1 has kind=executable but check text is prose ('Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.'). Runner recorded 'c1 not-run: no shell command to run: check is empty or prose, a human must confirm it'. verify-done rejects a not-run criterion. Code is not the blocker. Evidence at head 0643501a: tests/sofa/delivery_conformance.py def stopped_child uses _STOP_TIMEOUT_SECONDS = 30.0, os.waitpid(pid, os.WUNTRACED | os.WNOHANG), raises TimeoutError, SIGKILL plus reap in finally. Fixture PROJECT['test/unit.cpp'] uses 'if (value() == 1 && std::getenv(\"SOFA_UNIT_FAULT\") != nullptr) ok = false;' and no '/proc/self/mountinfo' or '/merge-'. Guard tests/sofa/test_stopped_child_conformance_guard.py asserts TimeoutError specifically, elapsed lower and upper bounds, pid reaped, unconditional SOFA_UNIT_FAULT presence, no mountinfo or merge scan. Supplied checks: lint exit 0, types exit 0, unit-tests 2658/2658 exit 0. Supplied guard_proofs: both cases fail under mutation, proof=pass.",
+            "instruction": "Adopt the replacement c1 binding that runs the guard module directly; make no code changes to tests/sofa/delivery_conformance.py or tests/sofa/test_stopped_child_conformance_guard.py, then rerun the checks and complete verify-done.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 3 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+            "at": "2026-12-23T09:40:35Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Root cause: c1 binding unexecutable. Evidence: criterion c1 has kind=executable but check text is prose ('Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.'). Runner recorded 'c1 not-run: no shell command to run: check is empty or prose, a human must confirm it'. verify-done rejects a not-run criterion. Code is not the blocker. Evidence at head 0643501a: tests/sofa/delivery_conformance.py def stopped_child uses _STOP_TIMEOUT_SECONDS = 30.0, os.waitpid(pid, os.WUNTRACED | os.WNOHANG), raises TimeoutError, SIGKILL plus reap in finally. Fixture PROJECT['test/unit.cpp'] uses 'if (value() == 1 && std::getenv(\"SOFA_UNIT_FAULT\") != nullptr) ok = false;' and no '/proc/self/mountinfo' or '/merge-'. Guard tests/sofa/test_stopped_child_conformance_guard.py asserts TimeoutError specifically, elapsed lower and upper bounds, pid reaped, unconditional SOFA_UNIT_FAULT presence, no mountinfo or merge scan. Supplied checks: lint exit 0, types exit 0, unit-tests 2658/2658 exit 0. Supplied guard_proofs: both cases fail under mutation, proof=pass.",
+          "instruction": "Adopt the replacement c1 binding that runs the guard module directly; make no code changes to tests/sofa/delivery_conformance.py or tests/sofa/test_stopped_child_conformance_guard.py, then rerun the checks and complete verify-done.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "0643501a2b361bc1dfb2f727e2d55c1f07ea64d4",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest -v tests.sofa.test_stopped_child_conformance_guard",
+              "exit": 0,
+              "output": "test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped (tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped) ... ok\ntest_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo (tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo) ... ok\n\n----------------------------------------------------------------------\nRan 2 tests in 3.009s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "f1d481e3ed673e785ed2ed7986382b28981c4c4dc617e1fe59d7599a8e14f045"
+        ]
       },
       "step_carry": {
         "adversarial-review": {
