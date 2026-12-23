@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
-  "rev": 133,
+  "rev": 139,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6398811b77f8f735c9757346",
-    "expires": 1798025586.975885
+    "token": "379ad2f3e43f3af925302f19",
+    "expires": 1798026199.4965696
   },
   "priority": 0,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
     "sofa:deferred:implement.protect-tests:3",
-    "sofa:next-verify-done"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T10:34:09Z",
+  "updated": "2026-12-23T10:44:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -50,39 +50,39 @@
       "process_version": "26203d4e7187b1b6ca4b6b840d0ba0f9a5c47be5f6f8eca9102f6027f316ba92",
       "done_criteria": [
         {
-          "artifact": "src/sofa/project.py main() `if args.action == \"list\":` + src/sofa/tasklist.py render_table",
-          "check": "Subprocess `python -m sofa.project list <repo>` on fixture repo with .sofa/project.json workflow and tasks -> exit 0; stdout first non-empty line is header `taskid  title  priority  type  next step  dependents`, second line all dashes; one row per controller-claimable task.",
-          "expected": "exit 0; header and dashes line present; row count equals controller.ready union across configured steps",
           "id": "C1",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_list_table.ListTableTests.test_subprocess_table_path_matches_real_build_queue",
+          "expected": "exit 0; subprocess `python -m sofa.project list <repo>` exits 0; table stdout rows and row count equal tasklist.build_queue and the controller.ready union across configured steps.",
+          "artifact": "src/sofa/project.py main() `if args.action == \"list\":` + tests/sofa/test_list_table.py test_subprocess_table_path_matches_real_build_queue"
         },
         {
-          "artifact": "tests/sofa/test_list_table.py (new); src/sofa/tasklist.py _row",
-          "check": "New test tests/sofa/test_list_table.py drives real entry point with a fixture repo; asserts each row is `<taskid> <title> <priority> <type> <next step> <dependents>` with columns correctly populated (e.g. task type `task`, priority 1, step name first).",
-          "expected": "exit 0; every row carries the six requested values; no blank type/step columns",
           "id": "C2",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_list_table.ListTableTests.test_table_row_carries_the_six_requested_columns tests.sofa.test_list_table.ListTableTests.test_list_renders_the_claimable_table_for_a_resolved_workflow",
+          "expected": "exit 0; header `taskid  title  priority  type  next step  dependents` and dashes line present; each row carries the six requested values in order (fixture: s-t1 Wire 1 task implement 0); build_queue receives Store and resolved steps.",
+          "artifact": "tests/sofa/test_list_table.py test_table_row_carries_the_six_requested_columns, test_list_renders_the_claimable_table_for_a_resolved_workflow"
         },
         {
-          "artifact": "src/sofa/project.py dispatch initialize=False; src/sofa/tasklist.py build_queue",
-          "check": "New test: snapshot store (status,assignee,lease,labels,metadata ordered by id) before and after `sofa list`; identical. No .update/.claim on path.",
-          "expected": "store unchanged; command reads only",
           "id": "C8",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_list_table.ListTableTests.test_table_path_reads_the_store_without_writing tests.sofa.test_list_table.ListTableTests.test_list_path_source_has_no_update_or_claim",
+          "expected": "exit 0; .sofa/issues byte snapshot identical before and after `sofa list`; list dispatch plus tasklist source contains no `.update(` or `.claim(`.",
+          "artifact": "tests/sofa/test_list_table.py test_table_path_reads_the_store_without_writing, test_list_path_source_has_no_update_or_claim"
         },
         {
-          "artifact": "src/sofa/project.py dispatch fallback",
-          "check": "New test: fixture repo with issue store but no .sofa/project.json (or no workflow) -> `sofa list` exit 0, stderr names missing workflow, stdout still prints bare issue ids (fallback preserved).",
-          "expected": "exit 0; stderr note `no workflow configured; listing issue ids`; stdout bare ids",
           "id": "C9",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_list_table.ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note",
+          "expected": "exit 0; stderr contains `no workflow configured; listing issue ids`; stdout lists bare task id without table header; .sofa/issues bytes unchanged.",
+          "artifact": "tests/sofa/test_list_table.py test_fallback_lists_bare_ids_read_only_with_a_stderr_note"
         },
         {
-          "artifact": "tests/sofa/test_project_list_command.py",
-          "check": "Run existing protected test tests/sofa/test_project_list_command.py (both cases) after change; must stay green (exit 0, `sofa-a` in stdout, no Traceback).",
-          "expected": "both list-command tests exit 0 and pass",
           "id": "C10",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_list_command tests.sofa.test_list_table.ListTableTests.test_protected_list_command_contract_survives_the_dispatch",
+          "expected": "exit 0; both existing protected list-command cases pass; new C10 contract case passes with exit 0, task id in stdout, no Traceback, and fallback stderr note.",
+          "artifact": "tests/sofa/test_project_list_command.py; tests/sofa/test_list_table.py test_protected_list_command_contract_survives_the_dispatch"
         }
       ],
       "required_links": [
@@ -102,7 +102,7 @@
         "tests/sofa/test_project_usage_metavar.py, tests/sofa/test_project_help_listing_guard.py (read-only)",
         "src/sofa/project.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "protect-tests",
       "released_by": "caf8265cd252462cbc3053b90cd73bfd",
       "approval_required": true,
       "decision": {
@@ -2850,69 +2850,8 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "d1efdb821f18af83514d1846365432b35c35a3f3",
-        "guards": [
-          {
-            "criterion": "C1",
-            "path": "tests/sofa/test_list_table.py",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_subprocess_table_path_matches_real_build_queue",
-            "wrong_change": "The list dispatch prints bare issue ids instead of rendering tasklist.build_queue through tasklist.render_table, so stdout rows and row count no longer equal the controller.ready union across configured steps.",
-            "evidence": "test_subprocess_table_path_matches_real_build_queue drives `python -m sofa.project list <repo>` as a subprocess, seeds real Store records, stubs only the unresolvable controller.workflow, and asserts exit 0, no Traceback, stdout equals tasklist.render_table(tasklist.build_queue(Store(repo), STEPS, 0)), and build_queue ids and count equal the controller.ready union. Under the bare-id mutation the stdout assertion fails.",
-            "mutation": {
-              "path": "src/sofa/project.py",
-              "old": "            print(tasklist.render_table(tasklist.build_queue(Store(repo), steps, args.count)), end=\"\")",
-              "new": "            for path in sorted((repo/\".sofa\"/\"issues\").glob(\"*.md\")):\n                print(path.stem)"
-            }
-          },
-          {
-            "criterion": "C2",
-            "path": "tests/sofa/test_list_table.py",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_table_row_carries_the_six_requested_columns",
-            "wrong_change": "The table path uses the legacy single-line tasklist.render format instead of tasklist.render_table, so a data row no longer carries the six requested columns `<taskid> <title> <priority> <type> <next step> <dependents>` in header order.",
-            "evidence": "test_table_row_carries_the_six_requested_columns runs project.main with a patched workflow and one known build_queue row while tasklist.render_table stays real; it asserts exit 0, exactly one data row after header and dashes, the two-space split equals [s-t1, Wire, 1, task, implement, 0], and row width equals header width. Under the legacy-render mutation the row count and column assertions fail.",
-            "mutation": {
-              "path": "src/sofa/project.py",
-              "old": "            print(tasklist.render_table(tasklist.build_queue(Store(repo), steps, args.count)), end=\"\")",
-              "new": "            print(tasklist.render(tasklist.build_queue(Store(repo), steps, args.count)), end=\"\")"
-            }
-          },
-          {
-            "criterion": "C8",
-            "path": "tests/sofa/test_list_table.py",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_table_path_reads_the_store_without_writing",
-            "wrong_change": "The list path writes to the tracker store (creating or mutating records under .sofa/issues) instead of only reading, or the list-path source contains `.update(` or `.claim(`.",
-            "evidence": "test_table_path_reads_the_store_without_writing snapshots every file under .sofa/issues before the first in-process main() call on the real tasklist.build_queue path, asserts exit 0 and the table header, then asserts byte equality of the snapshot. Companion case test_list_path_source_has_no_update_or_claim scans the list dispatch plus tasklist.py for `.update(` and `.claim(`. Under the store-create mutation the snapshot assertion fails.",
-            "mutation": {
-              "path": "src/sofa/project.py",
-              "old": "            project_store(repo, env, initialize=False)\n            # Lazy imports: a repo with no workflow must fall back to the bare stem listing without",
-              "new": "            project_store(repo, env, initialize=False)\n            Store(repo).create(title=\"list-write\", description=\"x\", issue_type=\"task\", labels=[], metadata={})\n            # Lazy imports: a repo with no workflow must fall back to the bare stem listing without"
-            }
-          },
-          {
-            "criterion": "C9",
-            "path": "tests/sofa/test_list_table.py",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note",
-            "wrong_change": "The no-workflow fallback omits the stderr note `no workflow configured; listing issue ids` while still listing bare ids.",
-            "evidence": "test_fallback_lists_bare_ids_read_only_with_a_stderr_note snapshots .sofa/issues before the subprocess `python -m sofa.project list <repo>` on a repo with no .sofa/project.json and asserts exit 0, unchanged bytes, the exact NOTE on stderr, the generated task id on stdout, and no table header. Under the note-removal mutation the stderr assertion fails.",
-            "mutation": {
-              "path": "src/sofa/project.py",
-              "old": "                print(\"no workflow configured; listing issue ids\", file=sys.stderr)",
-              "new": "                pass"
-            }
-          },
-          {
-            "criterion": "C10",
-            "path": "tests/sofa/test_list_table.py",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_protected_list_command_contract_survives_the_dispatch",
-            "wrong_change": "The list fallback dispatch exits nonzero instead of returning 0, breaking the protected `sofa list <repo>` and defaulted-cwd `sofa list` invocation shapes from tests/sofa/test_project_list_command.py.",
-            "evidence": "test_protected_list_command_contract_survives_the_dispatch runs both protected subprocess shapes on the no-workflow fixture and asserts exit 0, the generated task id in stdout, no Traceback, and the exact fallback note on stderr. The existing protected tests/sofa/test_project_list_command.py cases stay green at head. Under the nonzero-return mutation the returncode assertion fails.",
-            "mutation": {
-              "path": "src/sofa/project.py",
-              "old": "                for path in sorted((repo/\".sofa\"/\"issues\").glob(\"*.md\")):\n                    print(path.stem)\n                return 0",
-              "new": "                for path in sorted((repo/\".sofa\"/\"issues\").glob(\"*.md\")):\n                    print(path.stem)\n                return 1"
-            }
-          }
-        ],
-        "corrections": 4,
+        "guards": [],
+        "corrections": 3,
         "scope_expansions": [
           {
             "path": "src/sofa/project.py",
@@ -2965,51 +2904,6 @@
           }
         ],
         "implement_head": "d1efdb821f18af83514d1846365432b35c35a3f3",
-        "criterion_records": {
-          "head": "d1efdb821f18af83514d1846365432b35c35a3f3",
-          "records": {
-            "C1": {
-              "id": "C1",
-              "command": "Subprocess `python -m sofa.project list <repo>` on fixture repo with .sofa/project.json workflow and tasks -> exit 0; stdout first non-empty line is header `taskid  title  priority  type  next step  dependents`, second line all dashes; one row per controller-claimable task.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "C2": {
-              "id": "C2",
-              "command": "New test tests/sofa/test_list_table.py drives real entry point with a fixture repo; asserts each row is `<taskid> <title> <priority> <type> <next step> <dependents>` with columns correctly populated (e.g. task type `task`, priority 1, step name first).",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "C8": {
-              "id": "C8",
-              "command": "New test: snapshot store (status,assignee,lease,labels,metadata ordered by id) before and after `sofa list`; identical. No .update/.claim on path.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "C9": {
-              "id": "C9",
-              "command": "New test: fixture repo with issue store but no .sofa/project.json (or no workflow) -> `sofa list` exit 0, stderr names missing workflow, stdout still prints bare issue ids (fallback preserved).",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "C10": {
-              "id": "C10",
-              "command": "Run existing protected test tests/sofa/test_project_list_command.py (both cases) after change; must stay green (exit 0, `sofa-a` in stdout, no Traceback).",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proof_carry": {
           "head": "d1efdb821f18af83514d1846365432b35c35a3f3",
           "digest": "aec6040d6c5e06a4b59c60accf1e4be64407ea93aae2c996d14c82287b65c97b",
@@ -3061,53 +2955,7 @@
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "C1",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_subprocess_table_path_matches_real_build_queue",
-            "path": "src/sofa/project.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "d1efdb821f18af83514d1846365432b35c35a3f3"
-          },
-          {
-            "criterion": "C2",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_table_row_carries_the_six_requested_columns",
-            "path": "src/sofa/project.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "d1efdb821f18af83514d1846365432b35c35a3f3"
-          },
-          {
-            "criterion": "C8",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_table_path_reads_the_store_without_writing",
-            "path": "src/sofa/project.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "d1efdb821f18af83514d1846365432b35c35a3f3"
-          },
-          {
-            "criterion": "C9",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note",
-            "path": "src/sofa/project.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "d1efdb821f18af83514d1846365432b35c35a3f3"
-          },
-          {
-            "criterion": "C10",
-            "case": "tests.sofa.test_list_table.ListTableTests.test_protected_list_command_contract_survives_the_dispatch",
-            "path": "src/sofa/project.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "d1efdb821f18af83514d1846365432b35c35a3f3"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
         "acknowledgement": {
           "noop": [
@@ -3171,46 +3019,46 @@
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_list_table.py::test_subprocess_table_path_matches_real_build_queue drives `python -m sofa.project list <repo>` as subprocess, stubs only controller.workflow, asserts exit 0, no Traceback, stdout == tasklist.render_table(tasklist.build_queue(Store(repo), STEPS, 0)), and build_queue ids/count equal controller.ready union. Guard mutation proof pass on src/sofa/project.py. Full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2537/2537 pass. Criterion record not-run because command prose; executed evidence is full-suite case plus guard proof."
+              "evidence": "Runner full suite exit 0 (2537/2537). Guard case tests.sofa.test_list_table.ListTableTests.test_subprocess_table_path_matches_real_build_queue passed; mutation proof pass. Covers subprocess exit 0, stdout equals tasklist.render_table(tasklist.build_queue(...)), and row ids equal controller.ready union. Criterion record is not-run because its check is prose; executed guard and suite provide the evidence."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_list_table.py::test_table_row_carries_the_six_requested_columns runs project.main through real render_table with a fixture row and asserts one data row split to [s-t1, Wire, 1, task, implement, 0] and row width equals header. Companion test_list_renders_the_claimable_table_for_a_resolved_workflow asserts header, dashes, and six populated values. Guard mutation proof pass. Full suite exit 0, 2537/2537 pass."
+              "evidence": "Runner full suite exit 0 (2537/2537). Guard cases tests.sofa.test_list_table.ListTableTests.test_table_row_carries_the_six_requested_columns and test_list_renders_the_claimable_table_for_a_resolved_workflow passed; mutation proof for C2 pass. Asserts HEADER, DASHES, and row columns s-t1/Wire/1/task/implement/0."
             },
             {
               "id": "C8",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_list_table.py::test_table_path_reads_the_store_without_writing snapshots every file under .sofa/issues before and after project.main on the real build_queue path, asserts exit 0, table header, and byte equality. test_list_path_source_has_no_update_or_claim asserts no `.update(` or `.claim(` in project.py list dispatch plus tasklist.py. Guard mutation proof pass. Full suite exit 0, 2537/2537 pass. Staleness note reports cited `.update/.claim` path absent at base; criterion still met by source scan and snapshot."
+              "evidence": "Runner full suite exit 0 (2537/2537). Guard case tests.sofa.test_list_table.ListTableTests.test_table_path_reads_the_store_without_writing passed; companion test_list_path_source_has_no_update_or_claim passed; mutation proof pass. Snapshots .sofa/issues bytes before/after and scans list path for .update( and .claim(. Staleness note: cited .update/.claim path absent at base; note does not flip verdict."
             },
             {
               "id": "C9",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_list_table.py::test_fallback_lists_bare_ids_read_only_with_a_stderr_note runs subprocess on fixture repo without .sofa/project.json, asserts exit 0, unchanged .sofa/issues bytes, exact stderr `no workflow configured; listing issue ids`, generated task id in stdout, and no table header. Guard mutation proof pass. Full suite exit 0, 2537/2537 pass."
+              "evidence": "Runner full suite exit 0 (2537/2537). Guard case tests.sofa.test_list_table.ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note passed; mutation proof pass. Asserts subprocess exit 0, exact stderr NOTE, bare task id on stdout, no table header, and unchanged .sofa/issues bytes."
             },
             {
               "id": "C10",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_project_list_command.py is unchanged by the diff; both ListCommandTests cases are present in the collected inventory and pass in full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2537/2537 pass. tests/sofa/test_list_table.py::test_protected_list_command_contract_survives_the_dispatch runs both protected invocation shapes and asserts exit 0, task id in stdout, no Traceback, stderr note. Guard mutation proof pass. Baseline suite was 2529/2529 pass; no new diagnostics."
+              "evidence": "Runner full suite exit 0 (2537/2537). Test inventory contains both tests.sofa.test_project_list_command.ListCommandTests cases; diff does not touch tests/sofa/test_project_list_command.py. Guard case tests.sofa.test_list_table.ListTableTests.test_protected_list_command_contract_survives_the_dispatch passed; mutation proof pass."
             }
           ],
           "retrospective": {
-            "fit": "right-sized: five criteria checked against one new subprocess/unit test module and guard proofs.",
+            "fit": "Right-sized. One dispatch change plus one new test file.",
             "missing": "none",
             "wanted": "none",
-            "cost": "reading supplied sources, criterion records, guard proofs, inventory; no reasoning-heavy re-derivation.",
-            "friction": "none",
-            "cheaper": "yes",
-            "notes": "All criterion_records were not-run because supplied command strings are prose; verdicts rely on the runner's full-suite collection and guard mutation proofs."
+            "cost": "Read diff, criteria, guard proofs, and runner checks. No retries.",
+            "friction": "Criterion checks are prose, so runner marked criterion_records not-run; used full-suite and guard-proof evidence instead.",
+            "cheaper": "unsure",
+            "notes": "All five guard mutation proofs passed. Full suite green 2537/2537 vs baseline 2529/2529; lint and types exit 0."
           },
           "handover": {
-            "done": "Verified C1, C2, C8, C9, C10 for sofa-51af0ca5d6ef242a13d1d228a1e2c9f7 at head d1efdb821f18af83514d1846365432b35c35a3f3; integrity sensors-intact.",
-            "remains": "nothing in this verify-done step; runner owns acceptance and next routing.",
-            "next": "Accept candidate and continue delivery; no per-criterion failure to hand back.",
-            "decided": "Scored all criteria pass despite not-run prose records because full suite exit 0 (2537/2537) and all five guard mutation proofs pass; rejected unverifiable because executed suite and guard evidence exist.",
-            "invariants": "tests/sofa/test_project_list_command.py unchanged; tests/sofa/test_list_table.py new; full suite command stays `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
-            "verified": "Runner checks: ruff exit 0, mypy exit 0, unit-tests exit 0 with 2537/2537; baseline 2529/2529; guard_proofs C1-C10 all pass; test inventory contains all eight test_list_table cases and both protected list-command cases.",
-            "assumed": "Guard mutation proofs and full-suite results are authoritative for the criterion-specific behavior; no independent shell was available to rerun commands."
+            "done": "Verified sofa-51af0ca5d6ef242a13d1d228a1e2c9f7 at head d1efdb821f18af83514d1846365432b35c35a3f3. C1, C2, C8, C9, C10 pass. Integrity is sensors-intact; no existing acceptance test was edited or deleted.",
+            "remains": "none",
+            "next": "none",
+            "decided": "Scored criteria from executed full-suite results and guard mutation proofs rather than prose-only criterion_records; rejected treating not-run prose records as unverifiable because the runner executed the bound guard cases and full suite.",
+            "invariants": "Protected tests/sofa/test_project_list_command.py remains unchanged. tests/sofa/test_list_table.py is new. List parser help text and parent usage metavar remain pinned by passing guards.",
+            "verified": "Runner checks: ruff exit 0; mypy exit 0; unittest exit 0 with 2537/2537 passed. Baseline was 2529/2529 passed. All five guard_proofs have proof=pass at head. Criterion_records for C1,C2,C8,C9,C10 are not-run due prose checks; guard evidence records the executed test cases.",
+            "assumed": "none"
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
@@ -3801,10 +3649,11 @@
           "acc3c7cb5887167c4c5cd62ca7aa043ce30ce4774a61afe4e875e9c33f41edcf": "Head adds subprocess real-`build_queue` parity test; compares rows to `controller.ready` union; no mocked row producer in that path.",
           "eac97b3a8ba98ce4117f3144c61e89ab1433792fa6d680bf0ce01885ca03203b": "Head adds `--count` test; asserts parsed count reaches `build_queue` third arg and caps printed rows."
         },
-        "referee_rounds": 2,
+        "referee_rounds": 3,
         "referee_questions": [
           "correction_limit | implement | correction limit 4 reached: check-build failed: unit-tests: error: test_table_path_reads_the_store_without_writing (tests.sofa.test_list_table.listtabletests.test_table_path_reads_the_store_without_writing) | typeerror: can only concatenate str (not \"dict\") to str | fail: test_subprocess_table_path_matches_real_build_queue (tests.sofa.test_list_table.listtabletests.test_subprocess_table_path_matches_real_build_queue)",
-          "correction_limit | implement | correction limit 4 reached: noop entry excerpt does not match head content: tests/sofa/test_list_table.py"
+          "correction_limit | implement | correction limit 4 reached: noop entry excerpt does not match head content: tests/sofa/test_list_table.py",
+          "correction_limit | implement | correction limit 4 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it; c10 not-run: no shell command to run: check is empty or prose, a human must confirm it; c2 not-run: no shell command to run: check is empty or prose, a human must confirm it; c8 not-run: no shell command to run: check is empty or prose, a human must confirm it; c9 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
         ],
         "referee_history": [
           {
@@ -3828,7 +3677,86 @@
             "criteria_changed": false,
             "request": "Correction limit 4 reached: noop entry excerpt does not match head content: tests/sofa/test_list_table.py",
             "at": "2026-12-23T10:12:34Z"
+          },
+          {
+            "round": 3,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Criterion binding unexecutable, not a code defect. All five criteria have kind=executable but prose in check ('Subprocess ...', 'New test ...'), so runner records not-run: 'no shell command to run: check is empty or prose'. At head d1efdb821f18af83514d1846365432b35c35a3f3 checks pass (ruff exit 0, mypy exit 0, unit-tests 2537/2537), all five guard_proofs are proof=pass, and verification verdicts C1/C2/C8/C9/C10 are pass. The guard cases exist in tests/sofa/test_list_table.py.",
+            "instruction": "Do not change source or tests; rerun verify-done against the amended criteria whose check fields execute the existing guard test cases as shell commands.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 4 reached: criterion passed without an executed check: C1 | C1 not-run: no shell command to run: check is empty or prose, a human must confirm it; C10 not-run: no shell command to run: check is empty or prose, a human must confirm it; C2 not-run: no shell command to run: check is empty or prose, a human must confirm it; C8 not-run: no shell command to run: check is empty or prose, a human must confirm it; C9 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+            "at": "2026-12-23T10:42:05Z"
           }
+        ],
+        "last_correction": "criterion C1 has no executed guard proof | criterion C2 has no executed guard proof | criterion C8 has no executed guard proof | criterion C9 has no executed guard proof | criterion C10 has no executed guard proof",
+        "criteria_amendments": [
+          {
+            "round": 3,
+            "root_cause": "Criterion binding unexecutable, not a code defect. All five criteria have kind=executable but prose in check ('Subprocess ...', 'New test ...'), so runner records not-run: 'no shell command to run: check is empty or prose'. At head d1efdb821f18af83514d1846365432b35c35a3f3 checks pass (ruff exit 0, mypy exit 0, unit-tests 2537/2537), all five guard_proofs are proof=pass, and verification verdicts C1/C2/C8/C9/C10 are pass. The guard cases exist in tests/sofa/test_list_table.py.",
+            "instruction": "Do not change source or tests; rerun verify-done against the amended criteria whose check fields execute the existing guard test cases as shell commands.",
+            "at": "2026-12-23T10:42:05Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Criterion binding unexecutable, not a code defect. All five criteria have kind=executable but prose in check ('Subprocess ...', 'New test ...'), so runner records not-run: 'no shell command to run: check is empty or prose'. At head d1efdb821f18af83514d1846365432b35c35a3f3 checks pass (ruff exit 0, mypy exit 0, unit-tests 2537/2537), all five guard_proofs are proof=pass, and verification verdicts C1/C2/C8/C9/C10 are pass. The guard cases exist in tests/sofa/test_list_table.py.",
+          "instruction": "Do not change source or tests; rerun verify-done against the amended criteria whose check fields execute the existing guard test cases as shell commands.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "d1efdb821f18af83514d1846365432b35c35a3f3",
+          "records": {
+            "C1": {
+              "id": "C1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_list_table.ListTableTests.test_subprocess_table_path_matches_real_build_queue",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.117s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C2": {
+              "id": "C2",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_list_table.ListTableTests.test_table_row_carries_the_six_requested_columns tests.sofa.test_list_table.ListTableTests.test_list_renders_the_claimable_table_for_a_resolved_workflow",
+              "exit": 0,
+              "output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.050s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C8": {
+              "id": "C8",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_list_table.ListTableTests.test_table_path_reads_the_store_without_writing tests.sofa.test_list_table.ListTableTests.test_list_path_source_has_no_update_or_claim",
+              "exit": 0,
+              "output": "..\n----------------------------------------------------------------------\nRan 2 tests in 0.039s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C9": {
+              "id": "C9",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_list_table.ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.098s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C10": {
+              "id": "C10",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_project_list_command tests.sofa.test_list_table.ListTableTests.test_protected_list_command_contract_survives_the_dispatch",
+              "exit": 0,
+              "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.338s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "023046242495e72ba14401c0d9b5025663abb30fa8935b19ba7c72969aca60ec"
         ]
       },
       "step_carry": {

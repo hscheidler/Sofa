@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-c064aa6daf01c5b16fd0f52881c0b111",
-  "rev": 68,
+  "rev": 74,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2f2143f02f4a663b7767a9f9",
-    "expires": 1798023129.7160082
+    "token": "1db0309cbe3588739d8f30a2",
+    "expires": 1798026546.9956198
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-c064aa6daf01c5b16fd0f52881c0b111",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:deferred:implement.referee:1",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T09:53:13Z",
+  "updated": "2026-12-23T10:50:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -50,8 +51,8 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "Add a test in tests/sofa/test_runner.py with a fake store whose metadata gains a concurrent key between `issue()` and `update()`; assert the concurrent key survives. Also grep for whole-metadata `store.update(..., metadata=...)` writes in runner.",
-          "expected": "Updating a run-scoped research-carry field must not rewrite unrelated metadata. Either the store exposes an atomic field update, or the runner performs an explicit read/merge/compare-and-swap and retries on conflict. (observed: A read-modify-write of the whole issue metadata with no concurrency control. Between `store.issue` and `store.update`, another writer's metadata change is lost; exceptions from `store.update` are swallowed, so the loss is invisible.)",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.ResearchCarryWriteGuard -v",
+          "expected": "Updating a run-scoped research-carry field must not rewrite unrelated metadata. Either the store exposes an atomic field update, or the runner performs an explicit read/merge/compare-and-swap and retries on conflict.",
           "artifact": "Add"
         }
       ],
@@ -65,7 +66,7 @@
         "src/sofa/runner.py",
         "tests/sofa/test_runner.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "check-build",
       "released_by": "e98440314a414f9d8defd499c9179adc",
       "approval_required": true,
       "decision": {
@@ -2774,29 +2775,8 @@
         "pending_guard_cases": [
           "test_a_concurrent_metadata_key_survives_the_research_carry_write"
         ],
-        "guards": [
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_runner.py",
-            "case": "tests.sofa.test_runner.ResearchCarryWriteGuard.test_a_concurrent_metadata_key_survives_the_research_carry_write",
-            "wrong_change": "_remember_research keeps the read-modify-write: it rewrites metadata from the stale snapshot taken at store.issue, so a concurrent writer's key (controller step_runs, operator answer) landing between issue() and update() is silently dropped, and the swallowed update exception keeps the loss invisible",
-            "evidence": "differential proof, no mutation fast path: the named wrong change is the base behavior itself, so the guard case is red against the implementation reverted to the protection base (the base run) by construction \u2014 the fake store's whole-metadata path replaces the stored sofa object with the stale snapshot and loses the concurrent step_runs key \u2014 and green at head once the write is field-scoped or re-reads and merges; the runner proves the case at reverted-base and head"
-          }
-        ],
+        "guards": [],
         "implement_head": "2810352701ebe3b2eae434bd21cc9524e497b7d6",
-        "criterion_records": {
-          "head": "2810352701ebe3b2eae434bd21cc9524e497b7d6",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "Add a test in tests/sofa/test_runner.py with a fake store whose metadata gains a concurrent key between `issue()` and `update()`; assert the concurrent key survives. Also grep for whole-metadata `store.update(..., metadata=...)` writes in runner.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proof_carry": {
           "head": "2810352701ebe3b2eae434bd21cc9524e497b7d6",
           "digest": "ecd92491e64149b122c2db486e72a64851d1531e81e714c23b7895cdd190c7ca",
@@ -2812,17 +2792,7 @@
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_runner.ResearchCarryWriteGuard.test_a_concurrent_metadata_key_survives_the_research_carry_write",
-            "path": null,
-            "head": "2810352701ebe3b2eae434bd21cc9524e497b7d6",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 1cc33c0b2399"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
@@ -2830,26 +2800,26 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Sensor: tests/sofa/test_runner.py ResearchCarryWriteGuard.test_a_concurrent_metadata_key_survives_the_research_carry_write, present in test_inventory at revision 2810352701ebe3b2eae434bd21cc9524e497b7d6. Full suite command PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, counts passed=2495 total=2495 (baseline 2494/2494). Guard differential proof record: method=differential, proof=pass, detail 'the guard case failed with the implementation reverted to 1cc33c0b2399'. criterion_records c1 is status=not-run only because the check text is prose (no shell command); the bound guard case is the executed sensor. Diff src/sofa/runner.py:_remember_research now reads the issue, merges only metadata.sofa.research_carry, and writes with expected_revision or guard, retrying up to 3 times on stale/revision/conflict text. All three store.update(..., metadata=...) calls in runner carry expected_revision or guard; the guard test's AST assertion confirms no unguarded whole-metadata write remains. scope_expansions documents tests/sofa/test_runner.py and the edit only adds a new class, no existing case changed. Project checks: lint exit 0, types exit 0, unit-tests exit 0, no new diagnostics versus baseline."
+              "evidence": "Task sofa-c064aa6daf01c5b16fd0f52881c0b111. Fix: src/sofa/runner.py `_remember_research`. It reads `store.issue(item_id)`, takes `revision = latest.get(\"rev\")`, merges only `metadata.sofa.research_carry` into a copy, and writes with a compare-and-swap: `expected_revision` keyword when `store.update` declares it, `guard` keyword when it declares `guard`, else `expected_revision`; 3-attempt retry on `stale`/`revision`/`conflict`/`changed since` errors. The FakeStore in tests/sofa/test_runner.py declares `update(..., guard=None, metadata=None, ...)`, so the real-store branch is `guard=revision`. Grep half: every `store.update(..., metadata=...)` call in src/sofa/runner.py is one of these guarded calls; no unguarded whole-metadata write remains in runner. Test half: tests/sofa/test_runner.py adds class `ResearchCarryWriteGuard.test_a_concurrent_metadata_key_survives_the_research_carry_write`; its fake store appends `controller-run-1` to `sofa.step_runs` between `issue()` and `update()`, raises `ValueError(\"stale write: the record moved since the read\")` on a stale revision, and the test asserts `step_runs == [\"existing-run\", \"controller-run-1\"]` and `research_carry == DIGEST`; an AST assertion also requires every `.update(..., metadata=...)` call in `_remember_research` to carry `expected_revision` or `guard`. The case is in the runner-collected inventory (revision 2810352701ebe3b2eae434bd21cc9524e497b7d6). Executed evidence: `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, counts passed 2495 total 2495 (baseline 2494/2494, same exit 0); `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; no diagnostics. Guard proof: differential proof pass at head 2810352701ebe3b2eae434bd21cc9524e497b7d6 \u2014 the guard case failed with the implementation reverted to 1cc33c0b2399 and is green at head. Note: criterion_records for c1 is status not-run with reason \"no shell command to run: check is empty or prose, a human must confirm\"; the verdict rests on the executed guard case, full-suite result and differential proof, which provide the evidence the prose check asks for. Staleness note: criterion_staleness skipped the guard path tests/sofa/test_runner.py because the cited source is over the size cap; the note does not change the verdict. Integrity: the diff to tests/sofa/test_runner.py only inserts the new ResearchCarryWriteGuard class before OperatorAnswerNoteTests; no existing case, assertion, fixture or tolerance was edited or deleted, and scope_expansions records that path for protect-tests at 2026-12-20T06:45:04Z head 1b6fccdc6c31d95d89a9dc6351ee67d8573eb36b. Residual caveat (assumed, not executed): no supplied check calls `_remember_research` against the real Store to confirm `Store.issue()` exposes `rev` and `Store.update(guard=rev)` uses that value; the guard case uses a fake store, so the real-store branch rests on the Store.update signature seen in tests plus the green store suite."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one criterion, two files, one runner helper.",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "Reading runner._remember_research, the guard case, and cross-checking guard_proofs, test_inventory and checks.",
-            "friction": "Criterion check is prose, so criterion_records c1 came back not-run and had to be judged through the bound guard case and full-suite result.",
+            "fit": "One criterion, one small function fix; right-sized.",
+            "missing": "none; diff, sources, check results, guard proof and inventory supplied.",
+            "wanted": "Runner could auto-run the named guard case for prose criterion c1 instead of leaving criterion_records not-run.",
+            "cost": "Reading src/sofa/runner.py `_remember_research` diff, tests/sofa/test_runner.py ResearchCarryWriteGuard, checks and guard proof.",
+            "friction": "c1 is prose, so criterion_records is not-run; had to cross-reference guard proof and test inventory manually.",
             "cheaper": "yes",
-            "notes": "none"
+            "notes": "c1 passes on executed guard proof plus full suite; real-store CAS integration remains assumed."
           },
           "handover": {
-            "done": "Verified criterion c1 for task sofa-c064aa6daf01c5b16fd0f52881c0b111. All three project checks pass at head: lint exit 0, types exit 0, unit-tests exit 0 with 2495/2495 passed.",
-            "remains": "Upstream delivery review and quality gate; no verification work remains.",
-            "next": "Proceed with the delivery workflow; keep the guard case tests.sofa.test_runner.ResearchCarryWriteGuard.test_a_concurrent_metadata_key_survives_the_research_carry_write intact.",
-            "decided": "Scored c1 pass despite criterion_records status not-run. Rejected unverifiable because the check is prose, but the bound guard case is in the collected inventory, the 2495-case suite exits 0, and the guard passed its differential proof (red at reverted implementation 1cc33c0b2399). Rejected sensors-touched because tests/sofa/test_runner.py is declared in scope_expansions and the edit only adds the new ResearchCarryWriteGuard class.",
-            "invariants": "Keep the guard case name and its concurrent-key assertion; keep every whole-metadata store.update call guarded by expected_revision or guard; keep the configured lint, types and full unfiltered unit-test commands.",
-            "verified": "Read the supplied diff, src/sofa/runner.py:_remember_research, the new tests/sofa/test_runner.py guard, criterion_records, guard_proofs, test_inventory and checks; confirmed test counts baseline 2494 to head 2495 and no new diagnostics.",
-            "assumed": "Real Store.update exposes a guard or expected_revision parameter and issue() returns rev, matching the test FakeStore and the guard's differential proof; storage.py was not part of the supplied sources."
+            "done": "Verified task sofa-c064aa6daf01c5b16fd0f52881c0b111: c1 pass, integrity sensors-intact. Read src/sofa/runner.py `_remember_research` and tests/sofa/test_runner.py `ResearchCarryWriteGuard`.",
+            "remains": "Optional follow-up only: add an executed integration check that real Store.issue() returns `rev` and Store.update(guard=rev) refuses a stale write used by `_remember_research`.",
+            "next": "No rework needed; open src/sofa/runner.py `_remember_research` and tests/sofa/test_runner.py `ResearchCarryWriteGuard` if continuing the real-store caveat.",
+            "decided": "Verdict c1=pass from executed full suite green (2495/2495), lint/mypy exit 0, and differential guard proof pass; rejected unverifiable because the required evidence was produced and executed.",
+            "invariants": "No existing acceptance test edited; tests/sofa/test_runner.py change is only the added ResearchCarryWriteGuard class, covered by scope_expansions.",
+            "verified": "Runner executed: unit-tests exit 0 with 2495/2495; ruff exit 0; mypy exit 0; differential guard proof pass with base-revert failure at 1cc33c0b2399; guard case present in inventory.",
+            "assumed": "Real Store exposes `rev` from issue() and honours Store.update(guard=rev); no supplied check executes that path, only the fake ConcurrentStore does."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-c064aa6daf01c5b16fd0f52881c0b111",
@@ -3255,7 +3225,7 @@
             "head_revision": "ee9b10e90a381cd17389b56b865ad17d208111f8"
           }
         },
-        "corrections": 4,
+        "corrections": 3,
         "review_responses": {
           "64dfad2a1d460d644a973ebbd742cdaa7e17cc01de89a3d090bf6e13c0e10ff2": "Head _remember_research passes expected_revision/guard from latest rev and retries on stale; guard fake models nested-merge/array-replace semantics.",
           "1b665e38d5721e25755e2497ac2093bd22c814c1b9088ad856200fce61397937": "Head ConcurrentStore injects concurrent step_runs during first update after issue snapshot, asserts survival; len(rereads) proxy replaced by AST check requiring expected_revision/guard.",
@@ -3268,6 +3238,38 @@
               "evidence": "src/sofa/runner.py:_remember_research reads via store.issue(item_id), merges only metadata.sofa.research_carry, writes with expected_revision/guard from latest[\"rev\"] (`store.update(item_id, metadata=merged, expected_revision=revision)`), retries up to 3 on stale conflict. tests/sofa/test_runner.py:ResearchCarryWriteGuard.ConcurrentStore.update appends `controller-run-1` to stored[\"sofa\"][\"step_runs\"] after the issue snapshot and raises `stale write` on revision mismatch; test asserts step_runs == [\"existing-run\", \"controller-run-1\"] and research_carry == DIGEST; AST check asserts every whole-metadata update carries expected_revision or guard. Head already satisfies c1."
             }
           ]
+        },
+        "last_correction": "criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 4 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "verify-done failed for a malformed criterion binding, not a code defect. Criterion c1's check is prose (\"Add a test in tests/sofa/test_runner.py with a fake store ...\"), so criterion_records reports c1 not-run with reason \"no shell command to run: check is empty or prose, a human must confirm it\". The implementation evidence is green: runner checks lint/ruff exit 0, mypy exit 0, unit-tests 2495/2495 exit 0; the differential guard proof for c1 passed at head 2810352701ebe3b2eae434bd21cc9524e497b7d6 against reverted implementation 1cc33c0b2399. The guard test tests/sofa/test_runner.py ResearchCarryWriteGuard injects a concurrent sofa.step_runs append inside ConcurrentStore.update between issue() and update(), raises on a stale revision, asserts the concurrent key and research_carry both survive, and its AST assertion requires every whole-metadata store.update in _remember_research to carry expected_revision or guard. src/sofa/runner.py _remember_research now reads `revision = latest.get(\"rev\")` and writes with a compare-and-swap keyword plus bounded stale-conflict retry. The review findings supplied under review_findings_to_address describe an older head (ee9b10e9) where update lacked CAS and the fake injected during issue(); that no longer matches the supplied diff at head 28103527. No scope exception and no additional source change are needed.",
+            "instruction": "Replace c1's prose check with the executable guard command `PYTHONPATH=src python -m unittest tests.sofa.test_runner.ResearchCarryWriteGuard -v` and rerun verify-done at head 2810352701ebe3b2eae434bd21cc9524e497b7d6; no implementation change is needed.",
+            "at": "2026-12-23T10:49:06Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "verify-done failed for a malformed criterion binding, not a code defect. Criterion c1's check is prose (\"Add a test in tests/sofa/test_runner.py with a fake store ...\"), so criterion_records reports c1 not-run with reason \"no shell command to run: check is empty or prose, a human must confirm it\". The implementation evidence is green: runner checks lint/ruff exit 0, mypy exit 0, unit-tests 2495/2495 exit 0; the differential guard proof for c1 passed at head 2810352701ebe3b2eae434bd21cc9524e497b7d6 against reverted implementation 1cc33c0b2399. The guard test tests/sofa/test_runner.py ResearchCarryWriteGuard injects a concurrent sofa.step_runs append inside ConcurrentStore.update between issue() and update(), raises on a stale revision, asserts the concurrent key and research_carry both survive, and its AST assertion requires every whole-metadata store.update in _remember_research to carry expected_revision or guard. src/sofa/runner.py _remember_research now reads `revision = latest.get(\"rev\")` and writes with a compare-and-swap keyword plus bounded stale-conflict retry. The review findings supplied under review_findings_to_address describe an older head (ee9b10e9) where update lacked CAS and the fake injected during issue(); that no longer matches the supplied diff at head 28103527. No scope exception and no additional source change are needed.",
+            "instruction": "Replace c1's prose check with the executable guard command `PYTHONPATH=src python -m unittest tests.sofa.test_runner.ResearchCarryWriteGuard -v` and rerun verify-done at head 2810352701ebe3b2eae434bd21cc9524e497b7d6; no implementation change is needed.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 4 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+            "at": "2026-12-23T10:49:06Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "verify-done failed for a malformed criterion binding, not a code defect. Criterion c1's check is prose (\"Add a test in tests/sofa/test_runner.py with a fake store ...\"), so criterion_records reports c1 not-run with reason \"no shell command to run: check is empty or prose, a human must confirm it\". The implementation evidence is green: runner checks lint/ruff exit 0, mypy exit 0, unit-tests 2495/2495 exit 0; the differential guard proof for c1 passed at head 2810352701ebe3b2eae434bd21cc9524e497b7d6 against reverted implementation 1cc33c0b2399. The guard test tests/sofa/test_runner.py ResearchCarryWriteGuard injects a concurrent sofa.step_runs append inside ConcurrentStore.update between issue() and update(), raises on a stale revision, asserts the concurrent key and research_carry both survive, and its AST assertion requires every whole-metadata store.update in _remember_research to carry expected_revision or guard. src/sofa/runner.py _remember_research now reads `revision = latest.get(\"rev\")` and writes with a compare-and-swap keyword plus bounded stale-conflict retry. The review findings supplied under review_findings_to_address describe an older head (ee9b10e9) where update lacked CAS and the fake injected during issue(); that no longer matches the supplied diff at head 28103527. No scope exception and no additional source change are needed.",
+          "instruction": "Replace c1's prose check with the executable guard command `PYTHONPATH=src python -m unittest tests.sofa.test_runner.ResearchCarryWriteGuard -v` and rerun verify-done at head 2810352701ebe3b2eae434bd21cc9524e497b7d6; no implementation change is needed.",
+          "decision": "retry",
+          "paths": []
         }
       },
       "step_carry": {
@@ -3286,5 +3288,5 @@
   },
   "acceptance_criteria": "Add a test in tests/sofa/test_runner.py with a fake store whose metadata gains a concurrent key between `issue()` and `update()`; assert the concurrent key survives. Also grep for whole-metadata `store.update(..., metadata=...)` writes in runner. -> Updating a run-scoped research-carry field must not rewrite unrelated metadata. Either the store exposes an atomic field update, or the runner performs an explicit read/merge/compare-and-swap and retries on conflict. (observed: A read-modify-write of the whole issue metadata with no concurrency control. Between `store.issue` and `store.update`, another writer's metadata change is lost; exceptions from `store.update` are swallowed, so the loss is invisible.)",
   "master_sha256": "9bfbe2e3bc51761268975d08225e96c8c4596477a7f805488445e903eadaf0c1",
-  "notes": "Sofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged"
+  "notes": "Sofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged"
 }
