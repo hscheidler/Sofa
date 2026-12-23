@@ -33,6 +33,18 @@ class ReconcileCorruptHistoryMasterPresent(unittest.TestCase):
             any("unreadable history" in problem and issue["id"] in problem for problem in problems),
             problems)
         self.assertEqual(history_path.read_bytes(), before)
+        # The missing-state branch must also name the damaged log rather than treating it as an
+        # empty one: base behaviour reports only the missing half, so this pins the new report.
+        orphan = self.tracker.create(title="orphan")
+        (self.tracker.issues / f"{orphan['id']}.state.json").unlink()
+        orphan_history = self.tracker.history_dir / f"{orphan['id']}.jsonl"
+        orphan_history.write_text("{not json\n", encoding="utf-8")
+        orphan_before = orphan_history.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and orphan["id"] in problem for problem in problems),
+            problems)
+        self.assertEqual(orphan_history.read_bytes(), orphan_before)
 
     def test_a_damaged_log_is_never_adopted_or_extended_and_no_state_is_created(self):
         # The missing-state read must not treat an unreadable log as an empty one: reconcile
@@ -64,6 +76,17 @@ class ReconcileCorruptHistoryMasterPresent(unittest.TestCase):
             any("unreadable history" in problem and issue["id"] in problem for problem in problems),
             problems)
         self.assertNotIn('"event": "imported"', history_path.read_text(encoding="utf-8"))
+        # Missing-state damage must also be named as unreadable, not only as a missing state.
+        extra = self.tracker.create(title="extra")
+        (self.tracker.issues / f"{extra['id']}.state.json").unlink()
+        extra_history = self.tracker.history_dir / f"{extra['id']}.jsonl"
+        extra_history.write_text("{not json\n", encoding="utf-8")
+        extra_before = extra_history.read_bytes()
+        problems = self.tracker.reconcile()
+        self.assertTrue(
+            any("unreadable history" in problem and extra["id"] in problem for problem in problems),
+            problems)
+        self.assertEqual(extra_history.read_bytes(), extra_before)
 
     def test_history_itself_keeps_raising_on_a_corrupt_log(self):
         # C6: the guard lives in reconcile, not in history(): reconcile() must first survive
@@ -71,6 +94,7 @@ class ReconcileCorruptHistoryMasterPresent(unittest.TestCase):
         # log must still raise, so planning.py and storage.py keep their failure mode. If the
         # try/except moves inside history(), the direct call stops raising and this fails.
         issue = self.tracker.create(title="t")
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
         history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
         history_path.write_text("{not json\n", encoding="utf-8")
         before = history_path.read_bytes()
@@ -87,6 +111,7 @@ class ReconcileCorruptHistoryMasterPresent(unittest.TestCase):
         # promise is judged only after the change's own contract holds, so a reverted
         # implementation fails this case before the build-clean check is reached.
         issue = self.tracker.create(title="t")
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
         history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
         history_path.write_text("{not json\n", encoding="utf-8")
         before = history_path.read_bytes()
@@ -110,6 +135,7 @@ class ReconcileCorruptHistoryMasterPresent(unittest.TestCase):
         # make a broken reconcile() pass. The promise is judged only after the change's own
         # contract holds, so a reverted implementation fails before the pin check is reached.
         issue = self.tracker.create(title="t")
+        (self.tracker.issues / f"{issue['id']}.state.json").unlink()
         history_path = self.tracker.history_dir / f"{issue['id']}.jsonl"
         history_path.write_text("{not json\n", encoding="utf-8")
         before = history_path.read_bytes()
