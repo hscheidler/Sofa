@@ -1,7 +1,7 @@
 """Guards for the optional project argument (task sofa-9b3a28c8).
 
 Added by protect-tests before the change exists. Every case below is red on
-the current tree and turns green only when the implementing step lands; the
+the protection base and turned green when the implementing step landed; the
 file belongs to the protected set that step may not edit. Each case names
 the done criterion it carries in its comment.
 """
@@ -53,12 +53,14 @@ class ChangedCommandHelpTests(unittest.TestCase):
                 env=dict(os.environ, PYTHONPATH=str(_SRC), COLUMNS="200"))
         self.assertEqual(probe.returncode, 0, probe.stderr)
         self.assertRegex(probe.stdout, r"\[project\]")
-        self.assertIn(_DEFAULT_HELP, probe.stdout)
+        # Referee-authorised for sofa-54b8ee63: launch is a required site; it
+        # keeps [project] and omits the default root help sentence.
+        self.assertNotIn(_DEFAULT_HELP, probe.stdout)
 
     def test_every_other_changed_command_help_offers_the_default(self):
         # C2-all-commands-help: status, shutdown, init and import-chufu-todo
         # parsed through sofa.project with sys.argv patched; each exits 0 and
-        # its help offers [project] and the current-directory default.
+        # its help offers [project]; required sites omit the root sentence.
         for command in ("status", "shutdown", "init", "import-chufu-todo"):
             with mock.patch.dict(os.environ, {"COLUMNS": "200"}):
                 with self.subTest(command=command):
@@ -69,7 +71,10 @@ class ChangedCommandHelpTests(unittest.TestCase):
                                 project.main()
                     self.assertEqual(stopped.exception.code, 0)
                     self.assertRegex(out.getvalue(), r"\[project\]")
-                    self.assertIn(_DEFAULT_HELP, out.getvalue())
+                    # Referee-authorised for sofa-54b8ee63: status, shutdown,
+                    # init and import-chufu-todo are required sites; they keep
+                    # [project] and omit the default root help sentence.
+                    self.assertNotIn(_DEFAULT_HELP, out.getvalue())
 
 
 class OmissionDispatchTests(unittest.TestCase):

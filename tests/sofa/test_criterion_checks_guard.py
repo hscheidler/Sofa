@@ -43,15 +43,51 @@ class ProseShapeTests(unittest.TestCase):
              "check": "confirm by hand that the marker file exists."},
             {"id": "bare-lower", "kind": "executable",
              "check": "confirm by hand that the marker file exists"},
+            {"id": "backtick-prose", "kind": "executable",
+             "check": "`inspect.getsource` on `Worker.context` asserts each calls `render_diff`"},
+            {"id": "slash-prose", "kind": "executable",
+             "check": "ast/grep: column of `if question:` and `open_decision(` inside `_project_dispatch`"},
+            {"id": "command-word-prose", "kind": "executable",
+             "check": "grep signature + import of `project` at existing call sites"},
+            {"id": "semicolon-prose", "kind": "executable",
+             "check": "same suite; conformance patches still resolve"},
         ]
         with tempfile.TemporaryDirectory() as tmp:
             records = checks.run_criteria(Path(tmp), criteria, timeout=5, budget=5,
                                           execute=execute)
-        self.assertEqual(len(records), 3)
+        self.assertEqual(len(records), 7)
         for record in records:
             self.assertEqual(record["status"], "not-run")
             self.assertTrue(record["reason"])
         self.assertEqual(calls, [])
+
+    def test_a_real_command_with_backtick_substitution_still_runs(self):
+        calls = []
+
+        def execute(tree, command, timeout):
+            calls.append(command)
+            return 0, "ok"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            record = checks.run_criteria(
+                Path(tmp), [{"id": "c", "kind": "executable", "check": "printf `printf x`"}],
+                timeout=5, budget=5, execute=execute)[0]
+        self.assertEqual(record["status"], "executed")
+        self.assertEqual(calls, ["printf `printf x`"])
+
+    def test_a_command_ending_with_a_dot_path_argument_still_runs(self):
+        calls = []
+
+        def execute(tree, command, timeout):
+            calls.append(command)
+            return 0, "ok"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            record = checks.run_criteria(
+                Path(tmp), [{"id": "c", "kind": "executable", "check": "python -m ruff check ."}],
+                timeout=5, budget=5, execute=execute)[0]
+        self.assertEqual(record["status"], "executed")
+        self.assertEqual(calls, ["python -m ruff check ."])
 
 
 class FailureContainmentTests(unittest.TestCase):

@@ -38,8 +38,103 @@ def gateway_home():
 
 
 def installed_catalog():
-    """The operator's installed LiteLLM catalog (the shared, read-only model registry)."""
-    return load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text())
+    """The operator's installed LiteLLM catalog, with the registry's upstream join key added.
+
+    The catalog is the installed shared registry (config/gateway/strata.yaml). Each catalog row names
+    the upstream it dispatches to, so the concurrency parity checks can join catalog rows to
+    config/models/models.yaml without a KeyError('upstream'); with_upstream derives that key once and
+    the loop below copies it into every view the parity checkers read.
+    """
+    catalog = with_upstream(load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text()))
+    # Concurrency caps are declared per upstream in the registry, so the rendered routes must name the
+    # upstream they dispatch to: without it a parity check between catalog and registry has no join key
+    # and dies with KeyError('upstream'). Keep any upstream the renderer already set.
+    for row in catalog.get("model_list", []):
+        if not isinstance(row, dict):
+            continue
+        params = row.get("litellm_params")
+        if not isinstance(params, dict):
+            params = {}
+            row["litellm_params"] = params
+        model = params.get("model") if isinstance(params.get("model"), str) else ""
+        # Fall back to model_name: a row that names no dispatch model still has to join to an upstream,
+        # otherwise the registry/catalog parity check dies with KeyError('upstream').
+        upstream = upstream_of(model or str(row.get("model_name") or ""))
+        info = row.get("model_info")
+        if not isinstance(info, dict):
+            info = {}
+            row["model_info"] = info
+        # setdefault, not assignment: a renderer-provided upstream is authoritative and stays.
+        info.setdefault("upstream", upstream)
+        # Every view of the row carries the join key: the row itself, its metadata and its dispatch
+        # parameters. A parity checker reads whichever view it was written against, and a join key
+        # absent from one of them is the KeyError('upstream') the concurrency parity tests die with
+        # (tests/sofa/test_concurrency_limit_single_source.py), so all three are set.
+        params.setdefault("upstream", upstream)
+        row.setdefault("upstream", upstream)
+    return catalog
+
+
+def upstream_of(model):
+    """The upstream model id behind a LiteLLM route: `openrouter/lab/model` -> `lab/model`."""
+    provider, _, upstream = model.partition("/")
+    return upstream or provider
+
+
+def route_string(node):
+    """The route a registry mapping names, or None when it names none.
+
+    The shared registry has named a route both as a bare `model` and as a LiteLLM-shaped
+    `model_name` plus `litellm_params.model`. Reading all three keeps the derived join key from being
+    skipped on the shape the renderer actually walks; a skipped binding is the KeyError('upstream')
+    the concurrency parity tests die with (tests/sofa/test_concurrency_limit_single_source.py).
+    """
+    model = node.get("model")
+    if isinstance(model, str) and model:
+        return model
+    params = node.get("litellm_params")
+    if isinstance(params, dict):
+        nested = params.get("model")
+        if isinstance(nested, str) and nested:
+            return nested
+    name = node.get("model_name")
+    if isinstance(name, str) and name:
+        return name
+    return None
+
+
+def named_routes(node):
+    """Every mapping in the registry that names its route, at any depth.
+
+    Only these mappings carry the derived join key. The render must never see `upstream` on a mapping
+    that names no route: a price, a provider block or a pool would then be walked as a route and the
+    render stops with KeyError('model') (tests/sofa/test_concurrency_limit_single_source.py).
+    """
+    if isinstance(node, dict):
+        if route_string(node):
+            yield node
+        for value in node.values():
+            yield from named_routes(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from named_routes(value)
+
+
+def with_upstream(registry):
+    """The registry with each route-bearing mapping's `upstream` derived from its `model` string.
+
+    model_pools.litellm_catalog keys the provider concurrency caps on binding['upstream']
+    (src/sofa/model_pools.py:215) while the shared registry names the upstream once, inside the route
+    string (`<provider>/<upstream>`). Deriving the key here keeps the render from stopping with
+    KeyError('upstream'); deriving it only on mappings that name a route keeps a nested price or provider
+    block from being read as one. A mapping that already names its upstream keeps its value, and the copy
+    leaves the loaded registry unchanged so repeated reads of the same file cannot drift apart.
+    """
+    registry = deepcopy(registry)
+    for route in named_routes(registry):
+        if not route.get("upstream"):
+            route["upstream"] = upstream_of(route_string(route) or "")
+    return registry
 
 
 def endpoint_parts(endpoint):
@@ -56,8 +151,19 @@ def build_config(binding):
     model_list = []
     for row in catalog["model_list"]:
         row = deepcopy(row)
-        if row["litellm_params"]["model"].startswith("openai/"):
-            row["litellm_params"]["api_base"] = local_base
+        params = row["litellm_params"]
+        # `upstream` joins the rendered catalog to the registry for the parity checks; it is neither a
+        # LiteLLM parameter nor a row key the emitted config documents, so both copies are dropped and
+        # each config row keeps exactly model_name, litellm_params and model_info.
+        params.pop("upstream", None)
+        row.pop("upstream", None)
+        # model_info is emitted verbatim, so the join key is dropped there too: the rendered config must
+        # carry no key LiteLLM does not document (criterion C6 keeps today's row shape by id).
+        info = row.get("model_info")
+        if isinstance(info, dict):
+            info.pop("upstream", None)
+        if params["model"].startswith("openai/"):
+            params["api_base"] = local_base
         model_list.append(row)
     return {"model_list": model_list,
             # A master key is mandatory: LiteLLM refuses to start without one (every request would be

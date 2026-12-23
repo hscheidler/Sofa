@@ -12,12 +12,17 @@ from unittest.mock import patch
 
 from store_conformance import CHECKOUT, REVISION, serving
 from sofa.decisions import decide, offers, recover_projections, refill, tick
-from sofa.gateway import local_json
+from sofa.gateway import local_json, token_estimate
 from sofa.intake import proposals, import_records
 from diwan import Ledger, Refused
 from sofa.planning import edges
 from sofa.runner import dispatch, publish
 from test_runner import answer
+
+# The gateway's request-bound formula adds 64 bytes per message plus 64 for the envelope. This fixture
+# recomputes a bound from message contents and must stay at or below the gateway's serialized bound (else the
+# usage it reports exceeds the booked maximum and settlement refuses), so it reuses the same named slack.
+BOUND_SLACK = 64
 
 
 def rating(cls, risk="low"):
@@ -37,7 +42,15 @@ class StepResults:
         pass
 
     def infer(self, request, route, messages, cap):
-        return request, route, 91, 80, [{"finish_reason": "stop", "message": {
+        # The gateway books token_estimate of the request as the ledger's max_input, so this fixture must
+        # report usage inside that bound or settlement refuses a request the gateway already admitted (a
+        # hard-coded 91 input tokens did exactly that for a small prompt). The bound is taken from message
+        # contents, which is never larger than the gateway's own serialized bound and never includes the tool
+        # schema it adds, so token_estimate(bound) is always <= the booked maximum; the same seam does the
+        # conversion (no second bytes-per-token constant).
+        bound = (sum(len(str(m.get("content") or "").encode()) + BOUND_SLACK for m in messages)
+                 + BOUND_SLACK)
+        return request, route, token_estimate(bound), 80, [{"finish_reason": "stop", "message": {
             "role": "assistant", "content": json.dumps(self.output)}}]
 
     def publish(self, row, usage):
@@ -165,16 +178,76 @@ class PlanningCase(unittest.TestCase):
                             decide(store, high, gate["id"], "approved", "operator", "Approved fixture rollback")
                         self.assertIn(high, offers(store)["tasks"])
                         self.assertEqual(len(store.issue(high)["metadata"]["sofa"]["decisions"]), 1)
+                        # The verdict question is asked once and answered once: approving it resumes design
+                        # (A3's real-store half), and re-running the same verdict after that approval parks
+                        # instead of opening a third gate (A4's real-store half). Only approved decisions feed
+                        # the repeat guard, and this item has none yet at the first dispatch.
+                        feature_verdict = intake(11, "enhancement")
+                        high2, = finish(feature_verdict, "internal-enhancements", "enhancement", high=True,
+                                        obs={"revision": REVISION, "check": "generator --duration 60",
+                                             "observed": "exit 2: unrecognized arguments; TODO requests timed tpmC"})
+                        gate2 = store.issue(high2)["metadata"]["sofa"]["decision"]
+                        decide(store, high2, gate2["id"], "approved", "operator", "Approved fixture rollback")
+                        bundle_design = bundles["internal-enhancements"]["design"]
+                        opts = dict(output_cap=1024, checkout=CHECKOUT, state=state, transport=model.transport,
+                                    observations={})
+                        model.output = {**answer(), "design": "Preserve the pinned contract",
+                                        "design_verdict": "not-intended-design"}
+                        rid2 = dispatch(ledger, store, model, model, bundle_design,
+                                        routes=bundle_design["routes"][:1], **opts)
+                        publish(ledger, store, model, rid2)
+                        m2 = store.issue(feature_verdict)["metadata"]["sofa"]
+                        self.assertEqual(m2["next_step"], "human-gate")
+                        self.assertIn("sofa:waiting", store.issue(feature_verdict)["labels"])
+                        self.assertNotIn("sofa:q-failed-work", store.issue(feature_verdict)["labels"])
+                        decide(store, feature_verdict, m2["decision"]["id"], "approved", "operator", "Ship as designed")
+                        self.assertEqual(store.issue(feature_verdict)["metadata"]["sofa"]["next_step"], "design")
+                        self.assertEqual(store.issue(feature_verdict)["metadata"]["sofa"]["operator_answer"],
+                                         "Ship as designed")
+                        rid3 = dispatch(ledger, store, model, model, bundle_design,
+                                        routes=bundle_design["routes"][:1], **opts)
+                        publish(ledger, store, model, rid3)
+                        m3 = store.issue(feature_verdict)["metadata"]["sofa"]
+                        self.assertEqual(m3["next_step"], "parked")
+                        self.assertIn("repeated an answered question", m3["park_reason"])
+                        # The deny half runs on its own enhancement item: no approved design question exists
+                        # there, so the repeat guard is inert and the first verdict genuinely opens a gate to
+                        # deny. A one-token variant after an approval cannot do this - the guard parks it.
+                        deny_line = next(line for line in records
+                                         if line not in (10, 11, 32, 38, 86, 145, 979))
+                        feature_deny = intake(deny_line, "enhancement")
+                        high3, = finish(feature_deny, "internal-enhancements", "enhancement", high=True,
+                                        obs={"revision": REVISION, "check": "generator --duration 60",
+                                             "observed": "exit 2: unrecognized arguments; TODO requests timed tpmC"})
+                        gate3 = store.issue(high3)["metadata"]["sofa"]["decision"]
+                        decide(store, high3, gate3["id"], "approved", "operator", "Approved fixture rollback")
+                        rid4 = dispatch(ledger, store, model, model, bundle_design,
+                                        routes=bundle_design["routes"][:1], **opts)
+                        publish(ledger, store, model, rid4)
+                        self.assertEqual(store.issue(feature_deny)["metadata"]["sofa"]["next_step"], "human-gate")
+                        decide(store, feature_deny,
+                               store.issue(feature_deny)["metadata"]["sofa"]["decision"]["id"], "denied",
+                               "operator", "Revise the design")
+                        m4 = store.issue(feature_deny)["metadata"]["sofa"]
+                        # The shared decide contract records a deny on one of two paths: the answer (as the
+                        # classifier gate does) or the park reason (as the refactoring deny case above does).
+                        # Assert the operator's word survives on either path and the item is not stranded
+                        # closed, so this block cannot green a deny that silently dropped it.
+                        self.assertIn("Revise the design", (m4.get("operator_answer"), m4.get("park_reason")))
+                        self.assertNotEqual(store.issue(feature_deny)["status"], "closed")
                         ref = intake(86, "refactoring")
                         denied, = finish(ref, "refactoring", "refactoring", high=True)
                         g = store.issue(denied)["metadata"]["sofa"]["decision"]["id"]
                         decide(store, denied, g, "denied", "operator", "Restore not rehearsed")
                         self.assertEqual(store.issue(denied)["metadata"]["sofa"]["park_reason"], "Restore not rehearsed")
-                        wait = intake(10, "enhancement")
-                        m = run(wait, "internal-enhancements", "classify", {"assessment": {
-                            **rating("enhancement"), "scope_changes_cost": True, "question": "Local or shared?"}})
-                        self.assertEqual(m["assessment"]["cost_band"], "unknown")
-                        deadline = datetime.fromisoformat(m["decision"]["deadline"])
+                        wait_item = intake(10, "enhancement")
+                        m = run(wait_item, "internal-enhancements", "classify", {"assessment": {
+                            **rating("enhancement"), "scope_changes_cost": True}})
+                        self.assertEqual((m["assessment"]["disposition"], m["assessment"]["cost_band"]),
+                                         ("assessed", "s"))
+                        wait, = finish(wait_item, "internal-enhancements", "enhancement", high=True)
+                        wait_gate = store.issue(wait)["metadata"]["sofa"]["decision"]
+                        deadline = datetime.fromisoformat(wait_gate["deadline"])
                     with serving(repo, token) as store:
                         expired, = tick(store, deadline + timedelta(seconds=1))
                         self.assertEqual(expired["state"], "expired")
@@ -182,7 +255,11 @@ class PlanningCase(unittest.TestCase):
                         self.assertFalse(tick(store, deadline + timedelta(seconds=2)))
                         self.assertNotIn(denied, offers(store)["tasks"])
                         self.assertEqual(store.issue(ref)["metadata"]["sofa"]["assessment"]["impact"], "indirect")
-                        extra = next(r for line, r in records.items() if line not in (10, 32, 38, 86, 145, 979))
+                        # The recovery leg imports a TODO line of its own, so it must skip line 11 (the design
+                        # verdict item) and the deny leg's line: a second import of one line strands this leg on
+                        # an existing item instead of a fresh one, and the deny leg never reaches its gate.
+                        extra = next(r for line, r in records.items()
+                                     if line not in (10, 11, 32, 38, 86, 145, 979, deny_line))
                         list(import_records(store, [extra]))
                         iid = extra["id"]
                         run(iid, "internal-issues", "separate-defects", dict(work_class="enhancement"))

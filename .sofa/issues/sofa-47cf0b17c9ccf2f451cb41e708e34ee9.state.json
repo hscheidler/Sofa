@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+    "sofa:q-operations",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-21T05:52:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "9c48e61a538f4b3c973cf70588e62e9a",
+      "parent": "sofa-p5tvhau25kfnl2fg",
+      "base": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Code check at 22c122d: .sofa/tracker.json declares no attributes; Schema.problems src/ottoman/schema.py:31-52 validates required/range only, no type; ottoman update history line src/ottoman/store.py:150-156 records sorted set keys, not values. Reporter-side evidence needed to see the write.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ".sofa/history/<id>.jsonl update event fields",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit; tracker.json attribute dropped, history lines keep extra key only in new entries (old lines readable, readers ignore unknown keys).",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "A write that bypasses sofa Store is distinguishable from intentional free-form data: declared timestamp field plus recorded written value, nameable after the fact from the tracker's own history."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_schema_timestamp_field.py",
+          "check": "Load schema from .sofa/tracker.json; assert closed_at declared with a timestamp type; Schema.problems({'closed_at': 'not-a-timestamp'}) returns a problem naming closed_at",
+          "expected": "Declared timestamp field reported as a problem; undeclared free-form keys still pass, no value rewritten",
+          "id": "c1-declared-timestamp-type",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store_write_audit.py",
+          "check": "Direct Tracker on temp dir with declared schema; tracker.update(iid, set={'closed_at': 'not-a-timestamp'}); read .sofa/history/<iid>.jsonl last line",
+          "expected": "Update event records closed_at and its written value; soft problem reported with issue id, field, value; state value not rewritten",
+          "id": "c2-history-carries-value",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-p5tvhau25kfnl2fg",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "dedupe",
+      "released_by": "9c48e61a538f4b3c973cf70588e62e9a",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+        "entry_sha256": "44afbdf4de6e9cf41ba58b9586042eaa23a33bbc01ad8f2f41d3ef00d9b62fc8"
+      }
+    }
+  },
+  "acceptance_criteria": "Load schema from .sofa/tracker.json; assert closed_at declared with a timestamp type; Schema.problems({'closed_at': 'not-a-timestamp'}) returns a problem naming closed_at -> Declared timestamp field reported as a problem; undeclared free-form keys still pass, no value rewritten\nDirect Tracker on temp dir with declared schema; tracker.update(iid, set={'closed_at': 'not-a-timestamp'}); read .sofa/history/<iid>.jsonl last line -> Update event records closed_at and its written value; soft problem reported with issue id, field, value; state value not rewritten",
+  "master_sha256": "72cb297722fbf5c6ae7f4f66161eae3f3d341544db84e2391b1d3b2db08d70de"
+}

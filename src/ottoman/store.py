@@ -13,6 +13,7 @@ reconciliation described in the design are a later optimisation. A single writer
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -32,6 +33,8 @@ OPEN, IN_PROGRESS, CLOSED = "open", "in_progress", "closed"
 # and a parked record must stay out of every later claim without one (tests/sofa/test_hold_label_parity.py
 # pins the two strings together).
 PARK = "sofa:needs-inspection"
+
+logger = logging.getLogger(__name__)
 
 
 def _now():
@@ -53,6 +56,26 @@ def _split_master(text):
     front = yaml.safe_load("\n".join(lines[1:end])) or {}
     body = "\n".join(lines[end + 1:]).strip("\n")
     return front, body
+
+
+def _read_memory_note(path):
+    """Read one memory note, naming the file's own defect instead of raising it.
+
+    A bulk scan over memory/ that raises on the first damaged file hides every note behind it, so an
+    unreadable file, front matter that is not a mapping, or a links value the note format does not allow comes
+    back as a problem string naming the file. memory_get keeps raising: there the caller asked for that one note.
+    """
+    try:
+        front, text = _split_master(path.read_text(encoding="utf-8"))
+    except (IssueError, OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+        return None, f"corrupt memory note {path.name}: {exc}"
+    if not isinstance(front, dict):
+        return None, f"corrupt memory note {path.name}: front matter is not a mapping"
+    links = front.get("links")
+    if links is not None and not isinstance(links, list):
+        # Worded as the health sweep words it, so the note and its defect read the same in both reports.
+        return None, f"corrupt memory note {path.name}: {path.parent.name}/{path.name} has a non-list links value"
+    return (front, text), None
 
 
 def _dump_master(front, body):
@@ -96,7 +119,17 @@ def _atomic_write_bytes(path, data):
         except OSError:
             pass
         raise
-    _fsync_dir(path.parent)
+    try:
+        _fsync_dir(path.parent)
+    except OSError as exc:
+        # The rename already landed: the target holds the new bytes, only the directory entry may not be durable.
+        # A bare fsync errno carries no file name and is indistinguishable from a write that never applied, so
+        # the caller is told the bytes are in place at this path but the write is not verified durable.
+        # Re-raised as the original class: a handler matching a subclass or a strerror keeps classifying this
+        # failure; an unset strerror reads as unknown, never "None".
+        raise type(exc)(exc.errno,
+                        f"applied but not verified durable: {path} holds the new bytes; "
+                        f"fsync of {path.parent} failed: {exc.strerror or 'unknown error'}") from exc
 
 
 def _atomic_write(path, text):
@@ -108,6 +141,22 @@ def _atomic_write(path, text):
 
 def _sha256(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def _adopt_defect(state):
+    """Name the state field that makes a no-history pair inadoptable, or None when it can be adopted.
+
+    The imported line an adopted pair gains carries the rev a later claim compares against and the status the
+    ready query reads. Anything but a positive int rev and a status this store knows would import a record the
+    controller then acts on wrongly, so the pair is labelled for a person instead. bool is an int subclass and
+    would pass a bare isinstance check, and a rev of zero or less names no write the store ever made.
+    """
+    rev = state.get("rev")
+    if not isinstance(rev, int) or isinstance(rev, bool) or rev <= 0:
+        return "rev"
+    if state.get("status") not in (OPEN, IN_PROGRESS, CLOSED):
+        return "status"
+    return None
 
 
 class Tracker:
@@ -166,11 +215,12 @@ class Tracker:
         # was written against, and each history line names both files as written. The state is written last, so
         # its hash covers the master_sha256 it carries, and a crash between the two writes leaves a mismatch a
         # hash-comparing reader can see. reconcile() compares the recorded master hash against the bytes on disk
-        # and reports a mismatch without repairing it. Callers keep their own state dict; a copy carries the hash.
+        # and reports a mismatch without repairing it. The hash is set on the caller's own state dict, so the
+        # dict create()/update() hand back names the master bytes the state file was written against.
         master_bytes = _atomic_write(self._master_path(iid), _dump_master(front, body))
-        master_sha = _sha256(master_bytes)
-        state_bytes = _atomic_write(self._state_path(iid),
-                                    json.dumps({**state, "master_sha256": master_sha}, indent=2) + "\n")
+        state["master_sha256"] = _sha256(master_bytes)
+        master_sha = state["master_sha256"]
+        state_bytes = _atomic_write(self._state_path(iid), json.dumps(state, indent=2) + "\n")
         if event:
             # **event is spread before the integrity fields, so an event key that happens to be named
             # master_sha256 or state_sha256 cannot overwrite the hashes of the bytes just written.
@@ -204,7 +254,26 @@ class Tracker:
             return self.get(iid)
 
     def get(self, iid):
-        front, state, body = self._read(iid)
+        # The two halves are read separately so the error names the file that actually failed: a master that is
+        # not UTF-8 must not be reported as a damaged state file, because that sends the operator to repair the
+        # healthy half while the damaged one stays on disk. _read stays whole for the callers that write.
+        master_path, state_path = self._master_path(iid), self._state_path(iid)
+        if not master_path.is_file() or not state_path.is_file():
+            raise IssueError(f"no such issue: {iid}")
+        try:
+            front, body = _split_master(master_path.read_text(encoding="utf-8"))
+        # Named here so a damaged master is never labelled a damaged state; front-matter faults keep the
+        # IssueError _split_master raises, since IssueError is a ValueError too.
+        except UnicodeDecodeError as error:
+            raise IssueError(f"unreadable master: {master_path.name}") from error
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        # A damaged state half is named, not surfaced as a bare JSON or encoding error: a launch flow that
+        # reads one record must report it and carry on instead of aborting on it.
+        except ValueError as error:
+            raise IssueError(f"unreadable state: {state_path.name}") from error
+        if not isinstance(state, dict):
+            raise IssueError(f"unreadable state: {state_path.name}")
         return self._record(front, state, body)
 
     def update(self, iid, *, set=None, add_labels=(), remove_labels=(), metadata=None,
@@ -405,9 +474,11 @@ class Tracker:
                 iid = attribute["id"]
                 try:
                     front, state, body = self._read(iid)
-                except IssueError:
+                # An unreadable state half is held for a person by reconcile(); the claim must read it as
+                # unavailable, not crash the controller, so a damaged file cannot stop the step that claims.
+                except (IssueError, ValueError, OSError):
                     return None
-                if state.get("status") != OPEN or state.get("assignee"):
+                if not isinstance(state, dict) or state.get("status") != OPEN or state.get("assignee"):
                     return None
                 token = hashlib.sha256(f"{actor}:{_epoch()}".encode()).hexdigest()[:24]
                 state["assignee"] = actor
@@ -521,10 +592,33 @@ class Tracker:
         front, text = _split_master(path.read_text(encoding="utf-8"))
         return {"key": key, "text": text, **front}
 
-    def memory_search(self, *, link=None, include_expired=False):
+    def memory_delete(self, key):
+        """Delete one memory note; a missing note is a no-op."""
+        if not key or not str(key).strip():
+            raise IssueError("a memory needs a key")
+        path = self.memory_dir / f"{key}.md"
+        if not path.is_file():
+            return False
+        path.unlink()
+        return True
+
+    def memory_search(self, *, link=None, include_expired=False, problems=None):
+        """Every memory note, with a damaged note named instead of raised.
+
+        A bulk reader that stops at the first corrupt file costs the caller every note behind it, so the scan
+        continues: the problem is appended to `problems` when the caller passed a list, and logged for a caller
+        that passed nothing, so the file's name reaches an operator either way.
+        """
         found = []
         for path in sorted(self.memory_dir.glob("*.md")):
-            front, text = _split_master(path.read_text(encoding="utf-8"))
+            note, problem = _read_memory_note(path)
+            if problem is not None:
+                if problems is not None:
+                    problems.append(problem)
+                else:
+                    logger.warning("%s", problem)
+                continue
+            front, text = note
             if not include_expired and front.get("expires") and front["expires"] < _now():
                 continue
             if link and link not in (front.get("links") or []):
@@ -696,7 +790,7 @@ class Tracker:
         for path in notes:
             try:
                 front, _ = _split_master(path.read_text(encoding="utf-8"))
-            except (IssueError, OSError, UnicodeDecodeError):
+            except (IssueError, OSError, UnicodeDecodeError, yaml.YAMLError):
                 problems.append(f"memory/{path.name} has unreadable or malformed front matter")
                 continue
             if not isinstance(front, dict):
@@ -714,15 +808,59 @@ class Tracker:
                     problems.append(f"memory/{path.name} has non-string links target {target!r}")
                 elif target not in keys:
                     problems.append(f"memory/{path.name} links missing target {target}")
-        return problems
+        # One entry per finding: a duplicate master over a damaged state half reaches the same "unreadable
+        # state" string twice, once from _state_or_problem and once from _park_state through _park, and a
+        # report that repeats an entry reads as two damaged files when there is one. Scan order is kept
+        # (dict.fromkeys preserves insertion order), so a reader still sees the sweep's own sequence.
+        return list(dict.fromkeys(problems))
+
+    def _state_or_problem(self, iid, problems):
+        """Return the parsed state half, or name it in ``problems`` and return None.
+
+        This sweep is a health report: one damaged state file must not hide every problem behind it, and its
+        bytes stay on disk as the evidence a person repairs. ValueError covers json.JSONDecodeError and the
+        UnicodeDecodeError read_text raises on a half-written multibyte character; a state that parsed to
+        something other than an object is raised as ValueError here so this one place names it rather than
+        letting AttributeError escape the sweep. Every caller gets the same naming, so a corrupt pair cannot be
+        reported by one branch of reconcile() and abort another.
+        """
+        path = self._state_path(iid)
+        try:
+            state = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(state, dict):
+                raise ValueError("state is not an object")
+        except (ValueError, AttributeError, OSError):
+            problems.append(f"unreadable state: {path.name}")
+            return None
+        return state
 
     def _drift(self, iid, state, master_path):
-        """Name a foreign master edit or a state rev with no history line behind it, without repairing either."""
+        """Name a foreign master edit, a hand-edited state or a state rev with no history line behind it.
+
+        Every comparison reads the bytes on disk and reports the disagreement; none repairs it, because a
+        mismatch means a writer other than this store touched the record and overwriting either file would
+        destroy the evidence a person needs. The state file carries only the master hash it was written
+        against, so an in-place edit that keeps the recorded keys is exposed by the state_sha256 the newest
+        history line names. A record whose lines carry no hashes predates them: it is exempt, never reported,
+        rewritten or migrated. A foreign writer can also remove or lock either file between the sweep's first
+        read and this comparison, so a failed read is named and its comparison skipped, never raised: one
+        record's mid-sweep change must not hide every other problem in the report (finding b20f418b).
+        """
         recorded = state.get("master_sha256")
-        actual = _sha256(master_path.read_bytes())
+        # The master was read once at the top of the sweep and is read again here for its hash, so the foreign
+        # writer that can remove the state between those two reads can remove the master too. An OSError escaping
+        # here would abort the whole report and hide every other problem - the failure the state read below is
+        # already wrapped against (finding b20f418b) - so the master read gets the same treatment: no hash is
+        # compared against bytes that are not there, and the record is named instead of raised.
+        try:
+            actual = _sha256(master_path.read_bytes())
+        except OSError:
+            return [f"unreadable master for {iid}: {master_path.name} could not be read; its recorded "
+                    f"master_sha256 was not compared"]
         hash_changed = bool(recorded) and recorded != actual
-        history = self.history(iid)
-        last_rev = history[-1].get("rev") if history else None
+        history = self._recorded_events(iid)
+        newest = history[-1] if history and isinstance(history[-1], dict) else None
+        last_rev = newest.get("rev") if newest else None
         try:
             state_rev = int(state.get("rev"))
         except (TypeError, ValueError):
@@ -737,6 +875,22 @@ class Tracker:
                             f"recorded master_sha256")
         if rev_ahead:
             problems.append(f"state rev ahead of history for {iid}: state rev {state_rev}, history rev {last_rev}")
+        recorded_state = newest.get("state_sha256") if newest else None
+        state_path = self._state_path(iid)
+        if recorded_state:
+            # The state was read once to pair the record and is read again here, so a foreign writer can delete
+            # or lock it in between. Every other read on this sweep's problem paths tolerates that failure; this
+            # one must too, or one record's mid-sweep change aborts the report and hides every other problem.
+            # The unreadable record is named and the sweep continues; no hash is compared against no bytes.
+            try:
+                state_bytes = state_path.read_bytes()
+            except OSError:
+                problems.append(f"unreadable state for {iid}: {state_path.name} could not be read; its "
+                                f"recorded state_sha256 was not compared")
+            else:
+                if recorded_state != _sha256(state_bytes):
+                    problems.append(f"state hash mismatch for {iid}: {state_path.name} sha256 differs from the "
+                                    f"state_sha256 recorded in the newest history line")
         return problems
 
     def _missing_pair(self, iid, path):
@@ -744,11 +898,11 @@ class Tracker:
 
         The history is the only evidence left, so it is read and never written to: an 'imported' line here would
         record a resurrection. A corrupt log is reported instead of raised, because a health sweep that stops at
-        the first damaged file hides every problem behind it."""
-        try:
-            events = self.history(iid)
-        except (OSError, ValueError, UnicodeDecodeError):
-            return f"unreadable history for {iid}: {path.name}"
+        the first damaged file hides every problem behind it.
+        """
+        events, history_problem = self._read_history(iid)
+        if history_problem:
+            return history_problem
         # A line that parses to a non-object (123, [1], a bare string) is damage too: row.get would raise
         # AttributeError here and abort the whole sweep, hiding every problem behind this one file - the exact
         # failure this branch exists to prevent. It is named unreadable, the same as an unparseable line.
@@ -771,21 +925,61 @@ class Tracker:
         """Write the 'imported' line a pair with no history is missing, hashing the bytes actually on disk.
 
         The state's own master_sha256 is refreshed first, so the hash the record carries and the hash the line
-        records describe the same bytes. The master is never rewritten: its content is the evidence.
+        records describe the same bytes. The master is never rewritten: its content is the evidence. Only a
+        positive int rev and a known status describe work a later claim can act on, so anything else is labelled
+        for a person and left on disk, and the caller reports it by name rather than importing a record whose
+        revision or status the ready query would misread. The refusal comes before any history write.
         """
         master_path, state_path = self._master_path(iid), self._state_path(iid)
-        master_sha = _sha256(master_path.read_bytes())
-        state = json.loads(state_path.read_text(encoding="utf-8"))
+        # A read fault is named for this pair, like every write fault below: a master removed or made unreadable
+        # between the sweep's listing and this call must not abort the health report and lose the problems
+        # collected behind this pair. Same per-pair rule as the guarded writes further down.
+        try:
+            master_sha = _sha256(master_path.read_bytes())
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except OSError as error:
+            return f"could not read {iid}: {error}"
+        field = _adopt_defect(state)
+        if field is not None:
+            # The original value is the evidence a person needs to repair the pair; capture it before the rev
+            # normalisation below replaces a value _park_state could not add one to, so the note stays
+            # self-describing instead of leaving only the substituted rev on disk.
+            was = state.get(field)
+            if not isinstance(state.get("rev"), int) or isinstance(state.get("rev"), bool):
+                # _park_state adds one to the rev it reads back from disk, so a rev that is not a number is given
+                # one first; the pair is parked either way and no imported line is written.
+                state["rev"] = 1
+                # A write fault is named for this pair, not raised: the sweep is a health report and must
+                # still return what it collected.
+                try:
+                    _atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+                except OSError as error:
+                    return f"could not write {state_path.name}: {error}"
+            note = (f"reconcile: {state_path.name} cannot be adopted: "
+                    f"invalid {field} (was {was!r})")
+            refused = self._park_state(iid, note)
+            if refused:
+                return f"cannot adopt {iid}: {refused}"
+            return f"cannot adopt {iid}: {state_path.name} has an invalid {field}"
         if state.get("master_sha256") == master_sha:
             state_bytes = state_path.read_bytes()
         else:
             state["master_sha256"] = master_sha
-            state_bytes = _atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+            # A write fault is named for this pair and the sweep carries on: a read-only mount, a full disk or
+            # an unwritable target must not turn the health report into an exception and lose every problem
+            # collected so far. Same rule as _park_state's log append.
+            try:
+                state_bytes = _atomic_write(state_path, json.dumps(state, indent=2) + "\n")
+            except OSError as error:
+                return f"could not write {state_path.name}: {error}"
         line = {"at": _now(), "rev": state.get("rev"), "event": "imported", "master_sha256": master_sha,
                 "state_sha256": _sha256(state_bytes)}
-        with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
-            log.write(json.dumps(line) + "\n")
-        return line
+        try:
+            with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
+                log.write(json.dumps(line) + "\n")
+        except OSError as error:
+            return f"could not write {iid}.jsonl: {error}"
+        return None
 
     def _park(self, iid, name):
         """Label the record a person must inspect, never the disputed file: the label is what the controller's
@@ -797,14 +991,20 @@ class Tracker:
             note = f"reconcile: {name} also claims id {iid}; kept {self._master_path(iid).name}, deleted nothing"
         try:
             row = self.get(iid)
-        except IssueError:
-            # The record cannot be read whole; the surviving state half still carries the label.
+        # A half-written state surfaces from _read as a JSON or encoding error, not only IssueError; the
+        # surviving state half still carries the label either way.
+        except (IssueError, ValueError, OSError):
             return self._park_state(iid, note)
         if PARK in (row.get("labels") or []) and note in (row.get("notes") or ""):
             return None  # A later launch must not stack the same note onto the record.
         current = row.get("notes") or ""
-        self.update(iid, set={"notes": (current + "\n" + note).strip("\n") if current else note},
-                    add_labels=[PARK])
+        # The label write is guarded like every other repair write: a pair that cannot be written is named as
+        # this pair's problem, so one unwritable record costs no other problem its report.
+        try:
+            self.update(iid, set={"notes": (current + "\n" + note).strip("\n") if current else note},
+                        add_labels=[PARK])
+        except OSError as error:
+            return f"could not write {self._state_path(iid).name}: {error}"
         return None
 
     def _park_state(self, iid, note=None):
@@ -831,9 +1031,22 @@ class Tracker:
         state["notes"] = (notes + "\n" + note).strip("\n") if notes else note
         state["rev"] = rev + 1
         state["updated"] = _now()
-        _atomic_write(path, json.dumps(state, indent=2) + "\n")
+        # Named, not raised: the sweep reports the pair it could not label and keeps the rest of the report.
+        try:
+            _atomic_write(path, json.dumps(state, indent=2) + "\n")
+        except OSError as error:
+            return f"could not write {path.name}: {error}"
+        # Record the bump in the log when it is writable: a revived pair must not read as drift, because
+        # _drift compares the state rev with the last history rev. A log that cannot be written is not
+        # allowed to abort the health sweep; the label is already on disk.
+        try:
+            with (self.history_dir / f"{iid}.jsonl").open("a", encoding="utf-8") as log:
+                log.write(json.dumps({"at": _now(), "rev": state["rev"], "event": "parked"}) + "\n")
+        except OSError as error:
+            # Named for this pair rather than swallowed: the label is already on disk, so the caller reports
+            # both and a later sweep's rev comparison stays traceable to the append that never landed.
+            return f"could not write {iid}.jsonl: {error}"
         return None
-
 
 
 def _guard(state, guard):
