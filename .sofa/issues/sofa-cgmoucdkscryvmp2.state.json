@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-cgmoucdkscryvmp2",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3c3ee332fa1fc32542ec9d0b",
+    "expires": 1798054315.0919018
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T17:27:43Z",
+  "updated": "2026-12-23T18:33:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-o4mute7ak2s775xy": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_score_snapshot\nObserved: Scoring, normalization, ranking and document assembly are a single function; coverage structure is duplicated between producer and consumer.\nExpected: Density/normalization/ranking computation and snapshot envelope assembly are separate, with one shared coverage representation and no loop-scoped closure over mutable captures.\nEvidence: Function builds per-component line counts, accumulates weighted observations, defines a per-component `family_score` closure with a default dict literal for missing coverage, applies log-normalized cross-component ranking, computes composite scores/status/coverage, ranks components and assembles the snapshot in one body.\nSuggested change: Extract `_compute_family_densities`, `_normalize_and_rank`, and `_assemble_snapshot`; replace the coverage dict literal with a dataclass/constant shared with _scan_slices.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_quality.QualityScanTests; add a scoring-focused test that passes a minimal coverage/observation fixture and asserts ranks/scores without snapshot document fields.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_score_snapshot serves four unrelated abstractions in roughly 150 lines: per-(component,family) density from coverage+observations, cross-component log1p min-max normalization, composite/rank/status decision, and snapshot document assembly (schema, scoring version, component map hash, scan slices/errors/skills). It also re-declares the coverage cell default dict literal consumed from _scan_slices and creates a `family_score` closure inside the per-component loop. A scoring change and a snapshot-schema change are therefore coupled, and callers wanting ranking cannot get it without the envelope.\nFinding key: score-snapshot-decomposition"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52. src/sofa/quality.py:1134 `_score_snapshot` body spans ~167 lines (to line 1301) and interleaves four concerns: (1) per-component size/weighted observation accumulation (lines 1138-1179), (2) inner closure `def family_score(family)` at line 1158 inside the `for comp in components` loop, capturing loop-scoped `cid`, `weighted`, `counts`, plus a repeated coverage-cell default dict literal (`files_total/files_inspected/lines_total/lines_inspected/status/truncated`), (3) cross-component log1p min-max normalization (lines 1182-1207), (4) composite score/status/coverage/rank computation (lines 1209-1257) and snapshot envelope assembly with SCHEMA, SCORING_VERSION, component_map hash and scan slices/errors/skills (lines 1259-1281). This matches the item's Observed/Evidence exactly. Existing tests: tests/sofa/test_quality.py `QualityScanTests.test_scan_scores_components_relative_to_the_project` (line 117) asserts per-family raw_density, composite score, rank, and report output; other QualityScanTests cover slice failure and progress. `tests.sofa.test_quality_html` referenced by the sensor is not a separate file in tests/sofa/ (only tests/sofa/test_quality.py and test_quality_schedule.py exist), so the second sensor command cannot run as named; this does not change the class. The requested change is internal structure only with behavior preserved (pure helpers for family density, normalization/ranking, snapshot assembly; module-level family_score with explicit args), i.e. behavior-preserving decomposition = refactoring, not defect/enhancement. Duplicate item sofa-o4mute7ak2s775xy describes same finding key family (`quality-score-snapshot-split` / `score-snapshot-decomposition`). Tests were read, not run.",
+      "step_runs": [
+        "d75217cd5dea4b6b97022f6b9c904836"
+      ],
+      "last_step_run": "7b81ceedce4a4b628d1a06860844ab81",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "6061d6bb76bb72e9b5cb88af3bdd0f01400422ab620e726429d1c966956048cb"

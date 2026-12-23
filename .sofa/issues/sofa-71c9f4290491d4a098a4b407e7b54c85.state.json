@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "sofa-71c9f4290491d4a098a4b407e7b54c85",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-71c9f4290491d4a098a4b407e7b54c85",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T18:36:33Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "14d82bbe4408471ea84bca32d9315d50",
+      "parent": "sofa-jdvzbrnvu6lqkqih",
+      "base": "e652c1c9ea0c075b1c2fa1d6a1fdd0d5977b77fd",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Work class enhancement. Confirmed in code that current scan ranks by smell density only: src/sofa/quality.py `_score_snapshot` (line ~1148) builds per-family weighted_observations/raw_density/relative_score and composite from FAMILY_WEIGHTS; snapshot has version SCORING_VERSION = 1 (line 127) and _compatible (line 1308). `_git` (line 249) only runs rev-parse/ls-tree; grep for churn|commit_count|activity_score|bugfix|pull_request|prs in src/sofa/quality.py and src/sofa/quality_html.py returned nothing. `render_report` (line 1395) emits only Rank/Component/Score/Status/Coverage plus FAMILY_ORDER, `_delta_section` (1313) and `_trend_section` (1365) use previous snapshots, not commit/issue history. `statistics_for_review` (1545) exposes only per-family score evidence; `render_html`/`_component_detail` (src/sofa/quality_html.py:261,316) render only family rows and deltas. Evidence matches the proposed design. Rejected reading: defect \u2014 current behavior matches its contract (smell-only heatmap); the request adds new metrics and a new ranking input, so enhancement per project definitions. Severity/likelihood: not-applicable (enhancement, no defect). Risk: high because the change touches src/sofa/quality.py and src/sofa/quality_html.py, changes persisted snapshot content and scoring version (SCORING_VERSION -> 2, old snapshots incompatible for deltas via `_compatible`), and affects snapshot consumers `statistics_for_review`, `review_tasks` (line 2154) and `_snapshot_summary` (line 1717); existing tests (29 in tests/sofa/test_quality.py, 7 in tests/sofa/test_quality_html.py) cover smell scoring but not activity metrics. Cost: l \u2014 several functions across two modules plus tests and Store/git data wiring, no incompatible API change. Priority: normal \u2014 useful improvement to supported monthly heatmap/daily review workflow, not blocking any primary workflow; larger effort and high risk weigh against high. `performance_only` false: adds new measured metrics and ranking behavior, not a speed claim; no measurement override applies. scope_changes_cost false: data-source choice (git log vs Store rows) is internal design, not product scope.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "value_threshold: ledger-median-completed-item median_cost_usd=0.031807, median_requests=18.0, median_runs=8.0, sample_items=1218; window_seconds=2592000. Expected benefit (new quality signal across every heatmap and review queue) exceeds overhead; not-worth-it not applied.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "coordinated",
+        "rollback": "Revert the change in src/sofa/quality.py and src/sofa/quality_html.py; delete/regenerate snapshots under .sofa/quality (latest.json and heatmap runs) because scoring version changes from 1 to 2 and `_compatible` already gates delta comparisons against incompatible snapshots; re-run scan_project to rebuild latest.json. Downstream consumers `statistics_for_review`, `review_tasks` and `_snapshot_summary` read latest_snapshot(repo) and recover from the regenerated snapshot. Assumed: daily review state keyed by snapshot identity (`_daily_first_review_due`, `_snapshot_identity`) may re-trigger one daily review after regeneration.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Quality heatmap gains per-component activity metrics (bugfixes, open defects, changes, enhancements, PRs) and folds activity into component ranking, so high-churn/high-defect components get lower quality scores and earlier review."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/quality.py:_score_snapshot, new _activity_metrics; src/sofa/quality.py:_git",
+          "check": "New test in tests/sofa/test_quality.py calling quality.scan_project(repo, now=..., model_call=smell_model()) on a temp repo with git commits tagged `fix:`/`feat:` touching src/alpha and Store rows (work_class defect open, defect closed, enhancement) labelled/mentioned alpha; then read snapshot from latest_snapshot(repo). Assert each component dict has `activity` with keys changes, bugfixes, open_defects, enhancements, prs, activity_score and window_days=90",
+          "expected": "exit 0; alpha activity changes>0, bugfixes>=1, open_defects>=1, enhancements>=1; beta counts 0; all metrics bounded to the 90-day window",
+          "id": "snapshot-records-activity-metrics",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/quality.py:scan_project, _activity_metrics, _score_snapshot",
+          "check": "New test in tests/sofa/test_quality.py mocking quality._git (or Store) to raise subprocess.CalledProcessError / exception during activity collection; run scan_project and assert scan completes, snapshot written, component activity status is `unavailable` and activity_score 0, error recorded in scan.errors, smell score still present",
+          "expected": "exit 0; scan succeeds, status unavailable, errors recorded, no crash",
+          "id": "activity-failure-degrades",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-jdvzbrnvu6lqkqih",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/quality.py:_git",
+        "src/sofa/quality.py:scan_project",
+        "src/sofa/implement.py:COMMIT_TYPE"
+      ],
+      "next_step": "referee",
+      "released_by": "14d82bbe4408471ea84bca32d9315d50",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for add per-component activity collection in quality.py? rollback: revert the change in src/sofa/quality.py and src/sofa/quality_html.py; delete/regenerate snapshots under .sofa/quality (latest.json and heatmap runs) because scoring version changes from 1 to 2 and `_compatible` already gates delta comparisons against incompatible snapshots; re-run scan_project to rebuild latest.json. downstream consumers `statistics_for_review`, `review_tasks` and `_snapshot_summary` read latest_snapshot(repo) and recover from the regenerated snapshot. assumed: daily review state keyed by snapshot identity (`_daily_first_review_due`, `_snapshot_identity`) may re-trigger one daily review after regeneration."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Add per-component activity collection in quality.py? Rollback: Revert the change in src/sofa/quality.py and src/sofa/quality_html.py; delete/regenerate snapshots under .sofa/quality (latest.json and heatmap runs) because scoring version changes from 1 to 2 and `_compatible` already gates delta comparisons against incompatible snapshots; re-run scan_project to rebuild latest.json. Downstream consumers `statistics_for_review`, `review_tasks` and `_snapshot_summary` read latest_snapshot(repo) and recover from the regenerated snapshot. Assumed: daily review state keyed by snapshot identity (`_daily_first_review_due`, `_snapshot_identity`) may re-trigger one daily review after regeneration.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "New test in tests/sofa/test_quality.py calling quality.scan_project(repo, now=..., model_call=smell_model()) on a temp repo with git commits tagged `fix:`/`feat:` touching src/alpha and Store rows (work_class defect open, defect closed, enhancement) labelled/mentioned alpha; then read snapshot from latest_snapshot(repo). Assert each component dict has `activity` with keys changes, bugfixes, open_defects, enhancements, prs, activity_score and window_days=90 -> exit 0; alpha activity changes>0, bugfixes>=1, open_defects>=1, enhancements>=1; beta counts 0; all metrics bounded to the 90-day window\nNew test in tests/sofa/test_quality.py mocking quality._git (or Store) to raise subprocess.CalledProcessError / exception during activity collection; run scan_project and assert scan completes, snapshot written, component activity status is `unavailable` and activity_score 0, error recorded in scan.errors, smell score still present -> exit 0; scan succeeds, status unavailable, errors recorded, no crash",
+  "master_sha256": "0dbcd587d7a6e4b20eb0fcbe25021c646813c6006ec3c9099451561d48b03a90"
+}

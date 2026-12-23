@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-wf7lw2p2ddzestav",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T18:18:14Z",
+  "updated": "2026-12-23T18:37:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +69,10 @@
       ],
       "last_step_run": "054b8104ad944ebbadacc4a327f76821",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-f4gfi6el7zlwhnkv": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality_scan.py:main\nObserved: `--review project --scan` runs the scan; `--review --scan` reads `--scan` as the mode; unknown flags are accepted silently; an unexpected exception (e.g. KeyError from a malformed snapshot) exits with a traceback rather than exit code 1.\nExpected: A single declared CLI contract: mutually exclusive --scan/--review choices, unknown arguments rejected with exit 2 and one usage constant, and a documented exit-code mapping for all failure classes the subprocess caller can observe.\nEvidence: `if \"--scan\" in argv:` is checked before `if \"--review\" in argv:`; `index = argv.index(\"--review\"); mode = argv[index + 1] if index + 1 < len(argv) else \"\"`; `print(\"usage: quality_scan.py --scan | --review project|daily\", file=sys.stderr)` appears both in the invalid-mode branch and the no-command branch; `except (QualityError, OSError, ValueError) as exc:` is the only catch; module import executes `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))`.\nSuggested change: Use argparse with a required, mutually exclusive --scan/--review {project,daily}, factor the usage string into one constant, and widen the top-level exception handling to convert any unexpected error into a clear stderr message plus exit 1 while keeping the entry-point import side effect documented.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_quality -v, plus new cases: main([\"--review\",\"project\",\"--scan\"]) -> 2, main([\"--scan\",\"--bogus\"]) -> 2, and a forced unexpected exception -> 1.\nAffected paths: src/sofa/quality_scan.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nquality_scan.py parses arguments by membership/index tests: `--scan` wins over `--review` regardless of order, `--review` takes the next token as the mode, and unknown or extra arguments are ignored when a known flag is present. The usage line is duplicated verbatim, and only QualityError/OSError/ValueError are converted to the documented exit codes, so other failures escape as tracebacks instead of the 0/1/2 contract the subprocess caller relies on.\nFinding key: quality-scan-cli-ambiguous-argv"
+      }
     }
   },
   "master_sha256": "9fda31aa99136dfcec3efd88bb45b296f06b2dc332a0bbfdaf118fdb9e5ba687"

@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-yvqmyl24sovhoeb6",
-  "rev": 3,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "592325b9dc14efaa1ee59172",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T18:27:23Z",
+  "updated": "2026-12-23T18:29:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-gb35cxznbjgb5evp": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_scan_slices\nObserved: One function owns too many phases and mutates coverage dicts with literal keys that _score_snapshot re-declares; tests must exercise the whole scan to reach individual behaviors.\nExpected: Separate helpers/objects for slice planning, prompt construction, model-call execution, observation normalization and coverage accumulation, with a typed coverage cell exchanged with scoring.\nEvidence: Function spans slice partitioning, prompt assembly per family, coverage setup, sequential model-call loop, observation normalization/sanitization, truncation handling and final coverage status computation; contains nested helper closure `add_slices`; observation loop has several sequential if/isinstance/component_id checks and inline truncations `[:200]`, `[:500]`, `[:2000]`, `[:120]`, `[:300]`.\nSuggested change: Extract `_plan_slices`, `_build_family_prompt`, `_run_slice_model`, `_normalize_observation` and `_CoverageAccumulator` (or equivalent dataclass), and have _scan_slices compose them.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_quality.QualityScanTests; add focused unit tests for slice planning, observation normalization and coverage accumulation.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_scan_slices is a >150-line orchestrator mixing skill loading/hashing, slice construction and truncation, per-family prompt assembly, sequential model calls, per-slice exception handling, coverage bookkeeping, observation field sanitization/clamping and progress reporting. The observation normalization loop nests 6-7 levels under `for item in raw_observations`, using continue as the only escape. A prompt-shaping, coverage or truncation change all edit this one function, and the in-place coverage cells are then consumed by _score_snapshot, coupling the two.\nFinding key: scan-slices-decomposition"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/quality.py:_scan_slices (line 937) is ~195 lines ending at line 1131, mixing: skill loading/hashing for COORDINATOR_SKILL and FAMILY_SKILLS over FAMILY_ORDER (948); nested closure add_slices (955) called for architecture and per-component source/test families; expected-coverage derivation (980); coverage dict initialization (994); sequential model_call loop with per-slice exception handling and progress messages (1004-1035); observation normalization loop (1073-1108) nesting isinstance/dict checks, family validation, component_ids filtering against by_id, inferred cids, single-component fallback, and confidence validation; coverage finalization (1119-1129). Inline truncation literals confirmed at lines 1100-1105: category [:200], location [:500], evidence [:2000], occurrence_unit [:120], method [:300], plus exception text [:160] at line 1028. No named constants exist for these widths; grep found no _normalize_observation or _finalize_coverage helpers, and _scan_slices has a single call site in _scan_snapshot (line 1494). Tests exist: tests/sofa/test_quality.py class QualityScanTests (line 116) with scan-related tests e.g. test_scan_scores_components_relative_to_the_project, test_slice_failure_marks_component_provisional_not_clean, test_scan_project_reports_progress_messages. Ruff config present in pyproject.toml ([tool.ruff], line 12). This is a purely internal structural change preserving behavior, so work_class=refactoring. Not executed: `python -m unittest tests.sofa.test_quality.QualityScanTests` and `ruff check --select C901 src/sofa/quality.py`; current failure/pass state and exact complexity score are unverified. Whether the suggested helpers are best named _normalize_observation/_finalize_coverage vs. planning helpers (as in duplicate finding scan-slices-decomposition) is an internal design choice.",
+      "step_runs": [
+        "0d661fe7b34c4437a49c2eaa43156dc6"
+      ],
+      "last_step_run": "849248faddfd4fb99f1d70a346a2c9b3",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "36c2c1f81844ae080c6dcf21c0219e4db7176306a8fdf0eab370e012ed88b816"

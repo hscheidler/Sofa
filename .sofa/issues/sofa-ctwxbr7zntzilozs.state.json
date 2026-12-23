@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ctwxbr7zntzilozs",
-  "rev": 4,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T17:27:43Z",
-  "closed": null,
+  "updated": "2026-12-23T18:33:32Z",
+  "closed": {
+    "at": "2026-12-23T18:33:32Z",
+    "reason": "Duplicate of sofa-ygfqglkpshd2fla6: SoFA-ygfqglkpshd2fla6 open. Same function `_load_or_discover_map` (src/sofa/quality.py:734), same split load/discover/persist. Current item: API-contract split of `discover_components` (src/sofa/quality.py:791) \u2014 read-only load, pure discovery, explicit persist, origin describing call. Candidate: readability decomposition of `_load_or_discover_map` phases. One change (split `_load_or_discover_map` into load/discover/persist + thin wrapper) resolves both. Caveat: candidate expected scope is readability; API surface naming (load_component_map/persist_component_map, refresh semantics, origin) is narrower than candidate text. Confirmed via grep: discover_components delegates to `_load_or_discover_map`, refresh already exists (refresh_components at scan_project:1490, project.py:613), tests pin current writes (tests/sofa/test_quality.py:86,102)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -65,12 +66,41 @@
       "disposition": "assessed",
       "evidence": "Verified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. `discover_components` (src/sofa/quality.py:791) is documented as \"Return and persist the component map\" and delegates to `_load_or_discover_map` (src/sofa/quality.py:734). That helper has a cache branch `if path.is_file() and not refresh_components:` that reads `.sofa/quality/components.json`, fills residual components, calls `_write_json(path, value)` and returns `existing.get(\"origin\") or \"map\"` \u2014 i.e. the stored map's provenance, not the origin of work done in this call. The fresh-discovery branch also unconditionally calls `_write_json(path, value)` before returning. No `load_component_map` or `persist_component_map` exists anywhere in the repo (repo-wide grep found only `_load_or_discover_map`, `discover_components`, `scan_project` and `project.py` references). So statement 'no way to force refresh' is partly stale: `discover_components(..., refresh=False)` already accepts `refresh`, `scan_project(..., refresh_components=False)` (src/sofa/quality.py:1450) and CLI `--refresh-components` (src/sofa/project.py:526,613); what is missing is read-only load, pure discovery without writes, explicit persist, and a returned origin describing the call rather than the stored map. Tests pin the current side effect: tests/sofa/test_quality.py:86 asserts `(repo / \".sofa\" / \"quality\" / \"components.json\").is_file()` after `discover_components(repo)`; tests/sofa/test_quality.py:98-104 asserts first call origin \"model\", `len(calls)==1` after a second `discover_components(repo, model_call=model)` (proving silent cache reuse), and \"structural\" fallback at line 112. Public API contract split, internal structure change; scan behavior expected unchanged. Ran no tests in this step; only read source and tests.",
       "step_runs": [
-        "04d1a07cef0647ff875e7f38dfe6f575"
+        "04d1a07cef0647ff875e7f38dfe6f575",
+        "0dd52c3ed8a34a7bab7b8d8748434775"
       ],
-      "last_step_run": "f33847d1f4b74c99ba749613ca9b0e2e",
+      "last_step_run": "c2418c670f7f4fe49b1ad9627a0b0714",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "SoFA-ygfqglkpshd2fla6 open. Same function `_load_or_discover_map` (src/sofa/quality.py:734), same split load/discover/persist. Current item: API-contract split of `discover_components` (src/sofa/quality.py:791) \u2014 read-only load, pure discovery, explicit persist, origin describing call. Candidate: readability decomposition of `_load_or_discover_map` phases. One change (split `_load_or_discover_map` into load/discover/persist + thin wrapper) resolves both. Caveat: candidate expected scope is readability; API surface naming (load_component_map/persist_component_map, refresh semantics, origin) is narrower than candidate text. Confirmed via grep: discover_components delegates to `_load_or_discover_map`, refresh already exists (refresh_components at scan_project:1490, project.py:613), tests pin current writes (tests/sofa/test_quality.py:86,102).",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-e5bbed172728136af27c3d7e7e00b26c",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-jstqm42s6zbo6vry",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-kyz5mgtitzh2sqf5",
+          "sofa-peainksblysky62d",
+          "sofa-qxczhli3oii6hjzl",
+          "sofa-sir3sutkdxzofzdz",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-xugtqqxffznnb2ya",
+          "sofa-ygfqglkpshd2fla6",
+          "sofa-z3jmvabws5to4qsi"
+        ]
+      },
+      "duplicate_of": "sofa-ygfqglkpshd2fla6"
     }
   },
-  "master_sha256": "bcb355078f31a2d5c5275d90cd85cfede708734fae40a2dde12f74ee76082ffa"
+  "master_sha256": "5242b5dbc77083c5cbf56ca3bc80ded407a58ae429b861341c67d04e2ca1608e"
 }

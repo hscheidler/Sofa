@@ -10,7 +10,7 @@ source: null
 external_ref: sofa:quality-review:5200069b96aec864c1eefead2c8df8bd
 links:
 - type: duplicates
-  target: sofa-pildrkfnv3llhamx
+  target: sofa-k2uvd4fd6epqczsj
 attachments: []
 ---
 
