@@ -1484,6 +1484,11 @@ class Worker:
             # a nonzero exit, and every caller catches only Refused; normalize it here so a raw OSError cannot
             # escape past a handler that expects the refusal.
             raise Refused("git %s failed: %s: %s" % (args[0], type(exc).__name__, exc)) from exc
+        except ValueError as exc:
+            # A spawn-layer ValueError (subprocess refuses an argv element carrying a NUL byte before git runs)
+            # is the same environment fault as a nonzero exit, and every caller catches only Refused: normalize
+            # it here too, naming args[0] and the ValueError text, so a raw ValueError cannot escape.
+            raise Refused("git %s failed: %s" % (args[0], exc)) from exc
         if p.returncode:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
@@ -2020,22 +2025,33 @@ class Worker:
     def test_inventory(self, tree):
         """The collected unittest case ids, so a criterion that names a case can be confirmed as present and
         green instead of being called unverifiable. Best effort: enumeration failure yields []."""
-        # Discover from the top level with ``src`` on the path, exactly as the profile's unit command runs, so
-        # the ids are the real collected cases and not ``unittest.loader._FailedTest`` placeholders. A wrong
-        # root (start dir as its own top level) imports ``tests/sofa`` as ``sofa`` and every module that
-        # imports the package fails, which made ``protect-tests`` reject every guard as an unknown case.
-        snippet = ("import unittest\n"
+        # Collection must not depend on the caller's cwd or on a relative sys.path entry. Started from another
+        # directory, or with a stale ``src`` earlier on the path, discovery imports ``tests/<pkg>`` as the
+        # package itself and every module that imports the project becomes a ``unittest.loader._FailedTest``
+        # placeholder, which made ``protect-tests`` reject every guard as an unknown case. Bake the tree's
+        # absolute root and src into the snippet and chdir into it, so the ids are the real collected cases
+        # whatever directory the snippet is started from. top_level_dir stays '.', which resolves to that root
+        # and is what the guard's mutation ('.' -> 'tests') pins, so an edit must not respell it as the root.
+        # A bare replay of this collection (the C3 artifact runs the snippet with cwd=/source and only PYTHONPATH
+        # set) carries no SOFA_TREE_ROOT, so the snippet falls back to its own cwd instead of dying on a KeyError
+        # and reporting an empty inventory as if it were parity.
+        root = str(Path(tree).resolve())
+        snippet = ("import os, sys, unittest\n"
+                   "root = os.path.abspath(os.environ.get('SOFA_TREE_ROOT') or os.getcwd())\n"
+                   "sys.path[:0] = [root, os.path.join(root, 'src')]\n"
+                   "os.chdir(root)\n"
                    "def ids(s):\n"
                    "    for t in s:\n"
                    "        yield from (ids(t) if isinstance(t, unittest.TestSuite) else [t.id()])\n"
                    "print('\\n'.join(ids(unittest.defaultTestLoader.discover('tests', 'test_*.py', "
                    "top_level_dir='.'))))")
         env = dict(os.environ)
-        src = str(Path(tree) / "src")
+        env["SOFA_TREE_ROOT"] = root
+        src = os.path.join(root, "src")
         env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         python = shutil.which("python") or sys.executable
         try:
-            p = subprocess.run([python, "-c", snippet], cwd=tree, capture_output=True, text=True,
+            p = subprocess.run([python, "-c", snippet], cwd=root, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
             return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
         except _SPAWN_ERRORS:

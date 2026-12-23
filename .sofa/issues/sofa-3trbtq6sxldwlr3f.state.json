@@ -1,19 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-3trbtq6sxldwlr3f",
-  "rev": 8,
-  "status": "open",
+  "rev": 12,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe",
     "sofa:deferred:internal-intake.dedupe:1"
   ],
-  "updated": "2026-12-23T05:33:11Z",
-  "closed": null,
+  "updated": "2026-12-23T10:26:45Z",
+  "closed": {
+    "at": "2026-12-23T10:26:45Z",
+    "reason": "Duplicate of sofa-cbkbky2gqdltlkhs: Both items target same root: src/sofa/provider_budget.py:interval uses bare `left > 86400` and `left > 3600` checks. Candidate sofa-cbkbky2gqdltlkhs names same file, same function, same two literals. Fix for one resolves both.\nSource confirms: `if left > 86400: return MAX_INTERVAL` and `if left > 3600: return MID_INTERVAL`, with `MAX_INTERVAL = 3600`.\nBoth suggested fixes overlap: named day/hour constants for thresholds. Neither alone is a separate change.\nMetadata caveat applies to both: `MAX_INTERVAL` is cadence, not threshold. Correct fix is separate named constants.\nCandidate sofa-kzksekcfe5jggcd5 rejected: different problem (missing test coverage).\nCandidate sofa-fy3g472j2niwfd2r rejected: different function (credential KeyError).\nCandidate sofa-2rvn5kvwygmawhry rejected: different function (remaining payload shape)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -65,14 +66,34 @@
       "disposition": "assessed",
       "evidence": "Item is a naming/clarity refactor of model-workflow code: src/sofa/provider_budget.py:interval uses bare thresholds `if left > 86400:` and `if left > 3600:` while module constants are `MAX_INTERVAL = 3600`, `MID_INTERVAL = 300`, `MIN_INTERVAL = 60` (src/sofa/provider_budget.py, module level, around lines 19-21). No observed wrong behavior: the docstring contract matches the code: \"a day or more left polls hourly, an hour or less every minute, in between every five minutes\"; `left > 86400` returns `MAX_INTERVAL`, `left > 3600` returns `MID_INTERVAL`, else `MIN_INTERVAL`. So this is internal structure/clarity only, hence `refactoring` rather than `defect`. Important correction to the reporter's proposal: `MAX_INTERVAL` is the returned polling cadence (3600 s = one hour), not the remaining-time threshold; coupling the `left > 3600` branch to `MAX_INTERVAL` as the item's sensor suggests would conflate two distinct quantities and change behavior if `MAX_INTERVAL` is tuned. The correct fix is separate named constants such as DAY_SECONDS = 86400 and HOUR_SECONDS = 3600 for the thresholds, preserving `MAX_INTERVAL`/`MID_INTERVAL`/`MIN_INTERVAL` as cadences. Existing tests at tests/sofa/test_provider_budget.py lines ~54-65 assert `interval(...)` returns `MAX_INTERVAL`, `MID_INTERVAL`, `MIN_INTERVAL` for ~55 h, ~14 h, and ~50 min remaining; the item cites `tests.sofa.test_gateway_optimizer`, but the relevant existing test module is tests/sofa/test_provider_budget.py. I read the source and tests; I did not run the test suite in this step.",
       "step_runs": [
-        "91bc194de00b4864809566e054aeb9a5"
+        "91bc194de00b4864809566e054aeb9a5",
+        "9cc8050215da40f7b41797e9598d90ad"
       ],
-      "last_step_run": "e0de704bbcb145abbe9eb38d4294ae37",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe",
-      "research_carry": "- `search_issues` -> \n- `search_issues` -> \n- `sed -n '1,120p' src/sofa/provider_budget.py; echo '---'; grep -n \"interval\\|MAX_INTERVAL\\|86400\\|3600\" src/sofa/provider_budget.py tests/sofa/test_provider_budget.py 2>/dev/null` -> \"\"\"The OpenRouter provider budget: the credit its key can still spend. A budget belongs to the provider, not to a project or a model. Every OpenRouter-backed route (GLM, DeepSeek) draws down one key, and OpenRouter is the only authority on what is left, so Sofa reads the remaining credit from OpenRouter instead of counting it locally. \"\"\" import json import os import time import urllib.error impor"
+      "last_step_run": "9cd224ae1db54379b7ada0b8b217dee7",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "research_carry": "- `search_issues` -> \n- `search_issues` -> \n- `sed -n '1,120p' src/sofa/provider_budget.py; echo '---'; grep -n \"interval\\|MAX_INTERVAL\\|86400\\|3600\" src/sofa/provider_budget.py tests/sofa/test_provider_budget.py 2>/dev/null` -> \"\"\"The OpenRouter provider budget: the credit its key can still spend. A budget belongs to the provider, not to a project or a model. Every OpenRouter-backed route (GLM, DeepSeek) draws down one key, and OpenRouter is the only authority on what is left, so Sofa reads the remaining credit from OpenRouter instead of counting it locally. \"\"\" import json import os import time import urllib.error impor",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Both items target same root: src/sofa/provider_budget.py:interval uses bare `left > 86400` and `left > 3600` checks. Candidate sofa-cbkbky2gqdltlkhs names same file, same function, same two literals. Fix for one resolves both.\nSource confirms: `if left > 86400: return MAX_INTERVAL` and `if left > 3600: return MID_INTERVAL`, with `MAX_INTERVAL = 3600`.\nBoth suggested fixes overlap: named day/hour constants for thresholds. Neither alone is a separate change.\nMetadata caveat applies to both: `MAX_INTERVAL` is cadence, not threshold. Correct fix is separate named constants.\nCandidate sofa-kzksekcfe5jggcd5 rejected: different problem (missing test coverage).\nCandidate sofa-fy3g472j2niwfd2r rejected: different function (credential KeyError).\nCandidate sofa-2rvn5kvwygmawhry rejected: different function (remaining payload shape).",
+        "compared": [
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-cbkbky2gqdltlkhs",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-eexk225sksiqckm7",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-kzksekcfe5jggcd5",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-peainksblysky62d"
+        ]
+      },
+      "duplicate_of": "sofa-cbkbky2gqdltlkhs"
     }
   },
-  "master_sha256": "03d4562d32679702ecbdb4f454ddf0a03187fcd301cd7216820e4741aa5aa431",
+  "master_sha256": "db93f4eb6372605287678e2518985a8459784d9fafc7561f3f240db14d0914e0",
   "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

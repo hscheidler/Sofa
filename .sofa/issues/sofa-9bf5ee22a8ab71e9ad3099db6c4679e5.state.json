@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
-  "rev": 63,
-  "status": "open",
+  "rev": 70,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
-    "sofa:task-sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
-    "sofa:q-pull-request",
-    "sofa:next-adversarial-review"
+    "sofa:task-sofa-9bf5ee22a8ab71e9ad3099db6c4679e5"
   ],
-  "updated": "2026-12-23T04:55:06Z",
-  "closed": null,
+  "updated": "2026-12-23T08:46:49Z",
+  "closed": {
+    "at": "2026-12-23T08:46:49Z",
+    "reason": "Merged pull request #461: Normalize ValueError from Worker.git spawn into Refused, with NUL-byte sensor"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -90,14 +91,13 @@
         "tests/sofa/test_worker_git_guard.py (must stay green)",
         "src/diwan/__init__.py:14 Refused"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "ad122f9afcc644da849ba1f6925eb667",
       "approval_required": false,
       "impl": {
         "base": "e578481a4d21b93f20c3f22af4f932d5a3686035",
         "branch": "sofa/task-sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
-        "head": "94a95cdf4f6426fb26adc899442736d00f1e12c5",
+        "head": "247cfac151a45c54aa180bc2a628443f3a142631",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -2214,6 +2214,108 @@
           "rationale": "Classified low matches actual change. Diff touches one production function, Worker.git in src/sofa/implement.py, adding a local ValueError-to-Refused normalization. No public API, wire format, persistence, migration, security/auth, concurrency, or irreversible effect changes. Existing guard tests pin behavior; new tests cover the added path. Rollback is a simple revert with no state migration. Low risk allows only review-behavior and review-test-evidence, both mandatory, and caps reviewers at 1.",
           "evidence": "Inspected supplied diff and assessment. src/sofa/implement.py Worker.git adds `except ValueError as exc: raise Refused(\"git %s failed: %s\" % (args[0], exc)) from exc`; argv construction, empty-argv refusal, and rc!=0 refusal remain unchanged. tests/sofa/test_worker_git_null_byte.py mocks `sofa.implement.subprocess.run` with ValueError('embedded null byte') and SubprocessError('x'), asserting Refused; tests/sofa/test_worker_git_guard.py adds an rc-prefix assertion. No file beyond src/sofa/implement.py and tests changes. No data or consumer state changes; reverting the except clause and tests restores prior behavior.",
           "head": "94a95cdf4f6426fb26adc899442736d00f1e12c5"
+        },
+        "criterion_staleness": {
+          "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
+          "notes": [
+            {
+              "kind": "range",
+              "criterion": "C3",
+              "path": "src/sofa/implement.py",
+              "range": "662-672",
+              "symbol": "src",
+              "line": 1019,
+              "message": "src/sofa/implement.py:662-672 cites src, which head defines at line 1019",
+              "head": "src = str(Path(tree) / \"src\")"
+            },
+            {
+              "kind": "range",
+              "criterion": "C4",
+              "path": "src/sofa/implement.py",
+              "range": "662-672",
+              "symbol": "python",
+              "line": 1021,
+              "message": "src/sofa/implement.py:662-672 cites python, which head defines at line 1021",
+              "head": "python = shutil.which(\"python\") or sys.executable"
+            },
+            {
+              "kind": "range",
+              "criterion": "C5",
+              "path": "src/sofa/implement.py",
+              "range": "662-672",
+              "symbol": "git",
+              "line": 673,
+              "message": "src/sofa/implement.py:662-672 cites git, which head defines at line 673",
+              "head": "def git(self, cwd, *args):"
+            }
+          ],
+          "checked": 6,
+          "skipped": []
+        },
+        "adversarial_review": {
+          "head": "94a95cdf4f6426fb26adc899442736d00f1e12c5",
+          "base": "e578481a4d21b93f20c3f22af4f932d5a3686035",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "168495b71bd1929d0f091d0966ea595342a2ae3d902cc2139f8ff872b5f4d7cd",
+        "review_posted_key": "168495b71bd1929d0f091d0966ea595342a2ae3d902cc2139f8ff872b5f4d7cd",
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2779,
+                "passed": 2779
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "168495b71bd1929d0f091d0966ea595342a2ae3d902cc2139f8ff872b5f4d7cd",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round: first review; previous_findings is empty, so there is no prior signature set to converge against and no divergence. src/sofa/implement.py Worker.git: the diff adds `except ValueError as exc: raise Refused(\\\"git %s failed: %s\\\" % (args[0], exc)) from exc` after the existing spawn-failure handler and below the empty-argv refusal. The argv construction, flags, empty-argv refusal, and rc!=0 refusal format are unchanged. Behavior trace: Worker.git(None, '/repo', 'status', 'msg\\\\0x') with subprocess.run raising ValueError('embedded null byte') now reaches the new handler and raises Refused with a message containing both args[0] ('status') and the ValueError text ('embedded null byte'); OSError and SubprocessError remain handled by the existing handler. tests/sofa/test_worker_git_null_byte.py imports Refused from diwan, patches sofa.implement.subprocess.run with side_effect=ValueError('embedded null byte'), calls Worker.git with the NUL-bearing argv element, asserts Refused plus both required message fragments, and includes a SubprocessError green control. tests/sofa/test_worker_git_guard.py stays green and adds a startswith('git rev-parse exited 128') guard for the rc!=0 message; tests/sofa/test_worker_git_suite_load_guard.py guards full test-tree collection and the NUL-byte sensor collection. Runner checks: lint exit 0; types exit 0; unit-tests exit 0 with 1190/1190 passed and no load errors. Runner guard mutation proofs pass for C1, C2, C3, C4, and C5. Criterion C2 says '2 tests pass' while the module now has 3 passing tests after the added C5 guard; all named C2 behaviors pass and no assertion was weakened or removed. Missing evidence: none. Unreviewed areas: the full Worker.git body outside the supplied diff was not independently re-read, but the supplied diff and runner guard proofs cover the changed exception path.\", \"findings\": [], \"retrospective\": {\"fit\": \"right-sized: one production function plus focused guard tests, with all required evidence supplied in one message\", \"missing\": \"none\", \"wanted\": \"none\", \"cost\": \"reading the diff and criteria, tracing Worker.git exception order, and checking each C1-C5 against tests and runner proofs\", \"friction\": \"C2 still says '2 tests pass' although the test file gained a third passing test; judged by the actual passing behavior rather than the stale count\", \"cheaper\": \"unsure\", \"notes\": \"The task line hint Worker.git:662-672 is stale; Worker.git is at line 673 at head, so review used the symbol and quoted content as instructed.\"}, \"handover\": {\"done\": \"Reviewed the behavior perspective for task sofa-9bf5ee22a8ab71e9ad3099db6c4679e5 on head 94a95cdf4f6426fb26adc899442736d00f1e12c5. No findings; verdict LGTM at low change risk.\", \"remains\": \"Review-coordinator aggregation and any remaining review perspectives. No implementer action is requested by review-behavior.\", \"next\": \"Proceed with the remaining review perspectives and merge decision for head 94a95cdf4f6426fb26adc899442736d00f1e12c5; do not send this task back to implementation for review-behavior.\", \"decided\": \"Judged the new Worker.git ValueError handler functionally correct: it is below the empty-argv refusal, inside the spawn try, and raises Refused naming args[0] and the ValueError text. Rejected treating C2's stale '2 tests' wording or the added rc-format test as defects because all named C2 behaviors pass and C5 was strengthened without changing production behavior.\", \"invariants\": \"Worker.git argv and flags, empty-argv Refused, and rc!=0 Refused format must remain unchanged; spawn-layer ValueError must surface as Refused naming args[0] and the ValueError text; tests/sofa/test_worker_git_null_byte.py must import Refused from diwan.\", \"verified\": \"Runner evidence: lint exit 0, types exit 0, unit-tests 1190/1190 passed. Runner guard mutation proofs pass for C1, C2, C3, C4, and C5. The new sensor and existing guard cases pass and match C1-C5.\", \"assumed\": \"The supplied diff is the complete production change to Worker.git at head 94a95cdf4f6426fb26adc899442736d00f1e12c5, and the runner's guard mutation proofs exercised that head.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-test-evidence, round 1 (previous_findings is empty, so there are no prior signatures to restate). Head 94a95cdf4f6426fb26adc899442736d00f1e12c5 vs base e578481a4d21b93f20c3f22af4f932d5a3686035. C1 pass: tests/sofa/test_worker_git_null_byte.py::WorkerGitNullByteReproduction.test_null_byte_value_error_from_spawn_becomes_refused_naming_args0 patches sofa.implement.subprocess.run with side_effect=ValueError('embedded null byte'), calls Worker.git(None, '/repo', 'status', 'msg\\\\0x'), and asserts a Refused whose message contains 'status' and 'embedded null byte' (importing Refused from diwan); runner record: the module ran 3 tests OK; the guard mutation that removes the ValueError except block from src/sofa/implement.py makes this case fail (proof pass). C2 pass: tests.sofa.test_worker_git_guard ran 3 tests OK - test_zero_arg_git_refuses_without_spawning_a_subprocess asserts Refused and run.assert_not_called(); test_nonempty_args_keep_the_git_argv_and_rc_refusal_format pins argv and rc format; the only change to that file is the additive test_rc_refusal_names_the_git_subcommand_before_exited (diff shows no removed or weakened assertion); guard proofs pass for both original cases. C3 pass: runner record for `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, passed=1190 total=1190 (base baseline 1184), no failed or errored module; tests/sofa/test_worker_git_suite_load_guard.py asserts zero unittest.loader._FailedTest placeholders and that the null-byte sensor is collected; guard proof pass. C4 pass: runner records `python -m ruff check .` exit 0 and `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no new diagnostic; the pinned ruff and mypy guard mutation proofs pass. C5 pass: the diff of src/sofa/implement.py adds only the ValueError except block after the (OSError, SubprocessError) handler; argv list and flags, the empty-argv Refused('git: no command given') and the rc!=0 format 'git %s exited %s: %s' are unchanged; guard proofs for the argv mutation, the rc-format mutation and both startswith('git <args[0]> exited') cases pass. The new path is executed by C1, so it is not an unexecuted new surface.\", \"findings\": [], \"retrospective\": {\"fit\": \"right-sized: one production function (Worker.git) plus guards, with the diff, check records, guard proofs and full test inventory supplied in one step.\", \"missing\": \"none\", \"wanted\": \"none\", \"cost\": \"reading the diff, criteria, guard proofs and test inventory and matching them to Worker.git and the new test modules; no commands had to be re-run.\", \"friction\": \"Criterion C2 still says '2 tests pass' for tests/sofa/test_worker_git_guard.py while head runs 3 because the diff added one case; the src/sofa/implement.py:662-672 line hints are stale (Worker.git is at line 673 at head).\", \"cheaper\": \"unsure\", \"notes\": \"The already-present guard proofs were judged as evidence rather than re-run, per the review-test-evidence instructions.\"}, \"handover\": {\"done\": \"Reviewed task sofa-9bf5ee22a8ab71e9ad3099db6c4679e5 at head 94a95cdf4f6426fb26adc899442736d00f1e12c5 vs base e578481a4d21b93f20c3f22af4f932d5a3686035 as review-test-evidence, round 1. Verdict LGTM, change_risk low, no findings: C1-C5 are each backed by passing check records and passing guard mutation proofs.\", \"remains\": \"Promotion and merge handling by the runner; no test or code rework is requested from the implementer.\", \"next\": \"Proceed with promoting head 94a95cdf4f6426fb26adc899442736d00f1e12c5; no further edits are needed.\", \"decided\": \"Accepted the additive edit to tests/sofa/test_worker_git_guard.py: it is a declared touchpoint and only adds test_rc_refusal_names_the_git_subcommand_before_exited, with no assertion removed or weakened. Rejected flagging it as a protected-test violation.\", \"invariants\": \"Worker.git argv ['git','-c','core.hooksPath=/dev/null','-c','commit.gpgSign=false','-C',str(cwd),*args], capture_output/text/errors='replace' flags, empty-argv Refused('git: no command given') and rc!=0 format 'git %s exited %s: %s' stay unchanged; every spawn-layer failure must surface as Refused naming args[0]; tests/sofa/test_worker_git_null_byte.py imports Refused from diwan.\", \"verified\": \"Evaluated runner records: lint exit 0, types exit 0, unit-tests exit 0 with passed=1190 total=1190 (base baseline 1184); all 7 guard mutation proofs pass; the diff contains only the ValueError except block in src/sofa/implement.py plus new and extended tests.\", \"assumed\": \"That the runner's recorded check outputs, test inventory and guard proofs were produced against the stated head 94a95cdf4f6426fb26adc899442736d00f1e12c5; I did not re-execute the commands in this step.\"}}"
+          },
+          "complete": false
         }
       }
     }

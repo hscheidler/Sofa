@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-ctwxbr7zntzilozs",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:38:05Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "ba39a220911cc314e1887c21610c04daa1c1d3596f59bfd93fe95390cd9781aa"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:discover_components",
+        "finding_key": "discover-components-side-effect-leak"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:discover_components",
+        "finding_key": "discover-components-side-effect-leak",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A query-named call has a filesystem side effect and a cache-lookup branch; there is no way to discover without writing, to force refresh, or to inspect the persisted map read-only; the returned provenance mixes this call's behavior with the stored map's provenance.",
+        "expected": "Separate read-only load, pure discovery, and explicit persist (or a documented refresh flag), with returned provenance describing the actual discovery performed.",
+        "evidence": "test_structural_map_assigns_source_and_mirrored_tests asserts `self.assertTrue((repo / \".sofa\" / \"quality\" / \"components.json\").is_file())` after `quality.discover_components(repo)`. test_model_grouping_is_validated_and_persisted asserts `self.assertEqual(len(calls), 1)` after a second discover_components call with the same model_call. `mapping[\"origin\"]` is asserted as \"model\" vs \"structural\".",
+        "sensor": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests -v, plus a test asserting discover_components(..., refresh=True) always calls the model and a load_component_map path that performs no writes.",
+        "suggested_change": "Expose load_component_map(repo) (no writes), discover_components(repo, ..., refresh=False) that returns a plan and writes only via persist_component_map, and make the origin field report the origin of the map that is actually returned.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:discover_components",
+        "expected": "Separate read-only load, pure discovery, and explicit persist (or a documented refresh flag), with returned provenance describing the actual discovery performed.",
+        "observed": "A query-named call has a filesystem side effect and a cache-lookup branch; there is no way to discover without writing, to force refresh, or to inspect the persisted map read-only; the returned provenance mixes this call's behavior with the stored map's provenance.",
+        "command": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests -v, plus a test asserting discover_components(..., refresh=True) always calls the model and a load_component_map path that performs no writes.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "discover_components both discovers and persists components.json, and on a second call it silently returns the persisted map without invoking the model. The returned `origin` value (structural/model/memory) therefore describes where the persisted map came from rather than what this call did, so a caller cannot request a fresh discovery or a read-only inspection, and cannot tell whether any work was performed."
+      }
+    }
+  },
+  "master_sha256": "bcb355078f31a2d5c5275d90cd85cfede708734fae40a2dde12f74ee76082ffa"
+}
