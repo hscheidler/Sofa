@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-ec569359a539453642f313c79caf26e8",
-  "rev": 10,
+  "rev": 14,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "594e996d6a8caf7091b9575a",
+    "expires": 1798073475.056277
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-ec569359a539453642f313c79caf26e8",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T18:26:11Z",
+  "updated": "2026-12-23T23:54:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -22,26 +26,26 @@
       "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
       "work_class": "operations",
       "assessment": {
-        "basis": "> resolve docstring promises '' only when every citation resolves (src/sofa/citations.py:52). Read-failure returns '' at src/sofa/citations.py:116-118; unparseable ast returns '' at :150-152; MemoryError splitlines returns '' at :136-141. Probe in supplied evidence: 'f.py:1-3' -> '' normally and '' with _read_text forced None; deep.py:TABLE -> ''. Summary: binary return cannot express skip.",
+        "basis": "Confirmed in code: src/sofa/citations.py resolve() docstring says '' only when every citation resolves; _check returns '' when _read_text returns None (read failure), _check_range returns '' on MemoryError splitlines, _check_symbol returns '' when _parse returns None (SyntaxError/ValueError/RecursionError/MemoryError). Binary return cannot express skipped. Ran probe on temp tree: resolve(t,'f.py:1-3') -> '' normally and '' with _read_text mocked None; resolve(t,'deep.py:TABLE') -> ''. Ran PYTHONPATH=src python -m unittest tests.sofa.test_citation_resolution: 14 tests OK, pinning existing skip behavior (ReadFailureCase.test_read_failure_degrades_to_skip, UnparseableSourceCase.test_pathological_source_is_a_skip_not_a_raise, LazyReadCase). Runner reproduction status 'reproduced' with test_missing_cited_path_refuses failing. Severity minor: missing diagnostic/'skip' signal, rare trigger (unreadable snapshot file or pathological source), localized blast radius, extractable workaround (existing gate checks). Extent of damage is indirect (operations class per project instructions). Likelihood rare: read failures or pathological AST only on abnormal snapshot content. Risk medium: one component (src/sofa/citations.py) with internal behavior change to resolve() plus tests/sofa/test_citation_resolution.py extended not rewritten; compatible keyword-only strict flag, no persisted data; existing tests pin current default. High rejected: no wire format or on-disk change, no coordinated rollback. Cost m: change spans resolve, _check, _check_range, _check_symbol, _parse and test file; >3 touchpoints but one component, tests extended not rewritten. Priority normal: operations class default normal; small effort and real diagnostic value in fail-closed gate despite rare trigger; low rejected because gap leaves gate accepting unverified claims with no caller workaround.",
         "change_risk": "medium",
         "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
-        "measurement": ":null",
+        "measurement": ":null,",
         "performance_only": false,
         "priority": "normal",
-        "question": "",
+        "question": "Could the contract instead be a sentinel return rather than strict flag? Both accepted by item; strict keyword-only flag chosen in done criteria c1-c3. Not operator-owned.",
         "reversibility": "readily-reversible",
-        "rollback": "Revert citations.py patch; no data written, no migration, callers keep old signature.",
+        "rollback": ":\"Revert src/sofa/citations.py patch and test additions; no data written, no migration, existing callers keep old resolve signature; gate keeps prior behavior.\"],",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Gate can refuse a citation it could not check instead of accepting it."
+        "value": "citation_gate can refuse an unreadable or unparseable citation instead of accepting it as checked; closes a silent skip in the fail-closed gate contract."
       },
       "pool": "chufu",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_citation_resolution.py",
@@ -71,8 +75,11 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/citations.py",
+        "tests/sofa/test_citation_resolution.py"
+      ],
+      "next_step": "define-done",
       "released_by": "42ba230f57c945769cadd417f993aa0a",
       "approval_required": false,
       "source": {
@@ -144,9 +151,17 @@
         ]
       },
       "step_runs": [
-        "ea4b23b13dd74ca1b24e5ee4234740f7"
+        "ea4b23b13dd74ca1b24e5ee4234740f7",
+        "fb6712b611ac4abeace0cc911c59678e",
+        "737fe57ecb9248f18c0581881a5a332a"
       ],
-      "last_step_run": "8c5106d6889844a583b8a61bd03553e0"
+      "last_step_run": "c3c2f4cdd6f94909ba86886d32d0691a",
+      "grouping": {
+        "evidence": "No candidate overlaps. All supplied candidates touch unrelated components: README sensor tests/sofa/test_readme_root_content_guard.py, installer src/install/install.py, promote/finding locations src/sofa/promote.py, guard pins delivery/implement, planning tree keys, checks exclusions, review convergence, dashboard worktrees, runner stall_seconds, implement reproduction resolution. Current task changes only citations resolve in src/sofa/citations.py plus tests/sofa/test_citation_resolution.py; candidate sofa-0ab... absent from supplied ids and no citation-gate candidate present.",
+        "members": [],
+        "run": "327eb0579dfc40ecac37c7fc3d235b3b"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Build tree with f.py; mock sofa.citations._read_text to return None; call resolve(tree,'f.py:1-3', strict=True) -> Non-empty refusal whose text contains 'f.py' and a 'not checked'/'unreadable' reason; assertNotEqual(result,'')\nTree with deep.py = '('*5000+'1'+')'*5000; call resolve(tree,'deep.py:TABLE', strict=True) -> Non-empty refusal naming deep.py and TABLE, not ''\nRun ReadFailureCase and UnparseableSourceCase and LazyReadCase without strict kwarg -> All three still pass, default resolve unchanged",

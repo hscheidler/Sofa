@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-530c95bfc8db3ca665cc3f279476de68",
-  "rev": 20,
+  "rev": 25,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3deba93edf5084c2013facb5",
-    "expires": 1798070612.9739597
+    "token": "9ec3e9929215b33142e427b1",
+    "expires": 1798072608.1363785
   },
   "priority": 2,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:q-operations",
     "sofa:deferred:operations-planning.dedupe:6",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T23:05:16Z",
+  "updated": "2026-12-23T23:40:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -30,16 +30,16 @@
         "impact": "indirect",
         "likelihood": "regular",
         "severity": "not-applicable",
-        "change_risk": "low",
+        "change_risk": "medium",
         "reversibility": "readily-reversible",
-        "cost_band": "s",
+        "cost_band": "m",
         "priority": "normal",
-        "source_trust": "reported-only",
-        "evidence_strength": "static-reasoning",
+        "source_trust": "confirmed-in-code",
+        "evidence_strength": "confirmed-by-check",
         "disposition": "assessed",
-        "value": "the next occurrence of this defect is diagnosable from the system's own output",
-        "basis": "the reproduce step could not settle this defect and named the missing evidence",
-        "rollback": "none",
+        "value": "the next occurrence of a loader-excluded test module is distinguishable from a fully collected suite in the runner's own output, so diagnosis no longer requires a human to read the test inventory",
+        "basis": "operations task: product is diagnostic visibility into suite collection. Confirmed by running src/sofa/checks.py and src/sofa/baseline.py: counts('Ran 10 tests in 0.1s\\n\\nOK (skipped=1)\\n') returns {'total': 10, 'passed': 10}; baseline.evidence() on the same log returns ({'total': 10, 'passed': 10}, []). src/sofa/checks.py counts() reads only 'Ran N tests' plus OK/FAILED, and run() passes a full-unfiltered-suite-passed check when found['total'] > 0 and found['total'] == found['passed']; report check dict has name/command/exit/diagnostics/counts/failures/passed, no loader-skipped module indicator. src/sofa/implement.py Worker.test_inventory() discovers ids via unittest.defaultTestLoader.discover('tests', 'test_*.py', top_level_dir='.') and returned ['unittest.loader._FailedTest.tests.sofa.test_broken'] for a temporary tests/sofa/test_broken.py that fails to import; the placeholder is only consumed by pending_guard (implement.py around known_case/pending_guard), with no gate failing the run. process.sofa.yaml unit-tests command is 'PYTHONPATH=src python -m unittest discover -s tests -t . -p \\'test_*.py\\'' with expect full-unfiltered-suite-passed. The prior reproduction step could not reproduce the parent defect (tests/sofa/test_promote.py loader failure) and named this missing output distinction; our role is the diagnostic gap, not the parent defect repair. Rejected class 'other': the change modifies executable check behavior in checks.py/implement.py, not a question or support request. Rejected priority urgent/high: no blocking workflow; operations diagnostic default normal applies. Severity not-applicable because this is an operations diagnostic task with indirect impact, not a customer-facing defect. Open question: whether the eventual runner output also needs to name each loader-skipped module vs only count them; the item asks for distinguishing 'N modules skipped by the loader' from full collection, which a count plus optional module names satisfies.",
+        "rollback": "Revert the local edits in src/sofa/checks.py (counts()/run() detection of loader-skipped modules) and any related reporting in src/sofa/implement.py; git revert restores prior behavior with no data migration, persistent format change, or external API contract change.",
         "performance_only": false,
         "scope_changes_cost": false,
         "question": ""
@@ -53,6 +53,13 @@
           "check": "the system's own output (a log field, metric, error message or configured check) reports: Runner output does not distinguish 'suite passed with N modules skipped by the loader' from 'suite fully collected', so the promote-path gap was invisible until a human read the inventory.",
           "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
           "artifact": "sofa output (log line, metric or check)"
+        },
+        {
+          "id": "bc2fea78-c1-observable",
+          "kind": "executable",
+          "check": "the system's own output (a log field, metric, error message or configured check) reports: Suite pass computation tolerates loader exclusions; no check fails on an uncounted module.",
+          "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+          "artifact": "sofa output (log line, metric or check)"
         }
       ],
       "required_links": [
@@ -61,8 +68,13 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/checks.py",
+        "src/sofa/implement.py",
+        "tests/sofa/test_checks.py",
+        "tests/sofa/test_implement.py"
+      ],
+      "next_step": "define-done",
       "released_by": "1c18f489fd1c449bbf78bf8ce18d32e4",
       "approval_required": false,
       "source": {
@@ -188,12 +200,65 @@
         ]
       },
       "step_runs": [
-        "e5f1a50d67654b18acd66943c0106fcc"
+        "e5f1a50d67654b18acd66943c0106fcc",
+        "a2453761b3974bb0b62531d44cae5ea2",
+        "ce556d8769424a7c978896934384eceb"
       ],
-      "last_step_run": "6f0baaddcf4c465ba050c9cdbe838bca"
+      "last_step_run": "91c148fbe97d4a29b810e460faf810e5",
+      "grouped_tasks": [
+        {
+          "id": "sofa-f32ab3144703798fc0f30adcbc2fea78",
+          "title": "Make the unreproducible defect observable: Suite pass computation tolerates loader exclusions; no check fails on an uncount",
+          "description": "Parent item could not be reproduced. Close the diagnostic gap so the next occurrence is reproducible: Suite pass computation tolerates loader exclusions; no check fails on an uncounted module.",
+          "parent": "sofa-hbtqhnfo2xpbqssz",
+          "touchpoints": [
+            "src/sofa/checks.py",
+            "src/sofa/implement.py",
+            "tests/sofa/test_checks.py",
+            "tests/sofa/test_implement.py"
+          ],
+          "criteria": [
+            {
+              "id": "c1-observable",
+              "kind": "executable",
+              "check": "the system's own output (a log field, metric, error message or configured check) reports: Suite pass computation tolerates loader exclusions; no check fails on an uncounted module.",
+              "expected": "the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
+              "artifact": "sofa output (log line, metric or check)"
+            }
+          ],
+          "assessment": {
+            "impact": "indirect",
+            "likelihood": "regular",
+            "severity": "not-applicable",
+            "change_risk": "low",
+            "reversibility": "readily-reversible",
+            "cost_band": "s",
+            "priority": "normal",
+            "source_trust": "reported-only",
+            "evidence_strength": "static-reasoning",
+            "disposition": "assessed",
+            "value": "the next occurrence of a loader-excluded test module is named by the suite pass computation and a failing check instead of passing silently",
+            "basis": ".sofa/checks.py counts() reads only the unittest summary; checks.run() full-unfiltered-suite-passed accepts any Ran total equal to passed (src/sofa/checks.py:69-92). src/sofa/implement.py test_inventory() collects ids only and tolerates unittest.loader._FailedTest placeholders (src/sofa/implement.py:756-775). Source defect sofa-hbtqhnfo2xpbqssz and runner evidence show 693/693 exit 0 while inventory held _FailedTest entries for tests.sofa.test_dashboard, test_runner, test_storage, test_report, test_implement; per-module causes absent. My in-process discovery at /source printed 689 ids and no _FailedTest, so the exclusion is environment/runner-dependent and the sensor must re-import modules in the check-run context, not rely on the current checkout's discovery. Not a defect fix: product is better diagnostics, the parent defect stays unreproduced. Rejected alternative: only adding runner status text (sofa-530c95bfc8db3ca665cc3f279476de68) \u2014 that targets runner/promote output, not the check pass rule or a failing check; this item requires the check itself to fail on uncounted modules. Rejected: clarifying-needed \u2014 the gap and fix surface are specified in the item and repository.",
+            "rollback": ":The pass-rule change is one local edit in src/sofa/checks.py (counts/run); git revert restores prior behavior, no data migration or API contract change.",
+            "performance_only": false,
+            "scope_changes_cost": false,
+            "question": "",
+            "measurement": ":none"
+          },
+          "base": "3b7a95991745356e5bdd93d46339260f875904cd"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area is runner suite-pass computation reading loader exclusions. Current task: src/sofa/checks.py counts() and run() treat loader-skipped modules as full pass (checks.py:31-48, 87-89); src/sofa/baseline.py evidence() folds 'OK (skipped=N)' into full pass (baseline.py:69-74). Candidate sofa-f32ab3144703798fc0f30adcbc2fea78 asks the same suite pass computation not tolerate loader exclusions and fail uncounted module, touching src/sofa/checks.py, src/sofa/implement.py, tests/sofa/test_checks.py, tests/sofa/test_implement.py. implement.py test_inventory() already discovers _FailedTest placeholders (implement.py:844-864) and pending_guard matches them (implement.py:1299-1313). One implementation on checks.run()/counts() plus inventory placeholder reporting satisfies both.",
+        "members": [
+          "sofa-f32ab3144703798fc0f30adcbc2fea78"
+        ],
+        "run": "1d570f71ad004677b4b79677d4889437"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "the system's own output (a log field, metric, error message or configured check) reports: Runner output does not distinguish 'suite passed with N modules skipped by the loader' from 'suite fully collected', so the promote-path gap was invisible until a human read the inventory. -> the gap is closed: the next occurrence is reproducible from the system's output, without reporter-supplied evidence",
-  "master_sha256": "e579d699fb8093247f0a7bddb372475a91575c15b475c309866db3a7e27ba9e6",
+  "master_sha256": "c2b33d1f69ee82b3e180fe903d2256615c3148c8e58225263ed04f0af3588293",
   "notes": "Planning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 6; no retry charged"
 }

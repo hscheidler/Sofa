@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-a1bf6eb23563749229dacfb2f5c54670",
-  "rev": 9,
+  "rev": 13,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fc7fb76c5b5495a431905e7a",
+    "expires": 1798073331.010773
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a1bf6eb23563749229dacfb2f5c54670",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T18:00:17Z",
+  "updated": "2026-12-23T23:50:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -22,26 +26,26 @@
       "base": "1650c1d08aad090be39e0d6d7bb62e02b8397e56",
       "work_class": "operations",
       "assessment": {
-        "basis": "./source src/sofa/project_config.py:149-179 write_json/write_jsonl no flush, no os.fsync; gap 1 states detection relied on reading source. No activity/metric at these sites. ./source src/sofa/activity.py:18-25 activity() is the existing event sink; cost one stderr line per config write.",
+        "basis": "src/sofa/project_config.py write_json/write_jsonl have no activity call and no fsync; src/sofa/activity.py:23 activity() is the flushed stderr JSON sink; callers are src/sofa/project_planner.py:394,407, src/sofa/controller.py:1465, src/sofa/project_config.py:518,637; config writes are rare. Priority: impact indirect (diagnostic, not workflow), effort small (one sink call plus test), risk low (additive stderr event, no format change) -> normal.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "indirect",
         "likelihood": "rare",
-        "measurement": ".",
+        "measurement": ". ",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Remove the activity call from write_json/write_jsonl; no data or format change to revert.",
+        "rollback": ". Remove the config.write activity call from the write path in src/sofa/project_config.py; no data or format change to revert.",
         "scope_changes_cost": false,
         "severity": "not-applicable",
         "source_trust": "reported-only",
-        "value": "next config-write crash leaves a recorded fsync/rename order, so the cause is read from system output, not the source."
+        "value": "Next config-write crash leaves a recorded fsync/rename order and durable flag, so diagnosis reads emitted activity instead of source"
       },
       "pool": "chufu",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "src/sofa/project_config.py:149-179 and tests/sofa/test_project_config_write_order.py",
@@ -56,6 +60,20 @@
           "expected": "write_json raises OSError (no success record emitted), and the target still holds the previous content or is absent, with the temp file removed.",
           "id": "c2-failure-visible",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_durable_contract.py",
+          "check": "Run a test that spies os.fsync, os.replace and os.open and calls both sofa.project_config.write_json and write_jsonl on a target in a temporary directory.",
+          "expected": "Each call produces exactly one temp-file fsync ordered before the replace and one directory fsync ordered after it, and the target holds the payload; both writers go through the one helper.",
+          "id": "6e7683fd-c1-both-writers-pinned",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_durable_contract.py",
+          "check": "Run the same test with the temp-file os.fsync spy raising OSError.",
+          "expected": "write_json and write_jsonl raise OSError, emit no success activity event, leave the previous target content intact and remove the temp file.",
+          "id": "6e7683fd-c2-fsync-failure-contract",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -64,8 +82,13 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/project_config.py",
+        "src/sofa/activity.py",
+        "tests/sofa/test_project_config_durable_contract.py",
+        "tests/sofa/test_project_config_write_order.py"
+      ],
+      "next_step": "define-done",
       "released_by": "6415afa73fb8461295565d05e0a32468",
       "approval_required": false,
       "source": {
@@ -101,9 +124,64 @@
         ]
       },
       "step_runs": [
-        "1343f0c76a9348d799cf78e133e6ecec"
+        "1343f0c76a9348d799cf78e133e6ecec",
+        "7ce1044766d64b2d916bc20a071b4404",
+        "de887f85ae1a48afb3800f5643bc3e0c"
       ],
-      "last_step_run": "6cf8506108dc4e6190ff9e410af8cff4"
+      "last_step_run": "baa3631ad8b74852b97efc85bddf47c0",
+      "grouped_tasks": [
+        {
+          "id": "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "title": "Pin write_json and write_jsonl to one durable-write contract",
+          "description": "write_json (src/sofa/project_config.py:149-160) and write_jsonl (:163-179) are two copies of an atomic write with no shared durable-write helper and no contract test tying them to the pattern ottoman pins (src/ottoman/store.py:77-99, tests/ottoman/test_atomic_write_fsync.py). Extract one helper in project_config that flushes and fsyncs the temp file before replace and fsyncs the directory after, route both writers through it, and add tests/sofa/test_project_config_durable_contract.py spying os.fsync/os.replace/os.open to assert that order for both writers. Keep write_json's signature and its symlink refusal unchanged. Cost: one extra fsync per write plus one directory open/fsync per write; config writes are rare and never on a hot path.",
+          "parent": "sofa-gmn5kfsdmc4tf6be",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_project_config_durable_contract.py",
+              "check": "Run a test that spies os.fsync, os.replace and os.open and calls both sofa.project_config.write_json and write_jsonl on a target in a temporary directory.",
+              "expected": "Each call produces exactly one temp-file fsync ordered before the replace and one directory fsync ordered after it, and the target holds the payload; both writers go through the one helper.",
+              "id": "c1-both-writers-pinned",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_config_durable_contract.py",
+              "check": "Run the same test with the temp-file os.fsync spy raising OSError.",
+              "expected": "write_json and write_jsonl raise OSError, emit no success activity event, leave the previous target content intact and remove the temp file.",
+              "id": "c2-fsync-failure-contract",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "./source src/sofa/project_config.py:149-179 two atomic writers, same shape, no shared helper; ./source src/sofa/project_gc.py:253-269 and src/ottoman/store.py:77-99 each carry their own durable write. Branch guard pins write_json only (reproduction.test_ref). Third touchpoint is the test module; fsync failure becomes caller-visible OSError.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ".",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the helper and the two call sites; config files stay valid JSON, no format or migration involved, prior non-durable write restored.",
+            "scope_changes_cost": false,
+            "severity": "not-applicable",
+            "source_trust": "reported-only",
+            "value": "both config writers are pinned to the same durable contract, so neither can silently drift from the ottoman pattern again."
+          },
+          "base": "1650c1d08aad090be39e0d6d7bb62e02b8397e56"
+        }
+      ],
+      "grouping": {
+        "evidence": "Same component and exact code area: sofa-ac53dca245fb7b1e9033ee7c6e7683fd rewrites write_json/write_jsonl (src/sofa/project_config.py:149-179) into one fsync/rename helper and adds a contract test; this task must emit the config.write activity event from that same write path after fsync and replace. One helper implementation satisfies both tasks. No other candidate touches write_json/write_jsonl or the activity sink.",
+        "members": [
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd"
+        ],
+        "run": "c5a1a43fbe064c7cb577d4391303eaca"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Run a unit test that spies os.fsync and os.replace, calls sofa.project_config.write_json on a target in a temporary directory, and captures the sofa activity stderr stream. -> Exactly one JSON event line with event 'config.write' is emitted, carrying the target path and the field durable=true, and its position follows the fsync of the temp file and the replace of the target.\nRun the same test with the os.fsync spy raising OSError. -> write_json raises OSError (no success record emitted), and the target still holds the previous content or is absent, with the temp file removed.",

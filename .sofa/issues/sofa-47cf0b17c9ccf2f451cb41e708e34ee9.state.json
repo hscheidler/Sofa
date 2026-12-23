@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
-  "rev": 14,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 15,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "3bdf696cf7881c68e0f814b3",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T23:29:18Z",
+  "updated": "2026-12-23T23:31:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,9 +26,9 @@
       "base": "22c122dbfcdba18803c280bdc423f99b54d2084d",
       "work_class": "operations",
       "assessment": {
-        "basis": "Code check at 22c122d: .sofa/tracker.json declares no attributes; Schema.problems src/ottoman/schema.py:31-52 validates required/range only, no type; ottoman update history line src/ottoman/store.py:150-156 records sorted set keys, not values. Reporter-side evidence needed to see the write.",
+        "basis": "Work class operations: product is a diagnostic (audit trail + soft type problem), not a fix to the Store write boundary. Impact indirect per operations diagnostic rule. Confirmed by check at 22c122d: (1) .sofa/tracker.json is {\"schema\": 1, \"id_prefix\": \"sofa\", \"attributes\": {}, \"link_types\": []}; (2) src/ottoman/schema.py Schema.problems (lines 31-52) validates required and range only; Schema({\"attributes\": {\"closed_at\": {\"type\": \"timestamp\"}}}).problems({\"closed_at\": \"not-a-timestamp\"}) returned []; grep for 'timestamp' under src/ottoman and src/sofa/storage.py finds only _shape docstring/comment; (3) running Tracker.create + Tracker.update(set={\"closed_at\": \"not-a-timestamp\"}) persisted the value verbatim and history last line was {\"event\": \"updated\", \"set\": [\"closed_at\"], ...} with no value; src/ottoman/store.py update() writes event={\"event\": \"updated\", \"actor\": actor, \"set\": sorted((set or {}))} and _write() (lines 138-158) appends that line. Schema.problems has no caller in src (grep 'problems' in src/ottoman/store.py only matches reconcile's local list). Likelihood rare: only imports, migrations or direct Tracker writes with an undeclared/malformed field hit it; normal sofa Store paths do not write closed_at. Severity not-applicable: operations diagnostic; the underlying defect (unparseable closed_at reaching readers) is tracked separately at the write boundary (sofa-e791b55df08f8c1e3f02b20ad4feb525 per dedupe evidence, not rewritten here). Cost m rather than s: four touchpoints across one component (src/ottoman/schema.py type check, src/ottoman/store.py history values + problem reporting, .sofa/tracker.json declaration, tests/ottoman/test_store.py plus two new test modules) and existing tests must be extended without rewrite. Change risk medium: several files in one component, additive event key and additive schema attribute, internal only, no public API rejection; existing test_history_records_events and test_writes_record_content_hashes pin history shape and stay valid. Rejected high: no wire/format break, no migration, rollback is a plain revert of additive config/event key. Priority normal: operations default normal; diagnostic protects the central append-only history path and names values for a reproduced cross-reader failure class, cost m and risk medium do not justify high/urgent, not backlog because it adds a concrete field-value audit trail on the write path.",
         "change_risk": "medium",
-        "cost_band": "s",
+        "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
@@ -38,11 +38,11 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert commit; tracker.json attribute dropped, history lines keep extra key only in new entries (old lines readable, readers ignore unknown keys).",
+        "rollback": "evidence: revert the commit; .sofa/tracker.json attribute removed and new history keys disappear only from new entries; old and new history lines stay valid JSON objects read by Tracker.history (src/ottoman/store.py:234-237, plain json.loads per line), and readers index keys by name so an extra key is ignored; no migration or data restore needed; the state's closed_at value is never rewritten (soft report only).",
         "scope_changes_cost": false,
         "severity": "not-applicable",
         "source_trust": "confirmed-in-code",
-        "value": "A write that bypasses sofa Store is distinguishable from intentional free-form data: declared timestamp field plus recorded written value, nameable after the fact from the tracker's own history."
+        "value": "Declares closed_at as a timestamp attribute and records declared field values in the ottoman update history event, so a direct Tracker write / import / migration that bypasses sofa Store leaves a nameable audit trail (field + written value)."
       },
       "pool": "chufu",
       "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
@@ -104,7 +104,7 @@
         "tests/ottoman/test_schema_timestamp_field.py",
         "tests/ottoman/test_store_write_audit.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "9c48e61a538f4b3c973cf70588e62e9a",
       "approval_required": false,
       "source": {
@@ -132,9 +132,10 @@
       },
       "step_runs": [
         "ea4cbe096afa434d8fbdd957d84c19db",
-        "41f7d597b6324cb39fab13b58bc54b9e"
+        "41f7d597b6324cb39fab13b58bc54b9e",
+        "e03b16ad09f44c94903c3cf0edaab8ce"
       ],
-      "last_step_run": "3dfc8cb8476844c6936ff60d115e230d",
+      "last_step_run": "69a9faf1264f49f1992a318ff3bac08d",
       "grouped_tasks": [
         {
           "id": "sofa-efc928ad5c6b37bae7201e568d3b54f2",
@@ -239,7 +240,8 @@
           "sofa-b776f84960e8b2810901a8290cfc3e86"
         ],
         "run": "3dfc8cb8476844c6936ff60d115e230d"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Load schema from .sofa/tracker.json; assert closed_at declared with a timestamp type; Schema.problems({'closed_at': 'not-a-timestamp'}) returns a problem naming closed_at -> Declared timestamp field reported as a problem; undeclared free-form keys still pass, no value rewritten\nDirect Tracker on temp dir with declared schema; tracker.update(iid, set={'closed_at': 'not-a-timestamp'}); read .sofa/history/<iid>.jsonl last line -> Update event records closed_at and its written value; soft problem reported with issue id, field, value; state value not rewritten",

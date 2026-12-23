@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6",
-  "rev": 10,
+  "rev": 14,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3b9a7b567b6d9621d77a6c06",
+    "expires": 1798073413.2272189
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T18:24:40Z",
+  "updated": "2026-12-23T23:51:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -22,7 +26,7 @@
       "base": "19f8318a72c7c050a07fba2169229ad1efb4577b",
       "work_class": "operations",
       "assessment": {
-        "basis": "> src/sofa/citations.py has zero logging (grep 'logging|logger|log.' -> no hits). Three skip returns are silent: :116-118 read failure, :136-141 MemoryError, :150-152 unparseable. Supplied reproduction lists missing log field as gap.",
+        "basis": "src/sofa/citations.py has no logging import. Three silent skip returns: _check read failure returns '' on _read_text None; _check_range returns '' on MemoryError; _check_symbol returns '' on _parse None. Tests pin silence: ReadFailureCase.test_read_failure_degrades_to_skip and UnparseableSourceCase.test_pathological_source_is_a_skip_not_a_raise in tests/sofa/test_citation_resolution.py. src/sofa/planning.py citation_gate consumes resolve. Logging adds no behavior change beyond diagnostics. operations class per project vocabulary. Not urgent: rare paths, localized blast radius, workaround exists (diagnostic gap only). Priority normal per operations default; not high because no primary workflow blocked.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -34,14 +38,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the added logger calls; log output only, no state changed.",
+        "rollback": "Revert added logger.warning calls; no state or data changed.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "A silent skip becomes a named, greppable diagnostic at the customer."
+        "value": "Silent skip becomes named, greppable diagnostic."
       },
       "pool": "chufu",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_citation_resolution.py",
@@ -71,8 +75,12 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/citations.py",
+        "tests/sofa/test_citation_resolution.py",
+        "src/sofa/planning.py"
+      ],
+      "next_step": "define-done",
       "released_by": "42ba230f57c945769cadd417f993aa0a",
       "approval_required": false,
       "source": {
@@ -114,9 +122,17 @@
         ]
       },
       "step_runs": [
-        "0ef1d7b1ce974e9d8172b07cd4851c11"
+        "0ef1d7b1ce974e9d8172b07cd4851c11",
+        "0a948f3848a24b59afd2af83fd64c029",
+        "1e284099b3c24253abb188c4c82107f5"
       ],
-      "last_step_run": "d0ac8b351ca142e79d43ac99b5faaf9a"
+      "last_step_run": "6853714cd90145ee8fe84ac9554cb65f",
+      "grouping": {
+        "evidence": "Same region: src/sofa/citations.py _check/_check_range/_parse skip paths. Current task adds logger.warning per skipped token; sofa-ec5693... changes resolve() skip return to three-valued verified/refused/skipped. Same sites (:113 read, :136 MemoryError, :150 parse), same tests file test_citation_resolution.py (ReadFailureCase/UnparseableSourceCase). One implementation can emit warning and mark skip together. Other candidates unrelated.",
+        "members": [],
+        "run": "abce3b5ed7e94e83800343f2b4dd432b"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "with self.assertLogs('sofa.citations', level='WARNING'): resolve(tree,'f.py:1-3') with _read_text mocked to None -> One WARNING record; record.getMessage() contains 'f.py', token 'f.py:1-3', reason 'read-failed'\nassertLogs around resolve(tree,'deep.py:TABLE') on pathological source -> WARNING containing 'deep.py' and reason 'parse-failed'\nassertNoLogs('sofa.citations') around resolve(tree,'f.py:1-2') on a readable 3-line file -> No warning on a verified citation",
