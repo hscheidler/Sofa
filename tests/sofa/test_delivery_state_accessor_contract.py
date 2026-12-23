@@ -1,0 +1,147 @@
+import ast
+import inspect
+import textwrap
+import unittest
+from unittest.mock import patch
+
+from sofa import delivery
+
+
+def _table():
+    if not hasattr(delivery, "DELIVERY_STEPS"):
+        raise AssertionError("delivery exposes no DELIVERY_STEPS table")
+    return delivery.DELIVERY_STEPS
+
+
+def _require_accessor():
+    if not hasattr(delivery, "DeliveryState"):
+        raise AssertionError("delivery exposes no DeliveryState")
+    for name in ("current_step", "delivery_state", "state_of"):
+        if not hasattr(delivery.Delivery, name):
+            raise AssertionError("Delivery exposes no " + name)
+
+
+def _is_table_successor(node):
+    return (isinstance(node, ast.Attribute) and node.attr == "successor"
+            and isinstance(node.value, ast.Subscript)
+            and isinstance(node.value.value, ast.Name)
+            and node.value.value.id == "DELIVERY_STEPS")
+
+
+class FakeStore:
+    def __init__(self, tasks):
+        self.tasks = tasks
+
+    def issue(self, iid):
+        return self.tasks[iid]
+
+
+def _worker(tasks):
+    worker = delivery.Delivery.__new__(delivery.Delivery)
+    worker.store = FakeStore(tasks)
+    return worker
+
+
+class DeliveryStateAccessorContract(unittest.TestCase):
+    def test_step_table_is_the_single_vocabulary_for_contracts_and_freeze(self):
+        table = _table()
+        self.assertTrue(table, "delivery step table is empty")
+        for step, spec in table.items():
+            self.assertTrue(step, "delivery step name must be nonempty")
+            self.assertEqual(spec._fields, ("contract", "process", "successor"), step)
+            self.assertIsInstance(spec.process, str, step)
+            self.assertTrue(spec.process.strip(), step)
+            if spec.successor:
+                self.assertIn(spec.successor, table, step)
+        contract_steps = {step for step, spec in table.items() if spec.contract}
+        self.assertTrue(contract_steps, "step table exposes no contract step")
+        self.assertEqual(set(delivery.DELIVERY_CONTRACTS), contract_steps)
+        for step in contract_steps:
+            self.assertTrue(delivery.DELIVERY_CONTRACTS[step].strip(), step)
+            self.assertEqual(delivery.DELIVERY_CONTRACTS[step], table[step].contract)
+
+        calls = []
+
+        def fake_freeze(_settings, _capacity, **kwargs):
+            calls.append(kwargs)
+            return {"routes": [{"provider": "strata", "model": "local", "version": "local"}]}
+
+        with patch("sofa.runner.freeze", side_effect=fake_freeze):
+            bundles = delivery.freeze_delivery(object(), object(), owner="delivery-test")
+
+        self.assertEqual(set(bundles), contract_steps)
+        self.assertEqual(len(calls), len(contract_steps))
+        self.assertEqual({call["step"]: call["process"] for call in calls},
+                         {step: table[step].process for step in contract_steps})
+        for call in calls:
+            self.assertEqual(call["gate_owner"], "delivery-test")
+
+    def test_delivery_accessor_reads_the_step_table_without_literal_step_names(self):
+        table = _table()
+        _require_accessor()
+        step, spec = next((name, value) for name, value in table.items() if value.successor)
+        findings = {"finding-1": {"severity": "major"}}
+        evidence = {
+            "baseline": {"passed": True},
+            "precheck": {"passed": True},
+            "verification": {"integrity": "sensors-intact"},
+            "prediction": {"probability": 0.5},
+            "review": {"verdict": "LGTM"},
+            "criterion_records": {"head": "head-rev", "records": {}},
+            "proofs": [],
+            "guards": [],
+            "protected": {"tests/sofa/test_example.py": ["100644", "abc"]},
+            "merge_check": {"passed": True},
+            "approval_gate": "decision-1",
+        }
+        record = {"round": 2, "base": "base-rev", "head": "head-rev",
+                  "open_findings": findings, "history": [{"step": step}], "workspace": "tree",
+                  **evidence}
+        tasks = {"sofa-1": {"id": "sofa-1", "metadata": {"sofa": {
+            "next_step": step, "delivery": record}}}}
+        worker = _worker(tasks)
+
+        self.assertEqual(worker.current_step("sofa-1"), step)
+        state = worker.delivery_state("sofa-1")
+        self.assertIsInstance(state, delivery.DeliveryState)
+        self.assertEqual(state._fields,
+                         ("step", "next_step", "round", "base", "head", "open_findings", "evidence"))
+        self.assertEqual(state.step, step)
+        self.assertEqual(state.next_step, spec.successor)
+        self.assertEqual(state.round, 2)
+        self.assertEqual(state.base, "base-rev")
+        self.assertEqual(state.head, "head-rev")
+        self.assertEqual(dict(state.open_findings), findings)
+        self.assertEqual(dict(state.evidence), evidence)
+        self.assertNotIn("history", state.evidence)
+
+    def test_delivery_accessor_defaults_for_an_unset_step(self):
+        _table()
+        _require_accessor()
+        tasks = {"sofa-2": {"id": "sofa-2", "metadata": {"sofa": {"delivery": {}}}}}
+        worker = _worker(tasks)
+        self.assertEqual(worker.current_step("sofa-2"), "")
+        state = worker.delivery_state("sofa-2")
+        self.assertEqual((state.step, state.next_step, state.round, state.base, state.head),
+                         ("", "", 0, "", ""))
+        self.assertEqual(dict(state.open_findings), {})
+        self.assertEqual(dict(state.evidence), {})
+
+    def test_advance_and_freeze_read_the_step_table_instead_of_literal_names(self):
+        table = _table()
+        advance_tree = ast.parse(textwrap.dedent(inspect.getsource(delivery.Delivery._advance)))
+        assignments = []
+        for node in ast.walk(advance_tree):
+            if isinstance(node, ast.Assign):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and target.id == "nxt":
+                        assignments.append(node.value)
+        self.assertTrue(assignments, "_advance assigns no successor")
+        for value in assignments:
+            self.assertTrue(_is_table_successor(value),
+                            "_advance assigns a successor not read from DELIVERY_STEPS")
+        freeze_tree = ast.parse(textwrap.dedent(inspect.getsource(delivery.freeze_delivery)))
+        literals = {node.value for node in ast.walk(freeze_tree)
+                     if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+        self.assertEqual(literals & set(table), set(),
+                         "freeze_delivery hardcodes delivery step names")
