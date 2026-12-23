@@ -36,6 +36,7 @@ import inspect
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -498,27 +499,53 @@ def worktree(state, checkout, revision, name, source_file=None):
         return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", *args],
                                        text=True, stderr=subprocess.PIPE).strip()
 
+    expected = {".git"} | ({source_file} if source_file else set())
+
+    def verified():
+        """True when the private worktree matches the pin: HEAD, common dir, clean status, contents, no symlink.
+        An unreadable git tree (plain directory, pruned admin dir) answers False, so the loop discards it
+        instead of letting CalledProcessError bypass the removal.
+        """
+        if not tree.is_dir() or tree.is_symlink():
+            return False
+        try:
+            head = git("-C", str(tree), "rev-parse", "HEAD")
+            common = Path(git("-C", str(tree), "rev-parse", "--path-format=absolute",
+                              "--git-common-dir"))
+            if (git("-C", str(tree), "status", "--porcelain")
+                    or {p.name for p in tree.iterdir()} != expected):
+                return False
+        except (OSError, subprocess.CalledProcessError):
+            return False
+        return head == revision and common == repo and not (source_file and (tree / source_file).is_symlink())
+
+    def discard():
+        """Remove a tree that failed verification and prune its bare-repo registration, so the next attempt
+        recreates it from the pinned revision instead of re-checking the same bad tree forever."""
+        if tree.is_symlink() or tree.is_file():
+            tree.unlink()
+        elif tree.exists():
+            shutil.rmtree(tree)
+        git("--git-dir", str(repo), "worktree", "prune")
+
     if not repo.exists():
         git("init", "--bare", "--quiet", str(repo))
-    if not tree.exists():
-        from .git_guard import worktree_admin_lock
-        git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
-        with worktree_admin_lock(repo):
-            git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
-        # Routing needs at most the profile's source document, never executable repo-local OpenCode
-        # configuration. A project with no source document gets an empty worktree; the model reads the
-        # real revision through the read-only /source snapshot, not this directory.
-        git("-C", str(tree), "sparse-checkout", "set", "--no-cone",
-            "/" + source_file if source_file else "/.sofa-no-source-document")
-        git("-C", str(tree), "checkout", "--quiet", "--detach", revision)
-    expected = {".git"} | ({source_file} if source_file else set())
-    if (git("-C", str(tree), "rev-parse", "HEAD") != revision or
-            Path(git("-C", str(tree), "rev-parse", "--path-format=absolute", "--git-common-dir")) != repo
-            or git("-C", str(tree), "status", "--porcelain")
-            or {p.name for p in tree.iterdir()} != expected
-            or (source_file and (tree / source_file).is_symlink())):
-        raise Refused("unsafe or changed category-only worktree")
-    return tree
+    for _ in range(2):
+        if not tree.exists() and not tree.is_symlink():
+            from .git_guard import worktree_admin_lock
+            git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
+            with worktree_admin_lock(repo):
+                git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
+            # Routing needs at most the profile's source document, never executable repo-local OpenCode
+            # configuration. A project with no source document gets an empty worktree; the model reads the
+            # real revision through the read-only /source snapshot, not this directory.
+            git("-C", str(tree), "sparse-checkout", "set", "--no-cone",
+                "/" + source_file if source_file else "/.sofa-no-source-document")
+            git("-C", str(tree), "checkout", "--quiet", "--detach", revision)
+        if verified():
+            return tree
+        discard()
+    raise Refused("unsafe or changed category-only worktree")
 
 
 def answer_schema(bundle):
