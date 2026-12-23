@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-v4okefxhfilyraqp",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:51:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "67b0a7eb33c606840c9e0ee71ded909e88b848e799e47b7ac53cb1b9779c1b93"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway_admin.py:write_config",
+        "finding_key": "atomic-write-divergence-cleanup"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway_admin.py:write_config",
+        "finding_key": "atomic-write-divergence-cleanup",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Failed writes can leave `*.new` files behind; the secret-bearing binding file exists under default umask between os.replace and chmod; permission/temp behaviour differs across the three writers with no stated reason.",
+        "expected": "One shared atomic write helper with explicit file mode (created before replace), temp naming and an unlink-on-failure cleanup, used by config, binding and budget caches.",
+        "evidence": "Recorded gateway observations: write_config/save_binding use `path.with_name(\".\" + path.name + \".new\")` while provider_budget.remember uses `path.with_name(path.name + \".new\")`; only save_binding applies chmod(0o600) after os.replace; all three use `mkdir(mode=0o700, parents=True, exist_ok=True)` + write_text + os.replace with no cleanup on exception. (save_binding body was not in the supplied excerpt; evidence is the recorded observation.)",
+        "sensor": "Inject an exception into write_text/os.replace and assert no `*.new` remains; call save_binding and check the file mode before/after replace; run `python -m unittest tests.sofa.test_gateway_admin`.",
+        "suggested_change": "Factor a single `atomic_write(path, text, *, mode=0o600)` that creates the temp with secure permissions, replaces, and deletes the temp on any exception; call it from write_config, save_binding and provider_budget.remember.",
+        "affected_paths": [
+          "src/sofa/gateway_admin.py",
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway_admin.py:write_config",
+        "expected": "One shared atomic write helper with explicit file mode (created before replace), temp naming and an unlink-on-failure cleanup, used by config, binding and budget caches.",
+        "observed": "Failed writes can leave `*.new` files behind; the secret-bearing binding file exists under default umask between os.replace and chmod; permission/temp behaviour differs across the three writers with no stated reason.",
+        "command": "Inject an exception into write_text/os.replace and assert no `*.new` remains; call save_binding and check the file mode before/after replace; run `python -m unittest tests.sofa.test_gateway_admin`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "write_config, save_binding and provider_budget.remember each re-implement mkdir + write temp + os.replace with diverging details: temp names differ, only save_binding applies chmod 0o600 (after os.replace, leaving a window where a secret-bearing file has default permissions), and none unlinks the temp file when write_text or os.replace fails. A fixed copy in one place does not fix the others, and a mid-write failure leaves a stray `.new` artifact next to the real file."
+      }
+    }
+  },
+  "master_sha256": "db6ead351c8608301013edabfae45afde32f1bbdb00b9be4ffb1e30cfba630b2"
+}

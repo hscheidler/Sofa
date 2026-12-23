@@ -28,14 +28,15 @@ from urllib.error import HTTPError
 from . import forge
 from .delivery import check_verification
 from .git_guard import forbid_destructive_git
-from .gateway import NotDispatched, answer_problem, local_json, token_estimate
+from .gateway import NotDispatched, answer_problem, local_json, take_reported_cost, token_estimate
 from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode
+from .model_values import (PROTECTION_VERDICTS, canonical_enum, canonicalize_step_output)
 from .planning import criteria, cursor_labels, need, text
 from .profile import ROOT, load_yaml, profile_name, resource
 from .project import serving
 from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, ledger_path, load_workflow,
                              openrouter_rates)
-from .runner import answer_schema, bundle_for_step, reserve_classes, result
+from .runner import answer_schema, bundle_for_step, operator_boundary_note, reserve_classes, result
 
 SYSTEM = ("You are one step of the Sofa software factory. Return exactly one JSON object and nothing else: no "
           "Markdown fence, no commentary, no tool calls. Every file you need is in the user message; return "
@@ -162,7 +163,10 @@ def normalized_verdict(verdict, edits):
 
 
 def verdict_of(value):
-    """Fold a protection verdict's spelling onto the three the step accepts (a model rarely matches exactly)."""
+    """Fold a protection verdict's spelling or translation onto one of the three the step accepts."""
+    canonical = canonical_enum(value, PROTECTION_VERDICTS)
+    if canonical in PROTECTION_VERDICTS:
+        return canonical
     word = re.sub(r"[\s_]+", "-", str(value or "").strip().lower())
     if word.startswith("unprotected"):
         return "unprotected-with-reasons"
@@ -895,6 +899,8 @@ def validate_model_output(step, out, task, context):
     here turns that into one more request in the already-open model conversation instead of a step
     correction that charges the item's budget.
     """
+    if isinstance(out, dict):
+        canonicalize_step_output(step, out)
     m = ((task or {}).get("metadata") or {}).get("sofa") or {}
     impl = m.get("impl") or {}
     if step == "related-tasks":
@@ -1175,6 +1181,7 @@ class Worker:
         bundle["routes"] = [route]
         bundle["delivery"] = True
         bundle["prompt"] += "\n" + budget_note(route["max_output_tokens"])
+        bundle["prompt"] += operator_boundary_note(meta)
         if step in ("related-tasks", "implement", "merge-conflict", "referee"):
             # A reasoning model otherwise spends most of an enormous budget before the answer (protect-tests
             # measured ~30k reasoning tokens for a ~2 KB test). The answer here is a small JSON object whose
@@ -1322,11 +1329,15 @@ class Worker:
             # spent budget, or a recovery hold) or the item's slot is already taken. Nothing was reserved and
             # nothing was sent, so this is a deferral, not a step failure — surface it as a pre-inference
             # refusal so the controller returns the claim without charging the item a retry. A fatal exit here
-            # is what let one paused pool cascade into holds across every other in-flight step.
-            raise NotDispatched(str(exc)) from exc
+            # is what let one paused pool cascade into holds across every other in-flight step. Sofa's own
+            # project-ledger cap (HardLimit and the paused pool reason) is named as such, not as provider credit.
+            reason = str(exc)
+            if reason.startswith("budget-exhausted"):
+                reason = "sofa ledger budget-exhausted: " + reason
+            raise NotDispatched(reason) from exc
         if run is None:
             raise Refused("no budget for implementation step " + step)
-        gateway = StaticModel(dict(self.op, model=route["model"]), self.log)
+        gateway = StaticModel(dict(self.op, model=route["model"]), self.log, repo=self.repo)
         try:
             gateway.health(route)
         except Exception as exc:
@@ -1358,7 +1369,12 @@ class Worker:
                 request = self.ledger.begin_request(run, route, token_estimate(bound), cap)
                 self.log("implement.request", run=run, step=step, model=route["model"], input_bound=bound)
                 receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap)
-                self.ledger.settle(request, receipt, actual, tin, tout)
+                reported_cost = take_reported_cost(gateway, request)
+                if reported_cost is None:
+                    self.ledger.settle(request, receipt, actual, tin, tout)
+                else:
+                    self.ledger.settle(request, receipt, actual, tin, tout,
+                                       reported_cost=reported_cost)
                 need(isinstance(choices, list) and len(choices) == 1,
                      "provider did not return a single complete response")
                 choice = choices[0]
@@ -1443,6 +1459,9 @@ class Worker:
     def git(self, cwd, *args):
         if not args:
             raise Refused("git: no command given")
+        # The force-push guard is a staticmethod and reads no instance state, so it is reached through the
+        # class: a call that exercises git's argv/refusal logic without a fully built Worker (self None)
+        # then gets the refusal it asked for instead of an AttributeError naming the wrong defect.
         # Deliberate: the spawn below passes no timeout. A missing git is normalized to Refused by the except
         # clause, while a hung git blocks here instead of raising TimeoutExpired past the Refused-only callers.
         Worker._forbid_force_push(args)
@@ -2100,6 +2119,30 @@ class Worker:
                 gaps[path] = "cited but absent at base revision"
         return gaps
 
+    def criterion_staleness(self, tree, m):
+        """The staleness pass over the worktree head for the verifier's context.
+
+        The pass reads the runner's own check counts and guard paths, so a count, range or literal
+        the head no longer matches reaches verify-done as a note instead of a guess. A missing
+        check count is passed as no record, and staleness names that skip itself.
+        """
+        from .citations import staleness
+        impl = m.get("impl") or {}
+        checks = (impl.get("last_check") or {}).get("checks") or []
+        counts = next((check.get("counts") for check in checks
+                       if isinstance(check, dict) and str(check.get("name", "")).startswith("unit")
+                       and isinstance(check.get("counts"), dict)), None)
+        if counts is None:
+            counts = next((check.get("counts") for check in checks
+                           if isinstance(check, dict) and isinstance(check.get("counts"), dict)), None)
+        records = {"counts": counts} if counts else None
+        guards = tuple(str(guard.get("path")) for guard in impl.get("guards") or []
+                       if isinstance(guard, dict) and guard.get("path"))
+        # ``citations.staleness`` echoes its tree argument into a JSON-serializable context;
+        # the worktree path is a Path here, so stringify it before it reaches encode(context).
+        return staleness(str(tree) if tree is not None else None, m.get("done_criteria") or [],
+                         records=records, guards=guards)
+
     def test_files(self, tree):
         base = tree / "tests"
         return sorted(p.relative_to(tree).as_posix() for p in base.rglob("*.py")) if base.is_dir() else []
@@ -2325,6 +2368,10 @@ class Worker:
             # A delivery step can also need the operator's recorded answer, e.g. a criterion that is a product
             # decision rather than a code fact.
             ctx["operator_answer"] = m["operator_answer"]
+        if m.get("operator_guidance"):
+            ctx["operator_guidance"] = m["operator_guidance"]
+        if m.get("operator_retrospective"):
+            ctx["operator_retrospective"] = m["operator_retrospective"]
         if m.get("parent") and step in ("verify-done", "implement"):
             # A criterion may bind a decision recorded on the parent item rather than on this task.
             try:
@@ -2383,6 +2430,7 @@ class Worker:
         if step in ("protect-tests", "verify-done"):
             ctx["checks"], ctx["guards"] = impl.get("last_check"), impl.get("guards", [])
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
+            ctx["criterion_staleness"] = self.criterion_staleness(tree, m)
         if step == "verify-done":
             ctx["baseline"] = impl.get("baseline")
             ctx["guard_proofs"] = impl.get("guard_proofs", [])
@@ -2962,7 +3010,9 @@ class Worker:
                 self.log("implement.integrity_reconciled", issue=task["id"],
                          reported=out.get("integrity"), computed=computed)
                 out["integrity"] = computed
-            impl["verification"] = out
+            verification = dict(out)
+            verification.setdefault("criterion_staleness", self.criterion_staleness(tree, m))
+            impl["verification"] = verification
             # An unproved criterion is an unmet one whatever the reply claims, so the guard gate runs before the
             # verification shape check: a candidate whose verdicts would all pass still goes back to the step
             # that owns the guard, never to the implementer. The acceptance check in Delivery.accept

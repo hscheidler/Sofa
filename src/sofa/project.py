@@ -379,14 +379,14 @@ def gateway_command(args):
 
 
 def dashboard_context(repo):
-    """The project mapping, ledger path and state directory the dashboard view reads.
+    """The project name, ledger path and log directory the dashboard view reads.
 
     Deliberately unannotated: these are the same configuration lookups main() already makes, and a
     project the operator has not configured yet still gets a readable view -- the name falls back
-    to the directory name and the state directory to the tracker's own .sofa, so an absent ledger
-    renders as the dashboard's unreadable marker instead of a failed command.
+    to the directory name and the log directory to the tracker's own .sofa/logs, so an absent
+    ledger renders as the dashboard's unreadable marker instead of a failed command.
     """
-    from .project_config import ledger_path, load_workflow, state_dir
+    from .project_config import ledger_path, load_workflow
     try:
         _cfg, template, _shared = load_workflow(repo)
         from .profile import load_profile
@@ -397,11 +397,10 @@ def dashboard_context(repo):
     except Exception:
         project = {"name": repo.name}
     try:
-        ledger, state = ledger_path(repo), state_dir(repo)
+        ledger = ledger_path(repo)
     except Exception:
-        state = repo/".sofa"
-        ledger = state/"ledger.db"
-    return project, ledger, state
+        ledger = repo/".sofa"/"ledger.db"
+    return project, ledger, repo/".sofa"/"logs"
 
 
 def dashboard_command(repo: Path, env: dict[str, str], as_json: bool) -> int:
@@ -492,8 +491,9 @@ def build_parser():
                                                "controller and ledger status")
     _add_project_argument(dashboard, documented=True)
     dashboard.add_argument("--json", action="store_true", help="print the dashboard as JSON")
-    dashboard.add_argument("--port", type=int, default=0,
-                           help="port for the dashboard server (default: an ephemeral port)")
+    from .dashboard_runtime import DEFAULT_PORT as _DASHBOARD_PORT
+    dashboard.add_argument("--port", type=int, default=_DASHBOARD_PORT,
+                           help=f"loopback port for the dashboard server (default: {_DASHBOARD_PORT})")
     gateway = actions.add_parser("gateway",
                                  help="run the machine-level LiteLLM gateway shared by every Sofa instance")
     gateway.add_argument("gate_action", choices=["up", "status", "down"])
@@ -633,13 +633,35 @@ def main():
         if args.action == "dashboard":
             if args.json:
                 return dashboard_command(repo, env, True)
-            # Without --json the dashboard is served over loopback. The snapshot is built once
-            # through the same serving() seam the report reads, so the server never mutates the project.
+            # Without --json the dashboard is served over loopback. Pass a provider so each
+            # page/API request rebuilds the snapshot through the same read-only serving() seam.
             from . import dashboard as dashboard_module
-            project_view, ledger, state = dashboard_context(repo)
-            with serving(repo, env) as store:
-                snapshot = dashboard_module.build(store, ledger, state, project_view, repo=repo)
-            dashboard_module.serve(snapshot, state, port=args.port)
+            from . import dashboard_agent as agent_module
+            from . import dashboard_control as control_module
+            from . import dashboard_runtime
+            project_view, ledger, logs = dashboard_context(repo)
+
+            def snapshot_provider():
+                with serving(repo, env) as store:
+                    return dashboard_module.build(store, ledger, logs, project_view, repo=repo)
+
+            control = control_module.ControlSurface(repo, env, ledger)
+            agent = agent_module.DashboardAgent(control=control, repo=repo).start()
+            try:
+                with dashboard_runtime.claim(repo, args.port) as state_file:
+                    dashboard_module.serve(
+                        dashboard_module.SnapshotProvider(
+                            snapshot_provider,
+                            snapshot_provider,
+                        ),
+                        logs,
+                        port=args.port,
+                        control=control,
+                        agent=agent,
+                        state_path=state_file,
+                    )
+            finally:
+                agent.stop()
             return 0
         if args.action == "list":
             # Read-only listing: initialize=False refuses a missing store instead of creating one,

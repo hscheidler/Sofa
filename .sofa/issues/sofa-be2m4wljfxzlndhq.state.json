@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-be2m4wljfxzlndhq",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:45:16Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d1c42f7cdf2be1135daaca420c61f5173378f778fb1835b75a11d7af44b3b170"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "gateway",
+        "level": "file",
+        "location": "tests/sofa/test_gateway_context.py:GatewayContextContractTests",
+        "finding_key": "gateway-context-test-harness"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "file",
+        "location": "tests/sofa/test_gateway_context.py:GatewayContextContractTests",
+        "finding_key": "gateway-context-test-harness",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A reader must diff five near-identical setup blocks and three copies of the bound formula to know what each test actually varies; one copy drifting produces confusing red/green asymmetries.",
+        "expected": "One shared harness helper parameterizes the calibration delta/script, and the raw-bound calculation exists once so the tests assert behavior rather than re-implement production arithmetic.",
+        "evidence": "Recorded observation: 'Five methods repeat the same ~18-line two-phase pattern: run start_step with context_tokens 10**9 and a mocked sofa.research.inspect side_effect list, capture \"context = ledger.requests[1][\\\"bound\\\"] + 256 + <delta>\", then re-run prepare/start_step with that context and the same side_effect list. Only <delta> (100, 100, 2000, 100, 1) and the inspect bodies differ; no shared calibration helper exists'; and 'The raw-bound formula \u2026 is re-implemented three times; even the comment admits the mirroring (\"A case that recomputes raw to check what the ledger booked must mirror that formula exactly\").'",
+        "sensor": "`python -m unittest tests.sofa.test_gateway_context`; then an inspection check that GatewayContextContractTests contains one helper calling _completion twice and a single expression computing `raw`.",
+        "suggested_change": "Add a `_compacted_run(self, delta, inspect_bodies)` helper on GatewayContextContractTests returning (ledger, gateway, raw, context) and a `_raw_bound(messages, tools)` helper mirroring the gateway formula; rewrite the five compaction tests to use them.",
+        "affected_paths": [
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_context.py:GatewayContextContractTests",
+        "expected": "One shared harness helper parameterizes the calibration delta/script, and the raw-bound calculation exists once so the tests assert behavior rather than re-implement production arithmetic.",
+        "observed": "A reader must diff five near-identical setup blocks and three copies of the bound formula to know what each test actually varies; one copy drifting produces confusing red/green asymmetries.",
+        "command": "`python -m unittest tests.sofa.test_gateway_context`; then an inspection check that GatewayContextContractTests contains one helper calling _completion twice and a single expression computing `raw`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Five compaction tests repeat the same ~18-line two-phase setup (start_step with context_tokens 10**9 and a mocked sofa.research.inspect side_effect list, capture `context = ledger.requests[1]['bound'] + 256 + <delta>`, re-run prepare/start_step with that context and the same side_effect list), differing only in the delta (100/100/2000/100/1) and inspect bodies. Separately, the raw-bound formula is re-implemented three times with an inline comment admitting the mirroring must stay exact. Each copy makes a reader re-derive whether a change landed in the harness or the assertion, and a drift between copies produces divergent failure signals. Extract a `compact_run(delta, script)` helper and a single raw-bound helper (or import the gateway's own helper) used by all three cases."
+      }
+    }
+  },
+  "master_sha256": "3e341d7768de622677b1fcf17dc924cbe26ebfbf9785d70d3ae79b16722ed724"
+}

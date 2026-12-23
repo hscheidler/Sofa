@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "id": "sofa-c5cbfbbac9f5732de2f36c5287dd0512",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5e999d67eb8deb50b93fac53",
+    "expires": 1798001824.536132
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-c5cbfbbac9f5732de2f36c5287dd0512",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T03:57:08Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "122fda34c49343f4a825e0e897cbb2cc",
+      "parent": "sofa-ssiwkzgerllfapyh",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Reporter claim is mostly confirmed in code at HEAD f80fa52. src/sofa/delivery.py:apply_scope_expansion (around lines 216-237) appends reply-declared paths to m['touchpoints'] and impl['scope_expansions'] and recomputes d['inputs'] without any approval or deny-list check; records store only path/reason/step/head/at, no approver or gate id. DELIVERY_CONTRACTS in src/sofa/delivery.py invites the model to declare any path outside permitted files. Delivery._advance admits expansions directly in protect-tests (around line 888) and implement (around line 936) with no gate. src/sofa/delivery.py has its own duplicate checked_path (around line 171); src/sofa/implement.py has separate parse_scope_expansion/safe_path and a second apply_scope_expansion (around lines 336-392) also applied directly in protect-tests/implement/referee without independent approval. Ran parse_scope_expansion against the delivery implementation: parent-traversal, dot-prefixed .git and dot-prefixed CI workflow paths raise Refused with 'unsafe edit path'; non-dot paths including config, packaging, script and credential-named files are accepted. So the item's proposed sensor asserting Refused for those three example paths would pass partly for the wrong reason; it does not test the missing deny-list or the missing approver gate. The defect is a missing access-control gate on untrusted input, not a pure refactoring, so work class is defect. Two implementations create a multi-caller pattern. Severity major: write-scope containment can be bypassed on normal delivery steps, but a human merge gate and review remain as a workaround; critical requires no workaround. Priority normal: security benefit is real, but no primary workflow is blocked and fix is cross-module with missing coverage. Cost band l: two modules and two admission paths, signature/record changes, tests must be added in test_delivery.py and test_implement.py, and approval-gate integration is likely. `python -m unittest tests.sofa.test_delivery` ran 25 tests; 2 unrelated CorrectionBranches tests errored with sqlite3 disk I/O error, no scope_expansion tests exist there; grep found scope_expansion tests only in tests/sofa/test_implement.py. Measurement not applicable (non-performance).",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the admission-gate commit; task metadata is plain JSON and scope_expansions records are additive, no on-disk schema migration is introduced, so prior behavior and stored tasks remain readable. In-flight tasks that were widened under old behavior keep their stored touchpoints; any stricter re-derivation from approved records must be reconciled or re-approved.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "high: closes self-granted write scope from untrusted model replies"
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "New cases in tests/sofa/test_delivery.py calling apply_scope_expansion with '../../etc/passwd', '.git/config' and '.github/workflows/ci.yml' and asserting Refused, plus a Delivery._advance case where an implement reply expands to a sensitive path and the step refuses it until a gate decision exists (python -m unittest tests.sofa.test_delivery -v).",
+          "expected": "scope_expansion is treated as untrusted input: schema- and path-validated against the repository root, denied for .git, CI/workflow and credential paths, and only applied to the permitted set after an independent verifier or human gate approves it; the approved expansion is persisted as an auditable record naming who approved which path. (observed: A model-produced scope_expansion is applied without path validation, deny-list, or a recorded independent approver, so the reply that wants new write access grants it to itself.)",
+          "artifact": "New"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ssiwkzgerllfapyh",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py",
+        "src/sofa/implement.py",
+        "tests/sofa/test_delivery.py",
+        "tests/sofa/test_implement.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "122fda34c49343f4a825e0e897cbb2cc",
+      "approval_required": false,
+      "decisions": [
+        {
+          "id": "sofa-s6tup7q2yevibbr3",
+          "run": "122fda34c49343f4a825e0e897cbb2cc",
+          "owner": "vscode",
+          "question": "Approve high risk for Model replies can widen their own write scope through scope_expansion with no independent gate? Rollback: Revert the admission-gate commit; task metadata is plain JSON and scope_expansions records are additive, no on-disk schema migration is introduced, so prior behavior and stored tasks remain readable. In-flight tasks that were widened under old behavior keep their stored touchpoints; any stricter re-derivation from approved records must be reconciled or re-approved.",
+          "deadline": "2026-12-30T01:51:16+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "sofa-close",
+          "at": "2026-12-23T03:31:55.495335+00:00",
+          "answer": "routed to referee risk review"
+        }
+      ],
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for model replies can widen their own write scope through scope_expansion with no independent gate? rollback: revert the admission-gate commit; task metadata is plain json and scope_expansions records are additive, no on-disk schema migration is introduced, so prior behavior and stored tasks remain readable. in-flight tasks that were widened under old behavior keep their stored touchpoints; any stricter re-derivation from approved records must be reconciled or re-approved."
+        ],
+        "base": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+        "branch": "sofa/task-sofa-c5cbfbbac9f5732de2f36c5287dd0512",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-c5cbfbbac9f5732de2f36c5287dd0512",
+        "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "risk_approval",
+            "decision": "allow_exception",
+            "root_cause": "risk_approval request round 1 for sofa-c5cbfbbac9f5732de2f36c5287dd0512 (scope-expansion-self-grant). Assessment authorizes implementation: delivery.py:apply_scope_expansion admits untrusted reply paths into touchpoints/inputs with no deny-list or independent approver; duplicate admission in implement.py. Scope, design, executable criterion c1 and rollback (revert gate commit, additive plain-JSON records) are concrete; review will catch defects. Conditional risk is high (security-sensitive path admission, two modules), not a product preference, so no reason to park.",
+            "instruction": "Proceed to implementation: add one shared validated admission function (reusing implement.safe_path style checks) that rejects unsafe/absolute/parent-traversal paths and denies .git, CI/workflow and credential files, requires an independent verifier or human gate approval before mutating touchpoints, persists approver identity with each expansion, routes both delivery and implement admission paths through it, and adds the c1 tests in tests/sofa/test_delivery.py and tests/sofa/test_implement.py.",
+            "allowed_paths": [
+              "src/sofa/delivery.py",
+              "src/sofa/implement.py",
+              "tests/sofa/test_delivery.py",
+              "tests/sofa/test_implement.py"
+            ],
+            "criteria_changed": false,
+            "request": "Approve high risk for Model replies can widen their own write scope through scope_expansion with no independent gate? Rollback: Revert the admission-gate commit; task metadata is plain JSON and scope_expansions records are additive, no on-disk schema migration is introduced, so prior behavior and stored tasks remain readable. In-flight tasks that were widened under old behavior keep their stored touchpoints; any stricter re-derivation from approved records must be reconciled or re-approved.",
+            "at": "2026-12-23T03:55:10Z"
+          }
+        ],
+        "scope_expansions": [
+          {
+            "path": "src/sofa/delivery.py",
+            "reason": "referee exception: risk_approval request round 1 for sofa-c5cbfbbac9f5732de2f36c5287dd0512 (scope-expansion-self-grant). Assessment authorizes implementation: delivery.py:apply_scope_expansion admits untrusted reply paths into touchpoints/inputs with no deny-list or independent approver; duplicate admission in implement.py. Scope, design, executable criterion c1 and rollback (revert gate commit, additive plain-JSON records) are concrete; review will catch defects. Conditional risk is high (security-sensitive path admission, two modules), not a product preference, so no reason to park.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:55:10Z"
+          },
+          {
+            "path": "src/sofa/implement.py",
+            "reason": "referee exception: risk_approval request round 1 for sofa-c5cbfbbac9f5732de2f36c5287dd0512 (scope-expansion-self-grant). Assessment authorizes implementation: delivery.py:apply_scope_expansion admits untrusted reply paths into touchpoints/inputs with no deny-list or independent approver; duplicate admission in implement.py. Scope, design, executable criterion c1 and rollback (revert gate commit, additive plain-JSON records) are concrete; review will catch defects. Conditional risk is high (security-sensitive path admission, two modules), not a product preference, so no reason to park.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:55:10Z"
+          },
+          {
+            "path": "tests/sofa/test_delivery.py",
+            "reason": "referee exception: risk_approval request round 1 for sofa-c5cbfbbac9f5732de2f36c5287dd0512 (scope-expansion-self-grant). Assessment authorizes implementation: delivery.py:apply_scope_expansion admits untrusted reply paths into touchpoints/inputs with no deny-list or independent approver; duplicate admission in implement.py. Scope, design, executable criterion c1 and rollback (revert gate commit, additive plain-JSON records) are concrete; review will catch defects. Conditional risk is high (security-sensitive path admission, two modules), not a product preference, so no reason to park.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:55:10Z"
+          },
+          {
+            "path": "tests/sofa/test_implement.py",
+            "reason": "referee exception: risk_approval request round 1 for sofa-c5cbfbbac9f5732de2f36c5287dd0512 (scope-expansion-self-grant). Assessment authorizes implementation: delivery.py:apply_scope_expansion admits untrusted reply paths into touchpoints/inputs with no deny-list or independent approver; duplicate admission in implement.py. Scope, design, executable criterion c1 and rollback (revert gate commit, additive plain-JSON records) are concrete; review will catch defects. Conditional risk is high (security-sensitive path admission, two modules), not a product preference, so no reason to park.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:55:10Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "risk_approval request round 1 for sofa-c5cbfbbac9f5732de2f36c5287dd0512 (scope-expansion-self-grant). Assessment authorizes implementation: delivery.py:apply_scope_expansion admits untrusted reply paths into touchpoints/inputs with no deny-list or independent approver; duplicate admission in implement.py. Scope, design, executable criterion c1 and rollback (revert gate commit, additive plain-JSON records) are concrete; review will catch defects. Conditional risk is high (security-sensitive path admission, two modules), not a product preference, so no reason to park.",
+          "instruction": "Proceed to implementation: add one shared validated admission function (reusing implement.safe_path style checks) that rejects unsafe/absolute/parent-traversal paths and denies .git, CI/workflow and credential files, requires an independent verifier or human gate approval before mutating touchpoints, persists approver identity with each expansion, routes both delivery and implement admission paths through it, and adds the c1 tests in tests/sofa/test_delivery.py and tests/sofa/test_implement.py.",
+          "decision": "allow_exception",
+          "paths": [
+            "src/sofa/delivery.py",
+            "src/sofa/implement.py",
+            "tests/sofa/test_delivery.py",
+            "tests/sofa/test_implement.py"
+          ]
+        }
+      },
+      "risk_approval": {
+        "decision": "allow_exception",
+        "root_cause": "risk_approval request round 1 for sofa-c5cbfbbac9f5732de2f36c5287dd0512 (scope-expansion-self-grant). Assessment authorizes implementation: delivery.py:apply_scope_expansion admits untrusted reply paths into touchpoints/inputs with no deny-list or independent approver; duplicate admission in implement.py. Scope, design, executable criterion c1 and rollback (revert gate commit, additive plain-JSON records) are concrete; review will catch defects. Conditional risk is high (security-sensitive path admission, two modules), not a product preference, so no reason to park.",
+        "instruction": "Proceed to implementation: add one shared validated admission function (reusing implement.safe_path style checks) that rejects unsafe/absolute/parent-traversal paths and denies .git, CI/workflow and credential files, requires an independent verifier or human gate approval before mutating touchpoints, persists approver identity with each expansion, routes both delivery and implement admission paths through it, and adds the c1 tests in tests/sofa/test_delivery.py and tests/sofa/test_implement.py.",
+        "risk": "high",
+        "at": "2026-12-23T03:55:10Z"
+      }
+    }
+  },
+  "acceptance_criteria": "New cases in tests/sofa/test_delivery.py calling apply_scope_expansion with '../../etc/passwd', '.git/config' and '.github/workflows/ci.yml' and asserting Refused, plus a Delivery._advance case where an implement reply expands to a sensitive path and the step refuses it until a gate decision exists (python -m unittest tests.sofa.test_delivery -v). -> scope_expansion is treated as untrusted input: schema- and path-validated against the repository root, denied for .git, CI/workflow and credential paths, and only applied to the permitted set after an independent verifier or human gate approves it; the approved expansion is persisted as an auditable record naming who approved which path. (observed: A model-produced scope_expansion is applied without path validation, deny-list, or a recorded independent approver, so the reply that wants new write access grants it to itself.)",
+  "master_sha256": "e93c4dd3333b4086bf2d6ebd47bfd13384b82eeb088523a05936988802f76cc5"
+}

@@ -312,6 +312,17 @@ class StaticModelGatewayErrorTests(unittest.TestCase):
         self.assertIn("response_format", seen[0])
         self.assertNotIn("response_format", seen[1])
 
+    def test_a_successful_response_records_provider_reported_cost(self):
+        op = dict(base="http://127.0.0.1:1/v1", model="z-ai/astral-x", timeout=5)
+        model = project_planner.StaticModel(op, None, schema=None, research=False)
+        route = dict(model="z-ai/astral-x", options={})
+        data = {"model": "z-ai/astral-x", "id": "receipt-cost",
+                "usage": {"prompt_tokens": 4, "completion_tokens": 2, "cost": 0.000012},
+                "choices": [{"finish_reason": "stop"}]}
+        with patch.object(project_planner, "local_json", return_value=(data, {})):
+            model.infer("req-cost", route, [{"role": "user", "content": "q"}], 10)
+        self.assertEqual(model.reported_costs, {"req-cost": 0.000012})
+
 
 class RetrospectiveAggregationTests(unittest.TestCase):
     """A step that makes several metered runs records each run's retrospective, one JSON object per line."""

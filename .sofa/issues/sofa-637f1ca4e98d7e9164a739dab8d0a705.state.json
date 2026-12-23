@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "id": "sofa-637f1ca4e98d7e9164a739dab8d0a705",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1d2fcce434ad2a5423fa903b",
+    "expires": 1798002585.408492
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-637f1ca4e98d7e9164a739dab8d0a705",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T04:09:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "f4d3c825eb7740f6ad0c380ed3424f45",
+      "parent": "sofa-2anmvpmxlwralm43",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "class=enhancement. Reporter premise false: src/sofa/delivery.py Delivery.accept (read at f80fa52c) inserts 'prepared' row before ref ('INSERT INTO deliveries VALUES(?,?,?,?,'prepared',?)'), replays early on state='accepted', refuses 'conflicting acceptance replay', CAS guard 'if git(repo,\"rev-parse\",REF)!=head' before update-ref, then 'UPDATE deliveries SET state='accepted'' in same ledger transaction. Not defect: no observed misbehavior; crash after 'prepared' replays to completion. Not refactoring: adds new state literal 'ref_written', named refusal, new guarantee. Residual real gaps confirmed by grep: recovery.py inspect tolerates only state=='prepared' (line ~280); experiment.py queries prepared/accepted only (~254-255); project_gc.py ACCEPTED='accepted' (~41); grep of tests/sofa/test_delivery*.py and delivery_conformance.py found no fault-injection/crash test (only unrelated mount comment). Impact=prospective-benefit: durability hardening, no evidenced stuck item; likelihood/severity not-applicable: enhancement, crash window rare with existing replay as partial workaround. Risk=high: change_risk criteria met - persisted deliveries.state contract crosses module readers (delivery.py, recovery.py, experiment.py, project_gc.py), and coverage of changed behavior missing (no crash test). Extreme rejected: no b-tree format change, no new component dependencies - text state column extended. Rejected defect/minor reading: primary claim contradicted by source; crash-after-accepted retry replays accept early and resumes. Cost=l over m: reporter effort l; chosen scope spans delivery.py accept+_advance, recovery.py inspect, state readers, plus new fault-injection tests; m lost because state-contract readers make it multi-module. Priority=low: impact prospective only (no blocked workflow, replay already covers prepared window) lowers; cost l lowers; risk high lowers; normal rejected because no evidenced current beneficiary or stuck item. value=modest: benefit real but unmeasured; not-worth-it rejected - durable-ledger guarantee is core factory data, benefit not below overhead floor.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "runner-observed value_threshold (median_cost_usd 0.0524, 904 items, 30d window) cited as the not-worth-it floor; item benefit exceeds it, so schedule-eligible.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "coordinated",
+        "rollback": "Revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "reported-only",
+        "value": "modest"
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/recovery.py Operation.inspect delivery tolerance branch ('experiment ref differs from accepted ledger')",
+          "check": "New case driving src/sofa/recovery.py Operation.inspect on a ledger holding one `ref_written` row: (a) ref==base, (b) ref at an unrelated commit",
+          "expected": "(a) no issue for that item; (b) one issue tuple naming the item with text starting 'half-committed acceptance'. Red at f80fa52c (reports 'experiment ref differs from accepted ledger')",
+          "id": "c8",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-2anmvpmxlwralm43",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/recovery.py Operation.inspect (delivery tolerance branch, 'experiment ref differs from accepted ledger')",
+        "tests/sofa/test_recovery.py RecoveryEvidence (new case) or new focused case module"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "f4d3c825eb7740f6ad0c380ed3424f45",
+      "approval_required": false,
+      "decisions": [
+        {
+          "id": "sofa-e3oh5ruahyvj5p4p",
+          "run": "f4d3c825eb7740f6ad0c380ed3424f45",
+          "owner": "vscode",
+          "question": "Approve high risk for Tolerate ref_written in recovery Operation.inspect? Rollback: Revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible.",
+          "deadline": "2026-12-29T23:28:05+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "sofa-close",
+          "at": "2026-12-23T03:31:54.127265+00:00",
+          "answer": "routed to referee risk review"
+        }
+      ],
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for tolerate ref_written in recovery operation.inspect? rollback: revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible."
+        ],
+        "base": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+        "branch": "sofa/task-sofa-637f1ca4e98d7e9164a739dab8d0a705",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-637f1ca4e98d7e9164a739dab8d0a705",
+        "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "risk_approval",
+            "decision": "allow_exception",
+            "root_cause": "Release-time risk approval for high-risk durable-ledger change: new persisted deliveries.state literal 'ref_written' in src/sofa/delivery.py crosses module readers (src/sofa/recovery.py Operation.inspect, src/sofa/experiment.py observation query) and existing coverage lacks a fault-injection test. Scope, rollback and evidence supplied; no b-tree or schema migration, state column is text. High risk accepted with review: rollback is coordinated (ledger rows with 'ref_written' need cleanup or tolerant readers), so no blocking gap remains.",
+            "instruction": "Proceed to implementation: add 'ref_written' handling in src/sofa/recovery.py Operation.inspect ('half-committed acceptance' for in-flight rows, tolerate head/base), update src/sofa/experiment.py observation query to select prepared and ref_written, extend Delivery.accept with the guarded ref_written marker, keep all existing protected tests unedited, and add the fault-injection and recovery cases satisfying criterion c8.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Approve high risk for Tolerate ref_written in recovery Operation.inspect? Rollback: Revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible.",
+            "at": "2026-12-23T04:06:45Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Release-time risk approval for high-risk durable-ledger change: new persisted deliveries.state literal 'ref_written' in src/sofa/delivery.py crosses module readers (src/sofa/recovery.py Operation.inspect, src/sofa/experiment.py observation query) and existing coverage lacks a fault-injection test. Scope, rollback and evidence supplied; no b-tree or schema migration, state column is text. High risk accepted with review: rollback is coordinated (ledger rows with 'ref_written' need cleanup or tolerant readers), so no blocking gap remains.",
+          "instruction": "Proceed to implementation: add 'ref_written' handling in src/sofa/recovery.py Operation.inspect ('half-committed acceptance' for in-flight rows, tolerate head/base), update src/sofa/experiment.py observation query to select prepared and ref_written, extend Delivery.accept with the guarded ref_written marker, keep all existing protected tests unedited, and add the fault-injection and recovery cases satisfying criterion c8.",
+          "decision": "allow_exception",
+          "paths": []
+        }
+      },
+      "risk_approval": {
+        "decision": "allow_exception",
+        "root_cause": "Release-time risk approval for high-risk durable-ledger change: new persisted deliveries.state literal 'ref_written' in src/sofa/delivery.py crosses module readers (src/sofa/recovery.py Operation.inspect, src/sofa/experiment.py observation query) and existing coverage lacks a fault-injection test. Scope, rollback and evidence supplied; no b-tree or schema migration, state column is text. High risk accepted with review: rollback is coordinated (ledger rows with 'ref_written' need cleanup or tolerant readers), so no blocking gap remains.",
+        "instruction": "Proceed to implementation: add 'ref_written' handling in src/sofa/recovery.py Operation.inspect ('half-committed acceptance' for in-flight rows, tolerate head/base), update src/sofa/experiment.py observation query to select prepared and ref_written, extend Delivery.accept with the guarded ref_written marker, keep all existing protected tests unedited, and add the fault-injection and recovery cases satisfying criterion c8.",
+        "risk": "high",
+        "at": "2026-12-23T04:06:45Z"
+      }
+    }
+  },
+  "acceptance_criteria": "New case driving src/sofa/recovery.py Operation.inspect on a ledger holding one `ref_written` row: (a) ref==base, (b) ref at an unrelated commit -> (a) no issue for that item; (b) one issue tuple naming the item with text starting 'half-committed acceptance'. Red at f80fa52c (reports 'experiment ref differs from accepted ledger')",
+  "master_sha256": "ac23b9aa8be5a5a29f93021678e504a235022199770bb536cd9a6596944b1e6f"
+}

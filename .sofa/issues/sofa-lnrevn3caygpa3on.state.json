@@ -1,21 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-lnrevn3caygpa3on",
-  "rev": 5,
+  "rev": 27,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "63a625390834cb23ab8452e7",
-    "expires": 1797750474.4007263
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:deferred:imported-refactoring.define-done:5"
   ],
-  "updated": "2026-12-20T06:10:14Z",
+  "updated": "2026-12-20T22:10:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,11 +57,14 @@
       "evidence": "Verified at /source. src/sofa/runner.py:dispatch signature takes ledger/store/traces/gateway/bundle as params, but planning and research are resolved inside the body at call time: `from .planning import step_context`, `from .planning import checked_output`, `from .research import snapshot`. Reporter's observation confirmed: tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once wraps the call in five patches \u2014 sofa.planning.checked_output, sofa.planning.step_context, sofa.runner.planning_input, sofa.research.snapshot, sofa.runner.bridge \u2014 and passes bare `Mock()` for ledger-adjacent gateway/store, so no test asserts gateway.health/claim/admit call order or the cancel/defer reasons. No existing test injects fake collaborators with the documented interface, so the requested change (seam object or params + fake-injection test, keeping the five-patch test as regression guard) is an internal structure change with no behavior change: refactoring. Unknown: how many production callers of dispatch would need signature updates, and whether ledger.cancel/defer_local_attempt reasons are asserted anywhere else in the suite \u2014 not checked here.",
       "step_runs": [
         "c69ef13db4eb4b46a1856d1fb314ac72",
-        "96a02726d6a4497c926daa455d6f25d4"
+        "96a02726d6a4497c926daa455d6f25d4",
+        "ac3ce6fccaa5406086ddc0956623619e",
+        "bd5004862fc746d6a11300b9c716249a",
+        "78e451c0da93477bbce73bfb3431389c"
       ],
-      "last_step_run": "1a4ee88d33fe40bd94a1dd576959d2e9",
+      "last_step_run": "e171ed5f42c44c39a37daf6aaf9a4bd9",
       "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate is the same work. sofa-325q3k45dnc37cr4 shares component+file and notes the five patches, but its root problem is dispatch's parameter count and interleaved phases, fixed by a DispatchRequest dataclass plus phase extraction; that leaves the untested seam in place. This item's root problem is missing fake-injection evidence that pins gateway.health/claim/admit call order and the cancel('missing planning input: ...')/defer_local_attempt reasons at src/sofa/runner.py:dispatch; fix is one test with injected fakes, keeping the five-patch test. Different required fixes, so related (not duplicate). sofa-usvkxqkbfj6en7ny targets _tree_checked_output inspect.signature sniffing, not the collaboration seam. sofa-jybknwkzdimz7k6n is module splitting. sofa-d72jcbgfdbwgpjhh is fixture/global isolation in the same test file, different root problem. Verified premise partly stale: dispatch already takes ledger/store/traces/gateway/bundle as params (src/sofa/runner.py:900) and imports planning/research in the body (step_context ~:977, health loop ~:987, cancel/defer ~:983-992); DispatchTreeGuard.dispatch_once passes bare Mock() for traces/gateway and patches five seams (tests/sofa/test_runner_tree_wiring.py:219-226), so no test asserts health routes or cancel/defer reasons. Production callers: src/sofa/project_planner.py:664 and src/sofa/decisions.py:789. Search: 3 queries (dispatch collaborators/request/phases; keyword search of candidate pool); pool 8 matches, open+closed.",
@@ -88,8 +86,172 @@
           "sofa-wbnrefr2htopa3iu",
           "sofa-yqk67vgpnz34owrc"
         ]
-      }
+      },
+      "assessment": {
+        "basis": "Confirmed by check: src/sofa/runner.py:900 dispatch takes ledger/store/traces/gateway/bundle as params but imports planning/research inside body (from .planning import step_context/checked_output; from .research import snapshot). tests/sofa/test_runner_tree_wiring.py:219-224 dispatch_once patches five seams and passes Mock() for traces/gateway; grep found no test asserting gateway.health, ledger.cancel or defer_local_attempt reasons. Production callers: src/sofa/project_planner.py:664, src/sofa/decisions.py:789. Severity minor indirect_criteria matched: recurring extra work confined to one component (runner) with known workaround (five-patch harness works). Not major: no multi-caller defect pattern observed; heatmap component score 0.0 (provisional, coverage 0.0737). Risk medium: seam change across two files in one component with existing tests that will pin behavior; no public API change. Cost m: ~2-3 touchpoints (src/sofa/runner.py:dispatch, tests/sofa/test_runner_tree_wiring.py, two caller sites) plus one new test extending not rewriting. Priority normal: refactoring class default; genuine unblocking value for later dispatch fixes; no blocked workflow. Runner value: no supplied measurement reference; item benefit is evidenced test-gap not performance.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "unknown",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert dispatch seam commit; no data or persistent state touched; consumers are in-process callers project_planner.py:664 and decisions.py:789; recovery evidence is git revert plus green suite; residual effect none. Readily reversible; never reduces risk.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: dispatch holds 5 ambient patch targets; tests/sofa/test_runner_tree_wiring.py:219-224 patches planning.checked_output, planning.step_context, runner.planning_input, research.snapshot, runner.bridge \u2014 reader must hold all. Cost of later work: seam rename/call-order change passes suite silently, so later fixes to dispatch pay full five-patch archaeology each time. Share of development: runner.dispatch is the hub \u2014 src/sofa/project_planner.py:664 and src/sofa/decisions.py:789 call it; every step runs through it. Confusion cost: bare Mock() gateway (test_runner_tree_wiring.py:224) means no test asserts gateway.health(route) (only call site src/sofa/runner.py:987) or ledger.cancel/defer_local_attempt reasons; greps show zero such assertions in that test file \u2014 moderate probability a bad edit there ships green. Spread: mock-fan-out pattern is copied into new tests in the same file (patches at :39,:46,:58,:77) \u2014 moderate. Fix risk: low-medium; adding params/one seam object keeps five-patch test as guard, two known callers updated, suite pins behavior after new test exists."
+      },
+      "research_carry": "- `cd /source && grep -n \"def dispatch\\|def validate_step\\|_tree_checked_output\\|def _health\\|planning_input\\|from .planning\\|from .research\\|from .gateway\" src/sofa/runner.py | head -40; echo ----; sed -n '900,1000p' src/sofa/runner.py` -> 16:from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge 18:from .planning import planning_input, structured_text 32: from .research import CLASSIFIERS 152: from .planning import CONTRACTS, PLANNING_PROCESSES 402:def _tree_checked_output(checked, pin, item, value, context, tree): 449:def validate_step(pin, item, bundle, context, text, tree=None): 459: tests/sofa/test_output_contr\n- `cd /source && sed -n '1,140p' tests/sofa/test_runner_tree_wiring.py; echo ----; sed -n '140,280p' tests/sofa/test_runner_tree_wiring.py` -> \"\"\"Regression guards for threading the read-only revision tree through runner validation. Contract under guard (sofa-679a13a6f55b60f38ea987ba0748c82d): validate_step keeps an optional ``tree=None`` keyword so every existing caller stays green, forwards that tree to planning.checked_output, and still surfaces a planning refusal as ValueError so the corrective loop re-asks it. The tree is the read-o\n- `cd /source && sed -n '1000,1175p' src/sofa/runner.py` -> if claimed: store.release(claimed[\"id\"], actor) ledger.cancel(run, \"queue changed before claim\") raise Refused(\"queue changed before claim; nothing dispatched\") try: item = store.issue(pin[\"item\"]) if (item[\"assignee\"] != actor or item[\"status\"] != \"in_progress\" or item[\"metadata\"][\"sofa\"][\"source\"][\"revision\"] != pin[\"base\"] or (planning and hashlib.sha256(encode(planning_input(item[\"metadata\"][\"\n- `cd /source && sed -n '440,495p' src/sofa/runner.py; echo ----; grep -n \"project_checks.sofa\" -A 14 config/process/process.sofa.yaml | head -40; echo ----; sed -n '1,40p' pyproject.toml` -> def _edit_surface(value): \"\"\"True when the answer carries the declared edits surface: path/old/new string mappings.\"\"\" edits = value.get(\"edits\") return isinstance(edits, list) and all( isinstance(edit, dict) and all(isinstance(edit.get(key), str) for key in (\"path\", \"old\", \"new\")) for edit in edits) def validate_step(pin, item, bundle, context, text, tree=None): \"\"\"The step's own contract check f\n- `cd /source && grep -n \"def worktree\\|def issue_detail_suppliers\\|def referenced_branch_text\\|def _prior_model_session\\|def publish\\|def tracker_for\" src/sofa/runner.py; echo ----; sed -n '/^def worktree/,/^def /p' src/sofa/runner.py | head -45` -> 220:def worktree(state, checkout, revision, name, source_file=None): 575:def publish(ledger, store, traces, run, *, reopen_store=None, record=None): 617:def issue_detail_suppliers(store, ledger, item, run, step_log=None): 747:def tracker_for(context): 835:def referenced_branch_text(title, description, metadata): 867:def _prior_model_session(ledger, state, pin, run, index): ---- def worktree(state,\n- `cd /source && grep -n \"def health\\|def admit\\|def cancel\\|def defer_local_attempt\\|def pause\\|def reset_at\" src/diwan/__init__.py; echo ----; grep -rn \"dispatch(\" src/sofa/*.py tests/sofa/*.py | grep -v \"def dispatch\" | head; echo ----; grep -c \"\" tests/sofa/test_runner_tree_wiring.py` -> 214: def admit(self, candidates): 289: def paused_reason(self): 308: def pause(self, reason, provider_reset_at=None): 330: def cancel(self, run, reason, *, error=None, error_class=None): 362: def defer_local_attempt(self, run, error): ---- src/sofa/decisions.py:789: run = dispatch(ledger, store, traces, gateway, bundle, routes=select_routes(bundle), **options) src/sofa/project_planner.py:664: disp\n- `cd /source && sed -n '575,600p' src/sofa/runner.py; echo ----; sed -n '860,905p' src/sofa/runner.py` -> def publish(ledger, store, traces, run, *, reopen_store=None, record=None): row = ledger.get(run) if row[\"state\"] == \"done\": return if row[\"state\"] != \"publishing\": raise Refused(\"run has no durable completion\") pin = json.loads(row[\"pin\"]) traces.publish(row, ledger.usage(run)) args = (row[\"item\"], run, pin.get(\"claim_actor\", \"sofa-\" + run), row[\"trace\"], pin, json.loads(row[\"output\"])) store.pro",
+      "design": "Extend `src/sofa/runner.py:dispatch` with one optional keyword-only `collaborators=None` seam. Resolve the body's ambient imports once at entry into a local dict and read each from it: `.planning step_context`, `.planning checked_output` via `validate_step`/`_tree_checked_output`, `.research snapshot` and `.research CLASSIFIERS`, `.gateway bridge`, `worktree`, `issue_detail_suppliers`, `_prior_model_session`, `tracker_for`, `referenced_branch_text`, `planning_input`. With `collaborators` unset the dict holds current module attributes, so production callers keep today's path unchanged. Rejected: a `DispatchRequest` dataclass plus phase extraction, already owned by sofa-325q3k45dnc37cr4 and it leaves the seam untested; rejected: rewriting `tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once`, which is the tree-threading regression guard. Boundaries kept: positional order ledger/store/traces/gateway/bundle, `validate_step(tree=None)` keyword, ledger/gateway/store objects, reason texts 'missing planning input: ', 'metering unavailable: ', 'queue changed before claim'; callers `src/sofa/decisions.py` and `src/sofa/project_planner.py:plan` need no edit; `tests/sofa/planning_conformance.py` dispatch call unchanged. Risk medium: two files, one component, existing tests pin behaviour, optional keyword only, readily reversible (revert commit; no persistent state). Build rule applies at every level: `python -m ruff check .` (E4/E9/F pinned in `pyproject.toml:[tool.ruff.lint]`), `python -m mypy` on the `[tool.mypy]` files list, and `PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'`; exit zero, full unfiltered suite, zero failures, no new diagnostic, never a pinned count. Medium sets `acceptance_tests_pre_implementation: false`, so no acceptance test was written this pass; the sensor is the new case and must enter the protected set via a protect-tests turn. Missing evidence: dispatch-tree guards could not run here \u2014 `git init` failed in a temp dir (read-only filesystem), so those cases error for environment reasons.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard new case test_dispatch_with_injected_collaborators",
+          "check": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_with_injected_collaborators",
+          "expected": "exit 0; case calls `src/sofa/runner.py:dispatch` with a `collaborators` dict of fakes and no `unittest.mock.patch` of `sofa.planning.*` or `sofa.research.*`; absent before change, green after",
+          "id": "C1-new-case-drives-real-dispatch",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard; src/sofa/runner.py:dispatch health loop",
+          "check": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_with_injected_collaborators",
+          "expected": "exit 0; fake gateway records `health(route)` once per route in pinned order, matching `for route in routes: gateway.health(route)`; fails if loop removed or reordered",
+          "id": "C2-health-order-recorded",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard; src/sofa/runner.py:dispatch planning try block; src/diwan/__init__.py:Ledger.cancel",
+          "check": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_with_injected_collaborators",
+          "expected": "exit 0; fake ledger records `cancel(run, reason)` whose reason starts 'missing planning input: ' when injected `step_context` raises, and dispatch re-raises; fails if reason text or call dropped",
+          "id": "C3-cancel-missing-planning-input",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard; src/sofa/runner.py:dispatch health except branch; src/diwan/__init__.py:Ledger.defer_local_attempt",
+          "check": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_with_injected_collaborators",
+          "expected": "exit 0; owned run with raising `health` records `defer_local_attempt(run, error)` and no cancel; unowned run records `cancel('metering unavailable: <ClassName>')` plus `pause('metering unavailable')`; fails if branch swaps",
+          "id": "C4-defer-and-pause-on-health-failure",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py:dispatch seam dict; tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard",
+          "check": "Mutation review: drop one resolved seam (for example planning.checked_output or research.snapshot) or rename the keyword, run C1-C4, restore, rerun; record mutation and result.",
+          "expected": "C1-C4 red under mutation, green after restore; seam rename or shrink cannot pass suite silently",
+          "id": "C5-seam-shrink-goes-red",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard",
+          "check": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.TreeWiringGuard",
+          "expected": "exit 0; every TreeWiringGuard case passes: tree=None default, refusal surfaced as ValueError, tree forwarded to checked_output, four-argument fallback",
+          "id": "C6-tree-wiring-guards-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once",
+          "check": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard",
+          "expected": "exit 0 in a writable-git checkout; existing mounted-tree cases keep both tree hops and the unmetered-turn refusal precedence; environment error is not a pass",
+          "id": "C7-dispatch-tree-cases-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gates.py",
+          "check": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_gates",
+          "expected": "exit 0; gate cases calling runner dispatch keep unchanged positional arguments and behaviour; runner records counts, prose pins none",
+          "id": "C8-gate-cases-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py:dispatch; src/sofa/decisions.py; src/sofa/project_planner.py:plan",
+          "check": "Diff review of `src/sofa/runner.py:dispatch`: seam is keyword-only with a default; positional order unchanged; grep shows no edit at `src/sofa/decisions.py` dispatch call, `src/sofa/project_planner.py:plan` dispatch call, `tests/sofa/planning_conformance.py` dispatch call.",
+          "expected": "no caller edit required; every existing call compiles and runs unchanged",
+          "id": "C9-signature-and-callers-unchanged",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "pyproject.toml:[tool.ruff.lint]",
+          "check": "cd /source && python -m ruff check .",
+          "expected": "exit 0; no new E4/E9/F diagnostic versus base",
+          "id": "C10-lint-gate",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml:[tool.mypy]",
+          "check": "cd /source && python -m mypy $(sed -n '/^\\[tool.mypy\\]/,/^\\[/p' pyproject.toml | grep -oE '^[a-z][a-z0-9_]*(/[a-z][a-z0-9_]*)+' | tr '\\n' ' ')",
+          "expected": "exit 0; no new mypy diagnostic on the `[tool.mypy]` files list; exact list not re-read this pass, implementer confirms from pyproject.toml before claiming",
+          "id": "C11-mypy-gate",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/; config/process/process.sofa.yaml project checks",
+          "check": "cd /source && PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0; full unfiltered suite, zero failures, no new diagnostic; runner records counts, prose pins none",
+          "id": "C12-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C6-tree-wiring-guards-green",
+            "C7-dispatch-tree-cases-green",
+            "C8-gate-cases-green",
+            "C9-signature-and-callers-unchanged",
+            "C10-lint-gate",
+            "C11-mypy-gate",
+            "C12-full-suite"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/runner.py add `collaborators=None` keyword-only to dispatch and `checked_output=None` (or collaborators) to validate_step. Build one local dict at dispatch entry: `{planning_input, bridge, CLASSIFIERS, worktree, referenced_branches, issue_detail_suppliers, _prior_model_session, tracker_for, step_context, checked_output, snapshot, park_failed}` read from current module attributes/imports, then read every ambient site from the dict: planning_input in ready-loop candidate and recheck, CLASSIFIERS gate, worktree, referenced_branches, issue_detail_suppliers, step_context in planning try, snapshot in route loop, bridge, validate closure passing checked_output into validate_step, park_failed in except. validate_step keeps `tree=None` default and its 4/5-arg call shapes, using injected checked_output when supplied else `from .planning import checked_output`. Defaults must resolve at entry so patches to sofa.runner.bridge / sofa.runner.planning_input and sofa.planning.step_context/checked_output and sofa.research.snapshot in tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once still bite. No caller edit: src/sofa/decisions.py:789, src/sofa/project_planner.py:664, tests/sofa/test_gates.py:274, tests/sofa/planning_conformance.py keep positional order ledger/store/traces/gateway/bundle.",
+          "key": "T1-dispatch-seam",
+          "title": "Add keyword-only collaborators seam to dispatch and validate_step",
+          "touchpoints": [
+            "src/sofa/runner.py:dispatch",
+            "src/sofa/runner.py:validate_step",
+            "src/sofa/runner.py:bridge",
+            "src/sofa/runner.py:planning_input",
+            "src/sofa/runner.py:worktree",
+            "src/sofa/runner.py:issue_detail_suppliers",
+            "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once (unchanged, stays green)",
+            "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard (unchanged, stays green)"
+          ]
+        },
+        {
+          "criteria": [
+            "C1-new-case-drives-real-dispatch",
+            "C2-health-order-recorded",
+            "C3-cancel-missing-planning-input",
+            "C4-defer-and-pause-on-health-failure",
+            "C5-seam-shrink-goes-red",
+            "C6-tree-wiring-guards-green",
+            "C7-dispatch-tree-cases-green",
+            "C10-lint-gate",
+            "C11-mypy-gate",
+            "C12-full-suite"
+          ],
+          "depends_on": [
+            "T1-dispatch-seam"
+          ],
+          "description": "In tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard add test_dispatch_with_injected_collaborators calling src/sofa/runner.py:dispatch with a collaborators dict of fakes and zero unittest.mock.patch of sofa.planning.* or sofa.research.*. Fakes: gateway recording health(route) order; planning object exposing step_context/checked_output; research snapshot returning a context manager; plus worktree/referenced_branches, fake ledger recording admit/get/cancel/defer_local_attempt/pause, fake store. Assert (a) health called once per route in `for route in routes` order, (b) raising step_context yields ledger.cancel reason starting 'missing planning input: ' and dispatch re-raises, (c) raising health on owned run records defer_local_attempt and no cancel, on unowned run records cancel('metering unavailable: <ClassName>') plus pause('metering unavailable'). Keep dispatch_once five-patch case intact. Then run mutation: drop one resolved seam or rename keyword, run C1-C4, confirm red, restore.",
+          "key": "T2-injected-fake-test",
+          "title": "Add test_dispatch_with_injected_collaborators and mutation check",
+          "touchpoints": [
+            "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.test_dispatch_with_injected_collaborators",
+            "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once (unchanged)",
+            "src/sofa/runner.py:dispatch collaborators dict (read only)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-fafc8c1f66b6c478f37ea90efa027c4d",
+        "sofa-cca1b3cbf40852b555b334c826263426"
+      ]
     }
   },
-  "master_sha256": "1a6380d506425dac9716f7b0c8e014172fd5116fcdea425d65c5bf0584a2c437"
+  "master_sha256": "1a6380d506425dac9716f7b0c8e014172fd5116fcdea425d65c5bf0584a2c437",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: /git/hooks/:; deferred 1; no retry charged\nPlanning paused: ValueError: cited symbol not defined: tests/sofa/test_runner.py:CheckedOutputDispatchGuard.test_checked_output_keeps_one_call_site_inside_validate_step; deferred 2; no retry charged\nPlanning paused: ValueError: cited symbol not defined: tests/sofa/test_runner.py:test_checked_output_keeps_one_call_site_inside_validate_step; deferred 3; no retry charged\nPlanning paused: ValueError: cited symbol not defined: src/sofa/project_planner.py:check; deferred 4; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: /git/hooks/:; deferred 5; no retry charged"
 }
