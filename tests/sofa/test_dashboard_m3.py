@@ -349,7 +349,10 @@ class M3HtmlTests(unittest.TestCase):
         self.assertIn('/assets/chart.umd.min.js', html)
         self.assertIn('/assets/dashboard.js', html)
         self.assertIn('id="agent-panel"', html)
+        self.assertIn('id="agent-working"', html)
+        self.assertIn('id="agent-send"', html)
         self.assertIn('id="agent-reset"', html)
+        self.assertIn('Working on your prompt', html)
         self.assertIn('data-chart="spend-series"', html)
         self.assertIn('data-chart="provider-spend"', html)
         self.assertIn("Provider budget low", html)
@@ -361,6 +364,31 @@ class M3HtmlTests(unittest.TestCase):
         self.assertTrue(config["overlays"]["goalLines"])
         self.assertEqual(config["overlays"]["events"][0]["kind"], "alarm")
         self.assertIsNone(self._partial_json(html, "spend-series").get("overlays", {}).get("bad"))
+
+    def test_sidebar_includes_new_issue_card_below_assistant(self):
+        html = dashboard._html(_snapshot(), "status", csrf_token="tok").decode("utf-8")
+        self.assertEqual(html.count('id="new-issue-card"'), 1)
+        self.assertLess(html.index('id="agent-panel"'), html.index('id="new-issue-card"'))
+        self.assertLess(html.index("</aside>"), html.index('id="new-issue-card"'))
+        start = html.index('id="new-issue-card"')
+        section = html[start:html.index("</section>", start)]
+        self.assertIn('<form id="new-issue-form" class="new-issue-form" data-new-issue-form',
+                      section)
+        self.assertIn('method="post" action="/api/control"', section)
+        self.assertIn('name="action" value="create-issue"', section)
+        self.assertIn('name="token" value="tok"', section)
+        self.assertIn('name="title"', section)
+        self.assertIn('name="description"', section)
+        self.assertIn(">New issue</h2>", section)
+        self.assertIn(">Create issue</button>", section)
+        root = Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
+        css = (root / "dashboard.css").read_text(encoding="utf-8")
+        self.assertIn(".sidebar-column", css)
+        self.assertIn(".new-issue-form", css)
+        script = (root / "dashboard.js").read_text(encoding="utf-8")
+        for needle in ("initNewIssueForm", 'action: "create-issue"', "data-new-issue-form",
+                       "data-new-issue-status"):
+            self.assertIn(needle, script)
 
     def test_completed_settings_and_experiments_pages_render_m3_panels(self):
         snapshot = _snapshot()
@@ -435,6 +463,130 @@ class AgentTests(unittest.TestCase):
         self.assertNotIn("secret", context)
         self.assertNotIn("_private", context["filters"])
         self.assertNotIn("_internal", context["selected"])
+
+    def test_assistant_usage_is_recorded_in_the_ledger_provider_spend(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            ledger = Ledger.create(path, 10, 20)
+            try:
+                recorded = ledger.record_assistant_turn(
+                    "ses_dashboard", "openrouter", "deepseek/deepseek-v4.1-flash-1214",
+                    [{"receipt": "assistant:ses_dashboard:msg_1",
+                      "tokens": {"input": 1200, "output": 300}, "cost_usd": 0.0012}])
+                self.assertEqual(recorded, ["assistant:ses_dashboard:msg_1"])
+                again = ledger.record_assistant_turn(
+                    "ses_dashboard", "openrouter", "deepseek/deepseek-v4.1-flash-1214",
+                    [{"receipt": "assistant:ses_dashboard:msg_1",
+                      "tokens": {"input": 1200, "output": 300}, "cost_usd": 0.0012}])
+                self.assertEqual(again, [])
+            finally:
+                ledger.close()
+            data = report.ledger_dashboard(path)
+            row = next(row for row in data["providers"]
+                       if row["model"] == "deepseek/deepseek-v4.1-flash-1214")
+            self.assertEqual((row["provider"], row["requests"], row["tokens"]),
+                             ("openrouter", 1, 1500))
+            self.assertAlmostEqual(row["cost_usd"], 0.0012)
+
+    def test_opencode_runner_extracts_and_records_step_finish_usage(self):
+        raw = "\n".join([
+            json.dumps({"type": "text", "part": {"text": "hello"}}),
+            json.dumps({"type": "step_finish", "part": {
+                "type": "step-finish", "messageID": "msg_1", "reason": "stop",
+                "cost": 0.0012, "tokens": {"input": 1200, "output": 300}}}),
+        ])
+        usages = OpenCodeRunner._usage_events(raw, "ses_dashboard")
+        self.assertEqual(usages, [{"receipt": "assistant:ses_dashboard:msg_1",
+                                   "tokens": {"input": 1200, "output": 300},
+                                   "cost_usd": 0.0012}])
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            ledger = Ledger.create(path, 10, 20)
+            ledger.close()
+            runner = OpenCodeRunner("/repo", model="openrouter/deepseek/deepseek-v4.1-flash-1214",
+                                    ledger_path=path)
+            runner._route = {"provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash-1214",
+                             "upstream": "deepseek/deepseek-v4.1-flash-1214",
+                             "input_rate": 3.4e-08, "output_rate": 6e-07}
+            runner._record_usage(raw)
+            data = report.ledger_dashboard(path)
+            row = next(row for row in data["providers"]
+                       if row["model"] == "deepseek/deepseek-v4.1-flash-1214")
+            self.assertEqual((row["provider"], row["requests"], row["tokens"]),
+                             ("openrouter", 1, 1500))
+            self.assertAlmostEqual(row["cost_usd"], 0.0012)
+
+    def test_dashboard_agent_passes_its_ledger_path_to_the_default_runner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ledger.db"
+            agent = DashboardAgent(repo=tmp, ledger_path=path)
+            self.assertEqual(agent.runner.ledger_path, path)
+
+    def test_agent_accepts_long_prompt_and_refuses_over_the_utf8_byte_limit(self):
+        from sofa import dashboard_agent
+        self.assertGreaterEqual(dashboard_agent.MAX_TEXT, 64_000)
+        agent = DashboardAgent(runner=lambda prompt, context: "ok")
+        with self.assertRaisesRegex(ValueError, "message text is too long"):
+            agent.send("x" * (dashboard_agent.MAX_TEXT + 1))
+        with self.assertRaisesRegex(ValueError, "message text is too long"):
+            agent.send("é" * (dashboard_agent.MAX_TEXT // 2 + 1))
+        self.assertFalse(agent.state()["busy"])
+        self.assertTrue(agent.send("x" * 5000)["ok"])
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and agent.state()["busy"]:
+            time.sleep(0.01)
+        self.assertFalse(agent.state()["busy"])
+        agent.stop()
+
+    def test_agent_busy_status_is_emitted_and_second_prompt_is_refused(self):
+        entered = threading.Event()
+        release = threading.Event()
+
+        def runner(prompt, context):
+            entered.set()
+            release.wait(2)
+            return "done"
+
+        agent = DashboardAgent(runner=runner)
+        subscriber = agent.subscribe()
+        agent.send("first")
+        self.assertTrue(entered.wait(1))
+        events = []
+        while not subscriber.empty():
+            events.append(subscriber.get_nowait())
+        self.assertTrue(any(e["type"] == "status" and e["data"].get("busy") is True for e in events))
+        self.assertTrue(agent.state()["busy"])
+        with self.assertRaisesRegex(Refused, "already busy"):
+            agent.send("second")
+        release.set()
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline and agent.state()["busy"]:
+            time.sleep(0.01)
+        self.assertFalse(agent.state()["busy"])
+        agent.stop()
+
+    def test_agent_sidebar_has_working_indicator_and_busy_send_button(self):
+        html = dashboard._html(_snapshot(), "status", csrf_token="tok").decode("utf-8")
+        self.assertIn('id="agent-working"', html)
+        self.assertIn('role="status"', html)
+        self.assertIn('id="agent-send"', html)
+        root = Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
+        script = (root / "dashboard.js").read_text(encoding="utf-8")
+        css = (root / "dashboard.css").read_text(encoding="utf-8")
+        for needle in ("function setBusy", "sendButton.disabled = busy",
+                       'sendButton.setAttribute("aria-busy"', "working.hidden = !busy",
+                       'if (busy) return;', "state.busy", "data.busy",
+                       "agent-reset", "/api/agent/reset", "renderReset", 'kind === "reset"'):
+            self.assertIn(needle, script)
+        for needle in (".agent-working", ".agent-working .spinner", "@keyframes agent-spin",
+                       'button.agent-send[aria-busy="true"]::before'):
+            self.assertIn(needle, css)
+
+    def test_layout_fills_viewport_and_gives_assistant_more_width(self):
+        css = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
+               / "dashboard.css").read_text(encoding="utf-8")
+        self.assertNotIn("max-width: 1680px", css)
+        self.assertIn("grid-template-columns: minmax(0, 1fr) clamp(430px, 38vw, 820px);", css)
 
     def test_message_proposal_requires_confirmation_and_streams_events(self):
         control = FakeControl()
@@ -823,6 +975,9 @@ class FeedbackUiTests(unittest.TestCase):
         self.assertEqual(stopped.count('<div class="sub-card">'), 2)
         self.assertIn("<h3>Start / Stop</h3>", stopped)
         self.assertIn("<h3>Update</h3>", stopped)
+        self.assertIn("restarts this dashboard", stopped)
+        self.assertIn('name="action" value="restart-dashboard"', stopped)
+        self.assertIn("this dashboard stays running", stopped)
         self.assertIn('<span class="field-label">Reason <span class="muted">(optional)</span></span>'
                       ' <input name="reason">', stopped)
         self.assertNotIn("<h2>Update</h2>", stopped)
@@ -862,7 +1017,7 @@ class FeedbackUiTests(unittest.TestCase):
         try:
             port = server.server_address[1]
             origin = f"http://127.0.0.1:{port}"
-            for action in ("start", "stop", "update"):
+            for action in ("start", "stop", "update", "restart-dashboard"):
                 body = json.dumps({"action": action, "reason": "operator"}).encode()
                 status, _headers, payload = _request(
                     port, "POST", "/api/control", body=body,
@@ -872,6 +1027,40 @@ class FeedbackUiTests(unittest.TestCase):
             self.assertEqual([call[0] for call in controls.calls], ["start", "stop", "update"])
         finally:
             _stop_server(server, thread)
+
+    def test_successful_update_requests_dashboard_shutdown_for_reexec(self):
+        class Controls:
+            def update(self, reason):
+                return {"state": "running", "deployed_revision": "abc"}
+
+        server = dashboard.make_server(_snapshot(), None, control=Controls(), csrf_token="tok",
+                                       restart=lambda: None)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            port = server.server_address[1]
+            origin = f"http://127.0.0.1:{port}"
+            status, _headers, body = _request(
+                port, "POST", "/api/control",
+                body=json.dumps({"action": "update"}).encode(),
+                headers={"Content-Type": "application/json",
+                         "X-Sofa-Control-Token": "tok", "Origin": origin})
+            self.assertEqual(status, 200, body)
+            thread.join(timeout=3)
+            self.assertFalse(thread.is_alive())
+            self.assertTrue(server._restarting)
+        finally:
+            server.server_close()
+
+    def test_update_form_buttons_submit_distinct_actions(self):
+        html = dashboard._html(_snapshot(controller="controller running"), "status",
+                               csrf_token="tok").decode("utf-8")
+        start = html.index("<h3>Update</h3>")
+        section = html[start:html.index("</section>", start)]
+        self.assertIn('name="action" value="update"', section)
+        self.assertIn('name="action" value="restart-dashboard"', section)
+        self.assertEqual(section.count('name="action"'), 2)
+        self.assertNotIn('<input type="hidden" name="action"', section)
 
 
 class ControlUpdateTests(unittest.TestCase):
@@ -973,6 +1162,21 @@ class DashboardRuntimeTests(unittest.TestCase):
                     mock.patch("sys.stdout", io.StringIO()):
                 dashboard.serve({"project": "sofa"}, None, port=34567, state_path=state_file)
             self.assertFalse(state_file.exists())
+            events = []
+            class RestartingServer(FakeServer):
+                _restarting = True
+                def server_close(self):
+                    events.append("close")
+                    super().server_close()
+            def restart():
+                events.append("restart")
+            with mock.patch.object(dashboard, "_DashboardServer", return_value=RestartingServer()), \
+                    mock.patch("sofa.dashboard_runtime.record_start"), \
+                    mock.patch("sofa.dashboard_runtime.record_stop", side_effect=lambda *a: events.append("state")), \
+                    mock.patch("sys.stdout", io.StringIO()):
+                dashboard.serve({"project": "sofa"}, None, port=34567, state_path=state_file,
+                                restart=restart)
+            self.assertEqual(events, ["close", "state", "restart"])
 
 
 class FeedbackRoundTwoTests(unittest.TestCase):
@@ -1030,11 +1234,31 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                  "waiting_count": 0, "model": "deepseek/deepseek-v4.1-flash-1017",
                  "execution_order": 0}]
         html = dashboard._html(_snapshot(items=rows), "in-progress", csrf_token="tok").decode("utf-8")
-        self.assertIn("deepseek/deepseek-v4.1-flash-1017", html)
+        self.assertIn("deepseek/deepseek-v4.1-flash-1214", html)
+        self.assertNotIn("deepseek/deepseek-v4.1-flash-1017", html)
         self.assertIn("sort=model", html)
         self.assertNotIn("sort=status", html)
         self.assertNotIn("sort=queue", html)
         self.assertIn("Operator guidance &amp; retrospectives", html)
+
+    def test_in_progress_resolves_historical_model_aliases_to_upstream_models(self):
+        base = {"status": "in_progress", "type": "task", "priority": "2", "queue": "ready",
+                "waiting": False, "waiting_count": 0, "execution_order": 0}
+        rows = [
+            {**base, "id": "sofa-1", "title": "Classify", "step": "classify", "model": "strata"},
+            {**base, "id": "sofa-2", "title": "Review", "step": "review", "model": "z-ai/glm-5.3-flash"},
+            {**base, "id": "sofa-3", "title": "Implement", "step": "implement",
+             "model": "deepseek/deepseek-v4.1-flash-1017"},
+        ]
+        html = dashboard._html(_snapshot(items=rows), "in-progress", csrf_token="tok").decode("utf-8")
+        self.assertIn("subquadratic/subq-savant-1.5", html)
+        self.assertIn("deepseek/deepseek-v4.1-flash-1214", html)
+        for alias in ("<td>strata</td>", "z-ai/glm-5.3-flash", "deepseek/deepseek-v4.1-flash-1017"):
+            self.assertNotIn(alias, html)
+        self.assertIn('value="subquadratic/subq-savant-1.5"', html)
+        self.assertIn('value="deepseek/deepseek-v4.1-flash-1214"', html)
+        self.assertEqual(dashboard_m3.display_model("strata"), "subquadratic/subq-savant-1.5")
+        self.assertEqual(dashboard_m3.display_model("unknown/model"), "unknown/model")
 
     def test_completed_outcome_summary_and_closing_reason_filter_and_sort(self):
         issues = [
@@ -1236,7 +1460,8 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                                csrf_token="tok").decode("utf-8")
         self.assertIn("Model pools", html)
         self.assertIn("deepseek/deepseek-v4.1-flash-1214", html)
-        self.assertIn("deepseek/deepseek-v4.1-flash-1017", html)
+        self.assertIn("subquadratic/subq-savant-1.5", html)
+        self.assertNotIn("deepseek/deepseek-v4.1-flash-1017", html)
         self.assertIn("planner", pools)
         self.assertIn("planner / controller checks", html)
         self.assertNotIn("Project configuration", html)
@@ -1256,8 +1481,11 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             self.assertEqual(row["provider"], "openrouter")
         self.assertEqual(pools["assistant"]["display_model"], "deepseek/deepseek-v4.1-flash-1214")
         self.assertEqual(pools["implementation"]["display_model"],
-                         "deepseek/deepseek-v4.1-flash-1017")
-        self.assertEqual(pools["classification"]["display_model"], "qwen/qwen4-35b-a3b")
+                         "deepseek/deepseek-v4.1-flash-1214")
+        self.assertEqual(pools["classification"]["display_model"], "subquadratic/subq-savant-1.5")
+        self.assertEqual(pools["verification"]["display_model"], "subquadratic/subq-savant-1.5")
+        self.assertAlmostEqual(pools["verification"]["input_usd_per_million"], 0.05)
+        self.assertAlmostEqual(pools["verification"]["output_usd_per_million"], 0.25)
         provider_section = html[html.index("<h2>Provider spend</h2>"):]
         self.assertIn("$3.7500", provider_section)
         chart_select = html[html.index('data-chart-target="provider-spend"'):
@@ -1268,13 +1496,24 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertAlmostEqual(assistant["input_usd_per_million"], 0.034)
         self.assertAlmostEqual(assistant["output_usd_per_million"], 0.60)
         implementation = pools["implementation"]
-        self.assertAlmostEqual(implementation["input_usd_per_million"], 0.04)
-        self.assertAlmostEqual(implementation["output_usd_per_million"], 0.51)
+        self.assertAlmostEqual(implementation["input_usd_per_million"], 0.034)
+        self.assertAlmostEqual(implementation["output_usd_per_million"], 0.60)
         self.assertIn('class="card"><div class="card-head"><div><h2>Model pools</h2>', html)
+        self.assertIn('title="Maximum parallel requests based on provider limits">max Task</th>', html)
+        self.assertIn('title="Configured parallel tasks in Sofa">Task</th>', html)
+        self.assertIn("set-pool-parallel-tasks", html)
+        self.assertIn("data-pool-form", html)
+        self.assertEqual(html.count("data-pool-form"), 5)
+        assistant_row = html[html.index("<tr><td>assistant</td>"):]
+        assistant_row = assistant_row[:assistant_row.index("</tr>")]
+        self.assertNotIn("data-pool-form", assistant_row)
+        self.assertIn('class="pool-fixed"', assistant_row)
+        self.assertEqual(pools["assistant"]["max_parallel_requests"], 8)
+        self.assertEqual(pools["assistant"]["parallel_tasks"], 1)
+        self.assertFalse(pools["assistant"]["parallel_tasks_editable"])
+        self.assertTrue(pools["implementation"]["parallel_tasks_editable"])
         self.assertIn("$0.034", html)
         self.assertIn("$0.600", html)
-        self.assertIn("$0.040", html)
-        self.assertIn("$0.510", html)
         provider = dashboard.SnapshotProvider(lambda: _snapshot(), lambda: _snapshot(
             settings=snapshot_settings))
         server, thread = _start_server(provider)
@@ -1405,9 +1644,8 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("git remote", rendered)
         self.assertIn("https://codeberg.org/hscheidler/Sofa", rendered)
         self.assertIn("planner / controller checks", rendered)
-        self.assertIn("$0.040", rendered)
-        self.assertIn("$0.510", rendered)
         self.assertIn("$0.034", rendered)
+        self.assertIn("$0.600", rendered)
         self.assertIn("<td>Sofa ledger pool</td>", rendered)
         self.assertIn("current spend", rendered)
         self.assertIn("remaining budget", rendered)
@@ -1423,7 +1661,7 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn(".sub-card {\n  min-width: 0; display: flex;", css)
         self.assertIn(".chart-card { margin: 0;", css)
 
-    def test_provider_spend_rows_are_relabelled_to_billing_provider(self):
+    def test_provider_spend_relabels_billing_provider_and_keeps_historical_models_separate(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             ledger_metrics = {
@@ -1434,7 +1672,13 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                     {"provider": "strata", "model": "z-ai/glm-5.3-flash",
                      "requests": 2, "tokens": 8, "cost_usd": 0.5},
                     {"provider": "strata", "model": "strata",
-                     "requests": 1, "tokens": 4, "cost_usd": 0.25},
+                     "input_usd_per_token": 0, "output_usd_per_token": 0,
+                     "requests": 1, "tokens": 4, "cost_usd": 0.0},
+                    {"provider": "strata", "model": "strata",
+                     "input_usd_per_token": 2.4e-8, "output_usd_per_token": 1.44e-7,
+                     "requests": 2, "tokens": 6, "cost_usd": 0.25},
+                    {"provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash-1214",
+                     "requests": 4, "tokens": 12, "cost_usd": 2.0},
                 ],
                 "pool": {"soft_usd": 40.0, "hard_usd": 50.0, "paused": None, "period": 1},
                 "burn_per_day": 2.0, "error": "",
@@ -1444,16 +1688,28 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                 extras = dashboard_m3.build_extras(
                     issues=[], items=[], ledger_path="ledger.db", repo=repo,
                     project={"name": "sofa"}, logs=repo / ".sofa" / "logs",
-                    ledger_figures={"spend": 1.75, "done": 0, "failed": 0, "retries": 0})
+                    ledger_figures={"spend": 3.75, "done": 0, "failed": 0, "retries": 0})
         self.assertEqual({row["provider"] for row in extras["settings"]["providers"]},
-                         {"openrouter"})
+                         {"openrouter", "strata"})
         self.assertEqual({row["provider"] for row in extras["cost_by_provider"]},
-                         {"openrouter"})
-        models = {row["model"]: row for row in extras["settings"]["providers"]}
-        self.assertNotIn("strata", models)
-        self.assertIn("qwen/qwen4-35b-a3b", models)
-        self.assertAlmostEqual(models["qwen/qwen4-35b-a3b"]["cost_usd"], 0.25)
-        self.assertAlmostEqual(models["qwen/qwen4-35b-a3b"]["requests"], 1)
+                         {"openrouter", "strata"})
+        rows = {(row["provider"], row["model"]): row for row in extras["settings"]["providers"]}
+        self.assertNotIn(("openrouter", "strata"), rows)
+        for key in (("openrouter", "deepseek/deepseek-v4.1-flash-1017"),
+                    ("openrouter", "z-ai/glm-5.3-flash"),
+                    ("strata", "qwen4-35b-a3b-compact"),
+                    ("openrouter", "qwen/qwen4-35b-a3b"),
+                    ("openrouter", "deepseek/deepseek-v4.1-flash-1214")):
+            self.assertIn(key, rows)
+        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1017")]["cost_usd"], 1.0)
+        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1017")]["requests"], 3)
+        self.assertAlmostEqual(rows[("openrouter", "z-ai/glm-5.3-flash")]["cost_usd"], 0.5)
+        self.assertAlmostEqual(rows[("strata", "qwen4-35b-a3b-compact")]["cost_usd"], 0.0)
+        self.assertEqual(rows[("strata", "qwen4-35b-a3b-compact")]["requests"], 1)
+        self.assertAlmostEqual(rows[("openrouter", "qwen/qwen4-35b-a3b")]["cost_usd"], 0.25)
+        self.assertEqual(rows[("openrouter", "qwen/qwen4-35b-a3b")]["requests"], 2)
+        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1214")]["cost_usd"], 2.0)
+        self.assertEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1214")]["requests"], 4)
 
     def test_settings_budget_shows_unmetered_local_provider_and_model_names(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1461,8 +1717,8 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             settings = dashboard_m3._collect_settings(repo, {}, repo / "ledger.db", repo / "logs")
         self.assertEqual(settings["model_providers"].get("strata"), "local")
         pools = {row["pool"]: row for row in settings["model_pools"]}
-        self.assertEqual(pools["classification"]["display_model"], "qwen/qwen4-35b-a3b")
-        self.assertIn("qwen/qwen4-35b-a3b", pools["classification"]["members"])
+        self.assertEqual(pools["classification"]["display_model"], "subquadratic/subq-savant-1.5")
+        self.assertIn("subquadratic/subq-savant-1.5", pools["classification"]["members"])
         for row in pools.values():
             self.assertNotIn("strata", row["members"])
         base = _snapshot()
@@ -1475,7 +1731,7 @@ class FeedbackRoundTwoTests(unittest.TestCase):
             "forecast": {"burn_per_day": 2.0, "remaining_usd": 6.1, "runway_days": 3.0,
                          "source": "provider"},
         }
-        merged["providers"] = [{"provider": "openrouter", "model": "qwen/qwen4-35b-a3b",
+        merged["providers"] = [{"provider": "openrouter", "model": "subquadratic/subq-savant-1.5",
                                 "requests": 1, "tokens": 10, "cost_usd": 0.0}]
         rendered = dashboard._html(_snapshot(settings=merged), "settings",
                                    csrf_token="tok").decode("utf-8")
@@ -1492,7 +1748,26 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         pools_start = rendered.index("<h2>Model pools</h2>")
         pools_end = rendered.index("</section>", pools_start)
         self.assertNotIn("strata", rendered[pools_start:pools_end])
-        self.assertIn("qwen/qwen4-35b-a3b", rendered[pools_start:pools_end])
+        self.assertIn("subquadratic/subq-savant-1.5", rendered[pools_start:pools_end])
+
+    def test_settings_budget_shows_no_limit_instead_of_not_read_yet_after_a_read(self):
+        base = _snapshot()
+        merged = dict(base["settings"])
+        merged["model_providers"] = {"openrouter": "hosted"}
+        merged["budgets"] = {
+            "provider": {"provider": "openrouter", "limit_usd": None, "spend_usd": 12.34,
+                         "remaining_usd": None},
+            "pool": {"soft_usd": 80.0, "hard_usd": 80.0, "paused": None, "period": 1},
+            "forecast": {"burn_per_day": 0.0, "remaining_usd": None},
+        }
+        rendered = dashboard._html(_snapshot(settings=merged), "settings",
+                                   csrf_token="tok").decode("utf-8")
+        start = rendered.index("<tr><td>openrouter</td>")
+        row = rendered[start:rendered.index("</tr>", start)]
+        self.assertIn("no limit", row)
+        self.assertIn("unlimited", row)
+        self.assertIn("$12.34", row)
+        self.assertNotIn("not read yet", row)
 
     def test_chart_library_loading_recovers_without_reload_message(self):
         script = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "assets"
@@ -1534,6 +1809,10 @@ class BudgetEditTests(unittest.TestCase):
         self.assertIn("initBudgetEditors", script)
         self.assertIn('"set-budget"', script)
         self.assertIn("data-budget-form", script)
+        self.assertIn("initPoolEditors", script)
+        self.assertIn("set-pool-parallel-tasks", script)
+        self.assertIn("data-pool-form", script)
+        self.assertIn(".pool-editor", css)
 
     def test_ledger_pool_state_is_dash_when_idle_and_shows_pause_reason(self):
         html = dashboard._html(_snapshot(), "settings", csrf_token="tok").decode("utf-8")
@@ -1551,6 +1830,63 @@ class BudgetEditTests(unittest.TestCase):
         paused_row = re.search(r"<tr><td>Sofa ledger pool</td>.*?</tr>", paused, flags=re.S)
         self.assertIsNotNone(paused_row)
         self.assertIn("<td>budget-exhausted</td></tr>", paused_row.group(0))
+
+    def test_pool_parallel_tasks_defaults_overrides_and_persistence(self):
+        from sofa import pool_settings
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "operator.json"
+            path.write_text(json.dumps({"owner": "vscode", "soft_limit_usd": 5.0}), encoding="utf-8")
+            with mock.patch("sofa.pool_settings._private_file", return_value=path):
+                self.assertEqual(pool_settings.configured_tasks(root, "implementation", 8), 1)
+                result = pool_settings.set_parallel_tasks(root, "implementation", "4")
+                self.assertEqual(result, {"pool": "implementation", "parallel_tasks": 4})
+                self.assertEqual(pool_settings.configured_tasks(root, "implementation", 8), 4)
+                self.assertEqual(pool_settings.overrides(root), {"implementation": 4})
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["soft_limit_usd"], 5.0)
+                self.assertEqual(pool_settings.configured_tasks(root, "assistant", 8), 1)
+                with self.assertRaisesRegex(ValueError, "fixed at 1"):
+                    pool_settings.set_parallel_tasks(root, "assistant", 1)
+                for bad in (0, -1, "abc", True, 9):
+                    with self.subTest(bad=bad), self.assertRaises(ValueError):
+                        pool_settings.set_parallel_tasks(root, "implementation", bad)
+
+    def test_control_route_sets_pool_parallel_tasks_json_and_form(self):
+        from urllib.parse import urlencode
+
+        class Controls:
+            def __init__(self):
+                self.calls = []
+
+            def set_pool_parallel_tasks(self, pool, tasks, actor):
+                self.calls.append((pool, tasks, actor))
+                return {"pool": pool, "parallel_tasks": int(tasks)}
+
+        control = Controls()
+        server, thread = _start_server(_snapshot(), control=control, token="tok")
+        try:
+            port = server.server_address[1]
+            origin = f"http://127.0.0.1:{port}"
+            body = json.dumps({"action": "set-pool-parallel-tasks", "pool": "implementation",
+                               "parallel_tasks": 4}).encode()
+            status, _headers, payload = _request(
+                port, "POST", "/api/control", body=body,
+                headers={"Content-Type": "application/json",
+                         "X-Sofa-Control-Token": "tok", "Origin": origin})
+            self.assertEqual(status, 200, payload)
+            self.assertEqual(control.calls, [("implementation", 4, "operator")])
+            form = urlencode({"action": "set-pool-parallel-tasks", "pool": "verification",
+                              "parallel_tasks": "3", "token": "tok"})
+            status, headers, _body = _request(
+                port, "POST", "/api/control", body=form.encode(),
+                headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": origin,
+                         "Referer": f"{origin}/settings"})
+            self.assertEqual(status, 303)
+            self.assertEqual(headers.get("Location"), "/settings")
+            self.assertEqual(control.calls[-1], ("verification", "3", "operator"))
+        finally:
+            _stop_server(server, thread)
 
     def test_control_route_delegates_set_budget_json_and_form(self):
         from urllib.parse import urlencode

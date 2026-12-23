@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-zsifkncszz3uzviq",
-  "rev": 2,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-22T23:40:25Z",
-  "closed": null,
+  "updated": "2026-12-23T02:09:43Z",
+  "closed": {
+    "at": "2026-12-23T02:09:43Z",
+    "reason": "Duplicate of sofa-uib7r4mghn2goyix: Same test, same missing assertion, same fix.\nItem and sofa-uib7r4mghn2goyix both target tests/sofa/test_gateway_context.py:GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward.\nBoth note first blurb checks req-0/req-1; blurb2 checks only req-0/req-2; req-1 drop unguarded.\nSource confirms second assertions omit req-1.\nBoth propose adding req-1 assertion in blurb2.\nSame component gateway, same revision f80fa52c, same root gap.\nOne test edit resolves both.\nOther gateway candidates cover different problems: window accounting or harness factoring."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,9 +61,38 @@
         "command": "Add `self.assertIn('req-1', blurb2)` (and the existing `req-0`/`req-2` assertions); the test should go red if the second compaction drops an earlier round.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The repeated-compaction test does not verify that a round present in the first blurb survives the second compaction, so the stated carry-forward behavior is unguarded."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source (revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933). `tests/sofa/test_gateway_context.py:278` `GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward`: first compaction asserts `req-0` and `req-1` in `blurb[0][\"content\"]` (lines 294-295); second compaction asserts only `req-0` and `req-2` in `blurb2[0][\"content\"]` (lines 307-308). `req-1` is absent from second assertions, so a regression dropping `req-1` in `compact_research` passes. Measured `src/sofa/gateway.py:356` `compact_research`: executes `lines.extend(line for line in content.splitlines()[1:] if line)` for COMPACTED_HEADER messages, and ran the test's exact scenario directly: BLURB1 has req-0, req-1; BLURB2 has req-0, req-1, req-2. Ran `PYTHONPATH=/source/src python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward`: OK in 0.000s. Behavior is already correct; the requested change is purely extending test assertions, no production behavior change. Note: suggested assertion `self.assertIn('req-1', blurb2)` alone is sufficient for the named gap, but the test name promises all earlier rounds, and first blurb only has req-0/req-1, so req-0+req-1+req-2 covers every retained round. Not verified: whether the test suite has a lint/complexity cap limiting assertion count; not checked because no evidence of one and not needed for routing.",
+      "step_runs": [
+        "8cdde68666c746e692e3e4a063d1ad95",
+        "cddf8261a4df496ea1171af3592ddcc5"
+      ],
+      "last_step_run": "55c4a3c967b148409b1b6652020e7ce9",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same test, same missing assertion, same fix.\nItem and sofa-uib7r4mghn2goyix both target tests/sofa/test_gateway_context.py:GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward.\nBoth note first blurb checks req-0/req-1; blurb2 checks only req-0/req-2; req-1 drop unguarded.\nSource confirms second assertions omit req-1.\nBoth propose adding req-1 assertion in blurb2.\nSame component gateway, same revision f80fa52c, same root gap.\nOne test edit resolves both.\nOther gateway candidates cover different problems: window accounting or harness factoring.",
+        "compared": [
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-be2m4wljfxzlndhq",
+          "sofa-c2syapaalam3r53s",
+          "sofa-fwv7og3fcmuuny77",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-kzksekcfe5jggcd5",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-sratxb3h6zzotvgg",
+          "sofa-uib7r4mghn2goyix",
+          "sofa-ydc6ulw4jtmjfwjq",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zt7gx7eh5netspyp"
+        ]
+      },
+      "duplicate_of": "sofa-uib7r4mghn2goyix"
     }
   },
-  "master_sha256": "ccfeca05fa1cb8f3df424412bdeebfd3d98d5b3e9f9f760b4ef834f51d1cb847",
+  "master_sha256": "0f4b06f89112a11a7b71f580e00ee5dcaa5c6fd44149831f9136de68e2dce2cc",
   "notes": "Re-observed by quality daily review (review-test-evidence) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_context.py:GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward\nObserved: No assertion verifies that `req-1` survives the second compaction; the test can pass while losing an earlier round.\nExpected: After the second compaction, assert all previously carried rounds that should survive are present in `blurb2`, including `req-1`.\nEvidence: The first compaction asserts `req-0` and `req-1` in the blurb. The second compaction asserts only `req-0` and `req-2` in `blurb2`, although the stated purpose is carrying earlier rounds forward and `req-1` was present in the first blurb.\nSuggested change: Add the missing `req-1` assertion to `blurb2` and, if practical, assert the full expected set of carried round ids in order.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Modify the compaction output in the test fixture to drop `req-1` on the second compaction; the test currently stays green. Add `self.assertIn(\"req-1\", blurb2)` or equivalent.\nAffected paths: tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe test's stated purpose is carrying earlier rounds forward, but after the second compaction it only asserts req-0 and req-2; req-1, which was present after the first compaction, is never checked. A regression that drops req-1 on the second compaction passes.\nFinding key: gateway-compaction-missing-req1-assertion"
 }

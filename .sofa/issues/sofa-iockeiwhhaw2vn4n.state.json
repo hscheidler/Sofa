@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-iockeiwhhaw2vn4n",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:49:57Z",
+  "updated": "2026-12-23T05:38:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +21,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "6def9d10fda72092fd058d57f8bb1dfbd623cbd42c0d65dd4b6d914761e01588"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +60,15 @@
         "command": "Test _completion raising after ledger.begin_request/settlement and assert the bridge's propagated error or HTTP body states that the request was booked/charged; run the bridge tests under tests.sofa.test_gateway_context or a new tests/sofa/test_gateway_bridge.py.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Per-request lifecycle state is a bare dict shared across bridge(), Handler.do_POST and _completion, and the failure channel is state['error']. do_POST captures an exception into state['error'] and answers with a 400 fallback, while _completion may set state['charged'] = True; the bridge context manager then re-raises state['error'] after the server thread joins without cross-checking the charged/booking flags. A failure after a booking or charge is therefore reported the same as one before it, and a client-visible 400 can hide that the ledger already holds or settled a request. Nothing constrains which scope writes which key."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item asks whether a failure after booking/charge is distinguishable from a pre-charge refusal. Own inspection of /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (src/sofa/gateway.py) confirms the reported mechanism: bridge() line 713 creates `state = {\"used\": False, \"charged\": False, \"error\": None}`; _completion() sets `state[\"charged\"] = True` immediately after `ledger.settle(request, receipt, actual, tin, tout)` (gateway.py:647-649); Handler.do_POST sets `state[\"used\"] = True` (gateway.py:747), catches every exception into `state[\"error\"] = exc` and emits a bare `self.send_error(400, \"turn refused\")` whenever `not self.response_started` (gateway.py:809-815), never consulting `state[\"charged\"]`; bridge's finally only does `if state[\"error\"] is not None: raise state[\"error\"]` (gateway.py:831-832), re-raising an exception carrying no charge or phase context. Handler.response_started is an instance attribute set in do_POST (gateway.py:738) and start_response (gateway.py:730), not declared on the class/init, matching the item's note. Existing consumers depend on the dict shape: src/sofa/runner.py:1111 and src/sofa/delivery.py:648 read `turn[\"charged\"]`; tests/sofa/test_runner.py (test_invalid_classification_is_metered_even_if_schema_ignored, test_local_bridge_preserves_harness_length_and_meters_actual_reply) unpack `(url, turn)` and assert `turn[\"charged\"]`, and test_disconnect_does_not_retry_writes_or_mask_provider_reset asserts the bridge re-raises the original exception object and logs `bridge.error`. Existing bridge tests (tests/sofa/test_runner.py:1780-2065) cover charged success and pre-settlement failures but no case where _completion fails after settle; tests/sofa/test_gateway_context.py only exercises _completion with a plain `{}` state and no bridge/Handler path, so the gap the item's sensor names is real. This is an observed-behavior defect in error reporting (partial charge hidden behind an indistinguishable 400/exception), not merely internal restructuring; the suggested RequestState is one possible fix but the required behavior is charge context on propagation and reconciled 400 selection. Remains unknown: exact HTTP/exception shape expected by the client beyond the item's wording, and whether changing the exception type breaks the existing `assertIs` identity contract in test_disconnect_does_not_retry_writes_or_mask_provider_reset (tests were read, not run).",
+      "step_runs": [
+        "b95fa62b3eea40bf8c236e9e54511d8d"
+      ],
+      "last_step_run": "22f39275dac64c05a716df2c21e8d98f",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7522d3be5cb9b9ce729996b66be1155f6e80eecae5de4ecc96aa96a5b93f35e5"

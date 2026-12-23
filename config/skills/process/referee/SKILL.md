@@ -29,7 +29,9 @@ code by path, symbol or quoted content, and judge whether the task's own evidenc
      attempt did not follow). The runner grants one focused extra correction round.
    - `park`: stop automation and leave the task for the operator only for a genuine product/scope preference,
      unavailable permission, or decision no evidence in the repository can settle. Do not park a task merely
-     because the failing guard, test fixture, or command is outside the task's original touchpoints.
+     because the failing guard, test fixture, or command is outside the task's original touchpoints. Never park
+     to ask the operator to read code, run a command, check test coverage, or choose an internal design or cost
+     variant: answer that yourself from the supplied evidence and return `allow_exception` or `retry`.
 
 3. Return `root_cause` as a concise diagnosis with the evidence you saw, `allowed_paths` as an array of
    repo-relative files/directories/globs (empty unless granting an exception), and `instruction` as one

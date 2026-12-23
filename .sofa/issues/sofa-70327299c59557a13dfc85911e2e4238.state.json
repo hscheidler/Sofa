@@ -1,22 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-70327299c59557a13dfc85911e2e4238",
-  "rev": 8,
+  "rev": 15,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "bc9ee7f12fa9d45e90ea04c1",
-    "expires": 1797989507.1285982
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-70327299c59557a13dfc85911e2e4238",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T00:32:46Z",
+  "updated": "2026-12-23T03:38:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +22,7 @@
       "base": "d1e9e79a3c27f1d13028b9814cb57f9296c9e1b3",
       "work_class": "operations",
       "assessment": {
-        "basis": "gateway_admin.py:74-88 refuses changed config under a running gateway with a cause-free message; gateway_admin.py:163-165 status exposes endpoint/state/models only; report notes catalog edit inert until down/up.",
+        "basis": "src/sofa/gateway_admin.py:write_config raises Refused('gateway config changed at {path}; stop the gateway or pass --force') with no catalog source and no restart command. src/sofa/gateway_admin.py:status returns only endpoint/state/models; never compares on-disk materialized config to build_config(binding). up() computes changed = write_config(...) but returns no drift prior to start. src/sofa/project.py:gateway_command prints status JSON verbatim. Runner observation: no check that materialized gateway config matches installed catalog; no diagnostic says running proxy holds old cap until 'sofa gateway down && sofa gateway up'. Likelihood regular (every catalog edit under running gateway). Impact indirect: diagnostic only, no request-path harm. Severity minor: missing/wrong diagnostic message with local blast radius. Risk medium not low: status/up JSON output gains new keys (additive contract), local rollback. Cost s: two touchpoints in src/sofa/gateway_admin.py plus test extension in tests/sofa/test_gateway_admin.py; no API signature change. Priority normal: operations class default, real operator diagnostic value, low effort, low risk; not high because no primary workflow is blocked by this diagnostic alone. Disposition assessed, not not-worth-it: one YAML build plus string compare; expected diagnostic benefit above the measured median overhead floor (median_cost_usd 0.04364). performance_only false, measurement null: change adds a diagnostic, not a speedup. Rejected alternative: not-worth-it due to small runtime impact; rejected because the failure it surfaces (silent stale catalog under running gateway) is repeated and the implementation is small.",
         "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
@@ -37,11 +33,12 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Drop the drift field and the extended message; status and up return their previous shape.",
+        "rollback": "Remove the added drift/next-action field and extended refusal text in src/sofa/gateway_admin.py; status() and up() return the prior JSON shape. No persisted data or migration changed.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Operator sees a stale-cap gateway and the exact restart command before routing fails."
+        "value": "Operator sees a stale-cap gateway plus exact restart command before routing fails.",
+        "measurement": "Runner observation, gateway_admin diagnostic gap: no check that materialized gateway config matches installed catalog; no diagnostic says running proxy holds old cap until 'sofa gateway down && sofa gateway up'."
       },
       "pool": "chufu",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
@@ -59,6 +56,27 @@
           "expected": "config_changed=False and no restart action, so a clean gateway is not permanently flagged.",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+          "check": "Test feeds the validator a catalog whose deepseek block has input 5.0e-8 / max_price.prompt 0.05 and glm block with strict headroom; assert the only refusal names the deepseek alias and 0.05 vs 5.0e-8.",
+          "expected": "Validator raises ValueError naming deepseek/deepseek-v4.1-flash-1017, cap 0.05, rate-derived 0.05; glm block accepted; message carries both numbers for the reporter.",
+          "id": "65de0cdf-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+          "check": "Test feeds a block whose max_price equals its declared list_price_per_million and asserts refusal naming alias, list price and cap.",
+          "expected": "ValueError names the alias and both prices; a block with cap strictly above list price passes.",
+          "id": "65de0cdf-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+          "check": "Test loads the installed config/gateway/strata.yaml through the validator after the deepseek block is repaired in the same change.",
+          "expected": "Shipped catalog passes; no comment-only list price remains for any openrouter block.",
+          "id": "65de0cdf-c3",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -67,8 +85,14 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/gateway_admin.py",
+        "src/sofa/project_config.py",
+        "config/gateway/strata.yaml",
+        "tests/sofa/test_gateway_admin.py",
+        "tests/sofa/test_gateway_catalog_invariants.py"
+      ],
+      "next_step": "define-done",
       "released_by": "534391594b284813b18607cd8c0c8ae2",
       "approval_required": false,
       "source": {
@@ -190,11 +214,73 @@
         ]
       },
       "step_runs": [
-        "0c07dba54d494c3a9335137ab00a8f5f"
+        "0c07dba54d494c3a9335137ab00a8f5f",
+        "aea1b9e50cf1431f83ae99585ca1ba5d",
+        "789159e06e9e41d5a3b94af30d40b486"
       ],
-      "last_step_run": "f751916864dc46bc87c44b4cd77a7729"
+      "last_step_run": "05219af9cc0c49bab1d08b05fed6b559",
+      "grouped_tasks": [
+        {
+          "id": "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "title": "Enforce the cap-above-rate headroom invariant across every gateway catalog block",
+          "description": "Quote of gap 2: \"guard test pins values per block, no shared invariant walking all strata blocks; zero-headroom blocks outside pin list pass silently (planner route missed while verifier fixed)\". Same task also covers gap 1: \"strata.yaml deepseek block carries no machine-readable list price field; cap-above-list-price half of invariant untestable from repo output alone\". Add one catalog-validation function in src/sofa/project_config.py (beside gateway_rows/openrouter_rates, :66-79) that walks every `openrouter/` block and refuses when max_price.prompt <= input_cost_per_token*1e6 or max_price.completion <= output_cost_per_token*1e6, naming alias and both numbers. Add a numeric `list_price_per_million` field to each openrouter block in config/gateway/strata.yaml (deepseek :35-37, glm :48-55) and refuse when max_price <= list price, so the list-price half stops living in a comment. Wire the check where catalog rows are already read (openrouter_rates, classifier_deployments, gateway_admin.build_config). Do NOT fix the deepseek values here; the defect fix chooses raise-vs-document. Cost: one extra dict read per catalog load, config-load only, off the inference hot path.",
+          "parent": "sofa-ve5ec4ibu23xegn4",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+              "check": "Test feeds the validator a catalog whose deepseek block has input 5.0e-8 / max_price.prompt 0.05 and glm block with strict headroom; assert the only refusal names the deepseek alias and 0.05 vs 5.0e-8.",
+              "expected": "Validator raises ValueError naming deepseek/deepseek-v4.1-flash-1017, cap 0.05, rate-derived 0.05; glm block accepted; message carries both numbers for the reporter.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+              "check": "Test feeds a block whose max_price equals its declared list_price_per_million and asserts refusal naming alias, list price and cap.",
+              "expected": "ValueError names the alias and both prices; a block with cap strictly above list price passes.",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+              "check": "Test loads the installed config/gateway/strata.yaml through the validator after the deepseek block is repaired in the same change.",
+              "expected": "Shipped catalog passes; no comment-only list price remains for any openrouter block.",
+              "id": "c3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "config/gateway/strata.yaml:28-29 rates 5.0e-8/3.0e-7 vs :37 max_price 0.05/0.30, equal both sides. :35-36 list price only in a comment. src/sofa/project_config.py:72-79 reads the same catalog, no invariant. tests/sofa/test_gateway_price_headroom.py absent at revision 0b0c935. Guard test cited by report not runnable here.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "always",
+            "measurement": "git grep 'max_price' config src tests at HEAD 0b0c935 (no invariant present)",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the validator call site and the two new fields; catalog reverts to current comment-only state.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next zero-headroom route is refused at catalog load instead of becoming canonical via a pin; list-price half becomes machine-checkable."
+          },
+          "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared component: src/sofa/gateway_admin.py. Current task changes status() and write_config() refusal text. Candidate sofa-17fdb17bc0b04f167da5d86665de0cdf adds catalog validation in src/sofa/project_config.py and wires it into gateway_admin.build_config() in the same file. Both read config/gateway/strata.yaml and build_config() output. One gateway_admin implementation can expose drift and validate catalog together. Other candidates touch unrelated components (controller, research, planning, checks).",
+        "members": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf"
+        ],
+        "run": "e4f33a5261574143bf5391addad9faa9"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Write a materialized litellm.yaml from build_config, then change the catalog's glm max_price and call gateway_admin.status(binding) with the gateway stopped. -> status reports config_changed=True, names config/gateway/strata.yaml as the source and includes 'sofa gateway down && sofa gateway up' as the action.\nWith equal catalog and materialized config, call status() again. -> config_changed=False and no restart action, so a clean gateway is not permanently flagged.",
-  "master_sha256": "d5f7a3e66b98d0efa1e6d3ff0613b426ff840a7589d5a6292d98fe224c5cfbae"
+  "master_sha256": "1595a9253c30a2c064878c72893812a2a3ac6310cbd80aab52f350ec2a8886ad"
 }

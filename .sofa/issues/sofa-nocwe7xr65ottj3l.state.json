@@ -1,15 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-nocwe7xr65ottj3l",
-  "rev": 2,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-22T23:43:33Z",
+  "updated": "2026-12-23T03:28:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +59,100 @@
         "command": "Existing python -m unittest discover -s tests/sofa -p 'test_gateway_admin.py'; add import-boundary tests that catalog rendering does not import subprocess and process lifecycle does not import build_config.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "gateway_admin renders LiteLLM config, persists secrets/bindings, spawns and kills processes, and probes HTTP from one module. Catalog schema changes, config rendering changes, binding format changes, and process lifecycle changes all edit the same file. The upstream join key is synthesized in three row views and then stripped in the renderer, showing the coupling concretely."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected src/sofa/gateway_admin.py (320 lines) at the item revision. Confirmed one module mixes all three drivers: catalog/config rendering symbols installed_catalog, upstream_of, route_string, named_routes, with_upstream, endpoint_parts, build_config, config_text, write_config; binding/env persistence read_env_file, binding_path, load_binding, save_binding; process/probe auth_headers, probe, status, _pid_path, up, down, resolve_litellm. Imports combine subprocess (line 16), urllib.parse.urlsplit (line 20), yaml, and file/persistence helpers (from .gateway import local_json; .profile INSTALLED, ROOT, load_yaml; .project_config SHARED, local_file). Coupling is concrete and verified: installed_catalog sets 'upstream' via setdefault on row, litellm_params and model_info (lines 68-74) on top of with_upstream (lines 123-136); build_config strips it with pop from params, row and model_info (lines 158-164). This is internal structure only: the rendered config output and all public behavior must stay identical. No behaviour change is requested and no defect is observed, so the class is refactoring, not defect or enhancement. tests/sofa/test_gateway_admin.py exists (186 lines) as the existing sensor; import-boundary tests mentioned in the item are not yet present. No genuine scope question: the module split and the single-resolution upstream key are stated internal design choices resolvable from source. Full test suite not run here; reading source is not running it.",
+      "step_runs": [
+        "97e9a82e141949f0b43316f9fab121ff",
+        "e8925c982e7449d38122c7775fa8a991",
+        "954ff892acf24e37a6361ba6023aa582"
+      ],
+      "last_step_run": "b84a90439a874b5dbfc2ed4be4fc45ee",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. Item asks module split for gateway_admin change drivers: catalog/config, binding, process/probe. Closest sofa-txkiql4ft5ygkfox covers canonical upstream accessor only; no extraction or lifecycle separation. sofa-f64qimu4zxhhsh6m covers typed Binding only; no module split. sofa-cxfboigl2je6facg covers installed_catalog caching only. sofa-fs7qpeyakk7all3t splits gateway.py, a different module. Remaining candidates cover atomic writes, permissions, validation, drift, catalog fixture state, or malformed-row error. Source confirms single module mixing subprocess, binding I/O, catalog rendering, and probe/status; tests/sofa/test_gateway_admin.py covers these behaviors, not import boundaries. Search ran three dedupe queries, each returning 8 matches; supplied candidate set contained 11 items.",
+        "compared": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-be02de774e1eb8c563663c1b73808af0",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-cxfboigl2je6facg",
+          "sofa-ewdsjxpnoiqhwpvy",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-iuzf7yb4simsfhaw",
+          "sofa-jd6sqlovjgw5tott",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-peainksblysky62d",
+          "sofa-teimlxxqj3wppanf",
+          "sofa-txkiql4ft5ygkfox",
+          "sofa-v4okefxhfilyraqp",
+          "sofa-x3rjoij2qfwkhj3z"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway_admin.py:module",
+          "sensor": "Existing python -m unittest discover -s tests/sofa -p 'test_gateway_admin.py'; add import-boundary tests that catalog rendering does not import subprocess and process lifecycle does not import build_config.",
+          "expected": "Separate modules for catalog/config rendering, binding/env persistence, and process/probe lifecycle, each with one change driver and no knowledge of the other's internal row shapes.",
+          "observed": "A change to the catalog join contract, binding format, or process lifecycle all land in gateway_admin; the same join key is created in three views and removed in three views.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "gateway_admin renders LiteLLM config, persists secrets/bindings, spawns and kills processes, and probes HTTP from one module. Catalog schema changes, config rendering changes, binding format changes, and process lifecycle changes all edit the same file. The upstream join key is synthesized in three row views and then stripped in the renderer, showing the coupling concretely."
+        }
+      },
+      "assessment": {
+        "basis": "gateway_admin is a single 320-line module with four external caller modules and no tests for its process/probe half.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the split commit restores the single module; no on-disk format or caller API changes, re-run test_gateway_admin and concurrency parity tests.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "indirect development value: one 320-line module mixes three change drivers and a multi-view join key; real maintenance and comprehension value, no customer-visible behaviour change."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Separate modules for catalog/config rendering, binding/env persistence, and process/probe lifecycle, each with one change driver and no knowledge of the other's internal row shapes.\",\"location\":\"src/sofa/gateway_admin.py:module\",\"observed\":\"A change to the catalog join contract, binding format, or process lifecycle all land in gateway_admin; the same join key is created in three views and removed in three views.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"gateway_admin renders LiteLLM config, persists secrets/bindings, spawns and kills processes, and probes HTTP from one module. Catalog schema changes, config rendering changes, binding format changes, and process lifecycle changes all edit the same file. The upstream join key is synthesized in three row views and then stripped in the renderer, showing the coupling concretely.\",\"sensor\":\"Existing python -m unittest discover -s tests/sofa -p 'test_gateway_admin.py'; add import-boundary tests that catalog rendering does not import subprocess and process lifecycle does not import build_config.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Existing python -m unittest discover -s tests/sofa -p 'test_gateway_admin.py'; add import-boundary tests that catalog rendering does not import subprocess and process lifecycle does not import build_config.",
+          "expected": "Separate modules for catalog/config rendering, binding/env persistence, and process/probe lifecycle, each with one change driver and no knowledge of the other's internal row shapes. (observed: A change to the catalog join contract, binding format, or process lifecycle all land in gateway_admin; the same join key is created in three views and removed in three views.)",
+          "artifact": "Existing"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Split gateway_admin into catalog/config, binding/state, and process/probe modules",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway_admin.py:module\nObserved: A change to the catalog join contract, binding format, or process lifecycle all land in gateway_admin; the same join key is created in three views and removed in three views.\nExpected: Separate modules for catalog/config rendering, binding/env persistence, and process/probe lifecycle, each with one change driver and no knowledge of the other's internal row shapes.\nEvidence: The module combines installed_catalog/upstream_of/route_string/named_routes/with_upstream/build_config/config_text/write_config, read_env_file/load_binding/save_binding, up/down/resolve_litellm, and probe/status. installed_catalog sets 'upstream' on row, litellm_params, and model_info; build_config pops it from params, row, and model_info. down uses os.kill(pid, 15), and probe/up embed timing defaults.\nSuggested change: Extract gateway_catalog/gateway_config, gateway_binding, and gateway_process modules; resolve the upstream join key once at the parity boundary instead of setting and popping it across three views.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Existing python -m unittest discover -s tests/sofa -p 'test_gateway_admin.py'; add import-boundary tests that catalog rendering does not import subprocess and process lifecycle does not import build_config.\nAffected paths: src/sofa/gateway_admin.py, tests/sofa/test_gateway_admin.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ngateway_admin renders LiteLLM config, persists secrets/bindings, spawns and kills processes, and probes HTTP from one module. Catalog schema changes, config rendering changes, binding format changes, and process lifecycle changes all edit the same file. The upstream join key is synthesized in three row views and then stripped in the renderer, showing the coupling concretely.\nFinding key: gateway-admin-module-split\n\nPinned intake evidence: {\"expected\":\"Separate modules for catalog/config rendering, binding/env persistence, and process/probe lifecycle, each with one change driver and no knowledge of the other's internal row shapes.\",\"location\":\"src/sofa/gateway_admin.py:module\",\"observed\":\"A change to the catalog join contract, binding format, or process lifecycle all land in gateway_admin; the same join key is created in three views and removed in three views.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"gateway_admin renders LiteLLM config, persists secrets/bindings, spawns and kills processes, and probes HTTP from one module. Catalog schema changes, config rendering changes, binding format changes, and process lifecycle changes all edit the same file. The upstream join key is synthesized in three row views and then stripped in the renderer, showing the coupling concretely.\",\"sensor\":\"Existing python -m unittest discover -s tests/sofa -p 'test_gateway_admin.py'; add import-boundary tests that catalog rendering does not import subprocess and process lifecycle does not import build_config.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/gateway_admin.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-ed485678f605692629dea7e169d4006d"
+      ]
     }
   },
   "master_sha256": "63b61187f47e8a6d0c299939b24f66b0c3cfde5b2d484fd881ed91342ba15886",
