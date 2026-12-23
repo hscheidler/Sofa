@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-b513c676721e5528a09fed25710e530d",
-  "rev": 73,
+  "rev": 85,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "793cc6a7be50511e528434f1",
-    "expires": 1798040247.0386972
+    "token": "500e79381a4636ec593321af",
+    "expires": 1798041984.9014683
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-b513c676721e5528a09fed25710e530d",
     "sofa:deferred:implement.implement:1",
-    "sofa:q-pull-request",
-    "sofa:next-merge-conflict"
+    "sofa:deferred:validate-and-merge.adversarial-review:1",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T14:37:36Z",
+  "updated": "2026-12-23T15:06:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +66,7 @@
         "src/sofa/delivery.py",
         "tests/sofa/test_delivery_records.py"
       ],
-      "next_step": "merge-conflict",
+      "next_step": "check-build",
       "released_by": "7b20f6f60536404590942d3c57866671",
       "approval_required": false,
       "impl": {
@@ -3056,16 +3057,10 @@
           }
         },
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "c1",
-              "path": "src/sofa/delivery.py",
-              "excerpt": "need(ready and verified,"
-            },
-            {
-              "id": "c1",
-              "path": "src/sofa/delivery.py",
-              "excerpt": "return VerificationOutcome(passed, \"\" if passed else \" | \".join(_criterion_failure_parts(output, records)))"
+              "evidence": "src/sofa/delivery.py:Delivery.accept computes ready (verification.head==head and records.head==head) before check_verification, then need(ready and verified, \"missing independent verification, protected sensor or LGTM on this candidate\" + (\": \" + why if why else \"\")) with why=verified.reason from VerificationOutcome; check_verification returns VerificationOutcome naming criterion id and record exit via _criterion_failure_parts. Guard test_contradicted_pass_refusal_names_criterion_and_exit at head."
             }
           ]
         },
@@ -3244,9 +3239,9 @@
             "review-error-handling"
           ],
           "reviewers": 2,
-          "rationale": "Actual change is a local internal behavior fix in one component: Delivery.accept now routes the existing check_verification result into a cause-carrying refusal message and adds one regression test. No public API, wire format, persistent format, migration, security surface or irreversible effect changes. Reversibility is ready: revert the patch. Classified medium is preserved because the change alters operator-visible failure reporting and has existing test protection plus a new test.",
-          "evidence": "Inspected supplied diff: src/sofa/delivery.py Delivery.accept adds `verified = check_verification(...)`, `why = criterion_failures(...)`, and appends `: ` + why to the existing missing-evidence need message unless verified or `why == \"no criterion verdict\"`. tests/sofa/test_delivery_records.py adds `test_contradicted_pass_refusal_names_criterion_and_exit`, asserting message contains `c8`, `pass contradicted by its executed record`, and `exit 1`. Assessment identifies only src/sofa/delivery.py and tests/sofa/test_delivery_records.py as touchpoints; existing tests pin current gate behavior. No public contract, storage, concurrency or security change appears in the diff.",
-          "head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110"
+          "rationale": "Actual risk matches classified medium. Change stays in one component: delivery verification gate plus tests. No wire format, migration, or persistent format change. Internal return shape carries cause while preserving truthiness. Rollback is reverting patch. Tests added around refusal cause. Medium perspective set is sufficient: behavior, test evidence, error handling.",
+          "evidence": "Inspected supplied diff: src/sofa/delivery.py adds VerificationOutcome, _criterion_failure_parts, changes check_verification, Delivery.accept, Delivery._advance. Inspected tests: tests/sofa/test_delivery_accept_refusal_cause.py and tests/sofa/test_delivery_records.py. Inspected assessment: change_risk medium, impact wrong-result, severity major, cost_band m. Assessment names src/sofa/implement.py caller using truthiness. No public wire-format or persistent-format change shown. No runtime commands run in this audit.",
+          "head": "be79040f91515d48c3dc8fe1345ee360fa0bb76a"
         },
         "criterion_staleness": {
           "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-b513c676721e5528a09fed25710e530d",
@@ -3255,7 +3250,7 @@
           "skipped": []
         },
         "adversarial_review": {
-          "head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
+          "head": "be79040f91515d48c3dc8fe1345ee360fa0bb76a",
           "base": "949879c6fe487eb88d08118716b15f2e7e486cf0",
           "decision": "polish",
           "reviewers": [
@@ -3272,40 +3267,46 @@
             "check-verification-bare-boolean": {
               "attribution": "introduced",
               "location": "src/sofa/delivery.py: Delivery.accept (`verified`/`why` computation) and unchanged `check_verification`",
-              "scenario": "A stored verification is evaluated during Delivery.accept. `check_verification` still returns only a boolean, while accept independently calls `criterion_failures` to reconstruct the displayed reason. Another caller of `check_verification` therefore still receives no cause, and the two scans are not fed identical inputs: `check_verification` receives `criteria(m[\"done_criteria\"])`, while `criterion_failures` receives only `d[\"verification\"]` and the records.",
-              "expected": "Per c1, `check_verification` should return or raise one cause-carrying result naming the criterion and record exit, so every call site reports the same correct reason and accept's refusal distinguishes missing evidence from a contradicted run.",
-              "observed": "Accept's refusal now names the contradiction and exit, but `check_verification` remains a bare boolean and accept duplicates the classification through `criterion_failures`. The two computations are not guaranteed to select the same criterion if the stored verification carries stale or non-required rows.",
-              "evidence": "Diff in src/sofa/delivery.py adds `verified = check_verification(...)`, `why = criterion_failures(...)`, and the suffix building; no change is made to `check_verification`. The guard test `AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit` passes, and the runner reports its differential guard proof as passed. The c1 expected text explicitly names the single cause-carrying `check_verification` result as the target.",
+              "scenario": "A stored verification is evaluated during Delivery.accept. check_verification still returns only a boolean, while accept independently calls criterion_failures to reconstruct the displayed reason.",
+              "expected": "Per c1, check_verification should return or raise one cause-carrying result naming the criterion and record exit, so every call site reports the same correct reason and accept's refusal distinguishes missing evidence from a contradicted run.",
+              "observed": "In head, check_verification returns `VerificationOutcome(passed, reason)` built from `_criterion_failure_parts`; Delivery.accept reads `verified.reason` and Delivery._advance reads `gate.reason`, with `criterion_failures` only as a fallback. The accept-local second classification and the `\"no criterion verdict\"` sentinel check are gone. The c1 guard and differential proof confirm the contradicted run now names c8 and exit 1.",
+              "evidence": "src/sofa/delivery.py:VerificationOutcome, _criterion_failure_parts, check_verification, Delivery.accept, Delivery._advance; guard proof tests.sofa.test_delivery_accept_refusal_cause.AcceptRefusalCause.test_accept_refusal_distinguishes_contradicted_run_from_missing_evidence passed differentially at head and failed at base 949879c6fe487eb88d08118716b15f2e7e486cf0; runner unit-tests 2668/2668 exit 0.",
               "impact": "degraded",
               "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
+              "evidence-strength": "confirmed-by-check",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Make `check_verification` return or raise a cause-carrying refusal containing the criterion id and executed-record exit, use that result in Delivery.accept and _advance, and remove the accept-local second classification and the `\"no criterion verdict\"` string sentinel check.",
+              "fix": "No further fix required: check_verification is now cause-carrying and both Delivery.accept and Delivery._advance consume its reason.",
               "cause": "check-verification-bare-boolean",
-              "signature": "86f9179fdc92f388242b97f6ed610b81ab9fe056c1ee079ea80f5dfe55e074e9"
+              "signature": "86f9179fdc92f388242b97f6ed610b81ab9fe056c1ee079ea80f5dfe55e074e9",
+              "reviewed_responses": [
+                "check-verification-bare-boolean"
+              ]
             },
             "accept-eager-verification-before-other-gates": {
               "attribution": "introduced",
               "location": "src/sofa/delivery.py: Delivery.accept, `verified = check_verification(...)` and `why = criterion_failures(...)` before the `need(...)` conjunction",
-              "scenario": "The candidate fails an earlier acceptance condition, such as base == head, missing proofs, or a review that is not LGTM, and its verification data is absent or malformed. Previously the `and` chain short-circuited before touching `check_verification`; now both verification helpers run before the `need` guard and may raise instead of producing the existing named refusal.",
+              "scenario": "The candidate fails an earlier acceptance condition, such as base == head, missing proofs, or a review that is not LGTM, and its verification data is absent or malformed.",
               "expected": "Earlier acceptance gates should preserve their existing refusal order and message, and verification should only be evaluated when the preceding conditions hold or through a total helper that preserves the named refusal.",
-              "observed": "The new code eagerly evaluates `check_verification` and `criterion_failures` for every call that reaches this point, regardless of whether base != head, proofs, review verdict, or head bindings already failed.",
-              "evidence": "The diff moves `check_verification` out of the short-circuiting `and` expression into an unconditional assignment and adds an unconditional `criterion_failures` call. Before the change, both were reached only after the preceding conjunction terms were true. The c1 guard does not cover candidates failing those earlier gates with malformed or missing verification.",
+              "observed": "In head, the earlier acceptance conjuncts (base != head, proofs, review verdict/head, verification head, records head, protected files) are evaluated into `ready` before `check_verification` is called; `verified` and `why` stay None/empty when `ready` is false, so malformed or absent verification is not touched on that path. The prior finding no longer reproduces.",
+              "evidence": "Diff in src/sofa/delivery.py:Delivery.accept; runner unit-tests 2668/2668 exit 0; code inspection shows `if ready:` around `check_verification`.",
               "impact": "degraded",
               "likelihood": "rare",
               "evidence-strength": "static-reasoning",
               "source-trust": "confirmed-in-code",
               "severity": "minor",
               "disposition": "assessed",
-              "status": "open",
+              "status": "addressed",
               "owner": "implementer",
-              "fix": "Evaluate `check_verification` and `criterion_failures` only after the earlier acceptance conjuncts are true, or route them through a total helper that preserves the existing `missing independent verification, protected sensor or LGTM on this candidate` refusal for absent/malformed verification.",
+              "fix": "No further fix required: check_verification is no longer eagerly evaluated before the earlier acceptance gates.",
               "cause": "accept-eager-verification-before-other-gates",
-              "signature": "5a89276ec12fdcc07714126e4a4b1980cca65b35c3a6862daac74a720435fc03"
+              "signature": "5a89276ec12fdcc07714126e4a4b1980cca65b35c3a6862daac74a720435fc03",
+              "reviewed_responses": [
+                "accept-eager-verification-before-other-gates"
+              ]
             },
             "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head": {
               "attribution": "introduced",
@@ -3324,48 +3325,13 @@
               "owner": "implementer",
               "fix": "Only compute or append the criterion_failures reason after confirming the verification and criterion_records are bound to the candidate head, or make check_verification/criterion_failures carry the candidate head and return no cause on a head mismatch. Add a regression test with a mismatched criterion_records head plus an executed nonzero-exit record asserting that no stale contradiction suffix is reported.",
               "cause": "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head",
-              "signature": "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf"
+              "signature": "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf",
+              "reviewed_responses": [
+                "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head"
+              ]
             }
           },
           "open": {
-            "check-verification-bare-boolean": {
-              "attribution": "introduced",
-              "location": "src/sofa/delivery.py: Delivery.accept (`verified`/`why` computation) and unchanged `check_verification`",
-              "scenario": "A stored verification is evaluated during Delivery.accept. `check_verification` still returns only a boolean, while accept independently calls `criterion_failures` to reconstruct the displayed reason. Another caller of `check_verification` therefore still receives no cause, and the two scans are not fed identical inputs: `check_verification` receives `criteria(m[\"done_criteria\"])`, while `criterion_failures` receives only `d[\"verification\"]` and the records.",
-              "expected": "Per c1, `check_verification` should return or raise one cause-carrying result naming the criterion and record exit, so every call site reports the same correct reason and accept's refusal distinguishes missing evidence from a contradicted run.",
-              "observed": "Accept's refusal now names the contradiction and exit, but `check_verification` remains a bare boolean and accept duplicates the classification through `criterion_failures`. The two computations are not guaranteed to select the same criterion if the stored verification carries stale or non-required rows.",
-              "evidence": "Diff in src/sofa/delivery.py adds `verified = check_verification(...)`, `why = criterion_failures(...)`, and the suffix building; no change is made to `check_verification`. The guard test `AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit` passes, and the runner reports its differential guard proof as passed. The c1 expected text explicitly names the single cause-carrying `check_verification` result as the target.",
-              "impact": "degraded",
-              "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Make `check_verification` return or raise a cause-carrying refusal containing the criterion id and executed-record exit, use that result in Delivery.accept and _advance, and remove the accept-local second classification and the `\"no criterion verdict\"` string sentinel check.",
-              "cause": "check-verification-bare-boolean",
-              "signature": "86f9179fdc92f388242b97f6ed610b81ab9fe056c1ee079ea80f5dfe55e074e9"
-            },
-            "accept-eager-verification-before-other-gates": {
-              "attribution": "introduced",
-              "location": "src/sofa/delivery.py: Delivery.accept, `verified = check_verification(...)` and `why = criterion_failures(...)` before the `need(...)` conjunction",
-              "scenario": "The candidate fails an earlier acceptance condition, such as base == head, missing proofs, or a review that is not LGTM, and its verification data is absent or malformed. Previously the `and` chain short-circuited before touching `check_verification`; now both verification helpers run before the `need` guard and may raise instead of producing the existing named refusal.",
-              "expected": "Earlier acceptance gates should preserve their existing refusal order and message, and verification should only be evaluated when the preceding conditions hold or through a total helper that preserves the named refusal.",
-              "observed": "The new code eagerly evaluates `check_verification` and `criterion_failures` for every call that reaches this point, regardless of whether base != head, proofs, review verdict, or head bindings already failed.",
-              "evidence": "The diff moves `check_verification` out of the short-circuiting `and` expression into an unconditional assignment and adds an unconditional `criterion_failures` call. Before the change, both were reached only after the preceding conjunction terms were true. The c1 guard does not cover candidates failing those earlier gates with malformed or missing verification.",
-              "impact": "degraded",
-              "likelihood": "rare",
-              "evidence-strength": "static-reasoning",
-              "source-trust": "confirmed-in-code",
-              "severity": "minor",
-              "disposition": "assessed",
-              "status": "open",
-              "owner": "implementer",
-              "fix": "Evaluate `check_verification` and `criterion_failures` only after the earlier acceptance conjuncts are true, or route them through a total helper that preserves the existing `missing independent verification, protected sensor or LGTM on this candidate` refusal for absent/malformed verification.",
-              "cause": "accept-eager-verification-before-other-gates",
-              "signature": "5a89276ec12fdcc07714126e4a4b1980cca65b35c3a6862daac74a720435fc03"
-            },
             "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head": {
               "attribution": "introduced",
               "location": "src/sofa/delivery.py:Delivery.accept, around the check_verification/criterion_failures/need block",
@@ -3383,54 +3349,19 @@
               "owner": "implementer",
               "fix": "Only compute or append the criterion_failures reason after confirming the verification and criterion_records are bound to the candidate head, or make check_verification/criterion_failures carry the candidate head and return no cause on a head mismatch. Add a regression test with a mismatched criterion_records head plus an executed nonzero-exit record asserting that no stale contradiction suffix is reported.",
               "cause": "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head",
-              "signature": "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf"
+              "signature": "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf",
+              "reviewed_responses": [
+                "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head"
+              ]
             }
           },
           "out_of_scope": {},
           "follow_ups": [],
           "base_probes": {}
         },
-        "review_pending_key": "dc6916178c9bd141237de9c66711e2f11a75f1e9467099fc263a00b60603a757",
-        "review_posted_key": "dc6916178c9bd141237de9c66711e2f11a75f1e9467099fc263a00b60603a757",
+        "review_pending_key": "0a5fa55d999fa8d9fd108292f518ee5f8e2da25a6ab194fdb7e6554ef7894e61",
+        "review_posted_key": "0a5fa55d999fa8d9fd108292f518ee5f8e2da25a6ab194fdb7e6554ef7894e61",
         "polish": {
-          "check-verification-bare-boolean": {
-            "attribution": "introduced",
-            "location": "src/sofa/delivery.py: Delivery.accept (`verified`/`why` computation) and unchanged `check_verification`",
-            "scenario": "A stored verification is evaluated during Delivery.accept. `check_verification` still returns only a boolean, while accept independently calls `criterion_failures` to reconstruct the displayed reason. Another caller of `check_verification` therefore still receives no cause, and the two scans are not fed identical inputs: `check_verification` receives `criteria(m[\"done_criteria\"])`, while `criterion_failures` receives only `d[\"verification\"]` and the records.",
-            "expected": "Per c1, `check_verification` should return or raise one cause-carrying result naming the criterion and record exit, so every call site reports the same correct reason and accept's refusal distinguishes missing evidence from a contradicted run.",
-            "observed": "Accept's refusal now names the contradiction and exit, but `check_verification` remains a bare boolean and accept duplicates the classification through `criterion_failures`. The two computations are not guaranteed to select the same criterion if the stored verification carries stale or non-required rows.",
-            "evidence": "Diff in src/sofa/delivery.py adds `verified = check_verification(...)`, `why = criterion_failures(...)`, and the suffix building; no change is made to `check_verification`. The guard test `AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit` passes, and the runner reports its differential guard proof as passed. The c1 expected text explicitly names the single cause-carrying `check_verification` result as the target.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Make `check_verification` return or raise a cause-carrying refusal containing the criterion id and executed-record exit, use that result in Delivery.accept and _advance, and remove the accept-local second classification and the `\"no criterion verdict\"` string sentinel check.",
-            "cause": "check-verification-bare-boolean",
-            "signature": "86f9179fdc92f388242b97f6ed610b81ab9fe056c1ee079ea80f5dfe55e074e9"
-          },
-          "accept-eager-verification-before-other-gates": {
-            "attribution": "introduced",
-            "location": "src/sofa/delivery.py: Delivery.accept, `verified = check_verification(...)` and `why = criterion_failures(...)` before the `need(...)` conjunction",
-            "scenario": "The candidate fails an earlier acceptance condition, such as base == head, missing proofs, or a review that is not LGTM, and its verification data is absent or malformed. Previously the `and` chain short-circuited before touching `check_verification`; now both verification helpers run before the `need` guard and may raise instead of producing the existing named refusal.",
-            "expected": "Earlier acceptance gates should preserve their existing refusal order and message, and verification should only be evaluated when the preceding conditions hold or through a total helper that preserves the named refusal.",
-            "observed": "The new code eagerly evaluates `check_verification` and `criterion_failures` for every call that reaches this point, regardless of whether base != head, proofs, review verdict, or head bindings already failed.",
-            "evidence": "The diff moves `check_verification` out of the short-circuiting `and` expression into an unconditional assignment and adds an unconditional `criterion_failures` call. Before the change, both were reached only after the preceding conjunction terms were true. The c1 guard does not cover candidates failing those earlier gates with malformed or missing verification.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Evaluate `check_verification` and `criterion_failures` only after the earlier acceptance conjuncts are true, or route them through a total helper that preserves the existing `missing independent verification, protected sensor or LGTM on this candidate` refusal for absent/malformed verification.",
-            "cause": "accept-eager-verification-before-other-gates",
-            "signature": "5a89276ec12fdcc07714126e4a4b1980cca65b35c3a6862daac74a720435fc03"
-          },
           "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head": {
             "attribution": "introduced",
             "location": "src/sofa/delivery.py:Delivery.accept, around the check_verification/criterion_failures/need block",
@@ -3448,52 +3379,13 @@
             "owner": "implementer",
             "fix": "Only compute or append the criterion_failures reason after confirming the verification and criterion_records are bound to the candidate head, or make check_verification/criterion_failures carry the candidate head and return no cause on a head mismatch. Add a regression test with a mismatched criterion_records head plus an executed nonzero-exit record asserting that no stale contradiction suffix is reported.",
             "cause": "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head",
-            "signature": "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf"
+            "signature": "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf",
+            "reviewed_responses": [
+              "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head"
+            ]
           }
         },
         "review_findings_to_address": {
-          "check-verification-bare-boolean": {
-            "attribution": "introduced",
-            "location": "src/sofa/delivery.py: Delivery.accept (`verified`/`why` computation) and unchanged `check_verification`",
-            "scenario": "A stored verification is evaluated during Delivery.accept. `check_verification` still returns only a boolean, while accept independently calls `criterion_failures` to reconstruct the displayed reason. Another caller of `check_verification` therefore still receives no cause, and the two scans are not fed identical inputs: `check_verification` receives `criteria(m[\"done_criteria\"])`, while `criterion_failures` receives only `d[\"verification\"]` and the records.",
-            "expected": "Per c1, `check_verification` should return or raise one cause-carrying result naming the criterion and record exit, so every call site reports the same correct reason and accept's refusal distinguishes missing evidence from a contradicted run.",
-            "observed": "Accept's refusal now names the contradiction and exit, but `check_verification` remains a bare boolean and accept duplicates the classification through `criterion_failures`. The two computations are not guaranteed to select the same criterion if the stored verification carries stale or non-required rows.",
-            "evidence": "Diff in src/sofa/delivery.py adds `verified = check_verification(...)`, `why = criterion_failures(...)`, and the suffix building; no change is made to `check_verification`. The guard test `AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit` passes, and the runner reports its differential guard proof as passed. The c1 expected text explicitly names the single cause-carrying `check_verification` result as the target.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Make `check_verification` return or raise a cause-carrying refusal containing the criterion id and executed-record exit, use that result in Delivery.accept and _advance, and remove the accept-local second classification and the `\"no criterion verdict\"` string sentinel check.",
-            "cause": "check-verification-bare-boolean",
-            "signature": "86f9179fdc92f388242b97f6ed610b81ab9fe056c1ee079ea80f5dfe55e074e9",
-            "head_location": "src/sofa/delivery.py: Delivery.accept (`verified`/`why` computation) and unchanged `check_verification`",
-            "head_revision": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110"
-          },
-          "accept-eager-verification-before-other-gates": {
-            "attribution": "introduced",
-            "location": "src/sofa/delivery.py: Delivery.accept, `verified = check_verification(...)` and `why = criterion_failures(...)` before the `need(...)` conjunction",
-            "scenario": "The candidate fails an earlier acceptance condition, such as base == head, missing proofs, or a review that is not LGTM, and its verification data is absent or malformed. Previously the `and` chain short-circuited before touching `check_verification`; now both verification helpers run before the `need` guard and may raise instead of producing the existing named refusal.",
-            "expected": "Earlier acceptance gates should preserve their existing refusal order and message, and verification should only be evaluated when the preceding conditions hold or through a total helper that preserves the named refusal.",
-            "observed": "The new code eagerly evaluates `check_verification` and `criterion_failures` for every call that reaches this point, regardless of whether base != head, proofs, review verdict, or head bindings already failed.",
-            "evidence": "The diff moves `check_verification` out of the short-circuiting `and` expression into an unconditional assignment and adds an unconditional `criterion_failures` call. Before the change, both were reached only after the preceding conjunction terms were true. The c1 guard does not cover candidates failing those earlier gates with malformed or missing verification.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Evaluate `check_verification` and `criterion_failures` only after the earlier acceptance conjuncts are true, or route them through a total helper that preserves the existing `missing independent verification, protected sensor or LGTM on this candidate` refusal for absent/malformed verification.",
-            "cause": "accept-eager-verification-before-other-gates",
-            "signature": "5a89276ec12fdcc07714126e4a4b1980cca65b35c3a6862daac74a720435fc03",
-            "head_location": "src/sofa/delivery.py: Delivery.accept, `verified = check_verification(...)` and `why = criterion_failures(...)` before the `need(...)` conjunction",
-            "head_revision": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110"
-          },
           "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head": {
             "attribution": "introduced",
             "location": "src/sofa/delivery.py:Delivery.accept, around the check_verification/criterion_failures/need block",
@@ -3513,14 +3405,14 @@
             "cause": "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head",
             "signature": "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf",
             "head_location": "src/sofa/delivery.py:Delivery.accept, around the check_verification/criterion_failures/need block",
-            "head_revision": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110"
+            "head_revision": "be79040f91515d48c3dc8fe1345ee360fa0bb76a",
+            "reviewed_responses": [
+              "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head"
+            ]
           }
         },
         "review_responses": {
-          "de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf": "accept gates on ready (head/records bound) before computing why; stale record head keeps missing-evidence text; test_stale_record_head_refusal added.",
-          "5a89276ec12fdcc07714126e4a4b1980cca65b35c3a6862daac74a720435fc03": "all earlier conjuncts evaluated into ready first; check_verification runs only if ready; malformed verification never touched.",
-          "86f9179fdc92f388242b97f6ed610b81ab9fe056c1ee079ea80f5dfe55e074e9": "check_verification now returns VerificationOutcome(passed, reason); accept reads verified.reason; no criterion_failures second scan in accept.",
-          "check-verification-bare-boolean": "same as above"
+          "accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head": "Head computes ready before check_verification; why only from gate.reason; stale head keeps plain missing-evidence refusal."
         },
         "merge_conflict": {
           "paths": [
@@ -3530,14 +3422,62 @@
           "ours": "be79040f91515d48c3dc8fe1345ee360fa0bb76a",
           "theirs": "54c56d615796675fa69313ae9fa204f38cbf2f39",
           "round": 1
+        },
+        "merge_conflict_history": [
+          {
+            "round": 1,
+            "head": "be79040f91515d48c3dc8fe1345ee360fa0bb76a",
+            "theirs": "54c56d615796675fa69313ae9fa204f38cbf2f39",
+            "paths": [
+              "src/sofa/delivery.py"
+            ],
+            "outcome": "resolved",
+            "reason": "...",
+            "edits": []
+          }
+        ],
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2668,
+                "passed": 2668
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       },
       "step_carry": {
         "adversarial-review": {
-          "key": "dc6916178c9bd141237de9c66711e2f11a75f1e9467099fc263a00b60603a757",
+          "key": "0a5fa55d999fa8d9fd108292f518ee5f8e2da25a6ab194fdb7e6554ef7894e61",
           "parts": {
-            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Assigned perspective: review-behavior. Base 949879c6fe487eb88d08118716b15f2e7e486cf0, head 335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110. The diff changes only src/sofa/delivery.py:Delivery.accept and adds tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit. Tracing c1: Delivery.accept now stores `verified = check_verification(d[\\\"verification\\\"], criteria(m[\\\"done_criteria\\\"]), records.get(\\\"records\\\"))`, derives `why = criterion_failures(d[\\\"verification\\\"], records.get(\\\"records\\\"))`, and appends \\\": \\\" + why to the existing refusal unless `verified` or `why == \\\"no criterion verdict\\\"`. The c1 guard exercises the contradicted-pass path and asserts the message names c8, the contradiction text, and exit 1; its differential proof passed at head and failed with 949879c6fe48. Runner-supplied checks: lint exit 0, types exit 0, unit-tests 2666/2666 passed. No previous_findings were supplied, so this is the first review round with no prior signature to compare.\", \"findings\": [{\"cause\": \"check-verification-bare-boolean\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py: Delivery.accept (`verified`/`why` computation) and unchanged `check_verification`\", \"scenario\": \"A stored verification is evaluated during Delivery.accept. `check_verification` still returns only a boolean, while accept independently calls `criterion_failures` to reconstruct the displayed reason. Another caller of `check_verification` therefore still receives no cause, and the two scans are not fed identical inputs: `check_verification` receives `criteria(m[\\\"done_criteria\\\"])`, while `criterion_failures` receives only `d[\\\"verification\\\"]` and the records.\", \"expected\": \"Per c1, `check_verification` should return or raise one cause-carrying result naming the criterion and record exit, so every call site reports the same correct reason and accept's refusal distinguishes missing evidence from a contradicted run.\", \"observed\": \"Accept's refusal now names the contradiction and exit, but `check_verification` remains a bare boolean and accept duplicates the classification through `criterion_failures`. The two computations are not guaranteed to select the same criterion if the stored verification carries stale or non-required rows.\", \"evidence\": \"Diff in src/sofa/delivery.py adds `verified = check_verification(...)`, `why = criterion_failures(...)`, and the suffix building; no change is made to `check_verification`. The guard test `AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit` passes, and the runner reports its differential guard proof as passed. The c1 expected text explicitly names the single cause-carrying `check_verification` result as the target.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Make `check_verification` return or raise a cause-carrying refusal containing the criterion id and executed-record exit, use that result in Delivery.accept and _advance, and remove the accept-local second classification and the `\\\"no criterion verdict\\\"` string sentinel check.\"}, {\"cause\": \"accept-eager-verification-before-other-gates\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py: Delivery.accept, `verified = check_verification(...)` and `why = criterion_failures(...)` before the `need(...)` conjunction\", \"scenario\": \"The candidate fails an earlier acceptance condition, such as base == head, missing proofs, or a review that is not LGTM, and its verification data is absent or malformed. Previously the `and` chain short-circuited before touching `check_verification`; now both verification helpers run before the `need` guard and may raise instead of producing the existing named refusal.\", \"expected\": \"Earlier acceptance gates should preserve their existing refusal order and message, and verification should only be evaluated when the preceding conditions hold or through a total helper that preserves the named refusal.\", \"observed\": \"The new code eagerly evaluates `check_verification` and `criterion_failures` for every call that reaches this point, regardless of whether base != head, proofs, review verdict, or head bindings already failed.\", \"evidence\": \"The diff moves `check_verification` out of the short-circuiting `and` expression into an unconditional assignment and adds an unconditional `criterion_failures` call. Before the change, both were reached only after the preceding conjunction terms were true. The c1 guard does not cover candidates failing those earlier gates with malformed or missing verification.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Evaluate `check_verification` and `criterion_failures` only after the earlier acceptance conjuncts are true, or route them through a total helper that preserves the existing `missing independent verification, protected sensor or LGTM on this candidate` refusal for absent/malformed verification.\"}], \"retrospective\": {\"fit\": \"yes: one criterion, one source function change, and one added test; runner supplied full-suite and differential guard results\", \"missing\": \"none\", \"wanted\": \"none\", \"cost\": \"reading the delivery diff and comparing the inputs and call order of check_verification and criterion_failures\", \"friction\": \"none\", \"cheaper\": \"yes\", \"notes\": \"No commands were run by this reviewer; runner-supplied check and guard-proof results were treated as authoritative.\"}, \"handover\": {\"done\": \"Reviewed task sofa-b513c676721e5528a09fed25710e530d at head 335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110 for review-behavior against c1; verdict LGTM with two minor open findings.\", \"remains\": \"No blocking action. Minor follow-ups: unify the verification cause in check_verification and preserve short-circuiting of earlier acceptance gates.\", \"next\": \"Proceed with bounded polish for the two minor findings or merge; no major finding requires rework.\", \"decided\": \"Judged c1's observable accept behavior satisfied because the refusal names c8, the contradicted-pass phrase, and exit 1, and the differential guard proof passes. Did not treat the missing check_verification refactor as major because the current accept path still refuses correctly and no acceptance bypass was found.\", \"invariants\": \"Keep the existing refusal prefix `missing independent verification, protected sensor or LGTM on this candidate`; keep contradicted passes refused, never accepted; do not weaken protected acceptance tests.\", \"verified\": \"Runner evidence: lint exit 0, types exit 0, unit-tests 2666/2666 passed, c1 differential proof passed; diff inspected for Delivery.accept and the added test.\", \"assumed\": \"Assumed stored verification normally contains current done-criteria rows; stale or malformed verification is the rare condition behind the minor findings.\"}}",
-            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"review-test-evidence perspective, round 1 (no previous_findings). Head 335c8f6f9e3e vs base 949879c6fe48. The diff adds to Delivery.accept a stored verified = check_verification(d['verification'], criteria(m['done_criteria']), records.get('records')), why = criterion_failures(d['verification'], records.get('records')), and appends ': ' + why to the existing candidate-need refusal unless verified or why == 'no criterion verdict'; it also adds tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit. The new test is in the supplied inventory and exercises the changed branch: _accept(1) with a c8 pass plus an executed exit-1 record asserts 'c8', 'pass contradicted by its executed record' and 'exit 1'. Runner-executed checks supplied (not re-run by me): lint exit 0; mypy exit 0; unit-tests 2666/2666 passed; c1 test command exit 0; differential guard proof pass (the case fails with delivery.py reverted to base, passes at head). Existing tests still pin the unchanged prefix 'missing independent verification, protected sensor or LGTM on this candidate' and the all-pass accept path. Scenarios checked: contradicted pass, non-pass verdict evidence, absent criterion verdict (keeps generic message), all-pass accept. No missing or weakened test and no defect found. Limitation: this step had no shell or repository checkout, so criterion_failures's internal branches were judged from the supplied diff, verification record and test inventory rather than read directly.\", \"findings\": [], \"retrospective\": {\"fit\": \"yes: one small source change in src/sofa/delivery.py plus one added test, one criterion\", \"missing\": \"none\", \"wanted\": \"none\", \"cost\": \"reading the supplied diff, criterion record, test inventory and runner-executed results; no re-runs or guessing\", \"friction\": \"none\", \"cheaper\": \"unsure\", \"notes\": \"Runner supplied lint, mypy, full-suite and differential guard proof results; no shell was available in this step, so branch behavior of criterion_failures was judged from the supplied verification record and test inventory.\"}, \"handover\": {\"done\": \"Reviewed head 335c8f6f9e3e against base 949879c6fe48 for review-test-evidence: criterion c1 (tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit) and the changed Delivery.accept refusal logic in src/sofa/delivery.py.\", \"remains\": \"none for this perspective; the runner owns the next delivery step.\", \"next\": \"No action; proceed with the runner's delivery decision.\", \"decided\": \"Judged c1 satisfied because the guard test exists, executes, and its differential proof fails at base and passes at head; accept's refusal now names the criterion and exit via criterion_failures, the same helper _advance uses. Rejected flagging a possible trailing ': ' for an empty criterion_failures result because no supplied evidence shows that helper returns an empty string for a false check_verification (the no-verdict case is the explicit 'no criterion verdict' string).\", \"invariants\": \"Existing accept refusal prefix 'missing independent verification, protected sensor or LGTM on this candidate' and the check_verification(d['verification'], criteria(m['done_criteria']), records.get('records')) call contract are preserved.\", \"verified\": \"From runner-supplied checks: lint exit 0, types exit 0, unit-tests 2666/2666, c1 command exit 0, differential guard proof pass; the new test appears in the supplied test_inventory.\", \"assumed\": \"criterion_failures returns the described failure string for contradicted/non-pass verdicts and 'no criterion verdict' for absent verdicts; its source was not directly readable in this step.\"}}",
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Round: follow-up re-review of previous_findings. Converged: yes \\u2014 all three prior findings are addressed and no new finding was found. Scope reviewed: src/sofa/delivery.py changes to VerificationOutcome, _criterion_failure_parts, check_verification, criterion_failures, Delivery.accept and Delivery._advance, plus tests/sofa/test_delivery_records.py and new tests/sofa/test_delivery_accept_refusal_cause.py. Scenarios checked: accept with a stored c8 pass contradicted by an executed exit-1 record; stale criterion_records head; earlier acceptance-gate failures before verification; _advance routing on a contradicted pass; defensive refusal on missing verification fields. Runner-executed checks at head be79040f91515d48c3dc8fe1345ee360fa0bb76a: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 2668/2668 passed. Differential guard proof for c1 passed at head and the guard failed with the implementation reverted to 949879c6fe487eb88d08118716b15f2e7e486cf0. No shell was available in this review step to re-run commands; conclusions use the supplied runner results, diff and prior findings.\", \"findings\": [{\"cause\": \"accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head\", \"signature\": \"de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py:Delivery.accept, around the check_verification/criterion_failures/need block\", \"head_location\": \"src/sofa/delivery.py:Delivery.accept, ready/verified/why block before the need(...) guard\", \"head_revision\": \"be79040f91515d48c3dc8fe1345ee360fa0bb76a\", \"scenario\": \"A candidate's stored verification or criterion_records belong to a different head (for example after rework or rebase) and contain a c8 pass with an executed nonzero-exit record.\", \"expected\": \"When the verification or records are not bound to the candidate head, the refusal should report the missing or stale-bound verification rather than a criterion contradiction from another head's records.\", \"observed\": \"In head, `ready` includes `d[\\\"verification\\\"][\\\"head\\\"] == head` and `records.get(\\\"head\\\") == head`; `check_verification` and assignment of `why` run only when `ready` is true. A stale criterion_records head therefore keeps the existing missing-evidence refusal with no contradiction suffix. The prior finding no longer reproduces.\", \"evidence\": \"Diff in src/sofa/delivery.py moves check_verification under `if ready` after the head-binding checks and initializes `why = \\\"\\\"`; tests/sofa/test_delivery_records.py::AcceptBehaviour.test_stale_record_head_refusal_keeps_the_missing_evidence_message asserts the stale-head refusal keeps the plain message and excludes 'pass contradicted by its executed record'; runner unit-tests 2668/2668 exit 0.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"in-scope\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"No further fix required: the head-binding gate now precedes reason construction, and the regression test pins the stale-head behavior.\"}, {\"cause\": \"accept-eager-verification-before-other-gates\", \"signature\": \"5a89276ec12fdcc07714126e4a4b1980cca65b35c3a6862daac74a720435fc03\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py: Delivery.accept, `verified = check_verification(...)` and `why = criterion_failures(...)` before the `need(...)` conjunction\", \"head_location\": \"src/sofa/delivery.py:Delivery.accept, `ready`, `verified` and `why` block\", \"head_revision\": \"be79040f91515d48c3dc8fe1345ee360fa0bb76a\", \"scenario\": \"The candidate fails an earlier acceptance condition, such as base == head, missing proofs, or a review that is not LGTM, and its verification data is absent or malformed.\", \"expected\": \"Earlier acceptance gates should preserve their existing refusal order and message, and verification should only be evaluated when the preceding conditions hold or through a total helper that preserves the named refusal.\", \"observed\": \"In head, the earlier acceptance conjuncts (base != head, proofs, review verdict/head, verification head, records head, protected files) are evaluated into `ready` before `check_verification` is called; `verified` and `why` stay None/empty when `ready` is false, so malformed or absent verification is not touched on that path. The prior finding no longer reproduces.\", \"evidence\": \"Diff in src/sofa/delivery.py:Delivery.accept; runner unit-tests 2668/2668 exit 0; code inspection shows `if ready:` around `check_verification`.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"No further fix required: check_verification is no longer eagerly evaluated before the earlier acceptance gates.\"}, {\"cause\": \"check-verification-bare-boolean\", \"signature\": \"86f9179fdc92f388242b97f6ed610b81ab9fe056c1ee079ea80f5dfe55e074e9\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py: Delivery.accept (`verified`/`why` computation) and unchanged `check_verification`\", \"head_location\": \"src/sofa/delivery.py: VerificationOutcome, _criterion_failure_parts, check_verification, Delivery.accept and Delivery._advance\", \"head_revision\": \"be79040f91515d48c3dc8fe1345ee360fa0bb76a\", \"scenario\": \"A stored verification is evaluated during Delivery.accept. check_verification still returns only a boolean, while accept independently calls criterion_failures to reconstruct the displayed reason.\", \"expected\": \"Per c1, check_verification should return or raise one cause-carrying result naming the criterion and record exit, so every call site reports the same correct reason and accept's refusal distinguishes missing evidence from a contradicted run.\", \"observed\": \"In head, check_verification returns `VerificationOutcome(passed, reason)` built from `_criterion_failure_parts`; Delivery.accept reads `verified.reason` and Delivery._advance reads `gate.reason`, with `criterion_failures` only as a fallback. The accept-local second classification and the `\\\"no criterion verdict\\\"` sentinel check are gone. The c1 guard and differential proof confirm the contradicted run now names c8 and exit 1.\", \"evidence\": \"src/sofa/delivery.py:VerificationOutcome, _criterion_failure_parts, check_verification, Delivery.accept, Delivery._advance; guard proof tests.sofa.test_delivery_accept_refusal_cause.AcceptRefusalCause.test_accept_refusal_distinguishes_contradicted_run_from_missing_evidence passed differentially at head and failed at base 949879c6fe487eb88d08118716b15f2e7e486cf0; runner unit-tests 2668/2668 exit 0.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"No further fix required: check_verification is now cause-carrying and both Delivery.accept and Delivery._advance consume its reason.\"}], \"retrospective\": {\"fit\": \"yes: a focused review-behavior pass over one delivery.py diff and the previous round's three findings\", \"missing\": \"none: diff, prior findings, implementer responses, guard proof, check results and test inventory were supplied\", \"wanted\": \"none\", \"cost\": \"reading the changed delivery helpers, Delivery.accept and Delivery._advance, then matching each prior finding to head code and tests\", \"friction\": \"none\", \"cheaper\": \"yes\", \"notes\": \"No shell was available; runner-executed checks were used.\"}, \"handover\": {\"done\": \"Completed review-behavior for task sofa-b513c676721e5528a09fed25710e530d at head be79040f91515d48c3dc8fe1345ee360fa0bb76a: verdict LGTM, change_risk medium; all three previous findings are addressed and no new finding was reported.\", \"remains\": \"Nothing remains in this review-behavior step; the delivery graph can proceed.\", \"next\": \"Proceed to the next delivery step; if re-checking, open src/sofa/delivery.py functions VerificationOutcome, _criterion_failure_parts, check_verification, Delivery.accept and Delivery._advance, and run tests/sofa/test_delivery_accept_refusal_cause.py and tests/sofa/test_delivery_records.py.\", \"decided\": \"LGTM because every previous open finding's demanded change is present in head: accept evaluates all prior gates into ready before check_verification, passes only head-bound records, and reads the cause from VerificationOutcome; no major/critical/unknown open finding remains. Rejected the alternative of keeping the accept-local criterion_failures scan, because c1 required a single cause-carrying check_verification result.\", \"invariants\": \"The refusal prefix 'missing independent verification, protected sensor or LGTM on this candidate' stays; a stale verification or criterion_records head must keep the plain refusal with no contradiction suffix; VerificationOutcome stays bool-compatible in truthiness/equality; _criterion_failure_parts stays shared by check_verification and criterion_failures.\", \"verified\": \"Runner-executed results supplied at head: ruff exit 0; mypy exit 0; unittest discover 2668/2668 exit 0; differential guard proof for c1 passed at head and the guard failed when the implementation was reverted to base 949879c6fe487eb88d08118716b15f2e7e486cf0. Not re-run in this step because no shell was available.\", \"assumed\": \"The rest of src/sofa/delivery.py outside the supplied diff is unchanged from the supplied head context; behavior outside the changed gate is covered only by the passing full suite.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Assigned perspective: review-test-evidence. This is a follow-up review round with previous_findings supplied; converged: yes. All three prior open findings (de32d207..., 5a89276e..., 86f9179f...) are addressed at head be79040f91515d48c3dc8fe1345ee360fa0bb76a, and no new finding signature appears. Runner-executed checks: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 2668/2668 passed. c1 was executed: `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit` exit 0/OK. The differential guard proof for `tests.sofa.test_delivery_accept_refusal_cause.AcceptRefusalCause.test_accept_refusal_distinguishes_contradicted_run_from_missing_evidence` passed at head and failed with the implementation reverted to 949879c6fe48. The head diff shows `check_verification` returning `VerificationOutcome(passed, reason)` built from the shared `_criterion_failure_parts`, `Delivery.accept` computing `ready` (including candidate-head bindings and protected files) before invoking the gate, and `Delivery._advance` using `gate.reason` with `criterion_failures` only as fallback. No shell was available in this step; conclusions rest on runner-executed results and the supplied diff/sources.\", \"findings\": [{\"id\": \"de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf\", \"signature\": \"de32d207d0327280a4e3f5447d100164ddbe30dad56bb42a316f663baf4ea6cf\", \"cause\": \"accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py:Delivery.accept, around the check_verification/criterion_failures/need block\", \"scenario\": \"A candidate's stored verification or criterion_records belong to a different head (for example after rework or rebase) and contain a c8 pass with an executed nonzero-exit record. Delivery.accept computes verified and why unconditionally, before checking d['verification']['head'] == head and records.get('head') == head, then appends the stale contradiction to the refusal.\", \"expected\": \"When the verification or records are not bound to the candidate head, the refusal should report the missing or stale-bound verification rather than a criterion contradiction from another head's records.\", \"observed\": \"At head, all earlier acceptance conditions, including `d[\\\"verification\\\"][\\\"head\\\"] == head` and `records.get(\\\"head\\\") == head`, are folded into `ready`, and `check_verification` runs only inside `if ready:`. A mismatched record head therefore leaves `why` empty and keeps the plain 'missing independent verification, protected sensor or LGTM on this candidate' refusal with no contradiction suffix. Regression test `tests.sofa.test_delivery_records.AcceptBehaviour.test_stale_record_head_refusal_keeps_the_missing_evidence_message` covers the stale-head case.\", \"evidence\": \"Diff in src/sofa/delivery.py:Delivery.accept builds `ready = (base != head and ... and d[\\\"verification\\\"][\\\"head\\\"] == head and records.get(\\\"head\\\") == head and all(files.get(p) == blob ...))` and only calls `check_verification` when `ready` is true. Runner unit suite 2668/2668 exit 0 includes the new stale-head regression test.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"Only compute or append the criterion_failures reason after confirming the verification and criterion_records are bound to the candidate head, or make check_verification/criterion_failures carry the candidate head and return no cause on a head mismatch. Add a regression test with a mismatched criterion_records head plus an executed nonzero-exit record asserting that no stale contradiction suffix is reported.\"}, {\"id\": \"5a89276ec12fdcc07714126e4a4b1980cca65b35c3a6862daac74a720435fc03\", \"signature\": \"5a89276ec12fdcc07714126e4a4b1980cca65b35c3a6862daac74a720435fc03\", \"cause\": \"accept-eager-verification-before-other-gates\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py: Delivery.accept, `verified = check_verification(...)` and `why = criterion_failures(...)` before the `need(...)` conjunction\", \"scenario\": \"The candidate fails an earlier acceptance condition, such as base == head, missing proofs, or a review that is not LGTM, and its verification data is absent or malformed. Previously the `and` chain short-circuited before touching `check_verification`; now both verification helpers run before the `need` guard and may raise instead of producing the existing named refusal.\", \"expected\": \"Earlier acceptance gates should preserve their existing refusal order and message, and verification should only be evaluated when the preceding conditions hold or through a total helper that preserves the named refusal.\", \"observed\": \"At head, the earlier acceptance conditions are evaluated into `ready` first, and `check_verification` is called only when `ready` is true. Malformed or absent verification is therefore not touched when an earlier gate already fails, and the existing acceptance message is preserved. The full unfiltered suite passes.\", \"evidence\": \"Diff in src/sofa/delivery.py:Delivery.accept: `ready = (...)` is computed before `verified = None; why = \\\"\\\"; if ready: verified = check_verification(...)`. Runner checks: ruff exit 0, mypy exit 0, unit-tests 2668/2668 exit 0.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"Evaluate `check_verification` and `criterion_failures` only after the earlier acceptance conjuncts are true, or route them through a total helper that preserves the existing `missing independent verification, protected sensor or LGTM on this candidate` refusal for absent/malformed verification.\"}, {\"id\": \"86f9179fdc92f388242b97f6ed610b81ab9fe056c1ee079ea80f5dfe55e074e9\", \"signature\": \"86f9179fdc92f388242b97f6ed610b81ab9fe056c1ee079ea80f5dfe55e074e9\", \"cause\": \"check-verification-bare-boolean\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py: Delivery.accept (`verified`/`why` computation) and unchanged `check_verification`\", \"scenario\": \"A stored verification is evaluated during Delivery.accept. `check_verification` still returns only a boolean, while accept independently calls `criterion_failures` to reconstruct the displayed reason. Another caller of `check_verification` therefore still receives no cause, and the two scans are not fed identical inputs: `check_verification` receives `criteria(m[\\\"done_criteria\\\"])`, while `criterion_failures` receives only `d[\\\"verification\\\"]` and the records.\", \"expected\": \"Per c1, `check_verification` should return or raise one cause-carrying result naming the criterion and record exit, so every call site reports the same correct reason and accept's refusal distinguishes missing evidence from a contradicted run.\", \"observed\": \"At head, `check_verification` returns `VerificationOutcome(passed, reason)` whose reason comes from `_criterion_failure_parts`; `Delivery.accept` reads `verified.reason` and no longer calls `criterion_failures`; `Delivery._advance` uses `gate.reason or criterion_failures(...)`. The new accept/guard tests assert that a c8 pass contradicted by an exit-1 record produces a refusal naming c8, the contradiction and exit 1 rather than the bare missing-evidence sentence.\", \"evidence\": \"Diff in src/sofa/delivery.py adds `VerificationOutcome`, `_criterion_failure_parts`, changes `check_verification` to return the outcome, and updates `Delivery.accept` and `Delivery._advance`. Runner c1 command exit 0; differential guard proof passed at head and failed at base 949879c6fe48; unit-tests 2668/2668 exit 0.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"implementer\", \"fix\": \"Make `check_verification` return or raise a cause-carrying refusal containing the criterion id and executed-record exit, use that result in Delivery.accept and _advance, and remove the accept-local second classification and the `\\\"no criterion verdict\\\"` string sentinel check.\"}], \"retrospective\": {\"fit\": \"Right-sized: one criterion and one mechanism (the verify-done gate cause) were reviewed against the supplied diff, prior findings and runner-executed checks.\", \"missing\": \"No shell or command tool was available in this step to re-run checks independently; the runner supplied the executed results.\", \"wanted\": \"A command execution tool to independently re-run the focused tests, though the runner results were complete for this decision.\", \"cost\": \"Effort went into matching the head diff to the three prior findings and checking that each demanded fix and regression test is present.\", \"friction\": \"none\", \"cheaper\": \"yes\", \"notes\": \"No new test-evidence findings; the prior open set converged.\"}, \"handover\": {\"done\": \"Reviewed task sofa-b513c676721e5528a09fed25710e530d at head be79040f91515d48c3dc8fe1345ee360fa0bb76a from the review-test-evidence perspective. c1 passes; prior findings de32d207..., 5a89276e... and 86f9179f... are marked addressed; verdict LGTM with change_risk medium.\", \"remains\": \"No corrective work is required. Delivery can proceed to the next step; no open finding remains.\", \"next\": \"Continue the delivery graph after verify-done. If the refusal-cause path is revisited, run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit` and inspect src/sofa/delivery.py:VerificationOutcome, check_verification and Delivery.accept.\", \"decided\": \"Verdict LGTM because all three prior findings are addressed, no new defect or test gap was found, and the new path is executed by c1 and its differential guard. Rejected alternative: reject for the prior open findings; rejected because head now binds verification to the candidate head before running the gate and check_verification carries the cause.\", \"invariants\": \"The refusal prefix 'missing independent verification, protected sensor or LGTM on this candidate' must remain for missing or stale-head verification, and a stale criterion_records head must never append another revision's contradiction. check_verification remains truthy/falsy compatible with bool tests.\", \"verified\": \"From runner inputs: ruff exit 0; mypy exit 0; unfiltered unit suite 2668/2668 exit 0; c1 command exit 0; differential guard proof passed at head and failed when reverted to base 949879c6fe48; diff shows shared _criterion_failure_parts and VerificationOutcome.\", \"assumed\": \"No shell was available, so no command was re-run in this step. Other callers or tests not included in the supplied material were not read, but the full unfiltered suite reported no failures.\"}}",
             "review-error-handling": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round 1 (no previous_findings). Runner checks: lint exit 0; types exit 0; unit-tests exit 0 (2666/2666). The c1 guard tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit passes at head 335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110 and the supplied differential proof confirms it fails with src/sofa/delivery.py reverted to base 949879c6fe487eb88d08118716b15f2e7e486cf0. Static trace of Delivery.accept shows the refusal now appends the criterion_failures reason when check_verification is falsy, so a current-head c8 pass contradicted by an executed exit-1 record is reported with 'c8', 'pass contradicted by its executed record' and 'exit 1'. One minor diagnostic edge remains (F1): because verified and why are computed before the verification/record head-bound conjuncts, stale verification or criterion_records from another head can append a stale contradiction to the refusal.\", \"findings\": [{\"id\": \"F1\", \"signature\": \"delivery-accept-stale-head-criterion-failure-suffix\", \"cause\": \"accept-appends-criterion-failure-from-verification-or-records-not-bound-to-candidate-head\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py:Delivery.accept, around the check_verification/criterion_failures/need block\", \"scenario\": \"A candidate's stored verification or criterion_records belong to a different head (for example after rework or rebase) and contain a c8 pass with an executed nonzero-exit record. Delivery.accept computes verified and why unconditionally, before checking d['verification']['head'] == head and records.get('head') == head, then appends the stale contradiction to the refusal.\", \"expected\": \"When the verification or records are not bound to the candidate head, the refusal should report the missing or stale-bound verification rather than a criterion contradiction from another head's records.\", \"observed\": \"The refusal formula appends ': ' + why whenever check_verification returns falsy and criterion_failures returns a non-sentinel reason, without first requiring the verification and records heads to equal the candidate head.\", \"evidence\": \"Diff in src/sofa/delivery.py: 'verified = check_verification(...); why = criterion_failures(...)' is followed by 'need(... d[\\\"verification\\\"][\\\"head\\\"] == head and records.get(\\\"head\\\") == head and verified ...', and the message is '\\\"missing independent verification, protected sensor or LGTM on this candidate\\\" + (\\\"\\\" if verified or why == \\\"no criterion verdict\\\" else \\\": \\\" + why)'. criterion_failures receives only the records mapping, not the candidate head.\", \"impact\": \"degraded\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"in-scope\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Only compute or append the criterion_failures reason after confirming the verification and criterion_records are bound to the candidate head, or make check_verification/criterion_failures carry the candidate head and return no cause on a head mismatch. Add a regression test with a mismatched criterion_records head plus an executed nonzero-exit record asserting that no stale contradiction suffix is reported.\"}], \"retrospective\": {\"fit\": \"Right-sized: one production function and one added test for one criterion.\", \"missing\": \"none\", \"wanted\": \"none\", \"cost\": \"reading the supplied diff and runner-provided check and guard evidence; no reruns were needed.\", \"friction\": \"none\", \"cheaper\": \"unsure\", \"notes\": \"The runner supplied full-suite, lint, types and differential guard proof results, so the review was primarily static tracing.\"}, \"handover\": {\"done\": \"Completed review-error-handling for task sofa-b513c676721e5528a09fed25710e530d at head 335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110: verdict LGTM; c1 guard verified by runner; one minor introduced diagnostic finding F1 recorded.\", \"remains\": \"No blocking item. F1 is a minor polish item: prevent Delivery.accept from appending a criterion_failures reason when the verification or criterion_records are not bound to the candidate head.\", \"next\": \"No action required for merge. If polish is scheduled, open src/sofa/delivery.py:Delivery.accept, gate the appended why on verification/record head equality, and add a regression case for mismatched criterion_records.head with a nonzero-exit record.\", \"decided\": \"Accepted the change as satisfying c1 because the new test passes and the differential guard proof fails on the base. Rejected demanding a change to check_verification's return type as a blocker because the current accept path now names the correct cause; only the head-binding diagnostic edge remains.\", \"invariants\": \"The existing accept refusal prefix 'missing independent verification, protected sensor or LGTM on this candidate' and the c1 guard case must remain intact; acceptance must never treat unbounded verification or records as valid evidence.\", \"verified\": \"Runner-executed lint exit 0, mypy exit 0, unit tests 2666/2666 exit 0, and differential guard proof for c1 at head 335c8f6f9e3e; statically traced the Delivery.accept diff.\", \"assumed\": \"Assumed criterion_failures can return a non-sentinel contradiction string from a stale records mapping; this follows from the supplied call signature and diff, as no direct stale-head accept case was supplied.\"}}"
           },
           "complete": false
@@ -3547,5 +3487,5 @@
   },
   "acceptance_criteria": "Feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction (today the message reports missing independent verification). -> check_verification returns or raises a single, cause-carrying result (e.g. Refused naming criterion id + record exit) so every call site reports the same, correct reason; accept's refusal then distinguishes missing evidence from a contradicted run. (observed: One failure class (a verdict the executed run contradicts) is signalled as a plain False, and accept converts it into the missing-evidence refusal text, losing which criterion and record caused it.)",
   "master_sha256": "418301b0cde6ca9178d3d0fca4d10fe76e9d4b308f6eaf4b65013af28d9936f8",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged"
 }
