@@ -1484,6 +1484,11 @@ class Worker:
             # a nonzero exit, and every caller catches only Refused; normalize it here so a raw OSError cannot
             # escape past a handler that expects the refusal.
             raise Refused("git %s failed: %s: %s" % (args[0], type(exc).__name__, exc)) from exc
+        except ValueError as exc:
+            # A spawn-layer ValueError (subprocess refuses an argv element carrying a NUL byte before git runs)
+            # is the same environment fault as a nonzero exit, and every caller catches only Refused: normalize
+            # it here too, naming args[0] and the ValueError text, so a raw ValueError cannot escape.
+            raise Refused("git %s failed: %s" % (args[0], exc)) from exc
         if p.returncode:
             raise Refused("git %s exited %s: %s" % (args[0], p.returncode, (p.stderr or p.stdout).strip()[:200]))
         return p.stdout.strip()
