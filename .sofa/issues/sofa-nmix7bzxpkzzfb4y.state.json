@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-nmix7bzxpkzzfb4y",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:40:07Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "492d66718952513e34d5c019855876b1bf44bed4c8e32b077820fe32c8dc324e"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_read_text",
+        "finding_key": "dead-limit-param-and-scannable-alias"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_read_text",
+        "finding_key": "dead-limit-param-and-scannable-alias",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "An unused parameter carries a second, diverging truncation contract; a predicate whose name implies extra filtering is a pure alias, making the scanner's inclusion rule look stricter than ownership.",
+        "expected": "One truncation helper with one documented marker and budget, and either a real scannability policy or no alias, so callers read the actual inclusion rule.",
+        "evidence": "Smell evidence: `_read_text(repo, path, *, limit=None)` appends '\\n... [truncated]' when limit is exceeded yet `_chunk_files` calls it without limit and re-implements `text[:max_chars] + \"\\n... [truncated]\"` with its own flag; `_is_scannable(path)` is defined as `return _is_owned(path)` and used in `_scan_slices` as `scannable = [path for path in files if _is_scannable(path)]`.",
+        "sensor": "grep -n \"_is_scannable\\|limit=\" src/sofa/quality.py and python -m unittest tests.sofa.test_quality -v.",
+        "suggested_change": "Drop the limit parameter from _read_text (or route _chunk_files through it), keep a single named truncation marker constant, and replace `_is_scannable` with `_is_owned` at its call site or give it a distinct policy.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_read_text",
+        "expected": "One truncation helper with one documented marker and budget, and either a real scannability policy or no alias, so callers read the actual inclusion rule.",
+        "observed": "An unused parameter carries a second, diverging truncation contract; a predicate whose name implies extra filtering is a pure alias, making the scanner's inclusion rule look stricter than ownership.",
+        "command": "grep -n \"_is_scannable\\|limit=\" src/sofa/quality.py and python -m unittest tests.sofa.test_quality -v.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Two small API surfaces mislead callers: _read_text accepts a limit keyword that no in-file caller passes and re-implements the same '\\n... [truncated]' marker that _chunk_files already appends itself with its own budget, so two truncation behaviors coexist and only one is exercised; and _is_scannable(path) is literally `return _is_owned(path)`, so readers of `scannable = [path for path in files if _is_scannable(path)]` assume a narrower filter that does not exist."
+      }
+    }
+  },
+  "master_sha256": "cf2e0cbef9fbbfdef117ef47a3d441d01ccd4480738b9fe282fce613281ff61c"
+}

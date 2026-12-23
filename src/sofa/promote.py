@@ -517,8 +517,10 @@ class Promoter(Worker):
         counts = last_check_counts(records)
         if counts is not None and not isinstance(records.get("counts"), dict):
             records["counts"] = counts
+        # The worktree path is a Path here; JSON-encode the context stringifies it, so pass the same text
+        # the verifier context carries instead of leaving a PosixPath that fails encode(context).
         impl["criterion_staleness"] = staleness(
-            tree, m.get("done_criteria") or [], records=records,
+            str(tree), m.get("done_criteria") or [], records=records,
             guards=[g["path"] for g in impl.get("guards") or []
                     if isinstance(g, dict) and isinstance(g.get("path"), str) and g["path"].strip()])
         previous_open = {}

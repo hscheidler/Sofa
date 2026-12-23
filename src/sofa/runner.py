@@ -36,13 +36,17 @@ import inspect
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
+from collections.abc import Iterator, Mapping
 from contextlib import nullcontext
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
+from typing import Any
 
 from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
@@ -97,6 +101,33 @@ def operator_answer_note(step, answer):
             "puts the wider scope out of this item) and setting any rating the operator names. Return a final "
             "assessment with disposition=assessed. Do not ask a question the answer settles, never repeat a "
             "question already answered, and do not raise a question that cannot change a rating.")
+
+
+def classification_referee_note(meta):
+    """Binding referee brief appended when a classification pass deferred its own question.
+
+    The operator is not a research assistant. A classification question is answered by the same evidence-bound
+    loop that produced it: choose the best-supported interpretation and ratings, record the rejected alternative,
+    and continue. This note is only for the retry after a non-plannable classification result.
+    """
+    if not isinstance(meta, dict):
+        return ""
+    question = meta.get("classification_referee_question")
+    if not isinstance(question, str) or not question.strip():
+        return ""
+    if meta.get("classification_referee_resume") == "dedupe":
+        return ("\nA previous dedupe pass deferred this question to a human:\n" + question.strip() +
+                "\nNo operator answer exists and none will be requested. Act as the independent referee: settle "
+                "whether the item is unique or duplicates one of the supplied candidates from the work item, "
+                "repository, tests, history, project memory and project rules. Return decision unique, or "
+                "duplicate with the candidate original and evidence; do not defer an internal implementation "
+                "detail or return unresolved unless the evidence is genuinely unavailable.")
+    return ("\nA previous classification pass deferred this question to a human:\n" + question.strip() +
+            "\nNo operator answer exists and none will be requested. Act as the independent referee: settle the "
+            "question from the work item, repository, tests, history, project memory and project rules. Choose "
+            "the best-supported work class, scope and ratings, record the rejected alternative in basis or "
+            "evidence, and return a complete assessment with disposition assessed (or not-worth-it when the "
+            "measured-value rule applies). Do not defer the question again.")
 
 REPORT_ENUM = {"retrospective.cheaper": ("yes", "no", "unsure")}
 REPORT_CONTRACT = {
@@ -208,9 +239,157 @@ INPUT_GUIDANCE = (
     "and enum values named in the contract for every required field; never translate machine tokens.")
 
 
+_STEP_SCHEMA_KEYS: dict[str, tuple[str, ...]] = {
+    "separate-defects": ("work_class", "disposition", "evidence"),
+    "dedupe": ("decision", "evidence", "original", "question"),
+    "group-operations": ("members", "touchpoints", "evidence"),
+    "assess-finding": ("impact", "likelihood", "evidence-strength", "source-trust",
+                       "disposition", "check", "risk"),
+    "classify": ("assessment",),
+    "classify-indirect": ("assessment",),
+    "define-done": ("design", "criteria"),
+    "plan-tasks": ("tasks",),
+    "diagnostic-coverage": ("tasks",),
+    "review-file-memory": ("promotions", "stale", "evidence"),
+    "review-low-value-candidates": ("groups", "evidence"),
+    "risk-audit": ("change_risk", "perspectives", "reviewers", "rationale", "evidence"),
+    "bisect-blame": ("decision", "evidence"),
+    "understand-problem": ("problem",),
+    "scope-check": ("in_scope", "reason"),
+    "design": ("design",),
+}
+
+
+@dataclass(frozen=True)
+class StepSpec:
+    """One step's taxonomy: schema, contract, style and delivery surfaces read this row."""
+
+    name: str
+    contract: str = ""
+    human_facing: bool = False
+    edit_surface: bool = False
+    delivery: bool = False
+    category_only: bool = False
+    unrated: bool = False
+    review_verdict: bool = False
+    schema_keys: tuple[str, ...] = ()
+    criteria_fields: tuple[str, ...] = ("id", "verdict", "evidence")
+    extra_keys: tuple[str, ...] = ()
+
+
+def _step_spec_for(name: str, contract: str = "", delivery: bool = False) -> StepSpec:
+    """One row from the name literals, shared by registry rows and a step outside
+    both contract tables."""
+    return StepSpec(
+        name=name, contract=contract, delivery=delivery,
+        human_facing=name in HUMAN_FACING, edit_surface=name in EDIT_SURFACE,
+        category_only=name == "separate-defects",
+        unrated=name in ("dedupe", "scope-check"),
+        review_verdict=name == "adversarial-review",
+        schema_keys=_STEP_SCHEMA_KEYS.get(name, ()),
+        criteria_fields=("id", "kind", "check", "expected", "artifact") if name == "referee"
+        else ("id", "evidence") if name == "implement"
+        else ("id", "verdict", "evidence"),
+        extra_keys=("drive_by",) if name == "implement" else ())
+
+
+# A name both contract tables carry is resolved by the process-derived delivery flag bundle_for_step computes:
+# 'reproduce' is planned in the internal-defect graph and delivered in the same process, so one row per name
+# cannot describe it. Any other shared name is a conflict the registry refuses by name, because a silent winner
+# would report delivery=False while bundle_for_step still ships that step a delivery checklist.
+SHARED_CONTRACT_STEPS = frozenset({"reproduce"})
+
+
+def _contract_tables():
+    from .delivery import DELIVERY_CONTRACTS
+    from .planning import CONTRACTS
+
+    unresolved = set(CONTRACTS) & set(DELIVERY_CONTRACTS) - SHARED_CONTRACT_STEPS
+    if unresolved:
+        raise Refused("step contract tables disagree on: " + ", ".join(sorted(unresolved)))
+    return CONTRACTS, DELIVERY_CONTRACTS
+
+
+def _build_step_registry() -> dict[str, StepSpec]:
+    """One row per step name: a shared name keeps its planning row here, its delivery row beside it."""
+    contracts, delivery_contracts = _contract_tables()
+    table = {name: _step_spec_for(name, contract) for name, contract in contracts.items()}
+    # A name only a delivery contract table carries still needs its own row here:
+    # the surface constants below must not replace it with a contractless row, and
+    # the registry's coverage has to match the union those tables ship. A shared
+    # name is first refused by _contract_tables unless SHARED_CONTRACT_STEPS rules
+    # it, so setdefault cannot hide an unresolved conflict.
+    for name, contract in delivery_contracts.items():
+        table.setdefault(name, _step_spec_for(name, contract, True))
+    table["separate-defects"] = _step_spec_for(
+        "separate-defects", "Mode: category-only. Return work_class, disposition, evidence (nonempty text).")
+    # A name a surface constant lists keeps a row even when no contract table
+    # carries it, so the flag sets and the registry cannot disagree about which
+    # steps exist. Such a row carries no contract, and bundle_for_step refuses it
+    # instead of prompting a model with an empty contract.
+    for name in sorted(set(HUMAN_FACING) | set(EDIT_SURFACE)):
+        table.setdefault(name, _step_spec_for(name))
+    return table
+
+
+def _build_delivery_registry() -> dict[str, StepSpec]:
+    """The delivery row per name, kept beside the planning row a shared name also has."""
+    _, delivery_contracts = _contract_tables()
+    return {name: _step_spec_for(name, contract, True) for name, contract in delivery_contracts.items()}
+
+
+class _StepRegistry(Mapping[str, StepSpec]):
+    """Lazy mapping so importing runner does not import delivery or planning contracts at module load."""
+
+    def __init__(self) -> None:
+        self._table: dict[str, StepSpec] | None = None
+        self._delivery: dict[str, StepSpec] | None = None
+
+    def _load(self) -> dict[str, StepSpec]:
+        if self._table is None:
+            self._delivery = _build_delivery_registry()
+            self._table = _build_step_registry()
+        return self._table
+
+    def delivery_row(self, name: str) -> StepSpec | None:
+        """The delivery row for a name, or None when no delivery contract table carries it."""
+        self._load()
+        table = self._delivery
+        return table.get(name) if table is not None else None
+
+    def __getitem__(self, key: str) -> StepSpec:
+        return self._load()[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._load())
+
+    def __len__(self) -> int:
+        return len(self._load())
+
+
+STEP_REGISTRY: _StepRegistry = _StepRegistry()
+
+
+def _step_spec(step: str, delivery: bool = False) -> StepSpec:
+    """A step's row: the delivery row when the caller's process runs it as delivery, else the planning row."""
+    row = STEP_REGISTRY.delivery_row(step) if delivery else None
+    if row is not None:
+        return row
+    spec = STEP_REGISTRY.get(step)
+    if spec is not None:
+        if delivery:
+            # A delivery caller naming a step no delivery contract table carries is a profile
+            # misconfiguration: base raised KeyError at (DELIVERY_CONTRACTS if delivery else
+            # CONTRACTS)[step], so refuse by name here instead of shipping the planning row's
+            # contract prose with a delivery checklist and delivery-result validation.
+            raise Refused("no delivery contract: " + step)
+        return spec
+    return _step_spec_for(step, delivery=delivery)
+
+
 def internal_style(step):
     """The terse internal-communication paragraph for a step, or "" for a human-facing one."""
-    return INTERNAL_STYLE if step not in HUMAN_FACING else ""
+    return INTERNAL_STYLE if not _step_spec(step).human_facing else ""
 
 
 def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):
@@ -220,11 +399,16 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     """
     from .operator import duration
     from .profile import load_yaml
-    from .planning import CONTRACTS, PLANNING_PROCESSES
-    from .delivery import DELIVERY_CONTRACTS
+    from .planning import PLANNING_PROCESSES
     delivery = process in ("implement", "validate-and-merge") or (process, step) == ("internal-defect", "reproduce")
     if process not in PLANNING_PROCESSES and not delivery:
         raise Refused("unsupported process")
+    step_spec = _step_spec(step, delivery)
+    if not step_spec.contract:
+        # A surface-only row: the step is named by HUMAN_FACING or EDIT_SURFACE but
+        # no contract table carries it. Refuse by name, as the contract-table
+        # lookup did, rather than prompting with an empty contract.
+        raise Refused("no step contract: " + step)
     proc, = (proc for proc in p["processes"] if proc["name"] == process)
     graph = [s.strip() for s in proc["graph"].split("->")]
     index = graph.index(step)
@@ -235,8 +419,7 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                                                                        "estimate-bands")}
     band, = (b for b in load_yaml(vocab["estimate-bands"])["bands"] if b["name"] == spec["cost"])
     budget = settings["budget_classes"][band["budget_class"]]
-    contract = ("Mode: category-only. Return work_class, disposition, evidence (nonempty text)."
-                if step == "separate-defects" else (DELIVERY_CONTRACTS if delivery else CONTRACTS)[step])
+    contract = step_spec.contract
     if process == "operations-planning" and step == "classify":
         contract += (" This is an operations diagnostic task: work_class stays operations and assessment.impact "
                      "is indirect. Prioritize from the diagnostic value of the change: how likely the underlying "
@@ -249,9 +432,8 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                      "grouped task is one implementation unit, not a reason to drop any member's check.")
     # dedupe compares wording and scope-check decides scope; neither assigns a class, rank or band, and neither
     # gets the classification vocabulary, whose ratings their step contracts forbid.
-    unrated = ("dedupe", "scope-check")
-    vocabulary = ([encode(p["classification"]["dispositions"])] if step == "separate-defects"
-                  else [] if step in unrated
+    vocabulary = ([encode(p["classification"]["dispositions"])] if step_spec.category_only
+                  else [] if step_spec.unrated
                   else [encode(p["classification"]), *vocab.values()])
     style = internal_style(step)
     prompt = "\n\n".join((pinned(skill), contract, INPUT_GUIDANCE, *((style,) if style else ()),
@@ -317,27 +499,53 @@ def worktree(state, checkout, revision, name, source_file=None):
         return subprocess.check_output(["git", "-c", "core.hooksPath=/dev/null", *args],
                                        text=True, stderr=subprocess.PIPE).strip()
 
+    expected = {".git"} | ({source_file} if source_file else set())
+
+    def verified():
+        """True when the private worktree matches the pin: HEAD, common dir, clean status, contents, no symlink.
+        An unreadable git tree (plain directory, pruned admin dir) answers False, so the loop discards it
+        instead of letting CalledProcessError bypass the removal.
+        """
+        if not tree.is_dir() or tree.is_symlink():
+            return False
+        try:
+            head = git("-C", str(tree), "rev-parse", "HEAD")
+            common = Path(git("-C", str(tree), "rev-parse", "--path-format=absolute",
+                              "--git-common-dir"))
+            if (git("-C", str(tree), "status", "--porcelain")
+                    or {p.name for p in tree.iterdir()} != expected):
+                return False
+        except (OSError, subprocess.CalledProcessError):
+            return False
+        return head == revision and common == repo and not (source_file and (tree / source_file).is_symlink())
+
+    def discard():
+        """Remove a tree that failed verification and prune its bare-repo registration, so the next attempt
+        recreates it from the pinned revision instead of re-checking the same bad tree forever."""
+        if tree.is_symlink() or tree.is_file():
+            tree.unlink()
+        elif tree.exists():
+            shutil.rmtree(tree)
+        git("--git-dir", str(repo), "worktree", "prune")
+
     if not repo.exists():
         git("init", "--bare", "--quiet", str(repo))
-    if not tree.exists():
-        from .git_guard import worktree_admin_lock
-        git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
-        with worktree_admin_lock(repo):
-            git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
-        # Routing needs at most the profile's source document, never executable repo-local OpenCode
-        # configuration. A project with no source document gets an empty worktree; the model reads the
-        # real revision through the read-only /source snapshot, not this directory.
-        git("-C", str(tree), "sparse-checkout", "set", "--no-cone",
-            "/" + source_file if source_file else "/.sofa-no-source-document")
-        git("-C", str(tree), "checkout", "--quiet", "--detach", revision)
-    expected = {".git"} | ({source_file} if source_file else set())
-    if (git("-C", str(tree), "rev-parse", "HEAD") != revision or
-            Path(git("-C", str(tree), "rev-parse", "--path-format=absolute", "--git-common-dir")) != repo
-            or git("-C", str(tree), "status", "--porcelain")
-            or {p.name for p in tree.iterdir()} != expected
-            or (source_file and (tree / source_file).is_symlink())):
-        raise Refused("unsafe or changed category-only worktree")
-    return tree
+    for _ in range(2):
+        if not tree.exists() and not tree.is_symlink():
+            from .git_guard import worktree_admin_lock
+            git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
+            with worktree_admin_lock(repo):
+                git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
+            # Routing needs at most the profile's source document, never executable repo-local OpenCode
+            # configuration. A project with no source document gets an empty worktree; the model reads the
+            # real revision through the read-only /source snapshot, not this directory.
+            git("-C", str(tree), "sparse-checkout", "set", "--no-cone",
+                "/" + source_file if source_file else "/.sofa-no-source-document")
+            git("-C", str(tree), "checkout", "--quiet", "--detach", revision)
+        if verified():
+            return tree
+        discard()
+    raise Refused("unsafe or changed category-only worktree")
 
 
 def answer_schema(bundle):
@@ -349,6 +557,7 @@ def answer_schema(bundle):
                     required=[k for k in properties if k not in optional], additionalProperties=False)
 
     string = {"type": "string"}
+    spec = _step_spec(bundle.get("step", "separate-defects"))
     policy = bundle.get("policy") or {}
     ranks = policy.get("ranks", {})
 
@@ -393,7 +602,7 @@ def answer_schema(bundle):
         }
         for name, properties in REPORT_CONTRACT.items()
     }
-    step_keys = {
+    all_step_keys = {
         "separate-defects": {"work_class": {"type": "string", "enum": bundle.get("classes")
                                             or list(ranks.get("work_class", []))},
                              "disposition": {"type": "string", "enum": bundle.get("dispositions")
@@ -431,7 +640,8 @@ def answer_schema(bundle):
         "understand-problem": {"problem": string},
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
-    }.get(bundle.get("step"), {})
+    }.get(spec.name, {})
+    step_keys = {key: all_step_keys[key] for key in spec.schema_keys}
     if bundle.get("step") == "classify" and bundle.get("process") == "operations-planning":
         step_keys = {"assessment": indirect}
     # The common report blocks are wanted but non-load-bearing, so they are properties rather than
@@ -439,7 +649,7 @@ def answer_schema(bundle):
     reports = tuple(fields)
     schema = obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}},
                  optional=reports)
-    if bundle.get("step") == "implement":
+    if "drive_by" in spec.extra_keys:
         # Optional: drive-by file-memory observations fixed alongside the task's own edits, each bounded by
         # the runner before they count. Omit it when none are fixed.
         edit = obj({"path": string, "old": string, "new": string})
@@ -464,6 +674,7 @@ def result(text, bundle):
     for a delivery answer whose nested step keys are malformed.
     """
     step = bundle.get("step", "separate-defects")
+    spec = _step_spec(step)
     # A reply that is exactly one Markdown-fenced block is still one JSON object; any text around it is not.
     fenced = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n[ \t]*```\s*", text, re.DOTALL)
     try:
@@ -484,7 +695,7 @@ def result(text, bundle):
         # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not
         # fail the step and waste a whole metered turn and its baseline checks.
         return _delivery_result(value, step)
-    if step == "separate-defects":
+    if spec.category_only:
         try:
             value["evidence"] = structured_text(value.get("evidence"), "category evidence")
         except Refused:
@@ -495,7 +706,7 @@ def result(text, bundle):
     validate_report(value)
     for name, fields in REPORT_CONTRACT.items():
         value[name] = _report_block(value[name], fields)
-    if (step == "separate-defects" and value["disposition"] == "clarification-needed"
+    if (spec.category_only and value["disposition"] == "clarification-needed"
             and value["handover"]["next"].strip().lower() == "none"):
         raise ValueError("clarification-needed requires a deciding question in handover.next")
     return value
@@ -562,7 +773,8 @@ def validate_step(pin, item, bundle, context, text, tree=None):
     the keyword. That single call shape is why no per-branch four-argument path exists here.
     """
     value = result(text, bundle)
-    if bundle["step"] != "separate-defects":
+    spec = _step_spec(bundle["step"])
+    if not spec.category_only:
         from .planning import checked_output
         # The runner owns the snapshot binding, so the gate is armed here as well: a step whose own
         # contract does not scan citations would otherwise settle a claim the base revision refutes.
@@ -571,7 +783,7 @@ def validate_step(pin, item, bundle, context, text, tree=None):
         # exemption keys on that surface, never on the bare presence of an `edits` key, because the generic
         # output contract accepts extra fields: a design reply carrying a stray `edits` field still claims a
         # base-revision fact and is scanned.
-        if not (bundle["step"] in EDIT_SURFACE and _edit_surface(value)):
+        if not (spec.edit_surface and _edit_surface(value)):
             refusal = citation_refusal(value, tree)
             if refusal:
                 raise ValueError(refusal)
@@ -614,6 +826,7 @@ def _delivery_result(value, step=""):
     AttributeError while applying edits instead of asking the model to fix its answer. Validate the nested
     shapes here so model_turn re-asks once in the same run.
     """
+    spec = _step_spec(step)
     edits = value.get("edits")
     if (isinstance(edits, str) and edits.strip().lower() in {"none", "not needed", "not-needed",
                                                               "n/a", "no edits needed"}):
@@ -642,28 +855,18 @@ def _delivery_result(value, step=""):
     # An implement acknowledgement names each criterion and its evidence; verify-done's criterion
     # verdicts carry the extra verdict field; a referee's optional criteria replacement carries the
     # criterion-definition shape the runner later applies.
-    if step == "referee":
-        definition_keys = ("id", "kind", "check", "expected", "artifact")
-        if criteria is not None and (not isinstance(criteria, list)
-                                     or not all(isinstance(c, dict)
-                                                and all(isinstance(c.get(k), str)
-                                                        for k in definition_keys)
-                                                for c in criteria)):
-            label = "/".join(definition_keys)
-            raise ValueError(f"referee: criteria must be an array of {label} string objects")
-    else:
-        criteria_keys = ("id", "evidence") if step == "implement" else ("id", "verdict", "evidence")
-        if criteria is not None and (not isinstance(criteria, list)
-                                     or not all(isinstance(c, dict)
-                                                and all(isinstance(c.get(k), str)
-                                                        for k in criteria_keys)
-                                                for c in criteria)):
-            label = "/".join(criteria_keys)
-            raise ValueError(f"{step}: criteria must be an array of {label} string objects")
+    criteria_keys = spec.criteria_fields
+    if criteria is not None and (not isinstance(criteria, list)
+                                 or not all(isinstance(c, dict)
+                                            and all(isinstance(c.get(k), str)
+                                                    for k in criteria_keys)
+                                            for c in criteria)):
+        label = "/".join(criteria_keys)
+        raise ValueError(f"{step}: criteria must be an array of {label} string objects")
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
-    if step == "adversarial-review":
+    if spec.review_verdict:
         findings = value.get("findings")
         if findings is not None and (not isinstance(findings, list)
                                      or not all(isinstance(f, dict) for f in findings)):
@@ -738,21 +941,27 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
     Each callable copies plain data out of the store or the ledger. `steps` joins the item's recorded step runs to
     the ledger rows that pin each run's step and state: a run the ledger no longer holds is reported with unknown
     step and state rather than invented, and a run recorded on another item is not served. `step_log` serves this
-    attempt's own log only, because another run's transcript can carry a different work item's text. A fault is
-    not swallowed into a missing answer: the read raises, so research.read_issue answers "read failed" instead of
-    reporting a real issue as absent with empty gates.
+    attempt's own log only, because another run's transcript can carry a different work item's text. One failure
+    convention tells a fault from an answer: a backend fault raises, never an apparent absence; step_log alone
+    answers an explicit {"error": ...} text for a run it will not serve or a log it cannot read. A fault is not
+    swallowed into a missing answer: the read, gates, links and steps reads raise, so research.read_issue
+    answers "read failed" instead of reporting a real issue as absent with empty gates or a ledger fault as an
+    unknown step and state.
     """
     from .research import READ_STEP_LOG_CAP, READ_STEP_LOG_TAIL
     # One read serves the issue and its links, so one tool result never mixes two record versions.
     cache = {}
 
     def read(issue_id):
+        # A store fault raises so research.read_issue answers "read failed" instead of reading as an absent
+        # issue with empty gates.
         if issue_id not in cache:
             cache[issue_id] = store.issue(issue_id)
         return cache[issue_id]
 
     def gates(issue_id):
-        # Store.gates_for owns the gate read; a store without it reads as no gates.
+        # Store.gates_for owns the gate read; a store without it reads as no gates. A store fault raises so
+        # research.read_issue reports a read failure instead of empty gates.
         reader = getattr(store, "gates_for", None)
         return list(reader(issue_id)) if reader is not None else []
 
@@ -773,11 +982,9 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
             run_id = entry.get("run") if isinstance(entry, dict) else entry
             if not isinstance(run_id, str) or not run_id:
                 continue
-            try:
-                row = ledger.get(run_id)
-            except Exception:
-                # A ledger fault degrades this one row to unknown step and state, never out of the supplier.
-                row = None
+            # A ledger fault on a recorded run propagates so research.read_issue reports a read failure, never
+            # serving an unknown step/state that would look like a run the ledger never held.
+            row = ledger.get(run_id)
             pin = {}
             if isinstance(row, dict) and isinstance(row.get("pin"), str):
                 try:
@@ -806,12 +1013,12 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
                 owned.append(value)
         if run_id not in owned:
             return {"error": "run belongs to another item"}
+        # A ledger fault on a run this item owns is unavailability, never absence: it returns an error
+        # envelope instead of telling the model the run has no transcript. A row that is present but
+        # carries no usable pin still reads as unpinned.
         try:
             row = ledger.get(run_id)
         except Exception:
-            # A ledger fault on a run this item owns is unavailability, never absence: a transient store
-            # error must not tell the model the transcript does not exist, the rule the file read below
-            # already keeps. A row that is present but carries no usable pin still reads as unpinned.
             return {"error": "log unavailable"}
         pin, readable = {}, True
         if isinstance(row, dict) and isinstance(row.get("pin"), str):
@@ -963,22 +1170,54 @@ def referenced_branch_text(title, description, metadata):
 
 
 def _remember_research(store, item_id, step_log):
-    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it."""
+    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it.
+
+    Only metadata.sofa.research_carry is owned here. Each attempt reads the current record, merges that
+    one field into it, and writes it back with the revision from that read so the store's
+    compare-and-swap guard refuses a write that raced another writer (a controller appending step_runs,
+    an operator answer, or task state). A refused stale write is retried from a fresh read; any other
+    fault stays best-effort because this helper runs while another failure is being handled and must
+    not mask it.
+    """
     from .research import research_carry
     digest = research_carry(step_log)
     if not digest:
         return
-    try:
-        item = store.issue(item_id)
-    except Exception:
-        return
-    sofa = item["metadata"].setdefault("sofa", {})
-    if sofa.get("research_carry") == digest:
-        return
-    sofa["research_carry"] = digest
-    try:
-        store.update(item_id, metadata=item["metadata"])
-    except Exception:
+
+    def stale(exc):
+        text = str(exc).lower()
+        return any(word in text for word in ("stale", "revision", "conflict", "changed since"))
+
+    for _ in range(3):
+        try:
+            latest = store.issue(item_id)
+        except Exception:
+            return
+        metadata = latest.get("metadata") if isinstance(latest, dict) else None
+        if not isinstance(metadata, dict):
+            return
+        sofa = metadata.get("sofa")
+        if not isinstance(sofa, dict):
+            sofa = {}
+        if sofa.get("research_carry") == digest:
+            return
+        revision = latest.get("rev")
+        merged = {**metadata, "sofa": {**sofa, "research_carry": digest}}
+        try:
+            parameters = inspect.signature(store.update).parameters
+        except (TypeError, ValueError):
+            parameters = {}
+        try:
+            if "expected_revision" in parameters:
+                store.update(item_id, metadata=merged, expected_revision=revision)
+            elif "guard" in parameters:
+                store.update(item_id, metadata=merged, guard=revision)
+            else:
+                store.update(item_id, metadata=merged, expected_revision=revision)
+        except Exception as exc:
+            if stale(exc):
+                continue
+            return
         return
 
 
@@ -1018,41 +1257,75 @@ def _prior_model_session(ledger, state, pin, run, index):
     return None
 
 
-def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
-             observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
-             classifier_slot=None):
-    """Reserve, claim, run and settle one step against the ready queue.
+@dataclass
+class DispatchRequest:
+    """Inputs one dispatch run needs, gathered before any phase runs.
 
-    Raises ValueError for an unpinned route or a bad output cap, and Refused for an invalid intake
-    record, a lost claim or unavailable metering; lets diwan.HardLimit, gateway.BudgetExceeded and
-    gateway.NotDispatched reach the caller.
+    ``validate(bundle)`` raises ValueError for an unpinned route, a bad output cap or a
+    non-zero-cost route without a cap, and Refused for a classifier slot that does not
+    match the owned issue and pinned route.
     """
-    if (not routes or any(r not in bundle["routes"] for r in routes) or
-            (output_cap is not None and (type(output_cap) is not int or output_cap <= 0))):
-        raise ValueError("expected pinned routes and a positive output cap if supplied")
-    pooled = classifier_slot is not None
-    if pooled and (not owned or len(routes) != 1 or routes[0]["model"] != classifier_slot
-                   or (bundle["process"], bundle["step"]) != ("internal-intake", "separate-defects")):
-        raise Refused("classification slot does not match the owned issue and pinned route")
-    if output_cap is None and any((route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
-                                  or route["output_usd_per_token"] != 0 for route in routes):
-        raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
-    # No re-open here: an item whose decision is already approved is dispatched on that answer
-    # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
-    # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
+    # Inputs one dispatch run needs, gathered before any phase runs. Legacy callers still pass the old
+    # keyword arguments; dispatch folds those into this request so the coordinator keeps a narrow signature.
+    routes: tuple[dict[str, Any], ...] | list[dict[str, Any]] = ()
+    output_cap: int | None = None
+    checkout: Any = None
+    state: Any = None
+    transport: Any = None
+    observations: Any = None
+    owned: Any = None
+    record: Any = None
+    step_log: Any = None
+    research: bool = False
+    reopen_store: Any = None
+    classifier_slot: Any = None
+
+    def validate(self, bundle):
+        # Refuse an inconsistent route/output-cap/classification-slot combination before any queue read.
+        if (not self.routes or any(route not in bundle["routes"] for route in self.routes) or
+                (self.output_cap is not None and (type(self.output_cap) is not int or self.output_cap <= 0))):
+            raise ValueError("expected pinned routes and a positive output cap if supplied")
+        pooled = self.classifier_slot is not None
+        if pooled and (not self.owned or len(self.routes) != 1
+                       or self.routes[0]["model"] != self.classifier_slot
+                       or (bundle["process"], bundle["step"]) != ("internal-intake", "separate-defects")):
+            raise Refused("classification slot does not match the owned issue and pinned route")
+        if self.output_cap is None and any(
+                (route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
+                or route["output_usd_per_token"] != 0 for route in self.routes):
+            raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
+        return pooled
+
+
+def _select_ready(store, owned, queue, selector):
+    """The queue read: the owned issue, or the queue's ready rows in dispatch order.
+
+    Naming the select phase keeps its ordering rule (priority, created_at, id) and its owned-versus-queue
+    branch in one place instead of inside the coordinator's body. The caller passes the queue and selector it
+    owns, and receives only the selected rows; planning and selector are computed beside their consumers.
+    """
+    if owned:
+        return [store.issue(owned[0])]
+    return sorted(store.step_ready(queue, **selector), key=lambda i: (i["priority"],
+                  datetime.fromisoformat(i["created_at"].replace("Z", "+00:00")), i["id"]))
+
+
+def _probe_capacity(ledger, state, bundle, ready):
+    """Refuse before admission when the host cannot hold the work; the queue keeps it."""
+    if not ready:
+        return
+    capacity = json.loads(subprocess.check_output([sys.executable, "-c", CAPACITY_PROBE, str(state)]))
+    limits = bundle["host_limits"]
+    if (capacity["cpu"] < limits["cpu"] or
+            capacity["memory"] < limits["memory_bytes"] + limits["min_free_memory_bytes"] or
+            capacity["disk"] < limits["workspace_bytes"] + limits["min_free_disk_bytes"]):
+        ledger.pause("insufficient host capacity")
+        raise Refused("insufficient host capacity; work remains queued")
+
+
+def _claim_candidates(bundle, ready, owned, routes, planning, classifier_slot, step_log, pooled):
+    """One admission candidate per ready item, after the trusted-record and controller-claim checks."""
     queue = bundle["queue"]
-    planning = bundle["step"] != "separate-defects"
-    selector = {"step": bundle["step"]} if planning else {}
-    ready = [store.issue(owned[0])] if owned else sorted(store.step_ready(queue, **selector), key=lambda i: (i["priority"],
-                   datetime.fromisoformat(i["created_at"].replace("Z", "+00:00")), i["id"]))
-    if ready:
-        capacity = json.loads(subprocess.check_output([sys.executable, "-c", CAPACITY_PROBE, str(state)]))
-        limits = bundle["host_limits"]
-        if (capacity["cpu"] < limits["cpu"] or
-                capacity["memory"] < limits["memory_bytes"] + limits["min_free_memory_bytes"] or
-                capacity["disk"] < limits["workspace_bytes"] + limits["min_free_disk_bytes"]):
-            ledger.pause("insufficient host capacity")
-            raise Refused("insufficient host capacity; work remains queued")
     candidates = []
     for item in ready:
         meta = (item.get("metadata") or {}).get("sofa")
@@ -1086,29 +1359,34 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                            **({"policy": bundle["policy"]} if bundle.get("policy", {}).get("owner") else {})})
     if planning and not bundle.get("policy", {}).get("owner"):
         raise Refused("planning requires a named decision owner")
+    return candidates
+
+
+def _admit(ledger, gateway, candidates):
+    """Admit the candidate set; a hard limit with a known reset parks the ledger until that window,
+    otherwise the HardLimit propagates without a pause."""
     try:
-        run = ledger.admit(candidates)
+        return ledger.admit(candidates)
     except HardLimit:
         # The refusal was committed before attempting to look up a reset.
         if reset := gateway.reset_at():
             ledger.pause("budget-exhausted", reset)
         raise
-    if run is None:
-        return None
-    pin = json.loads(ledger.get(run)["pin"])
-    if record:
-        record("run.admitted", run=run, session=pin["session"], base=pin["base"], skill=pin["skill"],
-               skill_version=pin["skill_version"], workflow=pin["version"])
-    actor = owned[1] if owned else "sofa-" + run
-    context = {}
-    if planning:
-        from .planning import step_context
-        try:
-            item = next(i for i in ready if i["id"] == pin["item"])
-            context = step_context(store, item, pin, (observations or {}).get(item["id"]))
-        except Exception as exc:
-            ledger.cancel(run, "missing planning input: " + str(exc))
-            raise
+
+
+def _planning_context(ledger, store, run, pin, ready, observations):
+    """The planning context built from the claimed item; a missing input cancels the run."""
+    from .planning import step_context
+    try:
+        item = next(i for i in ready if i["id"] == pin["item"])
+        return step_context(store, item, pin, (observations or {}).get(item["id"]))
+    except Exception as exc:
+        ledger.cancel(run, "missing planning input: " + str(exc))
+        raise
+
+
+def _route_health(gateway, ledger, run, routes, owned):
+    """Every pinned route must answer before the claim; a metering fault defers or cancels the run."""
     try:
         for route in routes:
             gateway.health(route)
@@ -1119,7 +1397,10 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             ledger.cancel(run, "metering unavailable: " + type(exc).__name__)
             ledger.pause("metering unavailable")
         raise
-    # Recheck readiness atomically in Store itself, not just at list time.
+
+
+def _reclaim(store, ledger, run, pin, actor, owned, queue, selector):
+    """Recheck readiness in Store itself, not just at list time; a changed queue cancels the run."""
     claimed = store.issue(owned[0]) if owned else store.step_ready(queue, actor=actor, priority=pin["priority"], **selector)
     if isinstance(claimed, list):
         claimed = claimed[0] if claimed else None
@@ -1128,22 +1409,85 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             store.release(claimed["id"], actor)
         ledger.cancel(run, "queue changed before claim")
         raise Refused("queue changed before claim; nothing dispatched")
+
+
+def _settled_claim(store, pin, actor, planning):
+    """The claimed record must still be this actor's, on the pinned base and input hashes."""
+    item = store.issue(pin["item"])
+    if (item["assignee"] != actor or item["status"] != "in_progress" or
+            item["metadata"]["sofa"]["source"]["revision"] != pin["base"] or
+            (planning and hashlib.sha256(encode(planning_input(item["metadata"]["sofa"])).encode()).hexdigest()
+             != pin["input_version"]) or
+            hashlib.sha256(item["description"].encode()).hexdigest() != pin["source_version"]):
+        raise Refused("claim or source changed")
+    return item
+
+
+def _provision(state, checkout, pin, bundle, pooled):
+    """The pinned revision's worktree; a pooled classifier run serialises the shared git directory."""
+    if not pooled:
+        return worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
+    import fcntl
+    # Concurrent fetch/init/worktree-add share source.git and its lock files.
+    with (Path(state)/"worktree.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
+
+
+def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
+    """Reserve, claim, run and settle one step against the ready queue.
+
+    Raises ValueError for an unpinned route or a bad output cap, and Refused for an invalid intake
+    record, a lost claim or unavailable metering; lets diwan.HardLimit, gateway.BudgetExceeded and
+    gateway.NotDispatched reach the caller.
+    """
+    # One dispatch run, in the phases this change names and the order they execute: validate
+    # (DispatchRequest.validate), select (_select_ready, _probe_capacity, _claim_candidates), admit
+    # (_admit), build context (_planning_context, _route_health), claim recheck (_reclaim,
+    # _settled_claim), provision workspace (_provision). The prompt-building tail stays in this
+    # coordinator because a source-level guard pins the carried-branch wiring inside `dispatch` itself.
+    if request is not None and options:
+        raise ValueError("pass a DispatchRequest or dispatch keyword arguments, not both")
+    if request is not None and not isinstance(request, DispatchRequest):
+        raise ValueError("request must be a DispatchRequest")
+    if request is None:
+        request = DispatchRequest(**options)
+    routes = request.routes
+    output_cap = request.output_cap
+    checkout = request.checkout
+    state = request.state
+    transport = request.transport
+    observations = request.observations
+    owned = request.owned
+    record = request.record
+    step_log = request.step_log
+    research = request.research
+    reopen_store = request.reopen_store
+    classifier_slot = request.classifier_slot
+    pooled = request.validate(bundle)
+    # No re-open here: an item whose decision is already approved is dispatched on that answer
+    # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
+    # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
+    queue = bundle["queue"]
+    planning = bundle["step"] != "separate-defects"
+    selector = {"step": bundle["step"]} if planning else {}
+    ready = _select_ready(store, owned, queue, selector)
+    _probe_capacity(ledger, state, bundle, ready)
+    candidates = _claim_candidates(bundle, ready, owned, routes, planning, classifier_slot, step_log, pooled)
+    run = _admit(ledger, gateway, candidates)
+    if run is None:
+        return None
+    pin = json.loads(ledger.get(run)["pin"])
+    if record:
+        record("run.admitted", run=run, session=pin["session"], base=pin["base"], skill=pin["skill"],
+               skill_version=pin["skill_version"], workflow=pin["version"])
+    actor = owned[1] if owned else "sofa-" + run
+    context = _planning_context(ledger, store, run, pin, ready, observations) if planning else {}
+    _route_health(gateway, ledger, run, routes, owned)
+    _reclaim(store, ledger, run, pin, actor, owned, queue, selector)
     try:
-        item = store.issue(pin["item"])
-        if (item["assignee"] != actor or item["status"] != "in_progress" or
-                item["metadata"]["sofa"]["source"]["revision"] != pin["base"] or
-                (planning and hashlib.sha256(encode(planning_input(item["metadata"]["sofa"])).encode()).hexdigest()
-                 != pin["input_version"]) or
-                hashlib.sha256(item["description"].encode()).hexdigest() != pin["source_version"]):
-            raise Refused("claim or source changed")
-        if pooled:
-            import fcntl
-            # Concurrent fetch/init/worktree-add share source.git and its lock files.
-            with (Path(state)/"worktree.lock").open("a") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
-        else:
-            tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
+        item = _settled_claim(store, pin, actor, planning)
+        tree = _provision(state, checkout, pin, bundle, pooled)
         from .research import CLASSIFIERS, referenced_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
@@ -1162,11 +1506,15 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     note = store.memory(key)
                     return {"note": note} if note is not None else {"error": "no such memory: " + key}
                 return {"notes": store.memory_linked(link)}
-        if bundle["step"] in CLASSIFIERS:
+        if bundle["step"] in CLASSIFIERS or bundle["step"] == "dedupe":
             # The operator_answer is the only decision history a classifier needs; the accumulated `decisions`
-            # list just repeats settled questions and buries the premise it must apply.
-            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items()
-                    if k not in ("decisions", "research_carry")}
+            # list just repeats settled questions and buries the premise it must apply. Dedupe also hides the
+            # duplicate_sources bookkeeping: those entries are already-closed duplicates of this item, never
+            # compared candidates, and exposing them led the model to name an unseen closed original.
+            omitted = {"decisions", "research_carry"}
+            if bundle["step"] == "dedupe":
+                omitted.add("duplicate_sources")
+            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items() if k not in omitted}
             data["metadata"] = {**item["metadata"], "sofa": sofa}
         prompt = bundle["prompt"] + "\nWork item data:\n" + encode(data)
         carry = (item["metadata"].get("sofa") or {}).get("research_carry")
@@ -1184,6 +1532,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                        "nonempty evidence, and the complete retrospective and handover objects. "
                        "Do not answer the work item directly or use Markdown.")
         prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
+        prompt += classification_referee_note(item["metadata"].get("sofa") or {})
         prompt += operator_boundary_note(item["metadata"].get("sofa") or {})
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)

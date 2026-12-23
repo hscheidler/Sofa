@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-5a50425daff6d26d1e1835d71e5ac5ac",
-  "rev": 9,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,9 @@
   "labels": [
     "sofa:task-sofa-5a50425daff6d26d1e1835d71e5ac5ac",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-21T06:23:10Z",
+  "updated": "2026-12-23T02:29:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,14 +75,14 @@
         "src/sofa/runner.py: result `if bundle.get(\"delivery\")` gate and _delivery_result",
         "tests/sofa/test_delivery_bundle.py (new)"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "278a9e6a32e34917a160fd81e74ee5c0",
       "approval_required": false,
       "impl": {
         "base": "65e52bff62ef9e59e316f0ad4b88d3574d5f4f4a",
         "branch": "sofa/task-sofa-5a50425daff6d26d1e1835d71e5ac5ac",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-5a50425daff6d26d1e1835d71e5ac5ac",
-        "head": "43714ed5718a9b244a3e9539ebf77e7af4898a86",
+        "head": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -199,29 +199,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "ERROR: test_producer_implement_bundle_carries_delivery_and_normalizes_edits (tests.sofa.test_delivery_bundle.ProducerImplementBundleTest.test_producer_implement_bundle_carries_delivery_and_normalizes_edits)",
-                "KeyError: 'delivery'",
-                "ERROR: test_producer_review_bundle_carries_delivery_and_reject_requires (tests.sofa.test_delivery_bundle.ProducerReviewBundleTest.test_producer_review_bundle_carries_delivery_and_reject_requires)",
-                "KeyError: 'delivery'",
-                "FAILED (errors=2)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 2573,
-                "passed": 2571,
-                "failed": 2
+                "passed": 2573
               },
-              "failures": [
-                "test_producer_implement_bundle_carries_delivery_and_normalizes_edits",
-                "test_producer_review_bundle_carries_delivery_and_reject_requires"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -2839,7 +2827,7 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "43714ed5718a9b244a3e9539ebf77e7af4898a86",
+        "test_inventory_revision": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
         "guards": [
           {
             "criterion": "C1",
@@ -2862,7 +2850,95 @@
             "wrong_change": "bundle_for_step emits a truthy delivery mode for planning processes (mode not keyed on the delivery decision), routing dedupe replies through the delivery normalizer instead of the planning report path",
             "evidence": "Boundary pin, green at base by design (planning bundles already carry no mode) and at head; it fails under the named wrong change (delivery True for internal-intake) and so proves no false positive alongside the two differential guards. Criteria probe C7 green at f80fa52. Mutation omitted."
           }
-        ]
+        ],
+        "implement_head": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
+        "criterion_records": {
+          "head": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
+          "records": {
+            "C1": {
+              "id": "C1",
+              "command": "Probe at HEAD: bundle = bundle_for_step(process=\"implement\", step=\"implement\"); assert bundle[\"delivery\"] is True; then assert runner.result(json.dumps({\"edits\": [\"garbage\"]}), bundle) raises ValueError naming edits. Observed red at f80fa52: KeyError 'delivery', malformed edits accepted. Implementation turns it into a unittest in new tests/sofa/test_delivery_bundle.py.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C2": {
+              "id": "C2",
+              "command": "Same producer path, process=\"validate-and-merge\", step=\"adversarial-review\"; assert bundle[\"delivery\"] is True and runner.result('{\"verdict\": \"reject\", \"change_risk\": \"low\", \"evidence\": \"x\", \"findings\": []}') raises ValueError containing \"reject requires\". Red at HEAD: KeyError 'delivery' before reaching _delivery_result.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C7": {
+              "id": "C7",
+              "command": "bundle = bundle_for_step(process=\"internal-intake\", step=\"dedupe\", profile fixture); assert \"delivery\" not in bundle or bundle[\"delivery\"] is False; assert a valid dedupe reply parses via result() on the non-delivery path.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_proof_carry": {
+          "head": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
+          "digest": "b9114b00d5675d1fb898c2f626b37b9df2943a46d1858f9d6745b8f575af3fa8",
+          "proofs": [
+            {
+              "criterion": "C1",
+              "case": "ProducerImplementBundleTest.test_producer_implement_bundle_carries_delivery_and_normalizes_edits",
+              "path": null,
+              "head": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 43714ed5718a"
+            },
+            {
+              "criterion": "C2",
+              "case": "ProducerReviewBundleTest.test_producer_review_bundle_carries_delivery_and_reject_requires",
+              "path": null,
+              "head": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 43714ed5718a"
+            }
+          ]
+        },
+        "guard_proofs": [
+          {
+            "criterion": "C1",
+            "case": "ProducerImplementBundleTest.test_producer_implement_bundle_carries_delivery_and_normalizes_edits",
+            "path": null,
+            "head": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 43714ed5718a"
+          },
+          {
+            "criterion": "C2",
+            "case": "ProducerReviewBundleTest.test_producer_review_bundle_carries_delivery_and_reject_requires",
+            "path": null,
+            "head": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 43714ed5718a"
+          },
+          {
+            "criterion": "C7",
+            "case": "ProducerPlanningBundleTest.test_producer_planning_bundle_has_no_delivery_mode_and_parses",
+            "path": null,
+            "head": "369ebbd01a393ed1364c1df3e73ef3423c5fb635",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          }
+        ],
+        "guard_rejections": [],
+        "guard_repair_seen": [
+          "2d94b5c10a5ba5ccf24a5b696b0ee99686536eb67915a132ab991db2772e233f"
+        ],
+        "last_correction": "guard proof failed: C7 (ProducerPlanningBundleTest.test_producer_planning_bundle_has_no_delivery_mode_and_parses, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
       }
     }
   },

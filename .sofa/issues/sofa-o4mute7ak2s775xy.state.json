@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "sofa-o4mute7ak2s775xy",
+  "rev": 2,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8c6537c1ba12f390aa79b951",
+    "expires": 1798038113.2054505
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T14:01:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "82f337d34fff9a7023ff7f3f84d13b34a071b11e16bd6289d0c3c615fa3bba95"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "finding_key": "score-snapshot-decomposition"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "finding_key": "score-snapshot-decomposition",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Scoring, normalization, ranking and document assembly are a single function; coverage structure is duplicated between producer and consumer.",
+        "expected": "Density/normalization/ranking computation and snapshot envelope assembly are separate, with one shared coverage representation and no loop-scoped closure over mutable captures.",
+        "evidence": "Function builds per-component line counts, accumulates weighted observations, defines a per-component `family_score` closure with a default dict literal for missing coverage, applies log-normalized cross-component ranking, computes composite scores/status/coverage, ranks components and assembles the snapshot in one body.",
+        "sensor": "python -m unittest tests.sofa.test_quality.QualityScanTests; add a scoring-focused test that passes a minimal coverage/observation fixture and asserts ranks/scores without snapshot document fields.",
+        "suggested_change": "Extract `_compute_family_densities`, `_normalize_and_rank`, and `_assemble_snapshot`; replace the coverage dict literal with a dataclass/constant shared with _scan_slices.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "expected": "Density/normalization/ranking computation and snapshot envelope assembly are separate, with one shared coverage representation and no loop-scoped closure over mutable captures.",
+        "observed": "Scoring, normalization, ranking and document assembly are a single function; coverage structure is duplicated between producer and consumer.",
+        "command": "python -m unittest tests.sofa.test_quality.QualityScanTests; add a scoring-focused test that passes a minimal coverage/observation fixture and asserts ranks/scores without snapshot document fields.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_score_snapshot serves four unrelated abstractions in roughly 150 lines: per-(component,family) density from coverage+observations, cross-component log1p min-max normalization, composite/rank/status decision, and snapshot document assembly (schema, scoring version, component map hash, scan slices/errors/skills). It also re-declares the coverage cell default dict literal consumed from _scan_slices and creates a `family_score` closure inside the per-component loop. A scoring change and a snapshot-schema change are therefore coupled, and callers wanting ranking cannot get it without the envelope."
+      }
+    }
+  },
+  "master_sha256": "6c806ab67e0a8b6401632309d6f23b3c0072588e29f59bf7f318dc0d58c1799d"
+}

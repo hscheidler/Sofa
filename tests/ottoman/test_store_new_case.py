@@ -123,5 +123,31 @@ class MemorySearchProblemReportingTests(unittest.TestCase):
             self.assertEqual(store.memory_keys(), ["hub-note", "spoke-note"])
 
 
+class MemoryGetFailFastTests(unittest.TestCase):
+    """c4-memory-get-still-raises: the single-note read keeps failing fast."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.tracker = Tracker(Path(self.tmp.name) / ".sofa", prefix="sofa")
+
+    def test_memory_get_on_a_corrupt_note_still_raises_issue_error(self):
+        # c4-memory-get-still-raises (operator answer sofa-ighmdu5qu7wo3kta):
+        # the bulk scan catches and reports a corrupt note; asking for one
+        # note by key must still raise IssueError, never return a silent
+        # miss. Written from the documented fail-fast contract, not from
+        # head output, so harmonising memory_get with the lenient bulk scan
+        # turns this case red.
+        (self.tracker.memory_dir / "broken-note.md").write_text(
+            "no front matter here\n", encoding="utf-8")
+        with self.assertRaises(IssueError):
+            self.tracker.memory_get("broken-note")
+        # Fail-fast is a read, not a repair: the corrupt note's bytes stay as
+        # the operator wrote them, so the refusal can never hide a rewrite.
+        self.assertEqual(
+            (self.tracker.memory_dir / "broken-note.md").read_text(encoding="utf-8"),
+            "no front matter here\n")
+
+
 if __name__ == "__main__":
     unittest.main()

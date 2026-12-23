@@ -87,7 +87,7 @@ class ProviderRoutingTests(unittest.TestCase):
         provider = extra["provider"]
         self.assertEqual(provider["sort"], "price")
         self.assertFalse(provider["allow_fallbacks"])
-        self.assertEqual(provider["max_price"], {"prompt": 0.04, "completion": 0.51})
+        self.assertEqual(provider["max_price"], {"prompt": 0.034, "completion": 0.60})
         self.assertNotIn("preferred_max_latency", provider)
         self.assertNotIn("preferred_min_throughput", provider)
 

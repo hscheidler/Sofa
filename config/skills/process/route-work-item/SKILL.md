@@ -20,7 +20,9 @@ research tools (`inspect_source`, granted through `src/sofa/research.py`), and
 records the finding in its evidence. `clarification-needed` / the human gate is
 for only for a genuine scope question a person must settle (for example whether
 a filed follow-up belongs to the current pull request's scope); a missing code
-fact is not such a question, so never ask a person to read cited lines.
+fact is not such a question, so never ask a person to read cited lines. Internal
+implementation, cost-band, test-coverage or code-fact questions are not genuine
+scope questions: decide them from evidence yourself before choosing a route.
 
 Choose a class from the runner's routable classes:
 

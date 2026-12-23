@@ -27,7 +27,9 @@ CONTEXT_KEYS = frozenset({"tab", "path", "title", "filters", "selected", "visibl
                           "summary", "timezone"})
 PROPOSAL_ACTIONS = frozenset({"pause", "resume", "stop", "restart", "decide", "guidance", "retrospective"})
 PROPOSE_LINE = re.compile(r"^\s*PROPOSE\s+(\{.*\})\s*$", re.MULTILINE)
-MAX_TEXT = 4000
+# Operator messages travel as one argv string to `opencode run`. Linux caps a single argv entry at
+# 128 KiB, so allow 64 KiB here, leaving headroom for the runner preamble and dashboard context.
+MAX_TEXT = 64_000
 MAX_CONTEXT_ITEMS = 20
 
 
@@ -160,8 +162,10 @@ class OpenCodeRunner:
     DEFAULT_MODEL = "opencode/deepseek-v4.1-flash-free"
 
     def __init__(self, repo: Path | str | None = None, *, model: str | None = None,
-                 session: str = "ses_dashboard", timeout: int | None = None):
+                 session: str = "ses_dashboard", timeout: int | None = None,
+                 ledger_path: Path | str | None = None):
         self.repo = Path(repo) if repo else Path.cwd()
+        self.ledger_path = Path(ledger_path) if ledger_path is not None else None
         self._route: dict[str, Any] | None = None
         chosen = model or os.environ.get("SOFA_DASHBOARD_AGENT_MODEL")
         if chosen:
@@ -211,6 +215,77 @@ class OpenCodeRunner:
         with self._lock:
             self.session = session or new_session_id()
             return self.session
+
+    @staticmethod
+    def _usage_events(raw: bytes | str, session: str = "ses_dashboard") -> list[dict[str, Any]]:
+        """Provider-reported step usage from OpenCode's JSON event stream.
+
+        OpenCode emits one ``step_finish`` event per model request with its cost and token counts;
+        those events are the only per-request usage the dashboard bridge can record in the ledger.
+        """
+        text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw or "")
+        usages: list[dict[str, Any]] = []
+        for line in text.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict) or event.get("type") != "step_finish":
+                continue
+            part = event.get("part")
+            if not isinstance(part, dict) or part.get("type") != "step-finish":
+                continue
+            tokens = part.get("tokens")
+            if not isinstance(tokens, dict):
+                continue
+            raw_in, raw_out = tokens.get("input"), tokens.get("output")
+            if any(type(v) is not int or v < 0 for v in (raw_in, raw_out)):
+                continue
+            raw_cost = part.get("cost", 0)
+            if isinstance(raw_cost, bool) or not isinstance(raw_cost, (int, float)) or raw_cost < 0:
+                continue
+            message_id = part.get("messageID") or part.get("id") or f"step-{len(usages)}"
+            usages.append({
+                "receipt": f"assistant:{session}:{message_id}",
+                "tokens": {"input": raw_in, "output": raw_out},
+                "cost_usd": float(raw_cost),
+            })
+        return usages
+
+    def _ledger_route(self) -> tuple[str, str, float, float]:
+        route = self._route or {}
+        provider = str(route.get("provider") or "")
+        model = str(route.get("upstream") or route.get("model") or "")
+        if not provider or not model:
+            provider, sep, rest = str(self.model).partition("/")
+            if not sep or not provider or not rest:
+                provider, model = "opencode", str(self.model or "assistant")
+            else:
+                model = rest
+        rates = route.get("input_rate"), route.get("output_rate")
+        input_rate = float(rates[0]) if isinstance(rates[0], (int, float)) and not isinstance(rates[0], bool) else 0.0
+        output_rate = float(rates[1]) if isinstance(rates[1], (int, float)) and not isinstance(rates[1], bool) else 0.0
+        return provider, model, input_rate, output_rate
+
+    def _record_usage(self, raw: bytes | str, session: str | None = None) -> None:
+        if self.ledger_path is None:
+            return
+        session = session or self.session
+        usages = self._usage_events(raw, session)
+        if not usages:
+            return
+        from diwan import Ledger
+        provider, model, input_rate, output_rate = self._ledger_route()
+        ledger = Ledger(self.ledger_path)
+        try:
+            ledger.record_assistant_turn(session, provider, model, usages,
+                                         input_usd_per_token=input_rate,
+                                         output_usd_per_token=output_rate)
+        except Exception:
+            # Cost recording must not discard an otherwise completed assistant reply.
+            pass
+        finally:
+            ledger.close()
 
     @staticmethod
     def _decode_output(raw: bytes | str) -> str:
@@ -279,6 +354,7 @@ class OpenCodeRunner:
             with self._lock:
                 if self._process is process:
                     self._process = None
+        self._record_usage(raw or b"", turn_session)
         try:
             return self._decode_output(raw or b"")
         except RuntimeError as exc:
@@ -294,11 +370,13 @@ class DashboardAgent:
     """One managed sidebar session with SSE subscribers and confirmed control proposals."""
 
     def __init__(self, *, control: Any = None, runner: Callable[[str, Mapping[str, Any]], Any] | None = None,
-                 repo: Path | str | None = None, session: str = "ses_dashboard"):
+                 repo: Path | str | None = None, session: str = "ses_dashboard",
+                 ledger_path: Path | str | None = None):
         self.control = control
         self.repo = Path(repo) if repo else None
         self.session = session
-        self.runner = runner or OpenCodeRunner(self.repo, session=session)
+        self.ledger_path = Path(ledger_path) if ledger_path is not None else None
+        self.runner = runner or OpenCodeRunner(self.repo, session=session, ledger_path=self.ledger_path)
         self.model = str(getattr(self.runner, "model", "") or "OpenCode default")
         self.messages: list[dict[str, Any]] = []
         self.proposals: dict[str, dict[str, Any]] = {}
@@ -478,8 +556,8 @@ class DashboardAgent:
     def send(self, text: str) -> dict[str, Any]:
         if not isinstance(text, str) or not text.strip():
             raise ValueError("message text is required")
-        if len(text) > MAX_TEXT:
-            raise ValueError("message text is too long")
+        if len(text) > MAX_TEXT or len(text.encode("utf-8")) > MAX_TEXT:
+            raise ValueError(f"message text is too long (limit {MAX_TEXT} UTF-8 bytes)")
         with self._lock:
             if self._busy:
                 raise Refused("sidebar agent is already busy")
