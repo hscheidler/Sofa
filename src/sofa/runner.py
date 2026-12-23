@@ -935,18 +935,17 @@ class DispatchRequest:
         return pooled
 
 
-def _select_ready(store, owned, bundle):
+def _select_ready(store, owned, queue, selector):
     """The queue read: the owned issue, or the queue's ready rows in dispatch order.
 
     Naming the select phase keeps its ordering rule (priority, created_at, id) and its owned-versus-queue
-    branch in one place instead of inside the coordinator's body.
+    branch in one place instead of inside the coordinator's body. The caller passes the queue and selector it
+    owns, and receives only the selected rows; planning and selector are computed beside their consumers.
     """
-    queue = bundle["queue"]
-    planning = bundle["step"] != "separate-defects"
-    selector = {"step": bundle["step"]} if planning else {}
-    ready = [store.issue(owned[0])] if owned else sorted(store.step_ready(queue, **selector), key=lambda i: (i["priority"],
-                   datetime.fromisoformat(i["created_at"].replace("Z", "+00:00")), i["id"]))
-    return planning, selector, ready
+    if owned:
+        return [store.issue(owned[0])]
+    return sorted(store.step_ready(queue, **selector), key=lambda i: (i["priority"],
+                  datetime.fromisoformat(i["created_at"].replace("Z", "+00:00")), i["id"]))
 
 
 def _probe_capacity(ledger, state, bundle, ready):
@@ -1002,7 +1001,8 @@ def _claim_candidates(bundle, ready, owned, routes, planning, classifier_slot, s
 
 
 def _admit(ledger, gateway, candidates):
-    """Admit the candidate set; a hard limit parks the ledger until its reset window."""
+    """Admit the candidate set; a hard limit with a known reset parks the ledger until that window,
+    otherwise the HardLimit propagates without a pause."""
     try:
         return ledger.admit(candidates)
     except HardLimit:
@@ -1073,11 +1073,11 @@ def _provision(state, checkout, pin, bundle, pooled):
 
 
 def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
-    # One dispatch run, in the phases this change names: validate (DispatchRequest.validate), select
-    # (_select_ready, _probe_capacity, _claim_candidates), admit (_admit), claim (_reclaim,
-    # _settled_claim), provision workspace (_provision) and build context (_planning_context,
-    # _route_health). The prompt-building tail stays in this coordinator because a source-level guard
-    # pins the carried-branch wiring inside `dispatch` itself.
+    # One dispatch run, in the phases this change names and the order they execute: validate
+    # (DispatchRequest.validate), select (_select_ready, _probe_capacity, _claim_candidates), admit
+    # (_admit), build context (_planning_context, _route_health), claim recheck (_reclaim,
+    # _settled_claim), provision workspace (_provision). The prompt-building tail stays in this
+    # coordinator because a source-level guard pins the carried-branch wiring inside `dispatch` itself.
     if request is not None and options:
         raise ValueError("pass a DispatchRequest or dispatch keyword arguments, not both")
     if request is not None and not isinstance(request, DispatchRequest):
@@ -1101,7 +1101,9 @@ def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
     # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
     # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
     queue = bundle["queue"]
-    planning, selector, ready = _select_ready(store, owned, bundle)
+    planning = bundle["step"] != "separate-defects"
+    selector = {"step": bundle["step"]} if planning else {}
+    ready = _select_ready(store, owned, queue, selector)
     _probe_capacity(ledger, state, bundle, ready)
     candidates = _claim_candidates(bundle, ready, owned, routes, planning, classifier_slot, step_log, pooled)
     run = _admit(ledger, gateway, candidates)
