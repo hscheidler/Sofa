@@ -127,6 +127,27 @@ class DeliveryStateAccessorContract(unittest.TestCase):
         self.assertEqual(dict(state.open_findings), {})
         self.assertEqual(dict(state.evidence), {})
 
+    def test_accessor_follows_a_step_renamed_in_the_delivery_table(self):
+        table = _table()
+        _require_accessor()
+        step, spec = next((name, value) for name, value in table.items() if value.successor)
+        successor = spec.successor
+        renamed, renamed_successor = "renamed-" + step, "renamed-" + successor
+        aliases = {step: renamed, successor: renamed_successor}
+        patched = {}
+        for name, value in table.items():
+            patched[aliases.get(name, name)] = delivery.StepSpec(
+                value.contract, value.process, aliases.get(value.successor, value.successor))
+        record = {"round": 3, "base": "base-rev", "head": "head-rev", "open_findings": {}, "history": []}
+        tasks = {"sofa-renamed": {"id": "sofa-renamed", "metadata": {"sofa": {
+            "next_step": renamed, "delivery": record}}}}
+        worker = _worker(tasks)
+        with patch.object(delivery, "DELIVERY_STEPS", patched):
+            self.assertEqual(worker.current_step("sofa-renamed"), renamed)
+            state = worker.delivery_state("sofa-renamed")
+        self.assertEqual(state.step, renamed)
+        self.assertEqual(state.next_step, renamed_successor)
+
     def test_advance_and_freeze_read_the_step_table_instead_of_literal_names(self):
         table = _table()
         advance_tree = ast.parse(textwrap.dedent(inspect.getsource(delivery.Delivery._advance)))
