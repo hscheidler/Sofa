@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-f64qimu4zxhhsh6m",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9600599e883b46039d6ad304",
+    "expires": 1798001200.1947103
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:35:18Z",
+  "updated": "2026-12-23T03:48:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "Add gateway_admin binding tests for missing/renamed keys, then run `python -m unittest tests.sofa.test_gateway_admin` and any provider_budget tests.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The binding is a raw dict with endpoint, env_file, and master_key. Different consumers read it directly, and provider_budget repeats checks around the env_file key instead of using a shared accessor."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "- Verified at /source: src/sofa/gateway_admin.py:load_binding validates only endpoint/env_file (dict check, str check, endpoint_parts) and returns raw dict; master_key and local_base are unvalidated. save_binding(json.dumps(binding)) writes raw dict; auth_headers at line 255 reads binding.get('master_key'); status/up/down read binding['endpoint'], binding['env_file'], binding['master_key'].\n- Verified consumers: src/sofa/provider_budget.py:credential line 27 reads binding[\"env_file\"] then read_env_file(...)[\"OPENROUTER_API_KEY\"]; from_gateway line 52-53 calls load_binding() and checks `if not binding.get(\"env_file\")`; src/sofa/controller.py:916-918 reads binding[\"endpoint\"] and auth_headers; src/sofa/project.py:352-363 reads/writes binding.get/[\"endpoint\"/\"env_file\"/\"local_base\"]; src/sofa/project_config.py:gateway_binding returns load_binding() or {}, gateway_bearer line ~257 reads machine.get(\"master_key\").\n- Additional observation: load_binding already refuses missing endpoint/env_file (Refused message at line 224), so provider_budget.from_gateway line 53 and project.py line 358 (`if not binding[\"env_file\"]`) are unreachable for bindings read from disk; binding is copied as raw dict (`binding = dict(binding)`) in up(). This confirms the reported ambiguity about missing-key failure modes.\n- Tests: tests/sofa/test_gateway_admin.py BindingTests round-trips a raw dict (`self.assertEqual(gw.load_binding(), binding)` at line 148) including local_base and no master_key; test_provider_budget.py does not test credential/from_gateway at all (only remaining/interval).\n- Ran `python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_provider_budget`: 21 tests OK.\n- Intent is clear and internal structure-only: introduce a typed Binding (or validated accessor) with endpoint/env_file/master_key plus preserving extra keys (local_base, pools, upstream?) while keeping the on-disk JSON format and existing call sites working. This is refactoring (internal structure, behavior unchanged), not defect (current behavior matches documented refusal) nor enhancement (no new capability requested). No genuine scope question; project_config.gateway_binding and project.gateway_command consume dict-like values, so dict compatibility must be decided by implementer from evidence, not operator.",
+      "step_runs": [
+        "e1b0267808c140c48beb337c3480277d"
+      ],
+      "last_step_run": "45ffccd657324b048ef6d56f27679131",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d1c74beeb20d6ab1efaab24b606d5ad2c86148699c9980bc9f150eed75f8c838"

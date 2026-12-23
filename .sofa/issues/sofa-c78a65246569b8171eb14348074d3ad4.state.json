@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-c78a65246569b8171eb14348074d3ad4",
-  "rev": 15,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 16,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "4d678bedd64c0ad2f9f91da0",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-c78a65246569b8171eb14348074d3ad4",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T03:30:25Z",
+  "updated": "2026-12-23T03:32:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,23 +26,23 @@
       "base": "aecacf4eecded404b87c211b834deaee9106a613",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/checks.py:63-67 plain subprocess.run shell=True, no start_new_session; src/sofa/checks.py:75-76 timeout sets exit 124 output 'timed out' only; no killpg in checks.py (grep src/sofa: killpg only opencode.py:184, controller.py:1145); reproduction red run test_timeout_kills_forked_grandchildren survivors [406904,406905]; src/sofa/implement.py:681-683 run_checks calls this executor.",
+        "basis": "Item is operations diagnostic: add start_new_session and killpg on check timeout. Code confirms src/sofa/checks.py `_subprocess` uses plain subprocess.run (lines 63-67) and `run` timeout branch sets exit 124 / \"timed out\" only (lines 75-76). Only existing test for timeout raises TimeoutExpired with injected executor (`tests/sofa/test_checks.py`, quoted: `def boom(tree, command, timeout): raise subprocess.TimeoutExpired(command, timeout)`); asserts exit 124 only. Pattern exists at src/sofa/opencode.py execute(): Popen(..., start_new_session=True) and `os.killpg(process.pid, signal.SIGKILL)` on BaseException. Executor used by src/sofa/implement.py:681,713 `from .checks import run as run_checks`. Runner evidence reproduced: tests/sofa/test_check_timeout_grandchildren.py::CheckTimeoutGrandchildLeakTest::test_timeout_kills_forked_grandchildren fails; survivors [406904,406905]. Work class operations per skill (factory diagnostics); downstream item has no direct customer-workflow impact, indirect. Diagnostic value: makes group kill vs child-only kill distinct and names pgid. Likelihood rare (timeout-plus-fork path). Cost S: one function in src/sofa/checks.py plus tests/sofa/test_checks.py; no API change beyond additive timeout record object. Risk medium: timeout behavior correction in one component, existing tests thin (only injected TimeoutExpired); rollback is revert of checks.py timeout branch. Priority normal: usable diagnostic in timeout path, no blocked workflow; not urgent.",
         "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
-        "measurement": "none",
+        "measurement": ":63-67",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert checks.py timeout branch and test; exit 124 and existing report keys restored; no data migration.",
+        "rollback": ":67-76 `_subprocess`/`run`",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Timeout record names pgid and kill scope; next leak visible in the report, not only in /proc."
+        "value": "Timeout record names pgid and kill scope; next leak visible in report, not only /proc."
       },
       "pool": "chufu",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
@@ -136,7 +136,7 @@
         "tests/sofa/test_checks.py",
         "tests/sofa/test_check_timeout_grandchildren.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "a62982faa1654e90975895d283409c88",
       "approval_required": false,
       "source": {
@@ -168,9 +168,10 @@
       },
       "step_runs": [
         "e3409bc3c0614a2a84a9d5f245e32b0c",
-        "441e7febc90845f48dac67bf50fab5af"
+        "441e7febc90845f48dac67bf50fab5af",
+        "7ce5f9749acc4651bf9f7c87c5d03713"
       ],
-      "last_step_run": "a3f2145fc1444a4cb7c0cf30dd1bfb34",
+      "last_step_run": "29ef8cea60bb4547a5f7f2530c88108f",
       "grouped_tasks": [
         {
           "id": "sofa-a40b5b19fffb2714cb8874825792ac9c",
@@ -344,7 +345,8 @@
           "sofa-96eadf8595f27534704634dfd3fdedf4"
         ],
         "run": "a3f2145fc1444a4cb7c0cf30dd1bfb34"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "tests/sofa/test_checks.py: run() with a forking compound command, timeout=1, real executor -> report['checks'][0]['timeout']['pgid'] equals the spawned group id and timeout['group_killed'] is True; exit stays 124\ntests/sofa/test_checks.py: run() with an injected executor raising subprocess.TimeoutExpired and no group handling -> record says group_killed False (no pgid), so a child-only kill is distinguishable from a group kill at exit 124\ntests/sofa/test_check_timeout_grandchildren.py::test_timeout_kills_forked_grandchildren -> no marker process survives after the timeout record is written",

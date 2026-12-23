@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-nxk6pittrpc3scpe",
-  "rev": 16,
+  "rev": 24,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "194aa1db69c859b536181d16",
+    "expires": 1798001255.384912
+  },
   "priority": 2,
   "labels": [
-    "sofa:step-pending",
     "sofa:deferred:internal-intake.dedupe:1",
-    "sofa:waiting"
+    "sofa:step-pending",
+    "sofa:q-internal-enhancements",
+    "sofa:next-design"
   ],
-  "updated": "2026-12-23T00:58:58Z",
+  "updated": "2026-12-23T03:48:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,11 +72,14 @@
       "evidence": "Verified src/sofa/delivery.py `check_verification(output, defined, records=None)`: records optional; docstring says \"``None`` means the caller holds no run records\"; comment \"two-argument call keeps today's shape check\". Shipped code matches its own documented contract, so no observed-vs-contract gap -> not defect. Requested change (records required, or new check_verification_records, refusal naming missing records) alters behavior for two-arg callers -> enhancement; item's `refactoring` label rejected for that reason. All in-repo callers already pass records: src/sofa/delivery.py:741 `check_verification(d[\"verification\"], criteria(...), records.get(\"records\"))` in Delivery.accept, src/sofa/delivery.py:983 `check_verification(out, defined, records=records)` in verify-done, src/sofa/implement.py:2794 `check_verification(out, criteria(m[\"done_criteria\"]), records=records)`. Reporter's \"consumer silently loses detection\" is not demonstrated in this tree; it is a hypothetical caller. Test claims confirmed: tests/sofa/test_delivery_records.py:23 `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters`, branching at VerifyRecords cases (test_pass_contradicted_by_nonzero_exit, test_unverifiable_on_executed_record_is_not_pass, test_records_argument_is_optional, test_pass_on_executed_zero_exit_and_not_run); tests/sofa/test_delivery_records_guards.py `any(\"records=\" in call for call in calls)`. Extra blast radius the item omits: tests/sofa/test_delivery.py calls check_verification with two args (fail-verdict, missing-criterion, dropped-field cases) and tests/sofa/test_delivery_accept_receipts.py:42 asserts substring `check_verification(d[\"verification\"], criteria(m[\"done_criteria\"])`, so both must move with a required parameter. Unknown: no external consumer searched; no test run performed.",
       "step_runs": [
         "3b88b8926a82403da31492c8977093b4",
-        "3da8602742fc45efa0153c56a9e1d0e3"
+        "3da8602742fc45efa0153c56a9e1d0e3",
+        "fc4d923eaa314c34afea408a24b8ad89",
+        "7de21706838d41bc9e8e2bb620db9770",
+        "c2605cb423c74888a0ba3f9457482943"
       ],
-      "last_step_run": "0e31c14cf7244643a1373968b6998577",
+      "last_step_run": "28af9c06f9ca45c4bef50fa50e7be151",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "human-gate",
+      "next_step": "design",
       "duplicate_sources": {
         "sofa-fri7g577ueklmhox": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:check_verification, verification_unverifiable, review_result\nObserved: The same call answers with False, Refused or KeyError depending on which input is wrong, and the contradiction check only runs when the caller remembers to pass records; the only contract test flips its expected polarity with the shipped signature, so it cannot report which contract was violated.\nExpected: A single typed refusal with a named criterion for every rejected verdict (no KeyError leaks), and records as a required argument so no verification call can silently skip the executed-run cross-check.\nEvidence: tests/sofa/test_delivery.py: `self.assertFalse(check_verification(verdict, {\"a\"}))` for an id in the reply versus `with self.assertRaises(Refused): check_verification(verdict, {\"a\", \"b\"})`; `with self.assertRaises((Refused, KeyError)): review_result({\"review-behavior\": {\"probability\": 1.0}}, [\"review-behavior\"])` accepts an internal KeyError as a legal outcome. tests/sofa/test_delivery_records.py: `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` then each of four cases asserts the opposite polarity per branch, and its docstring states \"the two-argument call keeps today's result\".\nSuggested change: Return one result object (ok, reason, criterion ids) or raise Refused consistently for every rejection, validate the report shape before indexing it, and make records a required parameter at both the check-build/verify-done call sites and the signature.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Replace the ACCEPTS_RECORDS branching with fixed assertions: a reply with verdict \"pass\" on a criterion whose record is {status: executed, exit: 1} must be refused (raises Refused), a not-run record must leave the result unchanged, and a malformed report must raise Refused rather than KeyError; python -m unittest tests.sofa.test_delivery_records -v.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_records.py, tests/sofa/test_delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nCallers of the verification gate cannot rely on a single error contract: some rejected verdicts return False, some raise Refused, and a malformed report can surface as KeyError. In addition the new records keyword defaults to absent, which restores the pre-change laxer result, so any call site that forgets it silently accepts a verdict an executed run contradicts. Expected: one documented failure mode (a structured verdict result, or always a typed refusal naming the offending criterion/field) and records required at every verification call site (or an explicitly named opt-out).\nFinding key: check-verification-failure-contract",
         "sofa-mdreb243lrxbifbx": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS\nObserved: The same test body asserts opposite polarity depending on the shipped signature, so a red run does not by itself identify which contract was violated.\nExpected: The required interface and behavior are pinned directly; pre-change compatibility and post-change contract are represented as separate tests or an explicit skip for the unsupported signature.\nEvidence: `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` is computed at import, and four `VerifyRecords` cases branch `if ACCEPTS_RECORDS: self.assertFalse(...)` / `else: self.assertTrue(...)`.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Mutation: strip `records` from `check_verification`; the intended guard should fail or be explicitly skipped, not silently invert. Add separate tests for the two-argument call and the `records=` call.\nAffected paths: tests/sofa/test_delivery_records.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe records tests compute a module-level capability flag from the shipped signature and then invert expected results. A regression removing `records` support changes the expectation rather than producing an unambiguous failure.\nFinding key: records-signature-polarity",
@@ -79,33 +87,57 @@
       },
       "research_carry": "- `read_issue` -> \n- `read_issue` -> \n- `git log -1 --format='%H %s'; grep -n \"def check_verification\" -A 80 src/sofa/delivery.py; echo ---; sed -n '1,120p' tests/sofa/test_delivery_records.py` -> f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 Save the live work-item store 315:def check_verification(output, defined, records=None): 316- \"\"\"Gate the verify-done reply, optionally cross-checked against executed criterion records. 317- 318- ``records`` maps a criterion id to ``{id, status, exit}``; ``None`` means the caller holds no 319- run records, so only the reply's own shape decides. 320- \"\"\" 321",
       "dedupe": {
-        "decision": "unresolved",
-        "evidence": "Search: search_issues query \"check_verification records required ACCEPTS_RECORDS\" returned 8 pool items; read_issue sofa-fri7g577ueklmhox, sofa-mdreb243lrxbifbx, sofa-nxk6pittrpc3scpe.\n- sofa-fri7g577ueklmhox: already closed with link duplicates -> sofa-nxk6pittrpc3scpe; metadata duplicate_sources names it. Not an open original; no merge needed.\n- sofa-mdreb243lrxbifbx: same component delivery, same tests/sofa/test_delivery_records.py ACCEPTS_RECORDS signal. For duplicate: one fix dropping ACCEPTS_RECORDS resolves both; current item's suggested change says \"drop the ACCEPTS_RECORDS feature detection from the tests\" and sensor name-checks ACCEPTS_RECORDS disappearing. Against duplicate: mdreb is test-only and its expected outcome allows \"separate tests or an explicit skip for the unsupported signature\", while sofa-nxk6pittrpc3scpe requires API change (\"Make records a required argument\" or separate check_verification_records). A test-only fix satisfies mdreb but not current item. Prior runner evidence recorded check_verification(output, defined, records=None) in src/sofa/delivery.py and ACCEPTS_RECORDS at tests/sofa/test_delivery_records.py:23, but source was not re-inspected this step. Same component and shared cause, unclear whether one fix closes both -> not confirmed duplicate.",
+        "decision": "unique",
+        "evidence": "Search: search_issues \"check_verification records required parameter ACCEPTS_RECORDS\" returned 8 pool items; read_issue sofa-mdreb243lrxbifbx, sofa-dxuazeszwpxcgtfh, sofa-nxk6pittrpc3scpe.\n- mdreb243lrxbifbx closed, links duplicates->sofa-nxk6pittrpc3scpe. Not original.\n- dxuazeszwpxcgtfh closed, links duplicates->sofa-nxk6pittrpc3scpe. Not original.\n- vdaga4dgxni4qpii open: different root, refusal cause text. Not duplicate.\n- ibia5kfs63x2hasw open: guard regex weakness. Not duplicate.\n- nsbwu2vnupglbjwh open: parser consolidation. Not duplicate.\n- l23gyitstdwc2ase open: documentation. Not duplicate.\nVerified /source src/sofa/delivery.py check_verification(output, defined, records=None); tests/sofa/test_delivery_records.py:23 ACCEPTS_RECORDS. Current item API change has no open candidate original.",
         "compared": [
-          "sofa-3gro5ww6rujdvrkk",
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-3hkeqgpie6afulid",
           "sofa-45is7ccd2zauqihk",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
           "sofa-c2syapaalam3r53s",
-          "sofa-fpst3nbd6g4b3whm",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-ghmevyutwfabgdzv",
+          "sofa-hwd4pfkibapwh32r",
           "sofa-ibia5kfs63x2hasw",
-          "sofa-itl6cnlryskdc46b",
           "sofa-its6i2xxeevr4z5x",
           "sofa-l23gyitstdwc2ase",
-          "sofa-mdreb243lrxbifbx",
+          "sofa-mzbhyjvbvjvakaky",
           "sofa-nsbwu2vnupglbjwh",
+          "sofa-oe2qy5fwxkry27a4",
           "sofa-oei7dvh6zaq2blgk",
+          "sofa-rpkrv3gczixvi4h7",
           "sofa-usvkxqkbfj6en7ny",
           "sofa-vdaga4dgxni4qpii"
         ]
       },
-      "decision": {
-        "id": "sofa-b4z2kjvbdq236rjb",
-        "run": "0e31c14cf7244643a1373968b6998577",
-        "owner": "vscode",
-        "question": "Does fixing sofa-mdreb243lrxbifbx (pinning the contract instead of flipping on ACCEPTS_RECORDS) require changing check_verification's optional records parameter, or is it a test-only fix separate from sofa-nxk6pittrpc3scpe's API change?",
-        "deadline": "2026-12-30T00:00:50+00:00",
-        "state": "waiting",
-        "queue": "internal-issues",
-        "resume": "dedupe"
+      "decisions": [
+        {
+          "id": "sofa-b4z2kjvbdq236rjb",
+          "run": "0e31c14cf7244643a1373968b6998577",
+          "owner": "vscode",
+          "question": "Does fixing sofa-mdreb243lrxbifbx (pinning the contract instead of flipping on ACCEPTS_RECORDS) require changing check_verification's optional records parameter, or is it a test-only fix separate from sofa-nxk6pittrpc3scpe's API change?",
+          "deadline": "2026-12-30T00:00:50+00:00",
+          "state": "superseded",
+          "queue": "internal-issues",
+          "resume": "dedupe",
+          "actor": "sofa-close",
+          "at": "2026-12-23T03:33:19.169259+00:00",
+          "answer": "routed to dedupe referee"
+        }
+      ],
+      "classification_referee_question": "Does fixing sofa-mdreb243lrxbifbx (pinning the contract instead of flipping on ACCEPTS_RECORDS) require changing check_verification's optional records parameter, or is it a test-only fix separate from sofa-nxk6pittrpc3scpe's API change?",
+      "classification_referee_resume": "dedupe",
+      "classification_referee_rounds": 1,
+      "classification_referee_history": [
+        "Does fixing sofa-mdreb243lrxbifbx (pinning the contract instead of flipping on ACCEPTS_RECORDS) require changing check_verification's optional records parameter, or is it a test-only fix separate from sofa-nxk6pittrpc3scpe's API change?"
+      ],
+      "problem": "Dedupe referee: unique. sofa-nxk6pittrpc3scpe unique, no duplicate original. sofa-mdreb243lrxbifbx distinct test-contract issue, not same API change.\n\nDeciding question: fixing sofa-mdreb243lrxbifbx need changing optional records parameter? No. tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS can pin shipped optional contract directly: two-argument call keeps shape-only result, records= enables cross-check. That is test-only, no edit to src/sofa/delivery.py:check_verification.\n\nGap: sofa-nxk6pittrpc3scpe asks runtime caller cannot silently omit records when executable criteria exist: required parameter or named refusal plus unconditional tests. sofa-mdreb243lrxbifbx asks tests not flip expected polarity with shipped signature. Same files, different defects: runtime opt-in safety vs test-evidence ambiguity. Both could later be fixed together, but neither resolves the other by requirement.\n\nEvidence: src/sofa/delivery.py check_verification(output, defined, records=None); records=None documented as no run records, so shape-only check. tests/sofa/test_delivery_records.py module docstring states 'two-argument call keeps today's result'; ACCEPTS_RECORDS branches four VerifyRecords cases. tests/sofa/test_delivery_records_guards.py:VerifyDoneForwardsRecords uses loose any(\"records=\" in call). In-repo callers delivery.py:741, delivery.py:983, implement.py:2794 already pass records. tests/sofa/test_delivery.py and test_delivery_accept_receipts.py include two-arg assumptions or signature substrings, extra blast radius.\n\nNo external consumer checked; no tests run. Does not block adjudication of uniqueness.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "In scope: work changes project-owned verification behavior in src/sofa/delivery.py:check_verification. Item asks records required or named refusal; tests remove signature sniffing. Evidence: delivery.py check_verification(output, defined, records=None) documents None as shape-only; tests/sofa/test_delivery_records.py ACCEPTS_RECORDS branches four VerifyRecords cases. Dedupe referee answer: unique. sofa-mdreb243lrxbifbx can pin optional shipped contract test-only, separate from this API behavior change."
       }
     }
   },

@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-z7z5av7dmzaciwet",
-  "rev": 3,
-  "status": "open",
-  "assignee": null,
+  "rev": 7,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3c36b08cc4f87a8f6e604840",
-    "expires": 1797996922.7451649
+    "token": "36571555a5971651c037455d",
+    "expires": 1798001335.7483819
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-23T02:36:56Z",
+  "updated": "2026-12-23T03:48:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,11 +68,42 @@
       "disposition": "assessed",
       "evidence": "Reporter's claims verified in src/sofa/gateway.py at revision f80fa52. bridge() line 713 defines `state = {\"used\": False, \"charged\": False, \"error\": None}`; Handler.do_POST (line 737) sets `self.response_started = False`, checks/sets `state[\"used\"]`, and except sets `state[\"error\"] = exc`; _completion (line 538) takes `state` param and sets `state[\"charged\"] = True` at line 649; bridge finally (line ~838) reads `state[\"error\"]` and re-raises. Handler also uses self.response_started without class-level declaration. Nested Handler, heartbeat() closure (line 771), Server subclass, server lifecycle, and shutdown/thread.join are all inside bridge contextmanager. Existing callers: src/sofa/runner.py:1091 and src/sofa/delivery.py:642 unpack `(url, turn)` from bridge; tests in tests/sofa/test_runner.py (lines 1717, 1796, 1844, 1874, 1999, 2022, 2048) and tests/sofa/test_research_issue_detail.py:269 also use bridge; existing tests cover gateway behavior in tests/sofa/test_gateway_*.py (no test_gateway_bridge_state.py). Item is internal structure/quality change without behavior change: refactoring. Intent and code facts are clear from evidence; no human scope decision needed. Not run: the proposed new test file does not exist; no behavior reproduction was needed for classification, and running existing tests is not necessary to route.",
       "step_runs": [
-        "cdf95c9854484fc2b98336e604dd4323"
+        "cdf95c9854484fc2b98336e604dd4323",
+        "387fced3d0fe4b17b90155cf4bff3773"
       ],
-      "last_step_run": "fb0809bd0d264e4994806c0bd198ad28",
+      "last_step_run": "7a3379b0872f422982e47c3f28f344d7",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Inspected src/sofa/gateway.py at f80fa52: bridge() initializes state at line 713; Handler.do_POST sets response_started/state[\"used\"]/state[\"error\"]; _completion sets state[\"charged\"] at line 649; heartbeat join and server shutdown/error re-raise are at lines 786, 829-832. Ran two search_issues queries (bridge turn state lifecycle; shared state used/charged/error), 8 total matches. Closest candidates rejected: sofa-iockeiwhhaw2vn4n requires structured failure carrying charge state and reconciled 400 fallback, which this item does not require; sofa-qdgk5exry2smkibx asks to split transport/SSE/engine modules, broader than BridgeTurn encapsulation; sofa-5h3rycazlflewkrh requires synchronized SSE writes/locking, not requested here. No candidate has the same required fix.",
+        "compared": [
+          "sofa-5h3rycazlflewkrh",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-bgrfygpl5niikui3",
+          "sofa-f4ua4pbnn6gcv5a5",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-jic4zlwglirz53im",
+          "sofa-nocwe7xr65ottj3l",
+          "sofa-qdgk5exry2smkibx",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-v4okefxhfilyraqp"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway.py:bridge",
+          "sensor": "Add tests/sofa/test_gateway_bridge_state.py covering second-request refusal, single error propagation, and heartbeat thread join after success/failure; run python -m unittest tests.sofa.test_gateway_bridge_state.",
+          "expected": "A BridgeTurn object with explicit states (open/used/charged/failed) and methods; heartbeat/server cleanup guaranteed in one contextmanager path.",
+          "observed": "Mutable state has three writers and no invariant; lifecycle and cleanup are implicit in closures.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "bridge uses state = {'used': False, 'charged': False, 'error': None} shared across bridge(), Handler.do_POST, and _completion; Handler also sets self.response_started. The same dict carries single-use, charging, and error state, so no writer is constrained and the finally block re-raises whatever the last writer set. Heartbeat-thread and server lifecycle are nested in the same contextmanager."
+        }
+      }
     }
   },
   "master_sha256": "1713129c6a77f8500d65315bab54952607f072e9f35f9f941661f57ebf6cf829"
