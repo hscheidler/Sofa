@@ -1,6 +1,5 @@
 """Alarm records: one trusted internal issue per alarm, with severity and channel truth."""
 
-import hashlib
 import json
 import re
 from datetime import datetime, timezone
@@ -8,6 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .activity import activity
+from .project import stored_digest
 from .storage import Store
 
 ALARM_SEVERITY = ("critical", "major", "minor", "trivial")
@@ -69,7 +69,7 @@ def _description(summary: str, details: Optional[Dict[str, Any]]) -> str:
 def _source_meta(description: str, revision: str) -> Dict[str, str]:
     """The trusted-intake shape: internal path, a 40-hex revision and the body's digest."""
     return {"path": "internal", "revision": revision,
-            "entry_sha256": hashlib.sha256(description.encode()).hexdigest()}
+            "entry_sha256": stored_digest(description)}
 
 
 def _emit(issue_id: str, *, kind: str, severity: str, key: str, dedupe_key: str,
@@ -126,10 +126,6 @@ def _record_silence(store: Store, *, kind: str, severity: str, key: str, summary
                          issue_type="chore", labels=["sofa:q-internal-issues"],
                          metadata={"sofa": sofa_meta})
     issue_id = saved["id"]
-    stored = store.issue(issue_id).get("description") or ""
-    healed = _heal_source(sofa_meta, stored, revision)
-    if healed != sofa_meta:
-        store.update(issue_id, metadata={"sofa": healed})
     store.close(issue_id, "silenced until " + silenced_until)
     activity("alarm.silenced", id=issue_id, kind=kind, severity=severity, key=key,
              dedupe_key=dedupe_key, source=source, revision=revision, channels=channels)
@@ -165,7 +161,7 @@ def _heal_source(sofa: Dict[str, Any], description: str, revision: str) -> Dict[
     Checked on every path, so a create torn between the write and its correction cannot leave a
     record that fails trusted intake forever."""
     stored = sofa.get("source") or {}
-    digest = hashlib.sha256(description.encode()).hexdigest()
+    digest = stored_digest(description)
     if stored.get("path") == "internal" and stored.get("entry_sha256") == digest:
         return sofa
     return {**sofa, "source": _source_meta(description, revision)}
@@ -245,13 +241,6 @@ def raise_alarm(store: Store, *, kind: str, severity: str, key: str, summary: st
                          labels=["sofa:q-internal-issues", "sofa:alarm"],
                          metadata={"sofa": sofa_meta})
     issue_id = saved["id"]
-    # The store persists the body under its own whitespace rules, so the digest is taken from the
-    # stored description; the source record is corrected from that stored text.
-    stored = store.issue(issue_id).get("description") or ""
-    healed = _heal_source(sofa_meta, stored, revision)
-    if healed != sofa_meta:
-        sofa_meta = healed
-        store.update(issue_id, metadata={"sofa": sofa_meta})
     _fold_duplicates(store, issue_id, dedupe_key)
     _emit(issue_id, kind=kind, severity=severity, key=key, dedupe_key=dedupe_key,
           source=source, revision=revision, channels=channels)

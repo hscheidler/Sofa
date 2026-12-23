@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "sofa-5ja4ozyob2icayvq",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T14:04:02Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "52c6f11ef18e69a67802711505a4ea1cae8245c5a23a1a30ad4b4070c96fcd3d"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-ambiguous-args"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-ambiguous-args",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "`quality_scan.main(['--review','daily','--scan'])` runs `scan_project`; `quality_scan.main(['--scan','unexpected'])` runs a scan; `quality_scan.main(['--review','project','extra'])` runs project review. The invalid/ambiguous invocations do not return 2.",
+        "expected": "Ambiguous, conflicting, or unknown arguments are rejected with usage output and exit code 2 without starting any scan or review. The CLI enforces exactly one of `--scan` or `--review project|daily`.",
+        "evidence": "`main()` checks `if \"--scan\" in argv:` before `if \"--review\" in argv:`. The review mode is taken as `argv[index + 1] if index + 1 < len(argv) else \"\"`, and there is no check rejecting additional arguments or the combination of both flags. The usage string is only reached when no valid mode is selected.",
+        "sensor": "Add unit tests calling `quality_scan.main([...])` with conflicting and extra arguments and asserting return code 2 plus no scan/review invocation; the existing CLI tests in tests/sofa/test_quality.py cover only single-mode invocations.",
+        "suggested_change": "Replace the hand-rolled argv scanning with an explicit parser (or equivalent validation) that accepts exactly `--scan` or `--review {project,daily}`, rejects both modes together and any extra tokens, and reuses one usage string.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:main",
+        "expected": "Ambiguous, conflicting, or unknown arguments are rejected with usage output and exit code 2 without starting any scan or review. The CLI enforces exactly one of `--scan` or `--review project|daily`.",
+        "observed": "`quality_scan.main(['--review','daily','--scan'])` runs `scan_project`; `quality_scan.main(['--scan','unexpected'])` runs a scan; `quality_scan.main(['--review','project','extra'])` runs project review. The invalid/ambiguous invocations do not return 2.",
+        "command": "Add unit tests calling `quality_scan.main([...])` with conflicting and extra arguments and asserting return code 2 plus no scan/review invocation; the existing CLI tests in tests/sofa/test_quality.py cover only single-mode invocations.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The subprocess entry point is documented as mutually exclusive `--scan | --review project|daily`, but main() uses membership checks and positional scanning instead of validating the whole argv. `--scan` silently wins when `--review` is also present, and unknown or extra tokens are ignored. A malformed scheduled command can therefore run the wrong scan mode instead of failing visibly."
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/quality_scan.py:main checks `if \"--scan\" in argv:` before `if \"--review\" in argv:`; `mode = argv[index + 1] if index + 1 < len(argv) else \"\"`; no check rejects extra tokens or both flags. `main(['--review','daily','--scan'])` runs scan_project, `main(['--scan','unexpected'])` runs scan, `main(['--review','project','extra'])` runs project review; exit 2 only with no valid mode (lines 43/48). Docstring lines 3-6 document mutually exclusive modes. tests/sofa/test_quality.py has no direct quality_scan.main CLI tests (only controller status checks at lines 464-514). Observed behavior differs from expected contract, so defect, not pure refactoring.",
+      "step_runs": [
+        "4f387d4df061480e8c44cc4429dd4fed"
+      ],
+      "last_step_run": "b2450a9599854b3297bc20998630981a",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "c3edcda33a6dbbdb0a2c7401c34fcb7ca354b3489c7d6e3c712648d4ad85269f",
+  "notes": "Re-observed by quality daily review (review-error-handling) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component quality \u00b7 function level\nLocation: src/sofa/quality_scan.py:main\nObserved: `quality_scan.main([\"--scan\", \"--review\", \"daily\"])` executes the scan and returns 0 rather than rejecting the conflicting flags; `quality_scan.main([\"--review\", \"project\", \"extra\"])` ignores `extra` and returns 0; `--review --scan` selects the scan branch and returns 0.\nExpected: Exact command validation: accept only one of `--scan` or `--review <project|daily>`; reject conflicting flags, missing/unknown mode and extra tokens with usage on stderr and exit 2, never 0.\nEvidence: `if \"--scan\" in argv:` is checked before `if \"--review\" in argv:`; the review mode is taken as `argv[index + 1] if index + 1 < len(argv) else \"\"`; unknown/extra tokens are never validated; success paths return 0 without reporting skipped operations. Usage string is also duplicated at lines 43 and 48.\nSuggested change: Replace the hand-rolled parsing with argparse (mutually exclusive group, choices=('project','daily')) or an explicit validator that rejects unknown tokens and conflicting flags before dispatch.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a unittest that patches `sofa.quality_scan.scan_project`, `run_project_review` and `run_daily_review`, calls `main([\"--scan\", \"--review\", \"daily\"])` and `main([\"--review\", \"project\", \"extra\"])`, and asserts return code 2 and neither stub was invoked; also cover a valid single action returning 0.\nAffected paths: src/sofa/quality_scan.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nmain() dispatches on raw membership in argv (`--scan` wins over `--review` regardless of order) and never rejects extra or unknown tokens when a known flag is present. A malformed scheduled command such as `--scan --review daily` runs only the scan and returns 0, suppressing the requested review while the controller sees success. This is misleading success for invalid input, not a caught error.\nFinding key: quality-scan-argv-conflict"
+}

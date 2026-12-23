@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-peainksblysky62d",
-  "rev": 1,
+  "rev": 9,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8e49abc5ebbddf5f8d7c2c2c",
+    "expires": 1798038324.2251003
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending",
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-22T23:37:21Z",
+  "updated": "2026-12-23T14:07:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,8 +65,62 @@
         "command": "`grep -n 'SOFA_GATEWAY_HOME\\|state_dir\\|provider-budget.json' src/sofa/gateway_admin.py src/sofa/provider_budget.py` and `python -c 'from sofa import provider_budget; print(provider_budget.cache_path(\"/tmp/p\"))'`, compared with the admin docstring's state sentence.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The admin module docstring tells operators all gateway state lives under $SOFA_GATEWAY_HOME and that the gateway is machine-scoped, but the provider budget cache is written into the per-repo project state directory. Neither module documents which artifact belongs to which scope or who may read it, so an operator debugging a budget value cannot tell whether to look at machine state or project state."
+      },
+      "research_carry": "- `sed -n '1,80p' src/sofa/gateway_admin.py; echo ====; sed -n '1,160p' src/sofa/provider_budget.py` -> \"\"\"The machine-level LiteLLM gateway: one shared endpoint per machine. The gateway is operator-owned and machine-scoped \u2014 one process, one OpenRouter key, one spend database \u2014 shared by every Sofa instance on the host. `sofa gateway` materializes its config from the installed catalog (idempotent, content-addressed) and starts it; `sofa init` never writes it, so two projects cannot clobber each oth\n- `grep -rn 'provider_budget\\|provider-budget.json\\|cache_path' src/sofa | head -50; echo ====; grep -rn 'state_dir' src/sofa | head -30` -> src/sofa/report.py:481: from .provider_budget import cached src/sofa/failure.py:29:PROVIDER_BUDGET = \"provider_budget\" src/sofa/provider_budget.py:78:def cache_path(repo): src/sofa/provider_budget.py:80: return state_dir(repo) / \"provider-budget.json\" src/sofa/provider_budget.py:86: data = json.loads(cache_path(repo).read_text(encoding=\"utf-8\")) src/sofa/provider_budget.py:94: path = cache_path(re\n- `sed -n '35,65p' src/sofa/project_config.py; echo ====; grep -rn 'provider_budget\\|provider-budget' tests src | head -60; echo ====; sed -n '920,940p' src/sofa/controller.py; echo ====; sed -n '1345,1395p' src/sofa/controller.py; echo ====; sed -n '470,495p' src/sofa/report.py` -> # The Sofa-native default binding: a hosted implementer and an independent verifier behind the operator's # gateway, and the local flat-rate model for the high-volume classification steps. DEFAULT_IMPLEMENTER = \"deepseek/deepseek-v4.1-flash-1017\" DEFAULT_VERIFIER = \"z-ai/glm-5.3-flash\" DEFAULT_CLASSIFIER = \"strata\" DEFAULT_OUTPUT_TOKENS = 32768 # The verifier reasons longer than the implementer be\n- `read_memory` -> \n- `sed -n '1,30p' tests/__init__.py; echo ====; grep -rn 'SOFA_GATEWAY_HOME' src docs | head -30; echo ====; grep -rn 'spend\\|gateway_home' src/sofa/gateway_admin.py | head -30` -> \"\"\"The test suite runs with an isolated operator state home. A controller launched against a fresh temporary project writes its provider-budget cache under ``$XDG_STATE_HOME/sofa/projects/<hash(path)>/``. Without isolation every test that drives a controller against a temp repo mints a new project state directory in the real ``XDG_STATE_HOME`` (381 had accumulated), so force the whole suite onto a\n- `read_memory` -> ",
+      "disposition": "assessed",
+      "evidence": "Verified in source at the item's revision.\nsrc/sofa/gateway_admin.py module docstring (lines 1-10) says \"The machine-level LiteLLM gateway: one shared endpoint per machine ... one process, one OpenRouter key, one spend database\" and \"State lives under ``$SOFA_GATEWAY_HOME`` (default ``$XDG_STATE_HOME/sofa/gateway``)\" with no mention of per-project state.\n`gateway_home()` in src/sofa/gateway_admin.py reads `SOFA_GATEWAY_HOME` or `$XDG_STATE_HOME/sofa/gateway`; `binding_path()` -> `binding.json`, `_pid_path()` -> `litellm.pid`, `up()` -> `litellm.yaml`/`litellm.log` all under `gateway_home()`.\nsrc/sofa/provider_budget.py `cache_path(repo)` -> `state_dir(repo) / \"provider-budget.json\"`; `cached(repo)` docstring only says \"The last budget the controller read, or None. Status and report read this, never the network.\"; `remember(repo, budget)` says only \"Record the budget the controller just read, atomically, so a reader never sees a partial file.\" and creates the parent with mode=0o700 then temp-file + `os.replace`. No module-level docstring in provider_budget.py names the path, owner or refresh contract (its docstring covers only provider-vs-project budget scope).\nsrc/sofa/project_config.py `state_dir(repo)` computes `<XDG_STATE_HOME>/sofa/projects/<sha256(resolved repo)>`, i.e. per repo, outside the project tree.\nWriter: src/sofa/controller.py `Controller.provider_budget()` calls `from_gateway`, then `remember(self.repo, budget)` on the `interval(...)` cadence (provider_budget.MIN/MID/MAX_INTERVAL). Readers: `cached` in src/sofa/controller.py health block (~line 927) and src/sofa/report.py (~line 481).\nOperator docs at docs/design/process-definition.md already list `provider-budget.json` under `$XDG_STATE_HOME/sofa/projects/<id>/` and the provider-budget row, and tests/__init__.py documents the same path; the gap is the module docstrings/code-level contract, not the design doc.\nNo tests assert module docstrings (`grep __doc__` in tests/sofa/test_provider_budget.py and test_gateway_admin.py returned nothing). Purely documentation/wording; no behavior change, so refactoring per the rule for model-executed or human-read repository artifacts.",
+      "step_runs": [
+        "d21388ff82cb4ab4894ac5a4f7a2df64",
+        "c1647f2885314a8daca3dc56bea5ea74"
+      ],
+      "last_step_run": "3706d454db264b4c9795dc9f017ca2e8",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate describes the documentation gap. src/sofa/gateway_admin.py docstring (line 8) states state lives under SOFA_GATEWAY_HOME with no mention of per-project state; src/sofa/provider_budget.py cache_path returns state_dir(repo) / \"provider-budget.json\" with cached()/remember() lacking path/owner/reader contract. Closest candidates differ: sofa-hawiyi5boo323rr7 documents .sofa/quality inventory (different files/component); sofa-kzksekcfe5jggcd5 asks for tests of provider_budget; atomic-write items (sofa-d4crc56vynjuurd2, sofa-cbcxyif6hgnyrgvk, sofa-jd6sqlovjgw5tott) address temp-file/permissions behavior, not state-scope documentation. No fix for those resolves this docstring gap and vice versa.",
+        "compared": [
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-5whtd6a2zavnihaa",
+          "sofa-6vywtklyz3o7lj76",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-9dcf500104da06fd47bd7e3b3942d55f",
+          "sofa-cbcxyif6hgnyrgvk",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-dwi2yr6u3txttttt",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-ewdsjxpnoiqhwpvy",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-gyozcl3i2ljwehzl",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-im7ymlhzfrqb2pzs",
+          "sofa-jd6sqlovjgw5tott",
+          "sofa-kzksekcfe5jggcd5",
+          "sofa-v4okefxhfilyraqp",
+          "sofa-wnvza3pggxfygwyw"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway_admin.py:module docstring vs src/sofa/provider_budget.py:cache_path",
+          "sensor": "`grep -n 'SOFA_GATEWAY_HOME\\|state_dir\\|provider-budget.json' src/sofa/gateway_admin.py src/sofa/provider_budget.py` and `python -c 'from sofa import provider_budget; print(provider_budget.cache_path(\"/tmp/p\"))'`, compared with the admin docstring's state sentence.",
+          "expected": "Each persisted gateway artifact documents its scope (machine vs per-project), its path, its writer and its permitted readers, so the two scopes are not presented as one.",
+          "observed": "The only documented state location is the machine gateway home, while a second gateway-owned artifact is persisted under the project state directory with no docstring naming its path, owner or refresh contract.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The admin module docstring tells operators all gateway state lives under $SOFA_GATEWAY_HOME and that the gateway is machine-scoped, but the provider budget cache is written into the per-repo project state directory. Neither module documents which artifact belongs to which scope or who may read it, so an operator debugging a budget value cannot tell whether to look at machine state or project state."
+        }
       }
     }
   },
-  "master_sha256": "cf77b17d3166fb969bd5f317888784b942046130503449d7e0ed74a398a01ac2"
+  "master_sha256": "cf77b17d3166fb969bd5f317888784b942046130503449d7e0ed74a398a01ac2",
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

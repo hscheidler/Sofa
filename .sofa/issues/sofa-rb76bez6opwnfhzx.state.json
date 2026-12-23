@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-rb76bez6opwnfhzx",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:43:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f11a4137e2cca628e3e68fdb4cc632884871062b5c7077d4c85bbc402871f501"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_pid_alive/active_scan_status",
+        "finding_key": "quality-active-status-record-fidelity"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_pid_alive/active_scan_status",
+        "finding_key": "quality-active-status-record-fidelity",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Consumers polling status cannot distinguish no scan from corrupt status or unsupported platform, and can see false positives from a recycled/unrelated PID.",
+        "expected": "Return an explicit inactive/active/unknown/corrupt outcome (or raise on corrupt records), include an owner/start-time token to validate liveness, and document platform behavior.",
+        "evidence": "`_pid_alive` returns False when `type(pid) is not int or pid <= 0 or os.name != \"posix\"` and otherwise only calls `os.kill(pid,0)`; `active_scan_status` returns None both when the file is missing and when `_read_json` raises QualityError.",
+        "sensor": "Status test writing malformed JSON or a live unrelated PID should assert `unknown`/`corrupt`/`stale`, not None or active; run under mocked non-POSIX and assert documented result.",
+        "suggested_change": "Add a scan id/start timestamp or lock file to the status record, validate it before reporting active, and return a small result object/enum that distinguishes absent, corrupt, stale, unsupported, and active.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_pid_alive/active_scan_status",
+        "expected": "Return an explicit inactive/active/unknown/corrupt outcome (or raise on corrupt records), include an owner/start-time token to validate liveness, and document platform behavior.",
+        "observed": "Consumers polling status cannot distinguish no scan from corrupt status or unsupported platform, and can see false positives from a recycled/unrelated PID.",
+        "command": "Status test writing malformed JSON or a live unrelated PID should assert `unknown`/`corrupt`/`stale`, not None or active; run under mocked non-POSIX and assert documented result.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The status API reduces all failure modes to None and relies on PID-only liveness. Corrupt/unreadable status files look like no scan, non-POSIX hosts always look inactive, and PID reuse can make a stale record look active."
+      }
+    }
+  },
+  "master_sha256": "b2b6d8a1f2b49f2733da2763ccaad30bb48c2278046efe1d9a1c53cd7bf4e253"
+}

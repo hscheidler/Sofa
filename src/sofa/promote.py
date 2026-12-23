@@ -9,6 +9,7 @@ to ``implement`` (rework) on its existing worktree; a correction limit opens a h
 
 import hashlib
 import importlib
+import inspect
 import json
 import re
 import shutil
@@ -257,7 +258,26 @@ def last_check_counts(last_check):
 
 
 class Promoter(Worker):
-    def perspectives(self, m):
+    @staticmethod
+    def _accepts(fn, *names):
+        """Whether a callable accepts every requested keyword parameter.
+
+        A subclass or test double written against the historical two-argument or four-argument signature
+        still runs: a positional-only catch-all does not accept keywords, and an uninspectable callable
+        keeps the historical call instead of assuming the new parameters.
+        """
+        try:
+            params = inspect.signature(fn).parameters
+        except (TypeError, ValueError):
+            return False
+        kinds = {name: p.kind for name, p in params.items()}
+        if any(kind is inspect.Parameter.VAR_KEYWORD for kind in kinds.values()):
+            return True
+        return all(kinds.get(name) in (inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                                       inspect.Parameter.KEYWORD_ONLY)
+                   for name in names)
+
+    def perspectives(self, m, head=None):
         """The review perspectives the task's risk and severity select, and the reviewer cap.
 
         A valid risk-audit record for the reviewed head narrows this to its approved subset; without one the
@@ -266,7 +286,8 @@ class Promoter(Worker):
         from .improvements import review_perspectives_for
         policy = {"risk": self.risk, "severity": self.severity}
         audit = (m.get("impl") or {}).get("risk_audit")
-        head = getattr(self, "_review_head", None)
+        if head is None:
+            head = getattr(self, "_review_head", None)
         if head is not None and (not isinstance(audit, dict) or audit.get("head") != head):
             audit = None
         return review_perspectives_for(policy, m.get("assessment") or {}, audit)
@@ -473,8 +494,18 @@ class Promoter(Worker):
                     previous = {**previous, stale_key: {k: v for k, v in previous[stale_key].items()
                                                        if isinstance(v, dict)}}
         base, head = impl.get("base"), self.git(tree, "rev-parse", "HEAD")
-        self._review_head = head
-        names, _reviewers = self.perspectives(m)
+        # A risk audit recorded at another head cannot select this turn's reviewers. The shallow view
+        # carries the filtered audit even for a subclass or test double that keeps the historical
+        # `perspectives(m)` signature; the real method also receives the explicit turn head.
+        audit = (m.get("impl") or {}).get("risk_audit")
+        view = m
+        if head is not None and (not isinstance(audit, dict) or audit.get("head") != head):
+            view = {**m, "impl": {**(m.get("impl") or {}), "risk_audit": None}}
+        select = self.perspectives
+        if self._accepts(select, "head"):
+            names, _reviewers = select(view, head=head)
+        else:
+            names, _reviewers = select(view)
         if impl.get("guards"):
             # The reviewer judges live sensors, so each guard is read at head before the packet is assembled.
             impl["guards"] = self.stale_guards_at_head(impl["guards"], tree, head,
@@ -486,8 +517,10 @@ class Promoter(Worker):
         counts = last_check_counts(records)
         if counts is not None and not isinstance(records.get("counts"), dict):
             records["counts"] = counts
+        # The worktree path is a Path here; JSON-encode the context stringifies it, so pass the same text
+        # the verifier context carries instead of leaving a PosixPath that fails encode(context).
         impl["criterion_staleness"] = staleness(
-            tree, m.get("done_criteria") or [], records=records,
+            str(tree), m.get("done_criteria") or [], records=records,
             guards=[g["path"] for g in impl.get("guards") or []
                     if isinstance(g, dict) and isinstance(g.get("path"), str) and g["path"].strip()])
         previous_open = {}
@@ -570,13 +603,15 @@ class Promoter(Worker):
         # A pre-existing finding is out of scope only when the reviewed base shows the problem was already there.
         # Probe each out-of-scope finding once before filing it: a finding whose path or symbol is absent at the
         # base is introduced by this change after all, so it belongs in scope and must not become a follow-up item.
-        # The probe needs the head to tell a renamed path from a newly added one; keep it on the worker so
-        # scope_by_base keeps its two-argument contract.
-        self._review_head = head
-        in_scope, out_of_scope, base_probes = self.scope_by_base({**in_scope, **out_of_scope}, base)
-        # The probe results travel to file_followup so a filed item states the result that was actually
-        # measured; re-probing after scoping could disagree with the review record it belongs to.
-        self._review_probes = base_probes
+        # The probe needs the head to tell a renamed path from a newly added one; pass the review turn's head
+        # explicitly so a second turn or a filing outside review cannot reuse a stale head.
+        scope = self.scope_by_base
+        if self._accepts(scope, "head"):
+            in_scope, out_of_scope, base_probes = scope({**in_scope, **out_of_scope}, base, head=head)
+        else:
+            in_scope, out_of_scope, base_probes = scope({**in_scope, **out_of_scope}, base)
+        # The probe results travel to record_observation/file_followup so a filed item states the result that
+        # was actually measured; re-probing after scoping could disagree with the review record it belongs to.
         if any(result == "absent" for result in base_probes.values()):
             # Only a finding the base actually moved in scope may change the route. Re-routing on every review
             # overrode the outcome decide() had already computed, so a step that resumed with a decided outcome
@@ -595,7 +630,12 @@ class Promoter(Worker):
         # re-stated finding the implementer already fixed, closed or filed is reported for the record but is not
         # work, so it must not drive another rework or an escalation.
         open_findings = {k: f for k, f in in_scope.items() if finding_status(f) == "open"}
-        follow_ups = [self.record_observation(task, m, key, f) for key, f in out_of_scope.items()]
+        observe = self.record_observation
+        if self._accepts(observe, "head", "probes"):
+            follow_ups = [observe(task, m, key, f, head=head, probes=base_probes)
+                          for key, f in out_of_scope.items()]
+        else:
+            follow_ups = [observe(task, m, key, f) for key, f in out_of_scope.items()]
         impl["adversarial_review"] = dict(head=head, base=base, decision=decision, reviewers=names,
                                           verdicts={n: reports[n].get("verdict") for n in names},
                                           findings=in_scope, open=open_findings,
@@ -830,23 +870,29 @@ class Promoter(Worker):
                 return {"id": r["id"], "title": r.get("title") or ""}
         return None
 
-    def record_observation(self, task, m, key, finding):
+    def record_observation(self, task, m, key, finding, head=None, probes=None):
         """Record an out-of-scope observation in the cited source file's memory.
 
         Real Ottoman stores carry file-scoped observation notes; lightweight test doubles without the memory
         API keep the legacy follow-up filing path so the review projection remains testable.
         """
         from .improvements import record_review_finding
-        if not (hasattr(self.store, "memory_put") and hasattr(self.store, "memory_keys")):
+
+        def file_note():
+            if self._accepts(self.file_followup, "head", "probes"):
+                return self.file_followup(task, m, key, finding, head=head, probes=probes)
             return self.file_followup(task, m, key, finding)
+
+        if not (hasattr(self.store, "memory_put") and hasattr(self.store, "memory_keys")):
+            return file_note()
         observation = record_review_finding(self.store, task, finding, key=key)
         if observation is None:
-            return self.file_followup(task, m, key, finding)
+            return file_note()
         self.log("review.observation_recorded", issue=task["id"], path=observation["path"],
                  observation=observation["id"])
         return {"id": "observation:" + observation["id"], "title": observation.get("scenario", "")[:120]}
 
-    def file_followup(self, task, m, key, finding):
+    def file_followup(self, task, m, key, finding, head=None, probes=None):
         """A finding the change did not cause becomes its own trusted intake item, not a reason to hold this
         pull request. It carries the same `source` metadata `sofa file` gives, so intake accepts it. Idempotent
         on the finding's signature, so a re-review does not file the same item twice."""
@@ -872,12 +918,17 @@ class Promoter(Worker):
         # review diff was taken from, whichever case a caller supplied.
         revision = base.lower()
         # The head the review was taken at, recorded beside the reviewed base: a follow-up that named only
-        # the base could not say which revision the cited problem was observed on. It is the review turn's
-        # own head (kept on the worker by review), never a fresh git read, which a rework would have moved.
-        head_revision = str(getattr(self, "_review_head", None) or "")
+        # the base could not say which revision the cited problem was observed on. It is passed by the
+        # review turn, never a fresh git read, which a rework would have moved. The worker attributes are
+        # read only for callers that still stage a turn that way; review itself never writes them.
+        if head is None:
+            head = getattr(self, "_review_head", None)
+        head_revision = str(head or "")
         # The probe result scope_by_base measured for this signature; a filing outside review measured none,
         # so it says so instead of claiming a presence no probe established.
-        probe = str((getattr(self, "_review_probes", None) or {}).get(key) or "unprobed")
+        if probes is None:
+            probes = getattr(self, "_review_probes", None)
+        probe = str((probes or {}).get(key) or "unprobed")
         number = (m.get("impl", {}).get("pull_request") or {}).get("number")
         body = ("Independently found by the review of %s%s and filed rather than fixed there.\n\n"
                 "severity: %s\nattribution: %s\nlocation: %s\nscenario: %s\nexpected: %s\nobserved: %s\n"
@@ -1003,7 +1054,7 @@ class Promoter(Worker):
         verdicts = {reports[n].get("verdict") for n in names}
         return self.route_review(in_scope, verdicts), in_scope, out_of_scope
 
-    def scope_by_base(self, findings, base):
+    def scope_by_base(self, findings, base, head=None):
         """Split findings by whether the reviewed base already contains their path and symbol. An out-of-scope
         finding whose probe is absent is this change's own defect: move it in scope, force attribution to
         'introduced', keep the prior attribution and re-derive status as open. Present and unprobed stay out."""
@@ -1012,7 +1063,11 @@ class Promoter(Worker):
             if finding.get("attribution") != "pre-existing-unrelated":
                 in_scope[signature] = finding
                 continue
-            result = self.probe_base(finding, base)
+            probe = self.probe_base
+            if head is not None and self._accepts(probe, "head"):
+                result = probe(finding, base, head=head)
+            else:
+                result = probe(finding, base)
             probes[signature] = result
             self.log("implement.review_base_probe", signature=signature, location=finding.get("location"),
                      path=self.finding_path(finding), symbol=self.finding_symbol(finding), result=result,
@@ -1040,7 +1095,7 @@ class Promoter(Worker):
         substring of the base text, so the probe said 'absent' and reworked a pre-existing defect."""
         return str((finding or {}).get("symbol") or "").strip().strip("`").strip() or "none"
 
-    def probe_base(self, finding, base):
+    def probe_base(self, finding, base, head=None):
         """Whether the finding's path and symbol exist at the reviewed base: present, absent, or unprobed.
         An absent path or symbol means the change introduced the problem. An unusable base, a location that
         names no repo path, or a base blob that yields no text proves neither, so the finding stays out of
@@ -1048,6 +1103,10 @@ class Promoter(Worker):
         scope and reworked a pull request on evidence that does not exist."""
         path = self.finding_path(finding)
         symbol = self.finding_symbol(finding)
+        if head is None:
+            # Compatibility for callers that still stage a turn head on the worker; review no longer
+            # writes it, so an earlier turn's head can never leak into this one.
+            head = getattr(self, "_review_head", None)
         if not self.is_repo_path(path) or not (isinstance(base, str) and re.fullmatch(r"[0-9a-fA-F]{40}", base)):
             return "unprobed"
         try:
@@ -1061,7 +1120,6 @@ class Promoter(Worker):
             # a rename moves a pre-existing defect to a new path. Ask the base..head diff what happened to
             # the path; a rename is re-probed at the path it came from, and an unreadable answer proves
             # neither presence nor absence.
-            head = getattr(self, "_review_head", None)
             return self.probe_renamed(path, symbol, base, head)
         if symbol == "none":
             return "present"

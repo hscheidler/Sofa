@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-cbkbky2gqdltlkhs",
-  "rev": 1,
+  "rev": 6,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:45:48Z",
+  "updated": "2026-12-23T10:26:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +60,19 @@
         "command": "`python -m unittest tests.sofa.test_provider_budget` (or whichever test exercises interval) plus `grep -n \"86400\\|3600\" src/sofa/provider_budget.py` showing only constant definitions, no bare comparisons.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "interval() compares against bare literals 86400 and 3600 while the module already defines MAX_INTERVAL=3600, MID_INTERVAL=300, MIN_INTERVAL=60 for the same cadences. A reader must check whether 3600 is intended to equal MAX_INTERVAL, and changing MAX_INTERVAL would silently not move the branch threshold. Replace the literals with named constants (e.g. DAY_SECONDS and MAX_INTERVAL) and say in one line which constant pair defines each tier."
-      }
+      },
+      "duplicate_sources": {
+        "sofa-2suywbdir6tvx6xu": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/provider_budget.py:interval\nObserved: A change to MAX_INTERVAL changes the returned value but not the 3600 branch threshold; the duplicate is invisible at the call site.\nExpected: Thresholds named or derived from the cadence constants so the constant and branch cannot drift.\nEvidence: interval() contains `if left > 86400: return MAX_INTERVAL` and `if left > 3600: return MID_INTERVAL`, while MAX_INTERVAL = 3600, MID_INTERVAL = 300, and MIN_INTERVAL = 60 are defined at module level.\nSuggested change: Name DAY_SECONDS=86400 and use MAX_INTERVAL as the hour threshold, or derive both thresholds from the cadence constants; add boundary tests.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: New unit test interval() at left=3600+epsilon and 86400+epsilon; a mutation test changing MAX_INTERVAL should fail if the branch threshold is not updated.\nAffected paths: src/sofa/provider_budget.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nprovider_budget.interval compares against bare 86400 and 3600 thresholds while the module already defines MAX_INTERVAL=3600, MID_INTERVAL=300, and MIN_INTERVAL=60 for the same cadences. The 3600 threshold silently duplicates MAX_INTERVAL's value, so changing the constant would not change the branch that selects it.\nFinding key: gateway-provider-budget-interval-literals",
+        "sofa-3trbtq6sxldwlr3f": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/provider_budget.py:interval\nObserved: An unnamed literal duplicates MAX_INTERVAL's value and is independent of it.\nExpected: Named DAY_SECONDS/HOUR_SECONDS constants or the existing constants drive both threshold and returned interval.\nEvidence: if left > 86400: return MAX_INTERVAL and if left > 3600: return MID_INTERVAL with MAX_INTERVAL = 3600, MID_INTERVAL = 300, MIN_INTERVAL = 60.\nSuggested change: Replace 86400 and 3600 with named constants; make MAX_INTERVAL the hour threshold and keep MIN/MID intervals consistent.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a unit test monkeypatching MAX_INTERVAL and asserting the branch boundary follows it; run python -m unittest tests.sofa.test_gateway_optimizer plus the new interval test.\nAffected paths: src/sofa/provider_budget.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ninterval() compares against bare 3600 while MAX_INTERVAL is already named as 3600. Changing MAX_INTERVAL would not change the branch threshold, silently separating the configured cadence from the boundary that selects it.\nFinding key: provider-budget-interval-literal"
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/provider_budget.py defines MAX_INTERVAL = 3600, MID_INTERVAL = 300, MIN_INTERVAL = 60 (lines 19-21) with comment at line 18 describing cadence. interval() compares bare literals `if left > 86400: return MAX_INTERVAL` (line 71) and `if left > 3600: return MID_INTERVAL` (line 73), duplicating MAX_INTERVAL's value in the branch threshold. tests/sofa/test_provider_budget.py exercises interval() via `test_the_interval_follows_the_predicted_time_left` (line 52). Requested change is name-only/readability, preserving behavior, so refactoring. No behavior change is requested; no human decision needed. Test suite was not run here (source read only).",
+      "step_runs": [
+        "3aafa5604c3b4ba18994e78fa9e1b0ff"
+      ],
+      "last_step_run": "bd84d1e9915a4683a3041dd4bbc51dc4",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "00f312d9c33dcf10f630e90cd2f950c56f177b788cb5603f363c6b9d278bd88d"

@@ -154,6 +154,141 @@ class RefereeDecisionTests(unittest.TestCase):
         self.assertEqual(m["decision"]["state"], "waiting")
 
 
+class RiskApprovalRefereeTests(unittest.TestCase):
+    POLICY = {"owner": "operator", "gate_seconds": 3600,
+              "risk": {"low": {"human_gate": "none"}, "medium": {"human_gate": "none"},
+                       "high": {"human_gate": "required"}, "extreme": {"human_gate": "required"}},
+              "severity": {"minor": {"human_gate": "none"}, "critical": {"human_gate": "required"}}}
+
+    def assessment(self):
+        return {"disposition": "assessed", "cost_band": "l", "change_risk": "high",
+                "priority": "normal", "severity": "minor", "rollback": "revert commit"}
+
+    def test_release_task_queues_high_risk_for_the_referee_instead_of_the_operator(self):
+        from sofa.decisions import release_task
+        from sofa.storage import Store
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            created = store.create(title="Risky change", issue_type="task", metadata={"sofa": {
+                "schema_version": 1, "origin_run": "run-1", "assessment": self.assessment()}})
+            release_task(store, store.issue(created["id"]), "run-1", self.POLICY,
+                         "ready-for-implementation")
+            task = store.issue(created["id"])
+            m = task["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "referee")
+            self.assertTrue(m["approval_required"])
+            self.assertIn("sofa:q-ready-for-implementation", task["labels"])
+            self.assertIn("sofa:next-referee", task["labels"])
+            self.assertNotIn("sofa:waiting", task["labels"])
+            self.assertNotIn("decision", m)
+            request = m["impl"]["referee_request"]
+            self.assertEqual(request["kind"], "risk_approval")
+            self.assertEqual(request["resume"], "worktree")
+            self.assertIn("Approve high risk for Risky change?", request["reason"])
+
+    def test_legacy_waiting_risk_approval_gate_moves_to_referee(self):
+        from sofa.decisions import open_decision, route_risk_approvals
+        from sofa.planning import persist
+        from sofa.storage import Store
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            item = store.create(title="Legacy risky task", issue_type="task", labels=["sofa:step-pending"],
+                                metadata={"sofa": {"schema_version": 1, "origin_run": "run-1",
+                                                   "assessment": self.assessment(),
+                                                   "approval_required": True, "next_step": "worktree"}})
+            task = store.issue(item["id"])
+            open_decision(store, task, "run-1", "Approve high risk for Legacy risky task? Rollback: revert commit",
+                          self.POLICY, "ready-for-implementation", "worktree")
+            task["metadata"]["sofa"]["next_step"] = "human-gate"
+            persist(store, task, add=["sofa:waiting"])
+            gate_id = store.issue(item["id"])["metadata"]["sofa"]["decision"]["id"]
+            moved = route_risk_approvals(store)
+            self.assertEqual(moved, [{"id": item["id"], "state": "referee", "gates": [gate_id]}])
+            after = store.issue(item["id"])
+            m = after["metadata"]["sofa"]
+            self.assertEqual(m["next_step"], "referee")
+            self.assertNotIn("decision", m)
+            self.assertIn("sofa:q-ready-for-implementation", after["labels"])
+            self.assertIn("sofa:next-referee", after["labels"])
+            self.assertNotIn("sofa:waiting", after["labels"])
+            self.assertEqual(store.issue(gate_id)["status"], "closed")
+            self.assertEqual(m["impl"]["referee_request"]["kind"], "risk_approval")
+            self.assertEqual(m["decisions"][-1]["state"], "superseded")
+
+    def test_decisions_tick_routes_legacy_risk_approval_gates(self):
+        from sofa.decisions import open_decision, tick
+        from sofa.planning import persist
+        from sofa.storage import Store
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(tmp)
+            item = store.create(title="Legacy tick task", issue_type="task", labels=["sofa:step-pending"],
+                                metadata={"sofa": {"schema_version": 1, "origin_run": "run-1",
+                                                   "assessment": self.assessment(),
+                                                   "approval_required": True, "next_step": "worktree"}})
+            task = store.issue(item["id"])
+            open_decision(store, task, "run-1", "Approve high risk for Legacy tick task? Rollback: revert commit",
+                          self.POLICY, "ready-for-implementation", "worktree")
+            task["metadata"]["sofa"]["next_step"] = "human-gate"
+            persist(store, task, add=["sofa:waiting"])
+            results = tick(store)
+            self.assertEqual(results, [{"id": item["id"], "state": "referee",
+                                        "gates": [task["metadata"]["sofa"]["decision"]["id"]]}])
+            after = store.issue(item["id"])
+            self.assertEqual(after["metadata"]["sofa"]["next_step"], "referee")
+            self.assertIn("sofa:next-referee", after["labels"])
+
+    def test_referee_allow_exception_clears_risk_approval_without_touching_correction_budget(self):
+        w = worker()
+        t = task(assessment={"change_risk": "high"}, approval_required=True,
+                 impl={"referee_request": {"kind": "risk_approval", "reason": "Approve high risk",
+                                           "resume": "worktree", "round": 1}})
+        m = t["metadata"]["sofa"]
+        out = {"decision": "allow_exception", "root_cause": "scope and rollback are concrete",
+               "allowed_paths": [], "instruction": "Proceed with the planned implementation."}
+        self.assertEqual(w.apply_model_step(t, m, "referee", out, "."), "worktree")
+        self.assertFalse(m["approval_required"])
+        self.assertEqual(m["risk_approval"]["decision"], "allow_exception")
+        self.assertNotIn("corrections", m["impl"])
+        self.assertEqual(m["impl"]["referee_history"][-1]["kind"], "risk_approval")
+        self.assertIsNone(m["impl"].get("referee_request"))
+
+    def test_referee_park_for_risk_approval_keeps_worktree_resume_for_the_operator(self):
+        w = worker()
+        t = task(assessment={"change_risk": "high"}, approval_required=True,
+                 impl={"referee_request": {"kind": "risk_approval", "reason": "Approve high risk",
+                                           "resume": "worktree", "round": 1}})
+        m = t["metadata"]["sofa"]
+        out = {"decision": "park", "root_cause": "product owner must choose a migration",
+               "allowed_paths": [], "instruction": "Choose whether to migrate existing rows."}
+        self.assertEqual(w.apply_model_step(t, m, "referee", out, "."), "human-gate")
+        self.assertEqual(m["decision"]["state"], "waiting")
+        self.assertEqual(m["decision"]["resume"], "worktree")
+        self.assertTrue(m["decision"]["question"].startswith("Referee requests an operator decision"))
+
+    def test_approved_risk_returns_to_worktree_as_the_first_step_without_a_cursor(self):
+        w = worker()
+        t = task(assessment={"change_risk": "high"}, approval_required=True,
+                 impl={"referee_request": {"kind": "risk_approval", "reason": "Approve high risk",
+                                           "resume": "worktree", "round": 1}})
+        m = t["metadata"]["sofa"]
+        updates = []
+
+        class Store:
+            def update(self, iid, **changes):
+                updates.append(changes)
+
+            def issue(self, iid):
+                raise KeyError(iid)
+
+        w.store = Store()
+        out = {"decision": "allow_exception", "root_cause": "bounded and reversible",
+               "allowed_paths": [], "instruction": "Proceed with implementation."}
+        self.assertEqual(w.apply_model_step(t, m, "referee", out, "."), "worktree")
+        self.assertEqual(w.project(t, m, "worktree"), "worktree")
+        self.assertIn("sofa:q-ready-for-implementation", updates[-1]["add"])
+        self.assertNotIn("sofa:next-worktree", updates[-1]["add"])
+
+
 class ScopeExpansionGlobTests(unittest.TestCase):
     def test_glob_touchpoints_allow_matching_files_and_expand_sources(self):
         with tempfile.TemporaryDirectory() as tmp:

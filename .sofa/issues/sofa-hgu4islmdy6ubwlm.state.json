@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-hgu4islmdy6ubwlm",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "36edea612001e597abd5615e",
+    "expires": 1798037559.0905468
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T13:53:59Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5f95b6eee68a9fb34a69d6dce9d4be9cc2b53f80dcb5cf4c2aeb5f7eca7ef6a6"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "quality",
+        "level": "component",
+        "location": "tests/sofa/test_quality_schedule.py:test_planning_order_still_equals_the_served_reversal",
+        "finding_key": "schedule-test-circular-expectation"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "tests/sofa/test_quality_schedule.py:test_planning_order_still_equals_the_served_reversal",
+        "finding_key": "schedule-test-circular-expectation",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Expected planning order is recomputed from the served profile with branch conditions, rather than pinned to an independent expected sequence; profile graph or mechanism changes can be absorbed into the expected value.",
+        "expected": "The test compares the served order against a fixed, independently specified expected order or fixture so changes to process graphs or scheduling declarations fail visibly.",
+        "evidence": "`emitted` is constructed from `by_name[process_name][\"graph\"]` using the same `profile`, with conditionals such as `if process_name == \"internal-defect\" and step == \"reproduce\": continue` and `if process_name == \"self-improvement\" and profile[\"steps\"][step].get(\"mechanism\") != \"compute\": continue`, then compared with `profile[\"scheduling\"][\"planning_order\"]`.",
+        "sensor": "Mutate a process graph or `scheduling.planning_order` in config/process/process.sofa.yaml and confirm the test fails; run `python -m unittest tests.sofa.test_quality_schedule`.",
+        "suggested_change": "Replace conditional generation from the loaded profile with a literal tuple of expected `process.step` entries in the desired served order and compare directly.",
+        "affected_paths": [
+          "tests/sofa/test_quality_schedule.py",
+          "config/process/process.sofa.yaml"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_quality_schedule.py:test_planning_order_still_equals_the_served_reversal",
+        "expected": "The test compares the served order against a fixed, independently specified expected order or fixture so changes to process graphs or scheduling declarations fail visibly.",
+        "observed": "Expected planning order is recomputed from the served profile with branch conditions, rather than pinned to an independent expected sequence; profile graph or mechanism changes can be absorbed into the expected value.",
+        "command": "Mutate a process graph or `scheduling.planning_order` in config/process/process.sofa.yaml and confirm the test fails; run `python -m unittest tests.sofa.test_quality_schedule`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The planning-order test builds its expected sequence by walking the same loaded profile with the same conditional exclusions used by the served schedule. A change to process graphs, mechanisms, or scheduling can adapt the expected value and keep the test passing instead of exposing the change."
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/test_quality_schedule.py:test_planning_order_still_equals_the_served_reversal builds `emitted` by loading `load_profile(name=\"sofa\")` and walking `by_name[process_name][\"graph\"]`, skipping `internal-defect.reproduce` and non-compute `self-improvement` steps, then asserts `profile[\"scheduling\"][\"planning_order\"] == list(reversed(emitted))`. src/sofa/profile.py:342 validates planning_order entries against the same loaded profile. This confirms the expected sequence is derived from the same served profile, while the item asks only to replace it with a fixed literal expected order. The maintenance mutation check (mutating config/process/process.sofa.yaml and running `python -m unittest tests.sofa.test_quality_schedule`) was not run; the source inspection alone confirms the test shape and the requested non-behavioral test change.",
+      "step_runs": [
+        "9f7b378f60674d6ab6abb9461f3d3e67"
+      ],
+      "last_step_run": "8c3d2b52bc874ceab02a6610f89c810d",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "7d68cb5b2718dfe8437249c17fe577580452fcec1940e4d2663556bdf0afc8ce"
+}

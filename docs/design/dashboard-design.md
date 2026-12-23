@@ -152,7 +152,10 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   conversation/proposals/context, and starts a fresh OpenCode session id; `reset` SSE updates
   other open panels. The bridge keeps model credentials and session state server-side and sends
   no credentials to the browser. The panel is always present in the layout (no top-bar toggle
-  button).
+  button). A **New issue** card sits below the Assistant in the sidebar on every tab: its form takes
+  a required title and description, requires the control token, and submits `/api/control`
+  `create-issue`; the delegate calls `project.file_issue`, creating a trusted internal issue for
+  intake (or recording a duplicate occurrence on the existing issue) without leaving the page.
 - **Data storage:** the existing work-item store and read-only SQLite ledger. No new database,
   queue, search index or table is added; settlement records the provider-reported request cost in
   an additive nullable `requests.reported_cost` column (older ledgers are migrated with an
@@ -181,8 +184,9 @@ as its only source of truth.
   the Experiments tab; checkpoints are discovered under `.sofa/experiments/` or
   `.sofa/experiment.json` and damaged files are shown as error rows.
 - `cached` in `src/sofa/provider_budget.py` and the quality state under `.sofa/quality/` — the
-  last provider budget the controller read and the daily quality-review summary are read without
-  network access. Provider-budget blocker messages name the provider (`provider openrouter
+  last provider budget (refreshed at dashboard and controller startup, including OpenRouter account
+  credits when the key sets no limit) and the daily quality-review summary are read without
+  per-request network access. Provider-budget blocker messages name the provider (`provider openrouter
   budget-exhausted`) and distinguish a Sofa ledger hard-limit pause (`sofa ledger
   budget-exhausted`, with spend/limit and the provider's separate credit) from a provider budget
   fault; controller fault logs carry the provider field.
@@ -329,20 +333,29 @@ and redirect `303` to the local previous page on success. A foreign or cross-sit
 | --- | --- |
 | `start` | `launch` in `src/sofa/controller.py` — start a stopped controller |
 | `stop` | `stop_controller` in `src/sofa/controller.py` — a graceful drain |
-| `update` | `stop_controller` in `src/sofa/controller.py`, deploy sync/install in `src/sofa/deploy.py`, then `launch` in `src/sofa/controller.py` — drain, deploy the latest build, then start |
+| `update` | `stop_controller` in `src/sofa/controller.py`, deploy sync/install in `src/sofa/deploy.py`, then `launch` in `src/sofa/controller.py` — drain, deploy the latest build, start the controller, and re-exec the dashboard process so it serves the freshly installed code |
+| `restart-dashboard` | re-exec the current dashboard process after the response is sent — picks up newly installed code without stopping the controller |
 | `pause` | `pause` in `src/diwan/__init__.py` — the ledger `pause`; the handler passes the operator's reason only |
 | `resume` | `resume` in `src/diwan/__init__.py` — the ledger `resume`, called only when `paused_reason` reports `operator pause`, so the console lifts the pause it set and no other |
 | `restart` | `stop_controller`, then `launch`, both in `src/sofa/controller.py` — drain, then relaunch |
 | `decide` | `decide` in `src/sofa/decisions.py` — the operator `decide` entry point; the answer is the operator's own text |
 | `guidance` | `record_operator_guidance` in `src/sofa/decisions.py` — records steering guidance on the work item for delivery at the next step boundary |
 | `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
-| `set-budget` | `set_budget` in `src/diwan/__init__.py` - sets the project pool soft/hard budget from a positive USD amount, records a budget event, and clears a stale ledger `budget-exhausted` pause when the new hard limit covers settled spend; provider, unreconciled-request and operator pauses stay intact |
-| `set-gateway-optimizer` | `set_optimizer` in `src/sofa/gateway_optimizer.py` - persists `gateway_optimizer` (`speed` or `cost`) in the project's `.sofa/project.json` |
+| `create-issue` | `create_issue` in `src/sofa/dashboard_control.py`, calling `file_issue` in `src/sofa/project.py` — files one trusted internal issue for intake from the sidebar card's required title and description, reusing an existing issue when the text already matches |
+| `set-budget` | `set_budget` in `src/diwan/__init__.py` — sets the project pool soft/hard budget from a positive USD amount, records a budget event, and clears a stale ledger `budget-exhausted` pause when the new hard limit covers settled spend; provider, unreconciled-request and operator pauses stay intact |
+| `set-pool-parallel-tasks` | `set_parallel_tasks` in `src/sofa/pool_settings.py` — persists one editable model pool's configured Sofa task parallelism in the operator binding, bounded by the provider's `max_parallel_requests`; the assistant pool is fixed at one task |
+| `set-gateway-optimizer` | `set_optimizer` in `src/sofa/gateway_optimizer.py` — persists `gateway_optimizer` (`speed` or `cost`) in the project's `.sofa/project.json` |
+
+`create-issue` requires nonempty `title` and `description` instead of a `reason`; the other control
+actions keep their existing validation. The New issue card is rendered in the sidebar below the
+Assistant on every tab, so creating an issue is available from the console without visiting another
+page.
 
 The System Status controls expose only the lifecycle choices an operator needs: the Controller
 controls card lays two matching Start/Stop and Update sub-cards horizontally side by side with
 aligned headings and full-width one-line optional Reason inputs that fill the remaining horizontal
-space. Reasons are optional for Start/Stop/Update. Pause/resume and restart remain accepted by
+space. Start/Stop controls the controller only; the dashboard process stays up. Reasons are optional
+for Start/Stop/Update/restart-dashboard. Pause/resume and restart remain accepted by
 `/api/control` for API compatibility, while the console UI no longer shows them. `update` resolves the shipped installer
 through `src/sofa/deploy.py` (the importable top-level module or the checkout's
 `src/install/install.py` fallback) and ships `install.py` beside the installed library. A graceful
@@ -371,7 +384,9 @@ The shipped console has a dark responsive glass theme in `src/sofa/assets/dashbo
 common server-rendered header with a horizontal tab list and a persistent controller-status
 signal visible on every tab, URL-addressable Python tab pages, configurable Chart.js panels with
 local goal lines/event markers and accessible data tables, and a persistent Sofa Assistant
-sidebar. M2 ships controller controls on System Status, waiting-decision forms on Inbox,
+sidebar. The console fills the available viewport width without a fixed page max-width, and the
+assistant column expands with wide windows (`clamp(430px, 38vw, 820px)`) so long replies stay in a
+readable aspect ratio. M2 ships controller controls on System Status, waiting-decision forms on Inbox,
 guidance and retrospective forms on In Progress, and plain POST controls (forms POST directly to
 `/api/control`). M3 ships all read panels below plus the sidebar bridge; future write-capable
 screen edits (settings mutation, inline item editing, alarm worker channels) remain out of scope
@@ -405,7 +420,9 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   its own audited write delegate.
 - **In Progress (shipped):** step/type/priority/model dropdown filters (no always-single status or
   queue filter), priority/step charts, filtered/paged in-progress list without status or queue
-  columns, with model shown instead, guidance and observer-retrospective controls per item
+  columns, with the configured upstream model shown instead of historical gateway aliases (for
+  example `subquadratic/subq-savant-1.5` and `deepseek/deepseek-v4.1-flash-1214`, never `strata`),
+  guidance and observer-retrospective controls per item
   (renamed clearly, delivered at the next step boundary), and active-step visibility.
 - **Completed Work (shipped):** outcome summary matching `sofa report`'s closing-reason counts
   (`abandoned`, `done`, `duplicate`, `fixed-directly`, `not-a-defect`, `not-reproducible`, `other`,
@@ -439,10 +456,18 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   paused and the pause reason when paused; a separate Model pools card listing each
   registry pool (planner/controller checks, classification/decision/implementation/verification,
   Assistant) with provider before configured model, model names without the provider prefix
-  (the `strata` alias resolves to its actual upstream `qwen/qwen4-35b-a3b` in both configured
-  model and member lists), and fixed-decimal decimal-aligned list-price costs per million
-  input/output tokens; provider spend chart/table with billing-provider labels, resolved upstream
-  model names, current-month requests/tokens/fixed-decimal cost columns using provider-reported
+  (historical aliases resolve to their actual upstream models, e.g.
+  `subquadratic/subq-savant-1.5` and `deepseek/deepseek-v4.1-flash-1214`, in both configured
+  model and member lists), fixed-decimal decimal-aligned list-price costs per million
+  input/output tokens, the compact `max Task` column (tooltip: maximum parallel requests based on
+  provider limits), and the compact `Task` column (tooltip: configured parallel tasks in Sofa;
+  inline editable for multi-task pools and fixed at 1 for the assistant pool);
+  provider spend chart/table with billing-provider labels, the actual model for every model
+  that contributed during the current month (registry `model_history` matches settled route rates
+  for retargeted ids such as `strata`, keeping local unmetered entries like
+  `strata · qwen4-35b-a3b-compact` at $0 and historical hosted entries such as
+  `openrouter · qwen/qwen4-35b-a3b` separate instead of calling the shared id an OpenRouter model),
+  current-month requests/tokens/fixed-decimal cost columns using provider-reported
   request cost when the ledger recorded it (falling back to the declared-rate cost for older rows),
   and no line-chart option on the categorical provider/model chart. The Sofa ledger pool budget
   is an inline editable field: clicking its `$80.00` value opens a `$` input with inline cancel
@@ -461,8 +486,11 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   assistant has full workspace access through the OpenCode tools (`read`/`write`/`edit`/`bash`/
   `glob`/`grep`/`list` and the rest), so it can inspect the repository and carry out coding,
   testing and git work directly, while dashboard control actions still use confirmation cards.
-  OpenCode automatic compaction bounds a long-running session using OpenCode's own mechanism;
-  the New session button resets the conversation and starts a fresh OpenCode session id.
+  OpenCode's per-request `step_finish` cost and token events are recorded through the ledger as
+  settled assistant requests under the `dashboard-assistant` item, so assistant usage appears in
+  Provider spend, model attribution and ledger pool spend. OpenCode automatic compaction bounds a
+  long-running session using OpenCode's own mechanism; the New session button resets the
+  conversation and starts a fresh OpenCode session id.
   OpenCode error events surface their actual message. It is named Assistant rather than Copilot to
   avoid trademark confusion.
 

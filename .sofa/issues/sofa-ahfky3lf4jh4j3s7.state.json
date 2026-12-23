@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-ahfky3lf4jh4j3s7",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8daa71ed71fb6273e0113a22",
+    "expires": 1798038332.4567947
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T14:07:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "90b77720d35c079ccde6a9afe008588a42101ed927fc099e9b4162a5ba4d46d5"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:FAMILY_ORDER,FAMILY_SKILLS,FAMILY_WEIGHTS,QUALITY_PROCESS_ENTRY_STEPS,QUALITY_PROCESS_MODES,QUALITY_PROCESS_SCHEDULES,PROJECT_REVIEW_PERSPECTIVES,AREA_REVIEW_LEVELS",
+        "finding_key": "parallel-quality-registries"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:FAMILY_ORDER,FAMILY_SKILLS,FAMILY_WEIGHTS,QUALITY_PROCESS_ENTRY_STEPS,QUALITY_PROCESS_MODES,QUALITY_PROCESS_SCHEDULES,PROJECT_REVIEW_PERSPECTIVES,AREA_REVIEW_LEVELS",
+        "finding_key": "parallel-quality-registries",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "One fact (the family/process/review catalogue) is encoded in several parallel literals and must be kept in sync by hand.",
+        "expected": "A single registry/value object per concept provides order, skill, weight, schedule and review metadata; loops consume the registry, and the profile/config is the single owner of review-skill declarations (or is validated from one source).",
+        "evidence": "Three parallel mappings keyed by the same three process ids; FAMILY_ORDER/FAMILY_SKILLS/FAMILY_WEIGHTS keyed by the same six family names; loops in _scan_slices, _score_snapshot, _delta_section, render_report and _trend_section iterate FAMILY_ORDER; test `test_project_and_area_perspectives_partition_all_review_skills` asserts the union of quality constants equals profile['review_skills'].",
+        "sensor": "python -m unittest tests.sofa.test_quality_schedule tests.sofa.test_quality.ReviewHookupTests.test_project_and_area_perspectives_partition_all_review_skills; add a test that derives report columns from the registry and fails if a registry entry lacks required fields.",
+        "suggested_change": "Define one `SmellFamily` tuple/dataclass registry and one `QualityProcess` registry; derive FAMILY_ORDER/SKILLS/WEIGHTS and process tables from them; remove duplicated review-perspective literals or validate them against profile config in one place.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality_schedule.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:FAMILY_ORDER,FAMILY_SKILLS,FAMILY_WEIGHTS,QUALITY_PROCESS_ENTRY_STEPS,QUALITY_PROCESS_MODES,QUALITY_PROCESS_SCHEDULES,PROJECT_REVIEW_PERSPECTIVES,AREA_REVIEW_LEVELS",
+        "expected": "A single registry/value object per concept provides order, skill, weight, schedule and review metadata; loops consume the registry, and the profile/config is the single owner of review-skill declarations (or is validated from one source).",
+        "observed": "One fact (the family/process/review catalogue) is encoded in several parallel literals and must be kept in sync by hand.",
+        "command": "python -m unittest tests.sofa.test_quality_schedule tests.sofa.test_quality.ReviewHookupTests.test_project_and_area_perspectives_partition_all_review_skills; add a test that derives report columns from the registry and fails if a registry entry lacks required fields.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Family identity is spread across FAMILY_ORDER, FAMILY_SKILLS, FAMILY_WEIGHTS and repeated literal tuples in _scan_slices and coverage bookkeeping; process identity is repeated across QUALITY_PROCESS_ENTRY_STEPS, QUALITY_PROCESS_MODES and QUALITY_PROCESS_SCHEDULES; review-skill catalogue is also duplicated between quality.PROJECT_REVIEW_PERSPECTIVES/AREA_REVIEW_PERSPECTIVES and the profile's review_skills, with a test existing only to keep them in lockstep. Adding one smell family or process requires coordinated edits in multiple tables and every loop that iterates FAMILY_ORDER (coverage seeding, normalization, delta, report header/rows, trend columns)."
+      },
+      "disposition": "assessed",
+      "evidence": "Item describes no behavior change: consolidating parallel literals into registries.\nVerified in src/sofa/quality.py: PROJECT_REVIEW_PERSPECTIVES (lines 46-58) and AREA_REVIEW_LEVELS (60-75) with AREA_REVIEW_PERSPECTIVES = tuple(AREA_REVIEW_LEVELS); QUALITY_PROCESS_ENTRY_STEPS/QUALITY_PROCESS_MODES/QUALITY_PROCESS_SCHEDULES (77-91) keyed by same 3 ids (code-quality-heatmap, cross-cutting-review-scan, quality-review-scan); FAMILY_ORDER/FAMILY_SKILLS/FAMILY_WEIGHTS (93-116) keyed by same 6 families.\nVerified loops consume FAMILY_ORDER and parallel globals: _scan_slices reads FAMILY_SKILLS[family] (quality.py:948-962) and hardcodes family tuples (971-982); coverage seeding iterates FAMILY_ORDER (996-1020); _score_snapshot uses FAMILY_WEIGHTS (1154,1177-1182,1213-1224); render_report header uses list(FAMILY_ORDER) (1398-1406); process dispatch reads QUALITY_PROCESS_ENTRY_STEPS/MODES/SCHEDULES (1566-1601,1646); review uses AREA_REVIEW_PERSPECTIVES/AREA_REVIEW_LEVELS (2092-2097) and PROJECT_REVIEW_PERSPECTIVES (2120).\nVerified tests/sofa/test_quality.py:296-303 test_project_and_area_perspectives_partition_all_review_skills asserts union of PROJECT_REVIEW_PERSPECTIVES and AREA_REVIEW_PERSPECTIVES equals profile['review_skills'] and disjointness.\nVerified profile review_skills consumed in src/sofa/profile.py:417,634 and src/sofa/runner.py:195; tests/sofa/test_quality_schedule.py declares QUALITY_PROCESSES with same 3 process names.\nNot checked: unit tests not executed in this routing step (read only). No new capability requested and no observed-wrong behavior; expected outcome is internal structure/quality improvement preserving behavior, so class refactoring.",
+      "step_runs": [
+        "41581e540dfe48449b69d5b24951e34c"
+      ],
+      "last_step_run": "7aa6a479812e4ae8a477eca7cc323224",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "8d251abea08b0486df22d68a3e8f53ff052b34ecac008e5c2fdb0e4c4a097e47"
+}

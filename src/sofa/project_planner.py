@@ -18,9 +18,10 @@ from diwan import Ledger, Refused, encode
 from .opencode import run_turn
 from .profile import ROOT, digest, load_profile, profile_name, resource
 from .project import serving
-from .project_config import (classifier_deployments, classifier_headers, context_tokens, ledger_path, load_workflow,
-                             local_file, local_models, model_inventory, project_models, read_json, state_dir,
-                             validate_timing, write_json, write_jsonl)
+from .project_config import (DEFAULT_VERIFIER_OUTPUT_TOKENS, classifier_deployments, classifier_headers,
+                             context_tokens, ledger_path, load_workflow, local_file, local_models,
+                             model_inventory, project_models, read_json, state_dir, validate_timing,
+                             write_json, write_jsonl)
 from .runner import answer_schema, bundle_for_step, dispatch, reserve_classes
 from .research import RESEARCH_STEPS, check_sandbox
 
@@ -201,9 +202,10 @@ def steps(repo, cfg, template):
             extras = dict(slots)
             if extras and daily:
                 extras["daily_requests"] = daily
+            route_op = define_done_op(op) if step == "define-done" else op
             result_target[proc["name"] + "." + step] = dict(
                 type="chore", timeout_seconds=op["timeout"]+30, queue=proc["in"], cursor=step,
-                process=proc["name"], stamp=stamp, model=classifier_op(op, step)["model"],
+                process=proc["name"], stamp=stamp, model=classifier_op(route_op, step)["model"],
                 **({"first": True} if step == "separate-defects" else {}),
                 **extras,
                 **skills[p["steps"][step]["skill"]])
@@ -407,12 +409,34 @@ def classifier_op(op, step, *, resolved=False):
     return {**op, **route}
 
 
+def define_done_op(op):
+    """Route define-done on the independent verifier model and rates.
+
+    The profile model rule and requirements put definition of done under a model different from the
+    implementer, including on fallback.  The operator binds one implementer and one verifier; planning
+    steps otherwise run on the implementer's ``model``, so define-done would collide with the ledger's
+    independence check unless it is rebased onto the verifier route here.
+    """
+    verifier = op.get("verifier_model")
+    if not isinstance(verifier, str) or not verifier.strip() or verifier == op.get("model"):
+        return op
+    output = op.get("verifier_output")
+    if type(output) is not int or output <= 0:
+        output = max(int(op.get("output") or 0), DEFAULT_VERIFIER_OUTPUT_TOKENS)
+    return {**op, "model": verifier,
+            "input_usd_per_token": op.get("verifier_input_usd_per_token", 0),
+            "output_usd_per_token": op.get("verifier_output_usd_per_token", 0),
+            "output": output}
+
+
 def health(repo, *, research=True, slot=None, step=None):
     private = state_dir(repo)
     # A classification step is served by the operator's local classifier (classifier_op), so report and health-check
     # the model that will actually run it, not the planner the step is otherwise labelled with.
     op = classifier_op(select_model(private, read_json(local_file(private, "operator.json")), slot), step,
                        resolved=slot is not None)
+    if step == "define-done":
+        op = define_done_op(op)
     check_model(op)
     if research:
         check_research(op)
@@ -688,6 +712,8 @@ def plan(repo, private, log, path):
     if pooled != bool(slot):
         raise Refused("worker classification slot does not match the approved workflow")
     op = classifier_op(select_model(private, op, slot), step, resolved=slot is not None)
+    if step == "define-done":
+        op = define_done_op(op)
 
     def pinned(name):
         data = files[name].read_bytes()

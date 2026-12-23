@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-65ef4d535d819fa0605b9cc463a40409",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:q-operations",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T05:52:18Z",
+  "updated": "2026-12-23T14:07:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -55,6 +55,27 @@
           "expected": "Probe call carries finite timeout and returns within it.",
           "id": "C2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install_gateway_probe_diagnostics.py",
+          "check": "Mock subprocess.run for the probe to raise subprocess.TimeoutExpired after simulated delay; call install_gateway on a fake prefix with existing venv python; capture stderr.",
+          "expected": "Stderr line names probe phase and timeout seconds, and install_gateway reaches pip repair branch instead of hanging.",
+          "id": "f1a3c55e-C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install_gateway_probe_diagnostics.py",
+          "check": "Clock install_gateway with the probe mock raising TimeoutExpired; assert probe call's kwargs include a finite timeout.",
+          "expected": "Probe subprocess.run recorded with timeout=<n> (n>0); no unbounded call.",
+          "id": "f1a3c55e-C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install_gateway_probe_diagnostics.py",
+          "check": "Stderr capture around normal probe success and probe OSError.",
+          "expected": "Line before probe names start, line after names outcome; OSError treated as not installed, not traceback.",
+          "id": "f1a3c55e-C3",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -71,7 +92,62 @@
         "path": "internal",
         "revision": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "entry_sha256": "3c013f582c19007a59b6ab13f441656196493cffdca85bc9e8dddfd273397012"
-      }
+      },
+      "duplicate_sources": {
+        "sofa-3ff7d70a898451192cf8f256f1a3c55e": "src/install/install.py:140-141 probe subprocess.run has capture_output only; a wedged import hangs install --gateway indefinitely while sibling pip call at :146-148 is bounded with timeout=1800. Add timeout (suggest 60s) to probe inside try/except (subprocess.TimeoutExpired, OSError), treat timeout or failure as not installed so bounded pip repair at :144-149 runs, and add _note breadcrumb before and after probe naming the phase (stderr, via src/install/install.py:118-120). Also add unit test of install_gateway with mocked subprocess (no network), closing the CI coverage hole. Test file tests/install/test_install_gateway_probe_timeout_guard.py is the reproduction sensor: keep it, do not skip. Cost: one timeout check on a probe that runs once per install; negligible."
+      },
+      "grouped_tasks": [
+        {
+          "id": "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+          "title": "Bound gateway import probe and log probe phase",
+          "description": "src/install/install.py:140-141 probe subprocess.run has capture_output only; a wedged import hangs install --gateway indefinitely while sibling pip call at :146-148 is bounded with timeout=1800. Add timeout (suggest 60s) to probe inside try/except (subprocess.TimeoutExpired, OSError), treat timeout or failure as not installed so bounded pip repair at :144-149 runs, and add _note breadcrumb before and after probe naming the phase (stderr, via src/install/install.py:118-120). Also add unit test of install_gateway with mocked subprocess (no network), closing the CI coverage hole. Test file tests/install/test_install_gateway_probe_timeout_guard.py is the reproduction sensor: keep it, do not skip. Cost: one timeout check on a probe that runs once per install; negligible.",
+          "parent": "sofa-a7zvgqni6lm7bo32",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/install/test_install_gateway_probe_diagnostics.py",
+              "check": "Mock subprocess.run for the probe to raise subprocess.TimeoutExpired after simulated delay; call install_gateway on a fake prefix with existing venv python; capture stderr.",
+              "expected": "Stderr line names probe phase and timeout seconds, and install_gateway reaches pip repair branch instead of hanging.",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/install/test_install_gateway_probe_diagnostics.py",
+              "check": "Clock install_gateway with the probe mock raising TimeoutExpired; assert probe call's kwargs include a finite timeout.",
+              "expected": "Probe subprocess.run recorded with timeout=<n> (n>0); no unbounded call.",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/install/test_install_gateway_probe_diagnostics.py",
+              "check": "Stderr capture around normal probe success and probe OSError.",
+              "expected": "Line before probe names start, line after names outcome; OSError treated as not installed, not traceback.",
+              "id": "C3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "./src/install/install.py:140-141 probe has capture_output only, no timeout; :146-148 pip has timeout=1800. No probe breadcrumb: only :142/:144 lines after probe returns. tests/install has no install_gateway test (grep empty). Item unit-tests diagnostic: sensor fails on missing timeout.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "./src/install/install.py:140-141",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Remove timeout/log lines; revert one function file. No data, no format, no consumer.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next wedged gateway venv gives operator a named, bounded failure and a stderr breadcrumb instead of an unbounded hang."
+          },
+          "base": "0777bf7f9ea4153f0be02ca813470878e5a61318"
+        }
+      ]
     }
   },
   "acceptance_criteria": "Simulate slow probe (mock subprocess.run sleeping); capture stderr before it returns. -> Stderr shows probe-phase line naming the subprocess and timeout before pip phase line.\nTime bounded probe call with mock raising TimeoutExpired. -> Probe call carries finite timeout and returns within it.",

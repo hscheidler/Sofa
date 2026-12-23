@@ -196,6 +196,8 @@
     const messages = document.getElementById("agent-messages");
     const form = document.getElementById("agent-form");
     const input = document.getElementById("agent-input");
+    const sendButton = document.getElementById("agent-send");
+    const working = document.getElementById("agent-working");
     const contextLine = document.getElementById("agent-context");
     const statusLine = document.getElementById("agent-status");
     const resetButton = document.getElementById("agent-reset");
@@ -204,6 +206,7 @@
     const timezone = currentTimezone();
     let currentModel = "Assistant";
     let currentSession = null;
+    let busy = false;
 
     function setStatus(text) {
       if (statusLine) statusLine.textContent = text;
@@ -211,6 +214,17 @@
     function setModel(model) {
       if (model) currentModel = model;
       setStatus(currentModel);
+    }
+    function setBusy(value) {
+      busy = Boolean(value);
+      panel.classList.toggle("busy", busy);
+      panel.setAttribute("aria-busy", busy ? "true" : "false");
+      if (working) working.hidden = !busy;
+      if (sendButton) {
+        sendButton.disabled = busy;
+        sendButton.setAttribute("aria-busy", busy ? "true" : "false");
+        sendButton.textContent = busy ? "Working…" : "Send";
+      }
     }
 
     function scrollMessages() {
@@ -319,11 +333,13 @@
       (state.messages || []).forEach(appendMessage);
       (state.proposals || []).forEach(appendProposal);
       if (state.context) renderContext(state.context);
+      if (typeof state.busy === "boolean") setBusy(state.busy);
       panel.classList.toggle("offline", state.running === false);
     }
 
     function renderReset(state) {
       clearConversation();
+      setBusy(Boolean(state && typeof state.busy === "boolean" ? state.busy : false));
       if (state) {
         if (state.session) currentSession = state.session;
         if (state.model) setModel(state.model);
@@ -401,6 +417,7 @@
           else if (kind === "reset") renderReset(data);
           else if (kind === "status") {
             if (data.model) setModel(data.model);
+            if (typeof data.busy === "boolean") setBusy(data.busy);
             panel.classList.toggle("offline", data.running === false);
           }
         });
@@ -414,26 +431,31 @@
     if (form && input) {
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
+        if (busy) return;
         const text = input.value.trim();
         if (!text) return;
         input.value = "";
+        setBusy(true);
         try {
           const data = await postJson("/api/agent/message", {text: text});
           if (data.message) appendMessage(data.message);
           setModel(currentModel);
+          if (data.pending === false) setBusy(false);
           window.setTimeout(pollState, 600);
         } catch (err) {
+          setBusy(false);
+          if (!input.value.trim()) input.value = text;
           appendMessage({role: "assistant", text: err.message || "Sidebar request failed", error: true});
+          window.setTimeout(pollState, 0);
         }
       });
       input.addEventListener("keydown", (event) => {
         if (event.key === "Enter" && !event.shiftKey) {
           event.preventDefault();
-          form.dispatchEvent(new Event("submit", {cancelable: true, bubbles: true}));
+          if (!busy) form.dispatchEvent(new Event("submit", {cancelable: true, bubbles: true}));
         }
       });
     }
-
     if (resetButton) {
       resetButton.addEventListener("click", async () => {
         if (!window.confirm("Start a fresh Sofa Assistant session and clear this conversation?")) return;
@@ -449,6 +471,7 @@
         }
       });
     }
+    setBusy(false);
 
     pollState();
     syncContext();
@@ -558,11 +581,118 @@
     });
   }
 
+  function initPoolEditors() {
+    document.querySelectorAll("[data-pool-form]").forEach((form) => {
+      const cell = form.closest("[data-pool-cell]");
+      const display = cell ? cell.querySelector("[data-pool-display]") : null;
+      const input = form.querySelector('input[name="parallel_tasks"]');
+      const cancel = form.querySelector("[data-pool-cancel]");
+      const ok = form.querySelector("[data-pool-ok]");
+      const error = form.querySelector("[data-pool-error]");
+      if (!cell || !display || !input) return;
+      const original = cell.dataset.poolValue || input.value;
+      const showError = (text) => { if (error) error.textContent = text || ""; };
+      const open = () => {
+        form.hidden = false;
+        display.hidden = true;
+        input.value = original;
+        showError("");
+        input.focus();
+        input.select();
+      };
+      const close = () => {
+        form.hidden = true;
+        display.hidden = false;
+        input.value = original;
+        showError("");
+      };
+      display.addEventListener("click", open);
+      if (cancel) cancel.addEventListener("click", close);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          close();
+        }
+      });
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const value = String(input.value || "").trim();
+        const count = Number(value);
+        const maximum = Number(input.getAttribute("max") || "");
+        if (!value || !Number.isInteger(count) || count < 1 || (Number.isFinite(maximum) && count > maximum)) {
+          showError(Number.isFinite(maximum)
+            ? "Enter a whole number from 1 to " + maximum + "."
+            : "Enter a positive whole number.");
+          return;
+        }
+        showError("");
+        if (ok) ok.disabled = true;
+        try {
+          const pool = form.querySelector('input[name="pool"]');
+          await postJson("/api/control", {action: "set-pool-parallel-tasks",
+                                          pool: pool ? pool.value : "", parallel_tasks: value});
+          window.location.reload();
+        } catch (err) {
+          showError(err.message || "Parallel tasks update failed");
+          if (ok) ok.disabled = false;
+        }
+      });
+    });
+  }
+
+  function initNewIssueForm() {
+    document.querySelectorAll("[data-new-issue-form]").forEach((form) => {
+      const titleInput = form.querySelector('input[name="title"]');
+      const descriptionInput = form.querySelector('textarea[name="description"]');
+      const submit = form.querySelector('button[type="submit"]');
+      const status = form.querySelector("[data-new-issue-status]");
+      const showStatus = (text, tone) => {
+        if (!status) return;
+        status.textContent = text || "";
+        status.className = "new-issue-status" + (tone ? " " + tone : "");
+      };
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const title = String(titleInput ? titleInput.value : "").trim();
+        const description = String(descriptionInput ? descriptionInput.value : "").trim();
+        if (!title) {
+          showStatus("Enter a title.", "error");
+          if (titleInput) titleInput.focus();
+          return;
+        }
+        if (!description) {
+          showStatus("Enter a description.", "error");
+          if (descriptionInput) descriptionInput.focus();
+          return;
+        }
+        showStatus("Creating issue…", "");
+        if (submit) submit.disabled = true;
+        try {
+          const data = await postJson("/api/control", {
+            action: "create-issue", title: title, description: description
+          });
+          const state = data.state || {};
+          const issueId = state.id || data.id || "";
+          showStatus((state.reused ? "Existing issue updated: " : "Created issue: ") +
+                     (issueId || "new issue"), "ok");
+          if (titleInput) titleInput.value = "";
+          if (descriptionInput) descriptionInput.value = "";
+        } catch (err) {
+          showStatus(err.message || "Issue creation failed", "error");
+        } finally {
+          if (submit) submit.disabled = false;
+        }
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initLocalTime();
     initCharts();
     initAgent();
+    initNewIssueForm();
     initBudgetEditors();
+    initPoolEditors();
     initPageSizeControls();
   });
   window.addEventListener("pageshow", () => {

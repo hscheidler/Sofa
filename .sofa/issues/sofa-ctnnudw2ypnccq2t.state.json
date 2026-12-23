@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-ctnnudw2ypnccq2t",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ff3c637cabf6d32450d60e75",
+    "expires": 1798037733.1841948
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T13:56:30Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5aa7d93c0a31e2b810fd61c00a49aff4e2a071f3f5c2364696ab98fbf32bfb19"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:active_scan_status",
+        "finding_key": "scan-status-owner-validation"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:active_scan_status",
+        "finding_key": "scan-status-owner-validation",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "A second scan can overwrite the first scan's status record; a stale file with a recycled PID is reported as active; malformed status JSON is indistinguishable from no active scan; on non-POSIX systems recorded scans always appear dead.",
+        "expected": "Only the current owning scan is reported as active, concurrent scans do not silently overwrite one another, and stale/recycled PIDs or unreadable records are not mistaken for a live scan; unknown status is distinguishable from no scan.",
+        "evidence": "`active_scan_status` reads a single `_quality_root(repo) / SCAN_STATUS_FILE` and returns the record when `_pid_alive(value.get(\"pid\"))` is true. `_pid_alive` rejects non-int or non-positive pids and returns False when `os.name != \"posix\"`; `active_scan_status` catches `QualityError` and returns None. Observation notes `scan_project` rewrites pid/message on every progress tick via `_write_json` with no lock or owner token, and the existing test only exercises one in-process scan.",
+        "sensor": "Add tests with two simulated status writers, a stale/recycled-pid record, and a malformed status file, asserting the reader reports only the current owner and preserves an unknown/error distinction; run `tests/sofa/test_quality.py::QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting` and the new cases.",
+        "suggested_change": "Extend the scan status record with an owner token and started timestamp, validate those alongside the PID, and either serialize status updates or use per-scan records; return an explicit unknown status for unreadable or incompatible records.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:active_scan_status",
+        "expected": "Only the current owning scan is reported as active, concurrent scans do not silently overwrite one another, and stale/recycled PIDs or unreadable records are not mistaken for a live scan; unknown status is distinguishable from no scan.",
+        "observed": "A second scan can overwrite the first scan's status record; a stale file with a recycled PID is reported as active; malformed status JSON is indistinguishable from no active scan; on non-POSIX systems recorded scans always appear dead.",
+        "command": "Add tests with two simulated status writers, a stale/recycled-pid record, and a malformed status file, asserting the reader reports only the current owner and preserves an unknown/error distinction; run `tests/sofa/test_quality.py::QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting` and the new cases.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Scan status is stored in one shared `.sofa/quality/scan-status.json`, and `active_scan_status` treats any record with a live PID as the current scan. There is no owner token or lock, so concurrent on-demand and scheduled scans can overwrite each other's status, and a stale record whose PID was recycled can look live. Unreadable status JSON and non-POSIX hosts are also collapsed into 'no active scan'."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source HEAD f80fa52 (item revision f80fa52). src/sofa/quality.py: `scan_project` builds one status dict (`schema`, `pid`, `started_at`, `updated_at`, `revision`, `message`) and writes it to a single shared `_quality_root(repo) / SCAN_STATUS_FILE` (`SCAN_STATUS_FILE = \"scan-status.json\"`) on every `report()`; no owner token, lock or per-scan record. `finish_status` only unlinks when the current file's `pid` matches `os.getpid()`, so concurrent scans with different PIDs overwrite each other's status via `report()` and leave whichever wrote last. `_pid_alive` returns False for non-int/non-positive pids and when `os.name != \"posix\"`, otherwise calls `os.kill(pid, 0)`; so a stale record with a recycled PID is treated as live, and every recorded scan is dead on non-POSIX hosts. `active_scan_status` wraps `_read_json` in `except QualityError: return None`, so malformed JSON and non-dict JSON are indistinguishable from no scan. `_read_json` raises `QualityError(f\"unreadable JSON: ...\")` on OSError/ValueError. Note: the suggested change already partly exists\u2014`started_at` is already written by `scan_project`; only an owner token/validation and explicit unknown status are missing. Tests (tests/sofa/test_quality.py): `QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting` only runs one in-process scan and asserts pid/revision/message then None after finish; `test_active_scan_status_ignores_dead_process_records` covers only pid 99999999 vs current pid; `test_controller_status_reports_an_active_command_line_quality_scan` writes a hand-built record with current pid. No tests exist for two concurrent writers, recycled PID, malformed status JSON, or non-POSIX. Item's observed behavior contradicts its stated expected contract (only current owning scan reported active), and the fix alters observable reader behavior (new unknown status, owner validation), so defect rather than pure no-behavior-change refactoring. Not run: tests were not executed (no execution tool in this step); only source and test reading performed.",
+      "step_runs": [
+        "3968e918c64c411dbebf97b5668ca751"
+      ],
+      "last_step_run": "ec154ea7192d439cb0a3c4ddf2fa47b5",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "72a062ee799f5f5cf94728cc8aac57215fa118d08a68a93e5cf8b4f97a3e4e2d"
+}

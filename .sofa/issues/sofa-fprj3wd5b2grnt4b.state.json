@@ -1,20 +1,15 @@
 {
   "schema": 1,
   "id": "sofa-fprj3wd5b2grnt4b",
-  "rev": 4,
+  "rev": 11,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "5c0626aa32358c7848354aa8",
-    "expires": 1797987366.68386
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:retry:internal-intake.separate-defects:1"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-22T23:57:27Z",
+  "updated": "2026-12-23T01:53:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,7 +59,101 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "In _claim, _advance, model, correct and accept the nested delivery state is navigated through `m`, `d`, `b`, `p`, `r`, `f`, `g`. A reader has to hold the meaning of every letter while following a branch, and expressions such as `p[\"risk\"][m[\"assessment\"][\"change_risk\"]]` cannot be read without reconstructing that mapping. Naming the same values task_meta/delivery/bundle/policy/report/finding/guard (or wrapping the nested dict in a tiny accessor) makes the control flow legible."
       },
-      "research_carry": "- `sed -n '1,80p' src/sofa/delivery.py; echo ---; grep -n \"def \\|    m =\\|    d =\\|    b =\\|    p =\\|    r =\\|    f =\\|    g =\" src/sofa/delivery.py | head -120` -> \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from collections.abc import Mapping from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace from\n- `ls tests/sofa/ | grep delivery; git log --oneline -3` -> delivery_conformance.py test_delivery.py test_delivery_accept_receipts.py test_delivery_pin_actor.py test_delivery_records.py test_delivery_records_guards.py test_delivery_sources.py f80fa52 Save the live work-item store 6f45107 Open human gates for operator-judgment work 3cc8e12 Report active quality scans in status and reconcile README guards\n- `sed -n '560,810p' src/sofa/delivery.py` -> paused, = db.execute(\"SELECT paused FROM pool\").fetchone() need(not paused, \"delivery admission paused: \" + str(paused)) need(not db.execute(\"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\").fetchone(), \"Chufu slot occupied; reconcile the active run first\") from .planning import rows need(not rows(self.store, \"--assignee\", self.actor, \"--status\", \"in_progress\"), \"delivery slot\n- `grep -n \"m\\[\\|d\\[\\|p\\[\\|r\\[\\|f\\[\\|g\\[\\| m\\b\\| d\\b\\| p\\b\" src/sofa/delivery.py | sed -n '1,150p'` -> 131: local, = [r for r in b[\"routes\"] if r[\"provider\"] == \"strata\"] 132: b[\"routes\"] = [local] + [{**local, \"model\": text(m, \"local model\"), \"version\": m} 133: for m in local_models if m != local[\"model\"]] 175: and all(re.fullmatch(r\"[A-Za-z0-9_][A-Za-z0-9_. -]*\", p) and p not in (\"build\", \"build.log\") 176: for p in parts), \"unsafe edit path: \" + path) 216:def apply_scope_expansion(task, m, d, exp"
+      "research_carry": "- `sed -n '1,80p' src/sofa/delivery.py; echo ---; grep -n \"def \\|    m =\\|    d =\\|    b =\\|    p =\\|    r =\\|    f =\\|    g =\" src/sofa/delivery.py | head -120` -> \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from collections.abc import Mapping from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace from\n- `ls tests/sofa/ | grep delivery; git log --oneline -3` -> delivery_conformance.py test_delivery.py test_delivery_accept_receipts.py test_delivery_pin_actor.py test_delivery_records.py test_delivery_records_guards.py test_delivery_sources.py f80fa52 Save the live work-item store 6f45107 Open human gates for operator-judgment work 3cc8e12 Report active quality scans in status and reconcile README guards\n- `sed -n '560,810p' src/sofa/delivery.py` -> paused, = db.execute(\"SELECT paused FROM pool\").fetchone() need(not paused, \"delivery admission paused: \" + str(paused)) need(not db.execute(\"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\").fetchone(), \"Chufu slot occupied; reconcile the active run first\") from .planning import rows need(not rows(self.store, \"--assignee\", self.actor, \"--status\", \"in_progress\"), \"delivery slot\n- `grep -n \"m\\[\\|d\\[\\|p\\[\\|r\\[\\|f\\[\\|g\\[\\| m\\b\\| d\\b\\| p\\b\" src/sofa/delivery.py | sed -n '1,150p'` -> 131: local, = [r for r in b[\"routes\"] if r[\"provider\"] == \"strata\"] 132: b[\"routes\"] = [local] + [{**local, \"model\": text(m, \"local model\"), \"version\": m} 133: for m in local_models if m != local[\"model\"]] 175: and all(re.fullmatch(r\"[A-Za-z0-9_][A-Za-z0-9_. -]*\", p) and p not in (\"build\", \"build.log\") 176: for p in parts), \"unsafe edit path: \" + path) 216:def apply_scope_expansion(task, m, d, exp",
+      "disposition": "assessed",
+      "evidence": "Scratch work (un)done: no behaviour change; pure local renaming.\nItem asks readability rename only; no behaviour contract change.\nVerified src/sofa/delivery.py:574 `m = task[\"metadata\"][\"sofa\"]` and 583-584 `p = self.bundles[\"implement\"][\"policy\"]` / `risk = p[\"risk\"][m[\"assessment\"][\"change_risk\"]]` in Delivery._claim.\nVerified Delivery.model 598-599: `b = self.bundles[step]`, `d = task[\"metadata\"][\"sofa\"][\"delivery\"]`, used for pin base/head/round, prompt, timeout.\nVerified Delivery.correct 662-663, Delivery.gate 710-711, Delivery.accept 729-730, Delivery._advance 797: same `m`/`d` aliases; accept loops `for g in d[\"proofs\"]`, `for p, r in d[\"review\"][\"reports\"].items()` and `r = self.ledger.get(output[\"run\"])` reuses `r` for two roles inside one method (729-747).\nTests exist: tests/sofa/test_delivery.py, test_delivery_records.py, test_delivery_records_guards.py, test_delivery_accept_receipts.py, test_delivery_pin_actor.py, test_delivery_sources.py (ls output); not run in this step.\nScope note: gate() shares the same pattern though item names only _claim/_advance/model/correct/accept.",
+      "step_runs": [
+        "2bccd5a3ac35417ea8d58e0779753736",
+        "5588e6fdc01743709993ae97a37291f4",
+        "b114f70b660140c0bbbe563b684c65e6"
+      ],
+      "last_step_run": "cb7bc6d340b6472bbdae63d515b15b1c",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Ran 3 pool searches: \"delivery-mysterious-locals\" (8 hits), \"single-letter locals delivery rename readability\" (8), \"Delivery._claim _advance model correct accept locals\" (8); reran via runner candidate list (11 candidates, dedupe pool window 30d). Checked src/sofa/delivery.py: `_claim` still uses `m = task[\"metadata\"][\"sofa\"]`, `p = self.bundles[\"implement\"][\"policy\"]`; `model` uses `b`/`d`; `correct`, `accept`, `_advance` use `m`,`d`; `accept` loops `for step, perspective, output ...` then rebinds `r = self.ledger.get(...)`. Grep for `task_meta`/`mysterious` in src and docs returns 0. No candidate asks for renaming these locals. Rejected: sofa-hwd4pfkibapwh32r (extract one fn per step; restructure not rename), sofa-odrflvzxpu6y3ddk (split Delivery into collaborators; class-level split), sofa-cpzmcmozfre2wsbj (step registry), sofa-7fzbvqlzplcj63lz (atomic state commit), sofa-rlgsumslhxtx5iuz (context caching), sofa-pkrwpljkvhy2r5u3 (typed public accessor), sofa-l23gyitstdwc2ase (docs), sofa-hkqxxfwutvpd6ehc (blob-read helper), sofa-vdaga4dgxni4qpii (Refused reason), sofa-c2syapaalam3r53s (stale criterion head), sofa-rpkrv3gczixvi4h7 (tests assert behaviour), sofa-7cd0b846dd08cd84cd361ba744a63223 (non-dict criterion_records guard). Same file/component but different root work; one fix does not resolve both. Also `gate()` shares pattern though item names only five methods \u2014 scope note, not duplicate.",
+        "compared": [
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-c2syapaalam3r53s",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-cpzmcmozfre2wsbj",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-rx4pykxm3rbxxcwo",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-zwo6kpyzqvujxvtg"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept",
+          "sensor": "Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift",
+          "expected": "Locals named for their role, so a branch can be read without a legend.",
+          "observed": "Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "In _claim, _advance, model, correct and accept the nested delivery state is navigated through `m`, `d`, `b`, `p`, `r`, `f`, `g`. A reader has to hold the meaning of every letter while following a branch, and expressions such as `p[\"risk\"][m[\"assessment\"][\"change_risk\"]]` cannot be read without reconstructing that mapping. Naming the same values task_meta/delivery/bundle/policy/report/finding/guard (or wrapping the nested dict in a tiny accessor) makes the control flow legible."
+        }
+      },
+      "assessment": {
+        "basis": "Item: sofa-fprj3wd5b2grnt4b, quality-review finding delivery-mysterious-locals, work_class refactoring, affected path src/sofa/delivery.py, heatmap revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, component score 27.21 (provisional, coverage 0.7575). Supplied observation verified: observed 'Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep' is present at src/sofa/delivery.py:574 `m = task[\"metadata\"][\"sofa\"]`, 583-584 `p = self.bundles[\"implement\"][\"policy\"]; risk = p[\"risk\"][m[\"assessment\"][\"change_risk\"]]` in Delivery._claim; 598-599 `b = self.bundles[step]`, `d = task[\"metadata\"][\"sofa\"][\"delivery\"]` in Delivery.model; 662-663 in Delivery.correct; 710-711 in Delivery.gate; 729-730 in Delivery.accept; 797 `step, d = m[\"next_step\"], m[\"delivery\"]` in Delivery._advance. Expected 'Locals named for their role' is achievable without behavior change: all identifiers are function locals; stored metadata keys and Delivery method signatures stay unchanged. Measurement method: AST walk of src/sofa/delivery.py counting Name nodes in each method; sed read of lines 568-1087; grep of tests/sofa for inspect.getsource(Delivery.*) and literal `d[`, `m[`, `p[`, `r[` needles; `git log --oneline -- src/sofa/delivery.py` for change history. Existing behavior tests named by sensor: tests/sofa/test_delivery.py (25 test defs), test_delivery_records.py (30), test_delivery_records_guards.py (2), test_delivery_accept_receipts.py (3), test_delivery_pin_actor.py (1), test_delivery_sources.py (4), delivery_conformance.py (4) \u2014 not executed in this step (classification only, no edit). Source-pinning tests that will require needle updates after rename: tests/sofa/test_delivery_records.py:165,565,570,574; tests/sofa/test_delivery_accept_receipts.py:38,42 and the receipt equality needle around 47-49 (`json.loads(r[\"output\"])`); tests/sofa/test_delivery_sources.py:77; tests/sofa/test_review_delta_guards.py:35,39,41,46,47; tests/sofa/test_review_delta_execution.py:87; tests/sofa/test_c4_artifacts_carry_head.py:43,44; tests/sofa/test_c4_stored_head_labels.py:32. Severity selection: indirect vocabulary. minor matched: 'recurring extra work confined to one component with a known workaround' plus 'localized blast radius' \u2014 confusion occurs on every read of the delivery methods, component is delivery, workaround is reconstructing m/d/b/p/r/f/g from assignments; same boundary as the readability cleanup class. trivial rejected because the change is not isolated: 6 methods (~520 lines, ~100 bracket uses across `m`,`d`,`b`,`p`,`r`,`f`,`g`) and 7 test files; trivial criterion 'change touches one file, no behavior change' is only partially met (src file yes, test files also need updates). major rejected: no evidence of repeated defects or blocked changes traced to these locals; `git log` shows 42 commits on delivery.py but no failure attribution to this naming pattern. critical rejected: no evidenced structural defect preventing safe work with no workaround. Risk: medium per risk scale \u2014 several files (1 src + 7 test files), one component (delivery), behavior-preserving, existing working tests pin behavior; low rejected because multiple test files and 6 methods exceed 'one file or one function group'; high rejected because no public API/wire format change and rollback is a plain revert. Reversibility: readily-reversible; no persisted data or schema change, no migration. Cost: band m \u2014 one component, no API change, test needles extended/updated rather than rewritten; band s rejected because >3 touchpoints; band l rejected because one component and no API-compatible signature additions or test rewrite. Priority: normal \u2014 refactoring class default matches 'documented benefit to a supported workflow' (delivery loop, Delivery at src/sofa/chufu.py:231) and the change is small/low-risk, so boundary rule 'prefer the higher priority for a smaller, lower-risk change' applies; low rejected because the component has current active maintenance (42 commits, latest 2026-12-17) and the readability benefit recurs on every delivery change; backlog rejected because an identified current maintenance need exists; urgent/high rejected because no blocked workflow or high-impact dependency. not-worth-it rejected: benefit is modest but above the tiny median-cost floor (value_threshold median_cost_usd 0.048027, 21.5 requests, 10 runs, 952 sample items) and delivery.py is actively changed. Disposition: assessed. Statistics/measurements that named the item: quality-review daily heatmap component score 27.21, status provisional, coverage 0.7575, heatmap_generated_at 2026-12-20T02:57:34Z, heatmap revision f80fa52; no explicit numeric threshold was supplied in the item, only a manual readability finding. Statistics read: 42 commits on src/sofa/delivery.py (all since 2026-06-01; `git log --oneline --since=2026-06-01 -- src/sofa/delivery.py | wc -l` = 42); 2393 total repo commits; 55 modules in src/sofa; 2078 lines across delivery test files; 69 delivery test defs. Not measurable here: defect density per change, change failure rate, test kill rate/survivors, duplication/cycle counts, runtime test results \u2014 no scheduled statistic or run supplied in this classification step; reported as unknown, not invented.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "always",
+        "measurement": "No runtime state, database row, ledger, or persisted JSON is touched: m/d/b/p/r/f/g are function-local variables; stored metadata keys (metadata.sofa.delivery.*, next_step, decision, etc.) and Delivery public method signatures are unchanged; consumers: src/sofa/chufu.py:231 constructs Delivery with the same constructor; no migration or restore required.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "README.md covers how Severity and Risk combine (effect keys).",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the rename commit(s) in src/sofa/delivery.py and the 7 test files that pin the old identifiers (test_delivery_records.py, test_delivery_accept_receipts.py, test_delivery_sources.py, test_review_delta_guards.py, test_review_delta_execution.py, test_c4_artifacts_carry_head.py, test_c4_stored_head_labels.py); git revert restores prior source text exactly.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect value judged on development health, per refactoring class: real but local readability gain in an actively changed component; no measured defect reduction and no behavior change. local_reasoning: src/sofa/delivery.py Delivery._advance spans 301 lines (787-1087) with `d` used 63 times, `m` 29, `p` 27, `g` 17, `r` 7; accept spans 52 lines with `d` 21, `m` 5, `p` 4, `r` 8, `g` 2; _claim 27 lines (`m` 14, `p` 3); model 64 lines (`b` 9, `d` 4); correct 42 lines (`d` 14, `m` 4); gate 18 lines (`m` 10, `d` 7). A reader must carry seven mappings to follow one branch; renaming to task_meta/delivery/bundle/policy/report/finding/guard makes branches readable without a legend. cheaper_later_work: moderate. `git log --oneline -- src/sofa/delivery.py` shows 42 commits on this file, all since 2026-06-01, latest 2026-12-17; every later delivery fix must read the aliases in these methods. Lowering per-edit reading cost is small but repeated. development_carried: moderate-to-high. Delivery is the single delivery worker instantiated at src/sofa/chufu.py:231 (`worker = Delivery(...)`); src/sofa has 55 modules; delivery.py is 1087 lines; 7 delivery test files exist (test_delivery.py, test_delivery_records.py, test_delivery_records_guards.py, test_delivery_accept_receipts.py, test_delivery_pin_actor.py, test_delivery_sources.py, delivery_conformance.py) plus review_delta/c4 guards. confusion_cost: moderate-high. In `accept` the same local `r` is first a reviewer report (`for step, perspective, output in ... for p, r in d[\"review\"][\"reports\"].items()`, line 745) and then a ledger row (`r = self.ledger.get(output[\"run\"])`, line 747); `p` is a perspective in the same loop; in `_advance`, `p` is a perspective in the review loop and later `p = out[\"probability\"]` (line 999); `g` is a guard in one comprehension and a loop variable elsewhere. The item's premise that `p` is the policy in `_advance` is not exact \u2014 `_advance` uses `self.bundles[step][\"tokens\"]` and `self.bundles[\"implement\"][\"timeout\"]` inline, while `p` is reused for perspectives/probability; that reuse is itself part of the confusion cost. spread: moderate. Same aliases appear in `gate` (lines 709-711) though the item names only five methods, and module helper `apply_scope_expansion(task, m, d, ...)` (line 216) uses `m`/`d` parameters, so the pattern can be copied further. fix_risk: low for behavior (function-local names, no JSON key or public API change), moderate for test churn: 7 test files pin exact source strings containing the old identifiers (see basis). Net: real maintenance value in the core delivery loop, but pure readability with no measured defect or blocked-change evidence, medium effort, and test-needle churn; not not-worth-it because delivery.py is under current active maintenance."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Locals named for their role, so a branch can be read without a legend.\",\"location\":\"src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept\",\"observed\":\"Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"In _claim, _advance, model, correct and accept the nested delivery state is navigated through `m`, `d`, `b`, `p`, `r`, `f`, `g`. A reader has to hold the meaning of every letter while following a branch, and expressions such as `p[\\\"risk\\\"][m[\\\"assessment\\\"][\\\"change_risk\\\"]]` cannot be read without reconstructing that mapping. Naming the same values task_meta/delivery/bundle/policy/report/finding/guard (or wrapping the nested dict in a tiny accessor) makes the control flow legible.\",\"sensor\":\"Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift",
+          "expected": "Locals named for their role, so a branch can be read without a legend. (observed: Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.)",
+          "artifact": "Manual"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Replace single-letter delivery-state locals with names that state the domain role",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept\nObserved: Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.\nExpected: Locals named for their role, so a branch can be read without a legend.\nEvidence: `m` is task[\"metadata\"][\"sofa\"], `d` is m[\"delivery\"], `b` is the step bundle, `p` is the policy; e.g. `p = self.bundles[\"implement\"][\"policy\"]; risk = p[\"risk\"][m[\"assessment\"][\"change_risk\"]]`. Reviewer rows, findings and guards appear as `r`, `f`, `g` in the same methods.\nSuggested change: Rename m/d/b/p/r/f/g to task_meta, delivery, bundle, policy, report, finding, guard (or the more specific name each site uses) in the methods that use them.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nIn _claim, _advance, model, correct and accept the nested delivery state is navigated through `m`, `d`, `b`, `p`, `r`, `f`, `g`. A reader has to hold the meaning of every letter while following a branch, and expressions such as `p[\"risk\"][m[\"assessment\"][\"change_risk\"]]` cannot be read without reconstructing that mapping. Naming the same values task_meta/delivery/bundle/policy/report/finding/guard (or wrapping the nested dict in a tiny accessor) makes the control flow legible.\nFinding key: delivery-mysterious-locals\n\nPinned intake evidence: {\"expected\":\"Locals named for their role, so a branch can be read without a legend.\",\"location\":\"src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept\",\"observed\":\"Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"In _claim, _advance, model, correct and accept the nested delivery state is navigated through `m`, `d`, `b`, `p`, `r`, `f`, `g`. A reader has to hold the meaning of every letter while following a branch, and expressions such as `p[\\\"risk\\\"][m[\\\"assessment\\\"][\\\"change_risk\\\"]]` cannot be read without reconstructing that mapping. Naming the same values task_meta/delivery/bundle/policy/report/finding/guard (or wrapping the nested dict in a tiny accessor) makes the control flow legible.\",\"sensor\":\"Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-103ecc34de6eb1873a4975e96147c01c"
+      ]
     }
   },
   "master_sha256": "538ee06e182e2b3517a298351e65ed39202c0d43860f83d61e175797acdf627d",

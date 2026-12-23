@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
-  "rev": 7,
+  "rev": 15,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,9 +9,10 @@
   "labels": [
     "sofa:task-sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:17Z",
+  "updated": "2026-12-23T05:33:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,7 +22,7 @@
       "base": "72493183a237c96c33af9bb8222bd977e60a481f",
       "work_class": "operations",
       "assessment": {
-        "basis": "reproduction.diagnostic_gaps item 1. runner.py:512 records run.admitted only; no ref field anywhere (grep record( in runner.py). Gateway records tool.result bodies at gateway.py:663 after the fact.",
+        "basis": "Runner evidence reproduction.diagnostic_gaps item 1: 'Step output records no fetched refs; prompt-promises vs fetched-refs mismatch invisible on research step.' Confirmed in code: src/sofa/runner.py dispatch emits only record('run.admitted', ...) at :512; referenced_branches(...) computed at :563; snapshot(tree, pin['base'], refs, checkout) called at :607-608. src/sofa/research.py:185-191 referenced_branches returns only names resolving as refs/remotes/origin/<name>; :235-239 fetches exactly those refs. src/sofa/gateway.py:536 unconditionally says branch 'is available as origin/<branch>'. No existing log event names requested or fetched refs (grep record( in runner.py/gateway.py: only run.admitted, context.compacted, tool.result, bridge.*, opencode.*). Live failure case sofa-k5f3cecz7tnmlgzh cited in source_defect sofa-poiefmsadjqbecbf. Classification: operations (diagnostics product), impact indirect per project vocabulary. Severity minor: missing diagnostic, no workaround needed since log is additive. Likelihood regular: every research step takes this path when item text names a branch. Change risk low: one record call in runner.py (plus optional test); no API change; append-only log. Cost s: \u22643 touchpoints, no test rewrite, no API change. Priority normal: operations class default; diagnostic covers every research step, moderate benefit, small cost. performance_only=false: new observability, not faster existing workload. measurement=null. scope_changes_cost=false: adding one log event does not alter scope materially. Verified only by static reading; attempted test run of tests.sofa.test_runner.SnapshotBranchTests failed in sandbox with git init exit 1 (environment restriction), so runtime sensor not run.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -32,14 +33,14 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Delete the log call; logs are append-only evidence, no consumer contract.",
+        "rollback": ". Delete the added record call in src/sofa/runner.py dispatch; step logs are append-only evidence with no consumer contract (existing consumers: failure.read_worker_error, project_planner.LocalTraces, dashboard step_log display). Evidence: src/sofa/activity.py:120 record appends a JSON line; no schema validation of event names. If a test was added, delete it. No data migration, no persisted state changes.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Step output alone proves which refs the sandbox fetched; mismatch diagnosable without model narration."
+        "value": "Step output alone proves which refs the sandbox fetched; requested-vs-fetched mismatch diagnosable from the research step log without reading model narration."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_research_branch_agreement.py::test_research_records_requested_and_fetched_refs",
@@ -61,6 +62,27 @@
           "expected": "0 failures.",
           "id": "suite-green",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_branch_agreement.py::test_absent_branch_is_not_promised_available",
+          "check": "Test builds item metadata with impl.branch=sofa/task-<id> absent from refs/remotes/origin, renders the research prompt from gateway.py prompt builder + runner refs.",
+          "expected": "Prompt text says possibly-absent and contains `git rev-parse --verify origin/<branch>`; substring `is available as origin/` absent for that branch.",
+          "id": "d75466bb-absent-branch-not-promised",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_branch_agreement.py::test_fetched_branch_is_advertised",
+          "check": "Same render with branch present as refs/remotes/origin/<branch>.",
+          "expected": "Prompt names branch as available and to diff: `git diff origin/<branch>` present; no possibly-absent wording.",
+          "id": "d75466bb-present-branch-advertised",
+          "kind": "executable"
+        },
+        {
+          "artifact": "unit-tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "0 failures (755 passed baseline plus new tests).",
+          "id": "d75466bb-suite-green",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -71,16 +93,204 @@
       ],
       "touchpoints": [
         "src/sofa/runner.py:563",
-        "src/sofa/runner.py:510-515"
+        "src/sofa/runner.py:510-515",
+        "src/sofa/gateway.py:533-542",
+        "src/sofa/runner.py:577-578",
+        "tests/sofa/test_research_branch_agreement.py",
+        "src/sofa/runner.py:560-580",
+        "src/sofa/research.py:183"
       ],
-      "next_step": "dedupe",
+      "next_step": "define-done",
       "released_by": "4cbd99d413fe41a5a9285a9d85d50b0b",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "72493183a237c96c33af9bb8222bd977e60a481f",
         "entry_sha256": "ff2c8b92cdd9875550a927b10ab7cd76042fb2e7c6bc9bb289f38a0362880e9d"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidate sofa-74fb8c66ef9f830427081cf8d75466bb changes gateway prompt wording about origin/<branch>. This item emits a research.refs step-log event after referenced_branches at src/sofa/runner.py:563. Different code path and fix; no duplicate.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-042375b80dea2ad05d77a32c55e87805",
+          "sofa-046be80a15a655c0f199e1cf2b883f9b",
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-092d677e0863e4e60e662261e6efcd9f",
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6",
+          "sofa-12ee750d886af8a02f8bca93bac68731",
+          "sofa-136c044651e362d6ea2623dcc766278d",
+          "sofa-13d7112a327f919406b70531dba1f935",
+          "sofa-145358fcffe99b8717327000df037784",
+          "sofa-16d8480ed5d117eb5ebd629d21f4dd6e",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-336ee81f1454016ba1357cb50b264e48",
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-3a46e8baff50c0e026e714a0ac35c562",
+          "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-403feeab436146e51b7c75c47e0b1919",
+          "sofa-426564732db1cf22deb8b86ebfd98109",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-4873ce25c0308bb7d3b09e946218e029",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-81cf9100cd55488a00b828226d4f4886",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-894c05f1bd26df0a872c59446b1fafdb",
+          "sofa-8a403ebaff7674b18a546c689d172cf7",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-9dcf500104da06fd47bd7e3b3942d55f",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-9f71c8613904352f0823c37448d3d706",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-ae595650ed160ed9b3d7bd576c83684c",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2"
+        ]
+      },
+      "step_runs": [
+        "27e92201a6774c709146211ef8348aa5",
+        "6def95066ec045beaa379a1edc3ac86f",
+        "d23cb40f22754b64bcfad1ba623d903f"
+      ],
+      "last_step_run": "b8577116e74a44249750d787df9526d6",
+      "grouped_tasks": [
+        {
+          "id": "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "title": "Research prompt must not promise an unfetched origin/<branch>",
+          "description": "Gap: gateway.py:536 tells the model the item branch 'is available as origin/<branch>' unconditionally; runner.py:563 fetches only text-named refs that resolve in the checkout. Build the branch sentence from the fetched set: a fetched ref keeps the diff instruction, an item-named ref that was not fetched is called possibly-absent with a verify command. Prompt is data, not a promise.",
+          "parent": "sofa-poiefmsadjqbecbf",
+          "touchpoints": [
+            "src/sofa/gateway.py:533-542",
+            "src/sofa/runner.py:563",
+            "src/sofa/runner.py:577-578",
+            "tests/sofa/test_research_branch_agreement.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_research_branch_agreement.py::test_absent_branch_is_not_promised_available",
+              "check": "Test builds item metadata with impl.branch=sofa/task-<id> absent from refs/remotes/origin, renders the research prompt from gateway.py prompt builder + runner refs.",
+              "expected": "Prompt text says possibly-absent and contains `git rev-parse --verify origin/<branch>`; substring `is available as origin/` absent for that branch.",
+              "id": "absent-branch-not-promised",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research_branch_agreement.py::test_fetched_branch_is_advertised",
+              "check": "Same render with branch present as refs/remotes/origin/<branch>.",
+              "expected": "Prompt names branch as available and to diff: `git diff origin/<branch>` present; no possibly-absent wording.",
+              "id": "present-branch-advertised",
+              "kind": "executable"
+            },
+            {
+              "artifact": "unit-tests",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "0 failures (755 passed baseline plus new tests).",
+              "id": "suite-green",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "reproduction.observed quotes gateway.py:536 unconditional branch, no verify text. runner.py:563 fetches title+description only. research.py:183-191 drops unresolvable names. tests/sofa/test_runner.py:115-156 pins text-only carry, no wording test.",
+            "change_risk": "low",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert prompt wording and refs parameter; no persisted state or format changes.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next research step is truthful about ref availability; no verify command wasted on an absent ref."
+          },
+          "base": "72493183a237c96c33af9bb8222bd977e60a481f"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared research branch-ref path. runner.py referenced_branches computes fetched set at :563. gateway.py:536 builds unconditional availability sentence from same fetched set. Both need computed fetched refs. Same test file tests/sofa/test_research_branch_agreement.py. One implementation can log fetched/missing refs and make prompt agree with fetched set.",
+        "members": [
+          "sofa-74fb8c66ef9f830427081cf8d75466bb"
+        ],
+        "run": "7cdc1ad3f358439dab420dffa66a228a"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Dispatch a research step for an item naming one existing and one absent sofa/task-* branch; read the step log file. -> Log has a `research.refs` event with fetched=[existing] and missing=[absent]; event written before the first inference request.\nCompare the logged fetched refs with the branch names rendered into the research prompt. -> Sets equal: no prompt branch lacks a fetched ref and no fetched ref is omitted from the prompt.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 0 failures.",

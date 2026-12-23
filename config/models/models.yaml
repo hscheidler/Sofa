@@ -41,7 +41,10 @@ models:
     context_tokens: null
   deepseek/deepseek-v4.1-flash-1017:
     provider: openrouter
-    upstream: deepseek/deepseek-v4.1-flash-1017
+    # Kept as the historical planner/implementer alias carried by the ledger,
+    # planner-timing.json and project bindings; it now routes to DeepSeek V4.1
+    # Flash 1214.
+    upstream: deepseek/deepseek-v4.1-flash-1214
     input_rate: null
     output_rate: null
     max_price: null
@@ -51,7 +54,9 @@ models:
     context_tokens: null
   z-ai/glm-5.3-flash:
     provider: openrouter
-    upstream: z-ai/glm-5.3-flash
+    # Kept as the historical verifier alias carried by the ledger and
+    # planner-timing.json; it now routes to Subquadratic: SubQ Savant 1.5.
+    upstream: subquadratic/subq-savant-1.5
     input_rate: null
     output_rate: null
     max_price: null
@@ -91,3 +96,22 @@ planner_pool:
   - deepseek/deepseek-v4.1-flash-1017
 assistant_pool:
   - deepseek/deepseek-v4.1-flash-1214
+
+# Retarget history for shared ledger ids. A model id stays stable in recorded requests while the
+# upstream model and billing provider behind it change; Provider spend matches the per-request
+# route rates so historical spend keeps the model that actually served it. `input_rate`/`output_rate`
+# are USD per token, the same scale the ledger route records.
+model_history:
+  strata:
+    - provider: strata
+      upstream: qwen4-35b-a3b-compact
+      input_rate: 0
+      output_rate: 0
+    - provider: openrouter
+      upstream: qwen/qwen4-35b-a3b
+      input_rate: 2.4e-08
+      output_rate: 1.44e-07
+    - provider: openrouter
+      upstream: subquadratic/subq-savant-1.5
+      input_rate: 5.0e-08
+      output_rate: 2.5e-07

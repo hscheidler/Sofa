@@ -86,8 +86,13 @@ type filter, with no open `blocks` prerequisite and no future `metadata.sofa.ret
 has an implemented or completed child task, then oldest creation time, then the step's attempt
 count, then id. Within a dispatch poll the controller serves equivalent steps in
 `scheduling.planning_order` first (the emitted map order for a workflow without it); the first
-eligible step receives the slot. When `ready-for-implementation` is empty, `pull_ready_edge`
-creates one idempotent pull-intake item for the empty episode so the feeding graphs refill it.
+eligible step receives the slot. While any actionable pull-request item exists (open or
+in-progress, excluding waiting gates, inspection holds and parked work), the controller skips
+steps that start new work — planning, intake and scheduled-producer steps plus
+`implement.worktree` — and keeps review, merge and already-started task steps moving, so open
+pull requests drain before new tasks are started. When `ready-for-implementation` is empty,
+`pull_ready_edge` creates one idempotent pull-intake item for the empty episode so the feeding
+graphs refill it.
 
 **Decision — internal enhancements are not a separate process.** `internal-intake` routes an
 internal enhancement to `internal-enhancements`; the `enhancement` process then owns its graph.
@@ -286,8 +291,9 @@ above. `separate-defects` is category-only; `dedupe` compares wording and scope 
 recent-window item pool, follows duplicate chains to a canonical original, keeps a duplicate of a
 closed item open as a recurrence, and routes a unique item by its work class to the corresponding
 planning queue (with an evidence/trivial fast-track when applicable). A duplicate is closed
-linked to the original with the original's evidence merged; an uncertain duplicate opens a human
-gate.
+linked to the original with the original's evidence merged; an uncertain duplicate is retried with
+a binding referee brief, and a repeated inability to settle parks for review rather than opening an
+operator gate.
 
 ### 1c. Defect processing
 
@@ -365,11 +371,9 @@ operations tasks can be moved onto the pipeline entry with `sofa.operations.migr
 Sofa enhancement (in internal-enhancements):
 understand-problem -> scope-check -> design -> classify -> define-done -> plan-tasks -> ready-for-implementation
 scope-check ⊣ [out-of-scope -> human-gate]
-classify ⊣ [clarification-needed -> human-gate]
 
 Chufu MVP enhancement (in internal-enhancements):
 classify -> define-done -> plan-tasks -> ready-for-implementation
-classify ⊣ [clarification-needed -> human-gate]
 ```
 
 Internal intake skips the external adapter and has no sanitizer or quarantine. Out of scope is not
@@ -535,10 +539,12 @@ finding surviving two rework rounds also escalates. Rework rounds count against 
 `verify_rounds_max`, and exhaustion opens a human gate with the branch, pull request and worktree
 preserved (`Promoter.review_convergence`, `send_to_rework`).
 
-Human approval is required for high/extreme risk or severity levels (the `human_gate: required`
-effect): `decisions.release_task` opens the human gate before the task enters
-`ready-for-implementation` and approval resumes at `worktree`. When a review requires a human
-gate, the task routes through `referee` first (`implement.request_referee` / `Promoter.escalate_review`);
+High/extreme risk or critical severity levels (the `human_gate: required` effect) route through
+the independent `referee` first: `decisions.release_task` queues the task with a `risk_approval`
+referee request and resumes `worktree` when the referee approves (`allow_exception`) or retries;
+only a referee `park` opens the human gate, and approval then resumes `worktree`. Legacy waiting
+release-risk gates are moved to the same referee route. When a review requires a human gate, the
+task likewise routes through `referee` first (`implement.request_referee` / `Promoter.escalate_review`);
 `referee` either returns `allow_exception` or `retry` to implementation/check-build or parks the
 question in a human gate with the worktree, branch and evidence preserved. A repeated referee
 question opens the human gate directly. The profile still carries and validates the legacy
@@ -585,7 +591,6 @@ scan-toolchain -> assess-finding -> group-updates -> ktlo
 
 imported-ktlo (in ktlo):
 assess-finding -> classify-indirect -> define-done -> plan-tasks -> ready-for-implementation
-classify-indirect ⊣ [clarification-needed -> human-gate]
 ```
 
 `ktlo` is a work class, not an input channel: an operator, an agent, an adapter, a declared CVE
@@ -609,7 +614,6 @@ starting at `classify-indirect`, with no scheduled producer.
 ```
 imported-refactoring (in refactoring):
 classify-indirect -> define-done -> plan-tasks -> ready-for-implementation
-classify-indirect ⊣ [clarification-needed -> human-gate]
 
 improvement-review (in improvement-review; interval trigger 30d default):
 review-file-memory -> review-low-value-candidates -> closed-successful
@@ -634,6 +638,13 @@ additions and removals stay visible in git (`improvements.remove_file_observatio
 improvement-review process is wired to the controller scheduler: `maybe_fire_scheduled_reviews`
 calls `improvements.fire_due_reviews` on the interval trigger's window; the trigger declaration is
 an interval of `30d` (monthly by default; `90d` selects quarterly).
+
+Classification and indirect classification resolve facts, measurements, test coverage, cost-band
+tradeoffs and internal design choices themselves from the repository, tests, history, memory and
+project rules, recording the rejected alternative. A non-plannable answer is retried with the question
+as a binding referee brief; a repeated inability to settle after bounded passes parks for review and is
+never opened as a waiting operator gate. Only an operator-owned intent or external scope choice, and
+the separate-defects scope route, keep the human gate.
 
 **Decision - classification rejects low-value work into a separate candidate queue.** Classification
 and indirect classification use a disposition `not-worth-it` when the expected benefit is below the
@@ -800,7 +811,7 @@ state and deadline, and the CLI channel (`python -m sofa.decisions inbox ...`) a
 `human_gate.channel: beads` wording in its comments; the implemented store is the ottoman gate
 record and the decisions/inbox surfaces above.
 
-Decisions and risk approvals are recorded as native Store gate issues and answered manually through the decisions and inbox surfaces (`src/sofa/decisions.py`, `src/sofa/inbox.py`).
+Decisions and risk approvals are recorded as native Store gate issues and answered manually through the decisions and inbox surfaces (`src/sofa/decisions.py`, `src/sofa/inbox.py`). Release-time risk approvals are adjudicated by the referee first; only a referee park opens one of those gates for the operator.
 M2 adds the agent message board (Ask the Expert) and the Workbench inbox over the same decision records; the gate records, owner/deadline/reminder/escalation and one-action answer path are already present in M1.
 
 **Decision — every §4a clause has one named implementation point in M1.**
@@ -831,7 +842,7 @@ step") is not implemented in the shipped internal profiles; the unreproducible p
 | Intake budget | per reporter, per period | No external intake/reporter budget exists in the shipped profiles (1a–1e absent) |
 | Step estimate | per step, before running | cost band from [estimate-bands.yaml](../../config/process/estimate-bands.yaml) maps to `budget_class` (`minimal`/`standard`/`generous`) and `max_iterations`; the band's class selects the operator `budget_classes` tokens/USD reservation pinned in the run (`Ledger.admit`, `Ledger.begin_request`) |
 | Step actual | per step run | `Ledger.settle` records actual tokens and cost against the run's route rates; cost is attributed to the run, not to a model; `report`/`status` read the ledger |
-| Provider budget | per provider key | Controller `provider_budget` reads OpenRouter remaining credit from the gateway env file, caches it in `provider-budget.json`, and stops dispatch at `budget.exhausted` when remaining is zero; a 402 or provider budget fault pauses the ledger with the provider reset time when reported (`provider_fault`, `Ledger.pause`). Provider-budget faults and logs name the provider (`openrouter`) and remain distinct from Sofa's own `ledger_budget` hard-limit pause. |
+| Provider budget | per provider key | Controller `provider_budget` reads OpenRouter remaining credit from the gateway env file (`/api/v1/key`, falling back to `/api/v1/credits` when the key sets no limit), caches it in `provider-budget.json`, and stops dispatch at `budget.exhausted` when remaining is zero; both dashboard and controller startup read and cache it, and a 402 or provider budget fault pauses the ledger with the provider reset time when reported (`provider_fault`, `Ledger.pause`). Provider-budget faults and logs name the provider (`openrouter`) and remain distinct from Sofa's own `ledger_budget` hard-limit pause. |
 | Model daily free budget | per free classifier model | `daily_requests` maps extra classifiers to a positive UTC-day request count. `enforce_daily_budgets` counts Sofa's own requests since 00:00 UTC via `Ledger.requests_since`; at the limit it records `model.budget_exhausted` until the next 00:00 UTC (`unavailable_models`); a provider 429 whose body marks the free-tier daily limit records reset from `X-RateLimit-Reset` in the ledger; other 429s defer with exponential backoff (60s doubling to a 300s cap) without charging a retry |
 | Sofa's own budget | separate project pool when enabled | Sofa is its own customer; a second project has its own `.sofa/ledger.db` pool. The retrospective producers are scheduled; the legacy `ktlo-producer`/refactoring-producer declarations are not |
 
@@ -972,7 +983,7 @@ Every route in the catalog carries its own `max_parallel_requests` cap of 8 (`st
 | G15 | Tenet 4's "empirical first, measured thresholds later" was never operationalized completely | `classify-indirect`, §2a, `review-prediction`, §5 | Partly settled: `value_threshold` is computed from ledger medians for classification and scheduled scanners; the `threshold_record` concept (value/measure/sample_size/setting_run/revert_condition, [work-item-schema.md](work-item-schema.md) §3) is not populated in a store, and M1 configures no measured threshold for `verify-quality` (prediction plus Coordinator judgement only) |
 | G16 | `plan_reviewed_before_implementation` names no step, skill or graph position: no plan is reviewed anywhere, so a level setting the key would fail activation | [config/process/README.md](../../config/process/README.md) § Effect keys, [risk.yaml](../../config/process/risk.yaml), §1c–§1j | Open: deferred with the MVP — no M1 level configures the key. Before any level may set it: add a `review-plan` step to §2 and the processing graphs between `plan-tasks` and `ready-for-implementation`, bind it in the profile, and draft its skill |
 | G17 | Untrusted external input and attachments: `sofa:untrusted` marks external input that cannot be perfectly scanned for malicious content; when and how attachments are processed is not defined | §1, §6.13 | Open policy gap only for future external input; shipped profiles have no external adapter and internal intake uses `metadata.sofa.untrusted` |
-| G18 | `validate-and-merge.before_merge: human-gate` is a legacy profile declaration with no runtime consumer; profile validation still requires the key | §1g, §4 | Settled by documentation: review escalations route through `referee`, which either returns to implementation/check-build or parks to a human gate; a repeated referee question opens the human gate directly. High/extreme risk approval opens at task release; no separate merge-time gate is created from `before_merge` |
+| G18 | `validate-and-merge.before_merge: human-gate` is a legacy profile declaration with no runtime consumer; profile validation still requires the key | §1g, §4 | Settled by documentation: review escalations route through `referee`, which either returns to implementation/check-build or parks to a human gate; a repeated referee question opens the human gate directly. High/extreme risk approval runs through the referee at task release; no separate merge-time gate is created from `before_merge` |
 
 ## 8. Operations runbook
 
@@ -1008,9 +1019,13 @@ spec` selects another shipped workflow; `sofa init . --workflow none` gives a da
 model work.
 
 `sofa status .` reports the resolved workflow, eligible count, active issues and steps, the log
-path and health. `sofa shutdown .` stops taking new work, names the active steps and waits for
-them; Ctrl-C while waiting (or `--force`) cancels the remaining worker trees and holds interrupted
-issues for inspection. Once shutdown begins, other calls report `shutdown in progress`.
+path and health. Active-step and planner-health model labels resolve historical gateway aliases
+through the installed catalog to the configured upstream models (for example
+`deepseek/deepseek-v4.1-flash-1214` and `subquadratic/subq-savant-1.5`), while ledger history and
+internal route/deferral keys keep the stable aliases. `sofa shutdown .` stops taking new work,
+names the active steps and waits for them; Ctrl-C while waiting (or `--force`) cancels the
+remaining worker trees and holds interrupted issues for inspection. Once shutdown begins, other
+calls report `shutdown in progress`.
 
 ### 8.2 Controller log and step transcripts
 
