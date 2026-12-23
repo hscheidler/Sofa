@@ -6,6 +6,7 @@ input never matched the stored description and every dispatch refused the item a
 
 import hashlib
 import tempfile
+import unicodedata
 import unittest
 from contextlib import contextmanager
 from pathlib import Path
@@ -134,3 +135,26 @@ class FileIssueTests(unittest.TestCase):
             self.assertEqual(updates, [])   # no corrective update after the create
             self.assertEqual(saved["metadata"]["sofa"]["source"]["entry_sha256"],
                              hashlib.sha256(saved["description"].encode()).hexdigest())
+
+    def test_the_recorded_digest_is_of_the_nfc_non_ascii_body(self):
+        raw = "cafe\u0301 na\u0308ive r\u00e9sum\u00e9 \u2014 wo\u0308rterbuch\n"
+        nfc = unicodedata.normalize("NFC", raw).strip()
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+
+            @contextmanager
+            def fake_serving(_repo, _env):
+                yield store
+
+            with patch("sofa.project_config.load_workflow", return_value=(None, {"profile": "sofa"}, None)), \
+                    patch("sofa.profile.load_profile", return_value=({"source": {"path": "internal"}}, None)), \
+                    patch("sofa.project.command", return_value="deadbeef"), \
+                    patch("sofa.project.serving", fake_serving):
+                made = file_issue(repo, {}, "Title", raw)
+
+            saved = store.issue(made["id"])
+            self.assertEqual(saved["description"], nfc)
+            self.assertEqual(saved["metadata"]["sofa"]["source"]["entry_sha256"],
+                             hashlib.sha256(nfc.encode("utf-8")).hexdigest())
