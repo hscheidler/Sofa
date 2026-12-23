@@ -1,5 +1,6 @@
 ---
 name: define-done
+# Revision pin caveat (pinned by tests/sofa/test_process_guidance_guards.py): a revision records which revision the check was pinned to, and the pin is not yet enforced - run_criteria still runs the check against the candidate tree.
 description: Define what done means for one work item - the design of the best solution, the criteria the finished product must meet, and the pre-implementation acceptance tests that must pass before code changes, scaled by the risk of the change.
 ---
 

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-wf7lw2p2ddzestav",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:43:07Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "8a7fec4cf6feaad4a25d2784aadfdb32e2766109981c7bab253d4163f19b2456"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-validated-flags"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-validated-flags",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "`quality_scan.py --review project --scan` runs a scan; `quality_scan.py --review daily --json` silently ignores `--json`; conflicts and missing values are not consistently rejected.",
+        "expected": "A shared argparse/command contract for scan/review with mutually exclusive flags, rejected unknown arguments, and a discoverable `--help`.",
+        "evidence": "`if \"--scan\" in argv:` precedes `if \"--review\" in argv:`; `index = argv.index(\"--review\"); mode = argv[index + 1] if ... else \"\"`; there is no help handling and unknown tokens are ignored; the usage string is duplicated in two branches. `tests/sofa/test_quality.py:QualityCliTests` exercises the on-demand CLI's JSON/report surface instead.",
+        "sensor": "CLI test invoking `quality_scan.py --review project --scan` expects usage error/exit 2; current code performs a scan.",
+        "suggested_change": "Replace manual parsing with argparse (or delegate to the on-demand quality CLI), make `--scan` and `--review` a required mutually exclusive group, validate review mode choices, and centralize usage text.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:main",
+        "expected": "A shared argparse/command contract for scan/review with mutually exclusive flags, rejected unknown arguments, and a discoverable `--help`.",
+        "observed": "`quality_scan.py --review project --scan` runs a scan; `quality_scan.py --review daily --json` silently ignores `--json`; conflicts and missing values are not consistently rejected.",
+        "command": "CLI test invoking `quality_scan.py --review project --scan` expects usage error/exit 2; current code performs a scan.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The scheduled entry point hand-rolls flag parsing: `--scan` wins over `--review`, `--review` blindly consumes the next token, and unknown arguments are ignored. Consumers launching or documenting the CLI can silently run the wrong operation, and its flag surface diverges from the on-demand quality CLI."
+      }
+    }
+  },
+  "master_sha256": "9fda31aa99136dfcec3efd88bb45b296f06b2dc332a0bbfdaf118fdb9e5ba687"
+}

@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-f5c2b1bb43b246404298830058329e86",
-  "rev": 73,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 93,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4d5893a8902655601722c6f6",
+    "expires": 1798035554.568525
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-f5c2b1bb43b246404298830058329e86",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-merge",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-23T08:34:19Z",
+  "updated": "2026-12-23T13:19:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,32 +48,32 @@
       "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_runner_tree_wiring.py module and both classes",
+          "id": "c1",
+          "kind": "executable",
           "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v",
           "expected": "exit 0, all seven cases in TreeWiringGuard and DispatchTreeGuard run and pass, zero failures and zero errors; no absolute case count asserted",
-          "id": "c1",
-          "kind": "executable"
+          "artifact": "tests/sofa/test_runner_tree_wiring.py module and both classes"
         },
         {
-          "artifact": "tests/sofa/test_runner_tree_wiring.py payload builder (module-level, replacing PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT)",
-          "check": "python snippet that calls the new payload builder twice and asserts `first.ANSWER is not second.ANSWER` and `first.PIN is not second.PIN`, plus a check that no test body names the module-level dict constants directly",
-          "expected": "exit 0; two builder calls return distinct object identities for ANSWER, PIN, ITEM, BUNDLE, CONTEXT, RETRO, HANDOVER, TEXT; test bodies obtain payloads only from the builder or setUp",
           "id": "c2",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.PerCallPayloadGuard -v",
+          "expected": "exit 0; PerCallPayloadGuard passes: two payloads() calls return distinct object identities for PIN, ITEM, BUNDLE, CONTEXT, RETRO, HANDOVER, ANSWER, TEXT, and no test_* body in tests/sofa/test_runner_tree_wiring.py names a module fixture template directly",
+          "artifact": "tests/sofa/test_runner_tree_wiring.py payload builder (module-level, replacing PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT)"
         },
         {
-          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once prerequisite declaration",
-          "check": "run the dispatch cases with git made unusable (`GIT_DIR=/nonexistent GIT_WORK_TREE=/nonexistent`) and observe skip versus error via unittest verbose output",
-          "expected": "DispatchTreeGuard cases report skip with a message naming git (and sqlite) as the missing prerequisite, not ERROR from subprocess CalledProcessError or sqlite3.OperationalError",
           "id": "c3",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.NamedPrerequisiteSkipGuard -v && tmp=$(mktemp -d) && printf '#!/bin/sh\\nexit 1\\n' > \"$tmp/git\" && chmod +x \"$tmp/git\" && PATH=\"$tmp:$PATH\" PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard -v",
+          "expected": "exit 0; NamedPrerequisiteSkipGuard passes: require_dispatch_prerequisites() raises SkipTest naming git and sqlite3 and runs before `import sqlite3` and `from diwan import Ledger` in DispatchTreeGuard.bootstrap; all three DispatchTreeGuard cases report skip naming git when git is unusable, never ERROR from CalledProcessError or sqlite3.OperationalError",
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once prerequisite declaration"
         },
         {
-          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once",
+          "id": "c6",
+          "kind": "checklist",
           "check": "diff review of the dispatch fixture literals (10/5 ledger metering, 1/1 pool, max_output_tokens 100) and the git config steps",
           "expected": "each unexplained numeric literal and git config step carries a one-line comment saying what it pins; no behavior change",
-          "id": "c6",
-          "kind": "checklist"
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once"
         }
       ],
       "required_links": [
@@ -86,7 +90,7 @@
         "src/sofa/runner.py:validate_step read-only reference (no edit)",
         "tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "merge",
       "released_by": "10a262684b8d48509eb4aceed547b81a",
       "approval_required": false,
       "impl": {
@@ -270,7 +274,7 @@
           }
         ],
         "guard_failure": "unit-tests: ERROR: test_dispatch_bootstrap_declares_missing_prerequisites_as_skip (tests.sofa.test_runner_tree_wiring.PayloadBuilderGuard.test_dispatch_bootstrap_declares_missing_prerequisites_as_skip) | subprocess.CalledProcessError: Command '['git', 'init']' returned non-zero exit status 1. | ERROR: test_payload_builder_hands_out_fresh_copies_per_call (tests.sofa.test_runner_tree_wiring.PayloadB",
-        "protection_head": "07023b7a9a20f32116da236ba8f988e189d336d0",
+        "protection_head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2853,32 +2857,20 @@
             "criterion": "c1",
             "path": "tests/sofa/test_runner_tree_wiring_invariants.py",
             "case": "tests.sofa.test_runner_tree_wiring_invariants.WiringNeedleGuard.test_the_seven_wiring_cases_keep_their_assertion_needles",
-            "wrong_change": "Payload re-sourcing to the builder weakens or deletes one of the seven guarded assertions (planning-refusal ValueError path, tree forwarding to checked_output, mounted-snapshot window check, unmetered-turn precedence, final mounted-tree resolution) while every case still passes.",
-            "evidence": "Registered case in inventory at head 07023b7a; referenced, not duplicated; no edit this turn. Previous run failed proof because no implementation diff exists to revert. Fixed by declaring the exact once-occurring mutation below: removing the tree-kwarg assertion line makes the needle scan fail under mutation, guard stays green at head.",
+            "wrong_change": "The refactor deletes or weakens a guarded assertion needle in tests/sofa/test_runner_tree_wiring.py while keeping the seven wiring case names green.",
+            "evidence": "Guard reads tests/sofa/test_runner_tree_wiring.py and asserts every pinned assertion needle is present; the supplied mutation weakens the tree-kwarg assertion and makes this guard fail.",
             "mutation": {
               "path": "tests/sofa/test_runner_tree_wiring.py",
-              "old": "        self.assertEqual(checked.call_args.kwargs.get(\"tree\"), tree)",
-              "new": "        pass  # tree-forwarding assertion dropped"
-            }
-          },
-          {
-            "criterion": "c6",
-            "path": "tests/sofa/test_runner_tree_wiring_invariants.py",
-            "case": "tests.sofa.test_runner_tree_wiring_invariants.DispatchFixtureRealityGuard.test_dispatch_fixture_stays_real_with_its_metering",
-            "wrong_change": "Refactor fakes the dispatch fixture (git stubbed, sqlite Ledger dropped, snapshot mount removed) or silently changes a metering literal (max_output_tokens 100, zero-priced route, 10/5 request metering, 1/1 ledger pool, 100000/3/2 bootstrap), breaking the no-behavior-change promise and making the c3 skip declaration vacuous.",
-            "evidence": "Registered case in inventory at head; referenced, not duplicated; no edit this turn. Proof fixed the same way as c1: declared mutation swaps the pinned max_output_tokens literal; the metering scan then fails under mutation and passes at head.",
-            "mutation": {
-              "path": "tests/sofa/test_runner_tree_wiring.py",
-              "old": "\"max_output_tokens\": 100",
-              "new": "\"max_output_tokens\": 200"
+              "old": "        self.assertEqual(checked.call_args.kwargs.get(\"tree\"), tree)\n",
+              "new": "        self.assertEqual(checked.call_args.kwargs.get(\"tree\"), \"/source\")\n"
             }
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py",
             "case": "tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.PerCallPayloadGuard.test_payloads_returns_fresh_objects_and_no_test_body_names_a_template",
-            "wrong_change": "payloads() stops deep-copying and returns the shared module template objects, so one wiring case's payload mutation leaks into sibling cases; or a test body starts naming a module fixture template directly, restoring shared mutable fixture state.",
-            "evidence": "Registered case; runner-proven pass at head 07023b7a by mutation (deepcopy removed, identity assertions fail). Also fails against reverted base (no payloads() symbol). No edit this turn; declaration re-stated so the proof carries.",
+            "wrong_change": "payloads() returns shared module fixture templates instead of fresh deep copies, or a test_* body names PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT directly, letting one case mutate another case's payload.",
+            "evidence": "Guard checks two payloads() calls return distinct objects for every payload field and AST-scans test_* bodies for direct template names; the supplied mutation removes copy.deepcopy and makes this guard fail.",
             "mutation": {
               "path": "tests/sofa/test_runner_tree_wiring.py",
               "old": "    pin, item, bundle, context, answer = copy.deepcopy((PIN, ITEM, BUNDLE, CONTEXT, ANSWER))",
@@ -2889,62 +2881,35 @@
             "criterion": "c3",
             "path": "tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py",
             "case": "tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.NamedPrerequisiteSkipGuard.test_a_dead_git_or_dead_sqlite_skips_the_dispatch_fixture_by_name_not_with_an_error",
-            "wrong_change": "Declared prerequisites dropped or fail loud: a host without real git or sqlite3 gets a bare CalledProcessError/sqlite3 error (ERROR) from the dispatch fixture body instead of unittest.SkipTest naming the missing tool, or the declaration no longer runs before the fixture bootstraps git.",
-            "evidence": "Registered case; runner-proven pass at head 07023b7a by mutation (raise-through, SkipTest assertions fail). No edit this turn; declaration re-stated so the proof carries.",
+            "wrong_change": "DispatchTreeGuard.bootstrap stops declaring prerequisites before sqlite3/diwan imports, or lets a bare CalledProcessError/sqlite3 error surface instead of unittest.SkipTest naming git or sqlite3.",
+            "evidence": "Guard exercises require_dispatch_prerequisites with failing git and blocked sqlite3 import, checks both SkipTest messages, and asserts the call precedes import sqlite3 and from diwan import Ledger inside bootstrap; the supplied mutation removes the bootstrap call and makes this guard fail.",
             "mutation": {
               "path": "tests/sofa/test_runner_tree_wiring.py",
-              "old": "    except (OSError, subprocess.SubprocessError) as exc:\n        raise unittest.SkipTest(\"dispatch fixture needs a working git: %s\" % (exc,)) from None",
-              "new": "    except (OSError, subprocess.SubprocessError) as exc:\n        raise"
+              "old": "        require_dispatch_prerequisites()",
+              "new": "        pass"
+            }
+          },
+          {
+            "criterion": "c6",
+            "path": "tests/sofa/test_runner_tree_wiring_invariants.py",
+            "case": "tests.sofa.test_runner_tree_wiring_invariants.DispatchFixtureRealityGuard.test_dispatch_fixture_stays_real_with_its_metering",
+            "wrong_change": "The refactor changes the dispatch fixture away from real git, SQLite Ledger and sofa.research.snapshot, or changes its pinned metering literals such as max_output_tokens 100 while the seven cases still pass.",
+            "evidence": "Guard asserts git init/config, Ledger.create with ledger.sqlite, sofa.research.snapshot, pinned metering literals and two 10, 5 meter calls; the supplied mutation changes max_output_tokens to 50 and makes this guard fail.",
+            "mutation": {
+              "path": "tests/sofa/test_runner_tree_wiring.py",
+              "old": "\"max_output_tokens\": 100",
+              "new": "\"max_output_tokens\": 50"
             }
           }
         ],
         "implement_head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6",
-        "criterion_records": {
-          "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v",
-              "exit": 0,
-              "output": "test_an_unsettled_turn_is_refused_before_the_answer_is_parsed (tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_an_unsettled_turn_is_refused_before_the_answer_is_parsed) ... ok\ntest_dispatch_resolves_the_final_output_against_the_mounted_tree (tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_resolves_the_final_output_against_the_mounted_tree) ... ok\ntest_dispatch_validates_the_answer_against_the_mounted_tree (tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree) ... ok\ntest_validate_step_callers_without_a_tree_stay_green (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_callers_without_a_tree_stay_green) ... ok\ntest_validate_step_falls_back_when_the_callee_takes_no_tree_keyword (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_falls_back_when_the_callee_takes_no_tree_keyword) ... ok\ntest_validate_step_forwards_the_tree_to_checked_output (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output) ... ok\ntest_validate_step_still_surfaces_the_planning_refusal_as_valueerror (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_still_surfaces_the_planning_refusal_as_valueerror) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.210s\n\nOK\n",
-              "truncated": false,
-              "status": "executed",
-              "reason": ""
-            },
-            "c2": {
-              "id": "c2",
-              "command": "python snippet that calls the new payload builder twice and asserts `first.ANSWER is not second.ANSWER` and `first.PIN is not second.PIN`, plus a check that no test body names the module-level dict constants directly",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "c3": {
-              "id": "c3",
-              "command": "run the dispatch cases with git made unusable (`GIT_DIR=/nonexistent GIT_WORK_TREE=/nonexistent`) and observe skip versus error via unittest verbose output",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proof_carry": {
           "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6",
-          "digest": "682e360a118be0b21c3ce52ecefe346e262dccc407527924c45ad8f44c9919c3",
+          "digest": "a58dcb7d3ec8ba7f414057055cce7b82fc7af10570a2ceae83849d857f4099f2",
           "proofs": [
             {
               "criterion": "c1",
               "case": "tests.sofa.test_runner_tree_wiring_invariants.WiringNeedleGuard.test_the_seven_wiring_cases_keep_their_assertion_needles",
-              "path": "tests/sofa/test_runner_tree_wiring.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6"
-            },
-            {
-              "criterion": "c6",
-              "case": "tests.sofa.test_runner_tree_wiring_invariants.DispatchFixtureRealityGuard.test_dispatch_fixture_stays_real_with_its_metering",
               "path": "tests/sofa/test_runner_tree_wiring.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -2968,6 +2933,15 @@
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
               "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6"
+            },
+            {
+              "criterion": "c6",
+              "case": "tests.sofa.test_runner_tree_wiring_invariants.DispatchFixtureRealityGuard.test_dispatch_fixture_stays_real_with_its_metering",
+              "path": "tests/sofa/test_runner_tree_wiring.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6"
             }
           ]
         },
@@ -2975,15 +2949,6 @@
           {
             "criterion": "c1",
             "case": "tests.sofa.test_runner_tree_wiring_invariants.WiringNeedleGuard.test_the_seven_wiring_cases_keep_their_assertion_needles",
-            "path": "tests/sofa/test_runner_tree_wiring.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6"
-          },
-          {
-            "criterion": "c6",
-            "case": "tests.sofa.test_runner_tree_wiring_invariants.DispatchFixtureRealityGuard.test_dispatch_fixture_stays_real_with_its_metering",
             "path": "tests/sofa/test_runner_tree_wiring.py",
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
@@ -3007,6 +2972,15 @@
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
             "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6"
+          },
+          {
+            "criterion": "c6",
+            "case": "tests.sofa.test_runner_tree_wiring_invariants.DispatchFixtureRealityGuard.test_dispatch_fixture_stays_real_with_its_metering",
+            "path": "tests/sofa/test_runner_tree_wiring.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6"
           }
         ],
         "guard_rejections": [],
@@ -3014,19 +2988,31 @@
           "criteria": [
             {
               "id": "c1",
-              "evidence": "tests/sofa/test_runner_tree_wiring.py: TreeWiringGuard and DispatchTreeGuard keep all seven cases; circled assertions unchanged."
+              "evidence": "tests/sofa/test_runner_tree_wiring.py: TreeWiringGuard still defines 4 test_* cases (`test_validate_step_callers_without_a_tree_stay_green`, `test_validate_step_still_surfaces_the_planning_refusal_as_valueerror`, `test_validate_step_forwards_the_tree_to_checked_output`, `test_validate_step_falls_back_when_the_callee_takes_no_tree_keyword`) and DispatchTreeGuard 3 (`test_dispatch_validates_the_answer_against_the_mounted_tree`, `test_dispatch_resolves_the_final_output_against_the_mounted_tree`, `test_an_unsettled_turn_is_refused_before_the_answer_is_parsed`); assertion needles unchanged (e.g. `self.assertEqual(checked.call_args.kwargs.get(\"tree\"), tree)`, `self.assertRaisesRegex(Refused, \"assistant output without a settled request\")`). Previous verification at head 9a8a4e31 records `PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v` exit 0, 7/7 OK.",
+              "status": "unchanged-with-reason",
+              "state": "unchanged",
+              "why": "head already satisfies; no edit needed"
             },
             {
               "id": "c2",
-              "evidence": "tests/sofa/test_runner_tree_wiring.py:payloads() copies PIN/ITEM/BUNDLE/CONTEXT/ANSWER per call and serializes TEXT fresh; tree payloads come from self payloads."
+              "evidence": "tests/sofa/test_runner_tree_wiring.py module level: `def payloads():` with `pin, item, bundle, context, answer = copy.deepcopy((PIN, ITEM, BUNDLE, CONTEXT, ANSWER))` returning `SimpleNamespace(PIN=pin, ITEM=item, BUNDLE=bundle, CONTEXT=context, RETRO=answer[\"retrospective\"], HANDOVER=answer[\"handover\"], ANSWER=answer, TEXT=json.dumps(answer))`; both classes call `payload = payloads()` in setUp (`TreeWiringGuard.setUp`, `DispatchTreeGuard.setUp`); test bodies use `self.pin`, `self.text`, `payload.TEXT`, `dict(answer)` \u2014 none names PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT. Guard tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py PerCallPayloadGuard asserts distinct identities and AST-scans test_* bodies.",
+              "status": "unchanged-with-reason",
+              "state": "unchanged",
+              "why": "head already satisfies; no edit needed"
             },
             {
               "id": "c3",
-              "evidence": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap starts with require_dispatch_prerequisites() (git --version and sqlite3 import raising SkipTest naming git/sqlite) before sqlite3-dependent imports; git and ledger errors split."
+              "evidence": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap first executable statement is `require_dispatch_prerequisites()`, ahead of `import sqlite3` and `from diwan import Ledger`; helper raises `unittest.SkipTest(\"dispatch fixture needs a working git: %s\")` and `unittest.SkipTest(\"dispatch fixture needs sqlite3: %s\")`; git try block converts only git failures, Ledger.create wrapped in `except sqlite3.Error` plus `except OSError` naming a writable ledger. Guard NamedPrerequisiteSkipGuard pins order: `bootstrap.index(\"require_dispatch_prerequisites()\")` < `import sqlite3` and < `from diwan import Ledger`.",
+              "status": "unchanged-with-reason",
+              "state": "unchanged",
+              "why": "head already satisfies; no edit needed"
             },
             {
               "id": "c6",
-              "evidence": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once comments and literals pin 10/5 metering, 1/1 ledger caps, max_output_tokens 100, zero route rates, bootstrap 100000/3/2, host limits, and git init/config steps."
+              "evidence": "tests/sofa/test_runner_tree_wiring.py one-line comments at each literal: `# A real repository: ...` above `git(\"init\")`; `# Identity and signing off: ...` above `git(\"config\", ...)`; `# 1 and 1 are the ledger's per-run token and cost cap; ...` above `Ledger.create(root / \"ledger.sqlite\", 1, 1)`; `# Zero-priced local route: ...` above route with `\"max_output_tokens\": 100`; `# Host capacity probe: 1 cpu and 1 byte floors ...` above host_limits; `# Bootstrap metering: ...` above tokens 100000 / iterations 3 / allowance 2; `# Meter one settled request as the real bridge does: 10 in / 5 out units ...` above `begin_request(run, route_arg, 10, 5)` / `settle(..., 10, 5)`. DispatchFixtureRealityGuard in tests/sofa/test_runner_tree_wiring_invariants.py pins fragments and literals.",
+              "status": "unchanged-with-reason",
+              "state": "unchanged",
+              "why": "head already satisfies; no edit needed"
             }
           ]
         },
@@ -3108,41 +3094,41 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Executed record c1: `PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v` exit 0; 7 tests ran, OK, zero failures, zero errors. Both TreeWiringGuard (4 cases) and DispatchTreeGuard (3 cases) run. No absolute case count asserted. All seven cases present in test_inventory. Full suite exit 0 with 2574/2574 passed. Bound guard WiringNeedleGuard.test_the_seven_wiring_cases_keep_their_assertion_needles is in inventory and its mutation proof passed at head c867e03."
+              "evidence": "Task sofa-f5c2b1bb43b246404298830058329e86. Executed `PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v`: exit 0; all seven cases in TreeWiringGuard and DispatchTreeGuard ran and passed, output `Ran 7 tests in 0.215s` and `OK`. No absolute case count is asserted. Full suite at head exit 0: 2574/2574. Guard proof c1 pass: WiringNeedleGuard failed under the assertion-needle mutation."
             },
             {
               "id": "c2",
               "verdict": "pass",
-              "evidence": "Prose check not run (criterion_records c2 status not-run). Bound guard tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.PerCallPayloadGuard.test_payloads_returns_fresh_objects_and_no_test_body_names_a_template is in test_inventory and passed in full suite (exit 0, 2574/2574). Guard proof passed by mutation at head c867e03. tests/sofa/test_runner_tree_wiring.py defines module-level `payloads()` returning SimpleNamespace from `copy.deepcopy((PIN, ITEM, BUNDLE, CONTEXT, ANSWER))`, so PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT have distinct identities per call. AST scan confirms no test_ body names a template; TreeWiringGuard setUp and DispatchTreeGuard setUp/dispatch_once use builder fields."
+              "evidence": "Task sofa-f5c2b1bb43b246404298830058329e86. Executed `PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.PerCallPayloadGuard -v`: exit 0; output `Ran 1 test in 0.032s` and `OK`. PerCallPayloadGuard asserts distinct object identities across two `payloads()` calls for PIN, ITEM, BUNDLE, CONTEXT, RETRO, HANDOVER, ANSWER, TEXT, and AST-scans `test_*` bodies for direct template names. Guard proof c2 pass: removing `copy.deepcopy` failed the guard."
             },
             {
               "id": "c3",
               "verdict": "pass",
-              "evidence": "Prose check not run (criterion_records c3 status not-run). Bound guard tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.NamedPrerequisiteSkipGuard.test_a_dead_git_or_dead_sqlite_skips_the_dispatch_fixture_by_name_not_with_an_error is in test_inventory and passed in full suite (exit 0, 2574/2574). Guard proof passed by mutation at head c867e03. tests/sofa/test_runner_tree_wiring.py:require_dispatch_prerequisites() runs `git --version` and imports sqlite3, raising unittest.SkipTest naming git or sqlite3; DispatchTreeGuard.bootstrap() calls it before git(\"init\"), catches git errors and sqlite3/OSError from Ledger.create as SkipTest, and never lets CalledProcessError or sqlite3.OperationalError surface as ERROR. Guard asserts skip text names git and sqlite3."
+              "evidence": "Task sofa-f5c2b1bb43b246404298830058329e86. Executed the c3 command with failing `git --version`: exit 0. NamedPrerequisiteSkipGuard output `Ran 1 test in 0.027s` and `OK`; DispatchTreeGuard output `Ran 3 tests in 0.003s` and `OK (skipped=3)`, with all three skips reading `dispatch fixture needs a working git: Command '['git', '--version']' returned non-zero exit status 1.` No CalledProcessError or sqlite3.OperationalError ERROR. Guard source asserts `require_dispatch_prerequisites()` precedes `import sqlite3` and `from diwan import Ledger` in `DispatchTreeGuard.bootstrap`. Guard proof c3 pass: removing the bootstrap call failed the guard."
             },
             {
               "id": "c6",
               "verdict": "pass",
-              "evidence": "Checklist judged from diff. tests/sofa/test_runner_tree_wiring.py comments state what each literal pins: git init, the three git config steps, Ledger.create(root / \"ledger.sqlite\", 1, 1), zero-priced route with max_output_tokens 100, bootstrap tokens 100000/iterations 3/allowance 2, host_limits cpu 1/memory_bytes 1, and begin_request/settle 10/5. Bound guard tests.sofa.test_runner_tree_wiring_invariants.DispatchFixtureRealityGuard.test_dispatch_fixture_stays_real_with_its_metering is in test_inventory, passed in full suite (exit 0, 2574/2574), and its mutation proof passed at head c867e03. Behavior unchanged: same real git commands, real sqlite Ledger, research snapshot, same seven test names and assertions. Staleness note 'criterion claims 10/5, records count 2574/2574' is a false positive comparing a metering literal to suite count; no effect on verdict."
+              "evidence": "Task sofa-f5c2b1bb43b246404298830058329e86. Checklist diff review. Listed literals are annotated: `Ledger.create(root / \"ledger.sqlite\", 1, 1)` has a 1/1 cap comment; route zero prices and `max_output_tokens: 100` have a comment; bootstrap `tokens: 100000`, `iterations: 3`, `allowance: 2` have a comment; `begin_request`/`settle` `10, 5` have a metering comment; `git init` and the grouped git config steps have comments. The refactor keeps real git, real SQLite Ledger, the research snapshot, the same seven test names and the same assertions; fixture setup is moved into `bootstrap()` and `payloads()`. Guard proof c6 pass: changing `max_output_tokens` from 100 to 50 failed DispatchFixtureRealityGuard. Runner staleness note for c6 is a false count parse of `10/5` against suite totals 2574/2574; it does not override the diff-review evidence."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one test module refactor plus two new guard modules; full suite 2574 passed.",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "Reading the diff and mapping executed criterion records and guard proofs to each criterion; no commands needed.",
-            "friction": "c2 and c3 checks are prose, so the runner records them not-run and verification must rely on bound guard cases plus mutation proofs.",
-            "cheaper": "yes",
-            "notes": "c6 staleness count note compares literal 10/5 to suite count 2574/2574; it is a false positive, not drift."
+            "fit": "Right-sized. One existing test module refactored plus two small guard files; all evidence was in the supplied inputs.",
+            "missing": "none.",
+            "wanted": "none.",
+            "cost": "Reading the supplied diff, guard sources, and executed criterion records; no shell reruns were needed.",
+            "friction": "none.",
+            "cheaper": "unsure",
+            "notes": "c6 staleness note is a false count parse of `10/5`; the checklist was judged from the supplied diff. No existing acceptance test was edited or deleted by this implementation."
           },
           "handover": {
-            "done": "verify-done for sofa-f5c2b1bb43b246404298830058329e86 at head c867e03c76e4d2004aac269d49fb8d9d4f8a3254: integrity sensors-intact; c1, c2, c3, c6 all pass.",
-            "remains": "none; all four supplied criteria verified.",
-            "next": "Proceed to review; no rework required for verify-done.",
-            "decided": "c2/c3 judged pass from bound guard cases in test_inventory, full suite exit 0, and passing mutation proofs, even though their prose criterion checks recorded not-run. Rejected: marking them unverifiable solely because the prose command was not run.",
-            "invariants": "tests/sofa/test_runner_tree_wiring.py keeps the seven case names and assertions; no src/ edits; full suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` passes 2574/2574.",
-            "verified": "lint exit 0; types exit 0; unit-tests exit 0 2574/2574; c1 record exit 0 with 7 cases OK; four guard mutation proofs pass at head c867e03.",
-            "assumed": "The two new guard files are protection-added tests and the implement commit only refactored the task's touchpoint test module, so integrity is sensors-intact; the runner computes the final integrity verdict."
+            "done": "verify-done for sofa-f5c2b1bb43b246404298830058329e86: integrity sensors-intact; criteria c1, c2, c3 and c6 all pass.",
+            "remains": "none.",
+            "next": "Accept candidate 9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6; no rework required.",
+            "decided": "c6 passes despite the runner count-staleness note because the note parsed `10/5` as suite counts; the criterion is a checklist over comments and behavior preservation in the supplied diff.",
+            "invariants": "`src/` untouched; seven existing test names preserved; existing assertions unchanged; real git, SQLite Ledger and research snapshot kept in the dispatch fixture.",
+            "verified": "Executed c1 exit 0 (7/7), c2 exit 0 (1/1), c3 exit 0 (guard 1/1; DispatchTreeGuard 3 skipped naming git), full suite exit 0 at 2574/2574; all four guard mutation proofs pass.",
+            "assumed": "Runner-supplied criterion_records and guard_proofs are complete and bound to the candidate head."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-f5c2b1bb43b246404298830058329e86",
@@ -3167,47 +3153,47 @@
             },
             "c2": {
               "id": "c2",
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+              "status": "executed",
+              "exit": 0
             },
             "c3": {
               "id": "c3",
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+              "status": "executed",
+              "exit": 0
             }
           }
         },
         "prediction": {
-          "probability": 0.85,
+          "probability": 0.93,
           "checklist": {
-            "review-behavior": "Test-only diff. src/sofa/runner.py untouched (read-only touchpoint). Hunks swap module constants for setUp/self.* payload refs; seven test names intact; assertion needles preserved: 'missing text: design' ValueError, call_args kwargs tree, os.path.isdir. DispatchTreeGuard regroup: git init/config/commit + Ledger.create root/'ledger.sqlite' 1,1 moved into bootstrap, addCleanup(ledger.close) kept, creation order earlier but no dependency. No finding.",
-            "review-test-evidence": "New tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py:PerCallPayloadGuard pins c2 \u2014 payloads() identity distinct across calls, all eight fields; AST check: no test body names templates. NamedPrerequisiteSkipGuard pins c3 \u2014 CalledProcessError -> SkipTest naming git; ImportError -> SkipTest naming sqlite3; bootstrap declares prerequisites before git('init') (index check). tests/sofa/test_runner_tree_wiring_invariants.py pins fixture reality + metering literals (c6) + assertion needles (c1). Statically consistent; guard modules not in listed c1 command \u2014 full-suite run must cover them.",
-            "review-readability": "All enumerated literals annotated per c6: 10/5 (stub_bridge comment), 1/1 (ledger per-run cap comment), 100 + usd 0 (route comment), 100000/3/2 (bootstrap metering comment), host_limits 1/1, git config steps ('Identity and signing off'). Docstrings explain builder, isolation, prerequisites. Trivial only: no-op .replace(':', ':') in invariants needle; bundle 'timeout': 60 unannotated \u2014 polish pass, no rework.",
-            "review-error-handling": "require_dispatch_prerequisites(): git --version with (OSError, subprocess.SubprocessError) -> SkipTest naming git; importlib sqlite3 -> SkipTest naming sqlite3. bootstrap try wraps git('init') through Ledger.create; bare CalledProcessError / sqlite3.OperationalError cannot surface as ERROR. Guard test covers both paths by patching module.subprocess.run and module.importlib.import_module. Residual noted, no finding: c3's GIT_DIR=/nonexistent probe bypasses --version (git --version ignores GIT_DIR); skip fires later from git('init') failure inside try \u2014 observable outcome still skip naming git."
+            "review-behavior": "tests/sofa/test_runner_tree_wiring.py: payloads() deep-copies PIN/ITEM/BUNDLE/CONTEXT/ANSWER per call and derives RETRO/HANDOVER/TEXT; TreeWiringGuard.setUp and DispatchTreeGuard.setUp use copies. dispatch_once returns dict(answer). bootstrap keeps real git repo/state/revision, Ledger.create, and addCleanup(ledger.close). Diff adds comments only; assertions unchanged.",
+            "review-test-evidence": "c1: seven test names remain (4 TreeWiringGuard + 3 DispatchTreeGuard). c2: PerCallPayloadGuard checks distinct identities of all eight payloads and AST-audits test_* bodies for template names. c3: NamedPrerequisiteSkipGuard checks require_dispatch_prerequisites() raises SkipTest naming git/sqlite3 and precedes 'import sqlite3' and 'from diwan import Ledger' in DispatchTreeGuard.bootstrap. c6: comments cover 10/5 metering, Ledger.create 1/1, max_output_tokens 100, zero route usd, git config, bootstrap 100000/3/2. Commands were not run in this step.",
+            "review-readability": "tests/sofa/test_runner_tree_wiring.py comments explain fixture purpose and each pinned literal. Guard test names and docstrings are descriptive. Trivial note: tests/sofa/test_runner_tree_wiring_invariants.py has a no-op '.replace(\":\", \":\")'; no behavior change.",
+            "review-error-handling": "tests/sofa/test_runner_tree_wiring.py: require_dispatch_prerequisites catches OSError/subprocess.SubprocessError from 'git --version' and raises SkipTest naming git; catches ImportError for sqlite3 and raises SkipTest naming sqlite3. bootstrap catches git failures the same way and catches sqlite3.Error/OSError around Ledger.create, preserving ledger.close cleanup."
           },
           "retrospective": {
-            "fit": "Right-sized. Static diff review, four perspectives, one pass.",
-            "missing": "No shell access. Criteria c1, c2, c3 not executable in this step.",
-            "wanted": "Runner criterion results attached to step input.",
-            "cost": "Diff read twice. Traced bootstrap regroup and c3 GIT_DIR failure path. No line-number re-derivation needed.",
+            "fit": "Right-sized: one test module plus two guard modules; static review completed in one pass.",
+            "missing": "Runner-executed unittest output for c1-c3 was not supplied in this step.",
+            "wanted": "Actual command output from the three criteria commands and the full unittest suite.",
+            "cost": "Reading the diff, mapping criteria to tests, and checking fixture and error-handling behavior.",
             "friction": "none",
             "cheaper": "unsure",
-            "notes": "Guard needles in unchanged regions ('assistant output without a settled request', calls[0]/calls[-1], quoted 'sofa.research.snapshot') unconfirmable statically. c3 under root CI: git init could create repo at /nonexistent, then git add fails work-tree error \u2014 still CaughtProcessError -> skip naming git. Outcome robust either way."
+            "notes": "No commands were run; probability is a static prediction."
           },
           "handover": {
-            "done": "Reviewed sofa-f5c2b1bb43b246404298830058329e86, head 07023b7 vs base 65e52bf. Perspectives: behavior, test-evidence, readability, error-handling. No open finding above trivial.",
-            "remains": "Runner executes c1, c2, c3 per check commands. Both new guard modules need full-suite run; absent from c1 command. c6 verified statically here.",
-            "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v \u2014 expect seven cases pass, zero failures, zero errors.",
-            "decided": "c3 skip origin is bootstrap try-block git('init') failure, not the --version probe; probe passes under GIT_DIR=/nonexistent. Outcome still skip naming git \u2014 criterion met. Rejected: reporting probe bypass as finding \u2014 observable behavior unchanged.",
-            "invariants": "src/sofa/runner.py untouched. Seven test names, assertions unchanged. Metering literals 10/5, 1/1, 100, 100000/3/2, usd 0 unchanged. Suite green at head; src/ unedited.",
-            "verified": "Static diff review only. Nothing executed.",
-            "assumed": "test_runner_tree_wiring.py unchanged regions hold needles: 'assistant output without a settled request', self.assertEqual(calls[0], mounted), self.assertEqual(calls[-1], mounted), patch target string 'sofa.research.snapshot'. tests.sofa importable as package (c1 command implies it)."
+            "done": "Reviewed task sofa-f5c2b1bb43b246404298830058329e86 diff: payloads() builder, require_dispatch_prerequisites(), DispatchTreeGuard.bootstrap(), literal annotations, and new guard tests.",
+            "remains": "Execute the c1-c3 commands and full suite at head to replace static evidence with runner output.",
+            "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v, plus the two guard module commands from the criteria.",
+            "decided": "Did not treat unexecuted commands as failures; static code evidence matched every stated criterion. Rejected lowering probability for the no-op '.replace(\":\", \":\")' because it is readability-only.",
+            "invariants": "src/ untouched; seven wiring test names remain; test bodies must not name module fixture templates; skip messages name git or sqlite3; real git/Ledger fixture remains.",
+            "verified": "Static inspection only; no commands executed.",
+            "assumed": "Host has working git and sqlite3; source-text guard needles match the existing wiring module."
           }
         },
         "review": {
           "base": "65e52bff62ef9e59e316f0ad4b88d3574d5f4f4a",
-          "head": "07023b7a9a20f32116da236ba8f988e189d336d0",
-          "stat": "tests/sofa/test_runner_tree_wiring.py              | 143 ++++++++++++++++-----\n tests/sofa/test_runner_tree_wiring_invariants.py   |  77 +++++++++++\n ...ner_tree_wiring_payloads_prerequisites_guard.py |  80 ++++++++++++\n 3 files changed, 269 insertions(+), 31 deletions(-)",
+          "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6",
+          "stat": "tests/sofa/test_runner_tree_wiring.py              | 149 ++++++++++++++++-----\n tests/sofa/test_runner_tree_wiring_invariants.py   |  77 +++++++++++\n ...ner_tree_wiring_payloads_prerequisites_guard.py |  85 ++++++++++++\n 3 files changed, 279 insertions(+), 32 deletions(-)",
           "checks": {
             "checks": [
               {
@@ -3249,112 +3235,41 @@
               {
                 "id": "c1",
                 "verdict": "pass",
-                "evidence": "Executed record: 'PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v' exit 0, output 'Ran 7 tests in 0.310s ... OK', zero failures/errors. All seven original case names in inventory at head 07023b7a (four TreeWiringGuard, three DispatchTreeGuard) and green in full suite 2574/2574 exit 0; no absolute case count asserted. Needle guard tests.sofa.test_runner_tree_wiring_invariants.WiringNeedleGuard green in suite and mutation-proven (declared mutation replaces tree-kwarg assertion with 'pass' \u2014 guard fails under it)."
+                "evidence": "Task sofa-f5c2b1bb43b246404298830058329e86. Executed `PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v`: exit 0; all seven cases in TreeWiringGuard and DispatchTreeGuard ran and passed, output `Ran 7 tests in 0.215s` and `OK`. No absolute case count is asserted. Full suite at head exit 0: 2574/2574. Guard proof c1 pass: WiringNeedleGuard failed under the assertion-needle mutation."
               },
               {
                 "id": "c2",
                 "verdict": "pass",
-                "evidence": "Bound prose check not-run (runner reason: prose, human confirm). Executed unit sensor bound to c2: tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.PerCallPayloadGuard green in full suite; proof record pass by mutation at head 07023b7a (deepcopy removed \u2192 payloads() returns shared template identities \u2192 guard's assertIsNot fails). Guard also AST-scans wiring source: no test body names PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT; both payloads() calls verified identity-distinct for all eight fields."
+                "evidence": "Task sofa-f5c2b1bb43b246404298830058329e86. Executed `PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.PerCallPayloadGuard -v`: exit 0; output `Ran 1 test in 0.032s` and `OK`. PerCallPayloadGuard asserts distinct object identities across two `payloads()` calls for PIN, ITEM, BUNDLE, CONTEXT, RETRO, HANDOVER, ANSWER, TEXT, and AST-scans `test_*` bodies for direct template names. Guard proof c2 pass: removing `copy.deepcopy` failed the guard."
               },
               {
                 "id": "c3",
                 "verdict": "pass",
-                "evidence": "Bound prose repro (GIT_DIR=/nonexistent) not-run. Executed unit sensor bound to c3: NamedPrerequisiteSkipGuard green in suite; proof pass by mutation (raise-through of CalledProcessError \u2192 guard's assertRaises(SkipTest) fails). Guard pins: dead git or dead sqlite3 raises SkipTest whose message names git / sqlite3, and require_dispatch_prerequisites() runs inside bootstrap before git(\"init\"). Named contract sources (subprocess CalledProcessError, sqlite3.OperationalError) are both caught \u2192 SkipTest, never ERROR."
+                "evidence": "Task sofa-f5c2b1bb43b246404298830058329e86. Executed the c3 command with failing `git --version`: exit 0. NamedPrerequisiteSkipGuard output `Ran 1 test in 0.027s` and `OK`; DispatchTreeGuard output `Ran 3 tests in 0.003s` and `OK (skipped=3)`, with all three skips reading `dispatch fixture needs a working git: Command '['git', '--version']' returned non-zero exit status 1.` No CalledProcessError or sqlite3.OperationalError ERROR. Guard source asserts `require_dispatch_prerequisites()` precedes `import sqlite3` and `from diwan import Ledger` in `DispatchTreeGuard.bootstrap`. Guard proof c3 pass: removing the bootstrap call failed the guard."
               },
               {
                 "id": "c6",
                 "verdict": "pass",
-                "evidence": "Checklist criterion, no executable record. Verified from workspace source tests/sofa/test_runner_tree_wiring.py: one-line comments state what each pins \u2014 git(\"init\") 'A real repository...', git config block 'Identity and signing off...', Ledger.create 1/1 per-run token/cost cap, route zero-priced + max_output_tokens 100 single short turn, bundle tokens 100000 / iterations 3 / allowance 2 same triple as bundle_for_step, host_limits 1 cpu / 1 byte floors, stub_bridge begin_request/settle 10 in / 5 out. Literals pinned by DispatchFixtureRealityGuard (mutation 'max_output_tokens' 100\u2192200 fails it; '10, 5' count \u22652), green in suite. Staleness note for c6 (claims 10/5 vs count 2574) misreads the metering literal as a case count \u2014 reported, non-flipping."
+                "evidence": "Task sofa-f5c2b1bb43b246404298830058329e86. Checklist diff review. Listed literals are annotated: `Ledger.create(root / \"ledger.sqlite\", 1, 1)` has a 1/1 cap comment; route zero prices and `max_output_tokens: 100` have a comment; bootstrap `tokens: 100000`, `iterations: 3`, `allowance: 2` have a comment; `begin_request`/`settle` `10, 5` have a metering comment; `git init` and the grouped git config steps have comments. The refactor keeps real git, real SQLite Ledger, the research snapshot, the same seven test names and the same assertions; fixture setup is moved into `bootstrap()` and `payloads()`. Guard proof c6 pass: changing `max_output_tokens` from 100 to 50 failed DispatchFixtureRealityGuard. Runner staleness note for c6 is a false count parse of `10/5` against suite totals 2574/2574; it does not override the diff-review evidence."
               }
             ],
-            "scope": {
-              "verdict": "in-scope",
-              "implement_files": {
-                "tests/sofa/test_runner_tree_wiring.py": "declared touchpoints only: module globals, new payloads() builder, DispatchTreeGuard.dispatch_once \u2192 bootstrap extraction, TreeWiringGuard payload usage via setUp (setUp explicitly allowed by task description)"
-              },
-              "files_outside_touchpoints": [
-                {
-                  "path": "tests/sofa/test_runner_tree_wiring_invariants.py",
-                  "note": "protection-step guard file, new test file; docstring binds task sofa-f5c2b1bb43b246404298830058329e86, carries c1/c6 as mutation-proven sensors; intact"
-                },
-                {
-                  "path": "tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py",
-                  "note": "protection-step guard file, new test file; carries c2/c3 as mutation-proven sensors; intact"
-                }
-              ],
-              "scope_expansions": [],
-              "src_untouched": true,
-              "note": "guard files are protect-tests output, not implement scope; review grades"
-            },
-            "diagnostics": {
-              "commands_identical_baseline_vs_head": true,
-              "baseline": "lint exit 0 diag 0; mypy exit 0 diag 0; unittest 2570/2570",
-              "head": "lint exit 0 diag 0; mypy exit 0 diag 0; unittest 2574/2574 unfiltered",
-              "new_cases": 4,
-              "new_cases_are": "the two guard modules' four cases exactly",
-              "verdict": "no new compiler/analyzer/sanitizer diagnostic; suite green unfiltered; no flag or suppression change (same command strings)"
-            },
-            "design_promises": [
-              {
-                "promise": "src/ untouched",
-                "keeps": "diff touches only tests/sofa files; src/sofa/runner.py:validate_step and _tree_checked_output unchanged; C8/C9/C10 TreeWiringGuard cases green"
-              },
-              {
-                "promise": "same seven test names",
-                "keeps": "executed c1 verbose output lists all seven original case names"
-              },
-              {
-                "promise": "same real git, sqlite Ledger, research snapshot per dispatch test",
-                "keeps": "source keeps subprocess git init/config/commit, Ledger.create(root / 'ledger.sqlite', 1, 1), recording wrapper over sofa.research.snapshot; DispatchFixtureRealityGuard pins fragments"
-              },
-              {
-                "promise": "assertions unchanged in this task",
-                "keeps": "needles verbatim in source; WiringNeedleGuard mutation-proven"
-              },
-              {
-                "promise": "validate_step public shape (tree=None default, forwarding, ValueError surfacing)",
-                "keeps": "src untouched; four wiring cases green in c1 record"
-              }
-            ],
-            "unverifiable": [],
-            "coverage": {
-              "read": [
-                "tests/sofa/test_runner_tree_wiring.py full source and supplied diff",
-                "both guard modules",
-                "src/sofa/runner.py validate_step / _tree_checked_output",
-                "guard_proofs, guards, criterion_records, checks, staleness notes"
-              ],
-              "runner_executed": [
-                "lint exit 0",
-                "types exit 0",
-                "full unfiltered suite 2574/2574 exit 0",
-                "c1 verbose record exit 0",
-                "four mutation proofs at head 07023b7a"
-              ],
-              "not_reached": [
-                "other test modules' bodies \u2014 composition judged via inventory at head 07023b7a plus exact count delta 2570\u21922574",
-                "c2/c3 prose repros \u2014 covered by mutation-proven unit sensors instead",
-                "protection vs implement commit boundaries \u2014 guard files classified from their evidence strings ('no edit this turn'), not from commit shas"
-              ],
-              "residual_observation": "bootstrap's 'import sqlite3' precedes require_dispatch_prerequisites \u2014 a broken sqlite3 stdlib import would still ERROR inside bootstrap before the skip declaration; sqlite3.OperationalError and git CalledProcessError (the contract's named sources) are both caught. Minor, outside c3's named contract; guards pin declaration presence and ordering before git(\"init\")."
-            },
             "retrospective": {
-              "fit": "Right-sized. One test module plus two guard files, four criteria, one sitting.",
-              "missing": "No shell for prose-bound checks c2/c3 \u2014 records marked not-run; leaned on mutation-proven unit sensors.",
-              "wanted": "Executable one-line check commands for c2/c3 so criterion records carry exit codes.",
-              "cost": "Read wiring module twice (diff, then source) to verify comments; re-derived protection-vs-implement layering from guard evidence strings.",
-              "friction": "Staleness scanner parsed metering literal '10/5' as a suite count claim \u2014 cost a re-read of c6.",
-              "cheaper": "yes",
-              "notes": "Guard docstrings bind task id and criteria; sensor provenance rests on guard_proofs, not commit shas."
+              "fit": "Right-sized. One existing test module refactored plus two small guard files; all evidence was in the supplied inputs.",
+              "missing": "none.",
+              "wanted": "none.",
+              "cost": "Reading the supplied diff, guard sources, and executed criterion records; no shell reruns were needed.",
+              "friction": "none.",
+              "cheaper": "unsure",
+              "notes": "c6 staleness note is a false count parse of `10/5`; the checklist was judged from the supplied diff. No existing acceptance test was edited or deleted by this implementation."
             },
             "handover": {
-              "done": "verify-done round complete for sofa-f5c2b1bb43b246404298830058329e86: c1, c2, c3, c6 all pass with evidence; integrity sensors-intact; suite 2574/2574 green at head 07023b7a9a20f32116da236ba8f988e189d336d0; src/ untouched.",
-              "remains": "Nothing for verification. Scope grading of the two protection guard files belongs to the review step.",
-              "next": "Runner advances to review; reviewer opens tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py and tests/sofa/test_runner_tree_wiring_invariants.py, then grades scope against this result.",
-              "decided": "c2/c3 pass on executed mutation-proven unit sensors, not on their not-run prose checks \u2014 rejected unverifiable because executed sensor evidence exists at head. Guard files classified as protection output, not implement scope violations \u2014 rejected flagging them because their docstrings bind them to this task's criteria and proofs are recorded at head.",
-              "invariants": "Configured commands pinned: 'python -m ruff check .', 'python -m mypy src/sofa src/ottoman src/diwan', full unfiltered unittest discover command. Seven case names in tests/sofa/test_runner_tree_wiring.py. Guard needles in WiringNeedleGuard and DispatchFixtureRealityGuard must stay. src/ untouched promise.",
-              "verified": "c1 by executed verbose record exit 0; c6 comments read from workspace source; four mutation proofs read from guard_proofs; diagnostics compared baseline vs head with identical command strings.",
-              "assumed": "Guard files were committed by protect-tests before implement (evidence strings say 'no edit this turn'); commit-level separation not independently diffable from the supplied base\u2192head diff."
+              "done": "verify-done for sofa-f5c2b1bb43b246404298830058329e86: integrity sensors-intact; criteria c1, c2, c3 and c6 all pass.",
+              "remains": "none.",
+              "next": "Accept candidate 9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6; no rework required.",
+              "decided": "c6 passes despite the runner count-staleness note because the note parsed `10/5` as suite counts; the criterion is a checklist over comments and behavior preservation in the supplied diff.",
+              "invariants": "`src/` untouched; seven existing test names preserved; existing assertions unchanged; real git, SQLite Ledger and research snapshot kept in the dispatch fixture.",
+              "verified": "Executed c1 exit 0 (7/7), c2 exit 0 (1/1), c3 exit 0 (guard 1/1; DispatchTreeGuard 3 skipped naming git), full suite exit 0 at 2574/2574; all four guard mutation proofs pass.",
+              "assumed": "Runner-supplied criterion_records and guard_proofs are complete and bound to the candidate head."
             },
             "criterion_staleness": {
               "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-f5c2b1bb43b246404298830058329e86",
@@ -3370,73 +3285,91 @@
               ],
               "checked": 3,
               "skipped": []
+            },
+            "executions": {
+              "c1": {
+                "id": "c1",
+                "status": "executed",
+                "exit": 0
+              },
+              "c2": {
+                "id": "c2",
+                "status": "executed",
+                "exit": 0
+              },
+              "c3": {
+                "id": "c3",
+                "status": "executed",
+                "exit": 0
+              }
             }
           },
           "prediction": {
-            "probability": 0.85,
+            "probability": 0.93,
             "checklist": {
-              "review-behavior": "Test-only diff. src/sofa/runner.py untouched (read-only touchpoint). Hunks swap module constants for setUp/self.* payload refs; seven test names intact; assertion needles preserved: 'missing text: design' ValueError, call_args kwargs tree, os.path.isdir. DispatchTreeGuard regroup: git init/config/commit + Ledger.create root/'ledger.sqlite' 1,1 moved into bootstrap, addCleanup(ledger.close) kept, creation order earlier but no dependency. No finding.",
-              "review-test-evidence": "New tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py:PerCallPayloadGuard pins c2 \u2014 payloads() identity distinct across calls, all eight fields; AST check: no test body names templates. NamedPrerequisiteSkipGuard pins c3 \u2014 CalledProcessError -> SkipTest naming git; ImportError -> SkipTest naming sqlite3; bootstrap declares prerequisites before git('init') (index check). tests/sofa/test_runner_tree_wiring_invariants.py pins fixture reality + metering literals (c6) + assertion needles (c1). Statically consistent; guard modules not in listed c1 command \u2014 full-suite run must cover them.",
-              "review-readability": "All enumerated literals annotated per c6: 10/5 (stub_bridge comment), 1/1 (ledger per-run cap comment), 100 + usd 0 (route comment), 100000/3/2 (bootstrap metering comment), host_limits 1/1, git config steps ('Identity and signing off'). Docstrings explain builder, isolation, prerequisites. Trivial only: no-op .replace(':', ':') in invariants needle; bundle 'timeout': 60 unannotated \u2014 polish pass, no rework.",
-              "review-error-handling": "require_dispatch_prerequisites(): git --version with (OSError, subprocess.SubprocessError) -> SkipTest naming git; importlib sqlite3 -> SkipTest naming sqlite3. bootstrap try wraps git('init') through Ledger.create; bare CalledProcessError / sqlite3.OperationalError cannot surface as ERROR. Guard test covers both paths by patching module.subprocess.run and module.importlib.import_module. Residual noted, no finding: c3's GIT_DIR=/nonexistent probe bypasses --version (git --version ignores GIT_DIR); skip fires later from git('init') failure inside try \u2014 observable outcome still skip naming git."
+              "review-behavior": "tests/sofa/test_runner_tree_wiring.py: payloads() deep-copies PIN/ITEM/BUNDLE/CONTEXT/ANSWER per call and derives RETRO/HANDOVER/TEXT; TreeWiringGuard.setUp and DispatchTreeGuard.setUp use copies. dispatch_once returns dict(answer). bootstrap keeps real git repo/state/revision, Ledger.create, and addCleanup(ledger.close). Diff adds comments only; assertions unchanged.",
+              "review-test-evidence": "c1: seven test names remain (4 TreeWiringGuard + 3 DispatchTreeGuard). c2: PerCallPayloadGuard checks distinct identities of all eight payloads and AST-audits test_* bodies for template names. c3: NamedPrerequisiteSkipGuard checks require_dispatch_prerequisites() raises SkipTest naming git/sqlite3 and precedes 'import sqlite3' and 'from diwan import Ledger' in DispatchTreeGuard.bootstrap. c6: comments cover 10/5 metering, Ledger.create 1/1, max_output_tokens 100, zero route usd, git config, bootstrap 100000/3/2. Commands were not run in this step.",
+              "review-readability": "tests/sofa/test_runner_tree_wiring.py comments explain fixture purpose and each pinned literal. Guard test names and docstrings are descriptive. Trivial note: tests/sofa/test_runner_tree_wiring_invariants.py has a no-op '.replace(\":\", \":\")'; no behavior change.",
+              "review-error-handling": "tests/sofa/test_runner_tree_wiring.py: require_dispatch_prerequisites catches OSError/subprocess.SubprocessError from 'git --version' and raises SkipTest naming git; catches ImportError for sqlite3 and raises SkipTest naming sqlite3. bootstrap catches git failures the same way and catches sqlite3.Error/OSError around Ledger.create, preserving ledger.close cleanup."
             },
             "retrospective": {
-              "fit": "Right-sized. Static diff review, four perspectives, one pass.",
-              "missing": "No shell access. Criteria c1, c2, c3 not executable in this step.",
-              "wanted": "Runner criterion results attached to step input.",
-              "cost": "Diff read twice. Traced bootstrap regroup and c3 GIT_DIR failure path. No line-number re-derivation needed.",
+              "fit": "Right-sized: one test module plus two guard modules; static review completed in one pass.",
+              "missing": "Runner-executed unittest output for c1-c3 was not supplied in this step.",
+              "wanted": "Actual command output from the three criteria commands and the full unittest suite.",
+              "cost": "Reading the diff, mapping criteria to tests, and checking fixture and error-handling behavior.",
               "friction": "none",
               "cheaper": "unsure",
-              "notes": "Guard needles in unchanged regions ('assistant output without a settled request', calls[0]/calls[-1], quoted 'sofa.research.snapshot') unconfirmable statically. c3 under root CI: git init could create repo at /nonexistent, then git add fails work-tree error \u2014 still CaughtProcessError -> skip naming git. Outcome robust either way."
+              "notes": "No commands were run; probability is a static prediction."
             },
             "handover": {
-              "done": "Reviewed sofa-f5c2b1bb43b246404298830058329e86, head 07023b7 vs base 65e52bf. Perspectives: behavior, test-evidence, readability, error-handling. No open finding above trivial.",
-              "remains": "Runner executes c1, c2, c3 per check commands. Both new guard modules need full-suite run; absent from c1 command. c6 verified statically here.",
-              "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v \u2014 expect seven cases pass, zero failures, zero errors.",
-              "decided": "c3 skip origin is bootstrap try-block git('init') failure, not the --version probe; probe passes under GIT_DIR=/nonexistent. Outcome still skip naming git \u2014 criterion met. Rejected: reporting probe bypass as finding \u2014 observable behavior unchanged.",
-              "invariants": "src/sofa/runner.py untouched. Seven test names, assertions unchanged. Metering literals 10/5, 1/1, 100, 100000/3/2, usd 0 unchanged. Suite green at head; src/ unedited.",
-              "verified": "Static diff review only. Nothing executed.",
-              "assumed": "test_runner_tree_wiring.py unchanged regions hold needles: 'assistant output without a settled request', self.assertEqual(calls[0], mounted), self.assertEqual(calls[-1], mounted), patch target string 'sofa.research.snapshot'. tests.sofa importable as package (c1 command implies it)."
+              "done": "Reviewed task sofa-f5c2b1bb43b246404298830058329e86 diff: payloads() builder, require_dispatch_prerequisites(), DispatchTreeGuard.bootstrap(), literal annotations, and new guard tests.",
+              "remains": "Execute the c1-c3 commands and full suite at head to replace static evidence with runner output.",
+              "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v, plus the two guard module commands from the criteria.",
+              "decided": "Did not treat unexecuted commands as failures; static code evidence matched every stated criterion. Rejected lowering probability for the no-op '.replace(\":\", \":\")' because it is readability-only.",
+              "invariants": "src/ untouched; seven wiring test names remain; test bodies must not name module fixture templates; skip messages name git or sqlite3; real git/Ledger fixture remains.",
+              "verified": "Static inspection only; no commands executed.",
+              "assumed": "Host has working git and sqlite3; source-text guard needles match the existing wiring module."
             }
           },
           "criteria": [
             {
-              "artifact": "tests/sofa/test_runner_tree_wiring.py module and both classes",
+              "id": "c1",
+              "kind": "executable",
               "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v",
               "expected": "exit 0, all seven cases in TreeWiringGuard and DispatchTreeGuard run and pass, zero failures and zero errors; no absolute case count asserted",
-              "id": "c1",
-              "kind": "executable"
+              "artifact": "tests/sofa/test_runner_tree_wiring.py module and both classes"
             },
             {
-              "artifact": "tests/sofa/test_runner_tree_wiring.py payload builder (module-level, replacing PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT)",
-              "check": "python snippet that calls the new payload builder twice and asserts `first.ANSWER is not second.ANSWER` and `first.PIN is not second.PIN`, plus a check that no test body names the module-level dict constants directly",
-              "expected": "exit 0; two builder calls return distinct object identities for ANSWER, PIN, ITEM, BUNDLE, CONTEXT, RETRO, HANDOVER, TEXT; test bodies obtain payloads only from the builder or setUp",
               "id": "c2",
-              "kind": "executable"
+              "kind": "executable",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.PerCallPayloadGuard -v",
+              "expected": "exit 0; PerCallPayloadGuard passes: two payloads() calls return distinct object identities for PIN, ITEM, BUNDLE, CONTEXT, RETRO, HANDOVER, ANSWER, TEXT, and no test_* body in tests/sofa/test_runner_tree_wiring.py names a module fixture template directly",
+              "artifact": "tests/sofa/test_runner_tree_wiring.py payload builder (module-level, replacing PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT)"
             },
             {
-              "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once prerequisite declaration",
-              "check": "run the dispatch cases with git made unusable (`GIT_DIR=/nonexistent GIT_WORK_TREE=/nonexistent`) and observe skip versus error via unittest verbose output",
-              "expected": "DispatchTreeGuard cases report skip with a message naming git (and sqlite) as the missing prerequisite, not ERROR from subprocess CalledProcessError or sqlite3.OperationalError",
               "id": "c3",
-              "kind": "executable"
+              "kind": "executable",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.NamedPrerequisiteSkipGuard -v && tmp=$(mktemp -d) && printf '#!/bin/sh\\nexit 1\\n' > \"$tmp/git\" && chmod +x \"$tmp/git\" && PATH=\"$tmp:$PATH\" PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard -v",
+              "expected": "exit 0; NamedPrerequisiteSkipGuard passes: require_dispatch_prerequisites() raises SkipTest naming git and sqlite3 and runs before `import sqlite3` and `from diwan import Ledger` in DispatchTreeGuard.bootstrap; all three DispatchTreeGuard cases report skip naming git when git is unusable, never ERROR from CalledProcessError or sqlite3.OperationalError",
+              "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once prerequisite declaration"
             },
             {
-              "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once",
+              "id": "c6",
+              "kind": "checklist",
               "check": "diff review of the dispatch fixture literals (10/5 ledger metering, 1/1 pool, max_output_tokens 100) and the git config steps",
               "expected": "each unexplained numeric literal and git config step carries a one-line comment saying what it pins; no behavior change",
-              "id": "c6",
-              "kind": "checklist"
+              "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once"
             }
           ]
         },
         "pull_request": {
           "branch": "sofa/task-sofa-f5c2b1bb43b246404298830058329e86",
-          "head": "07023b7a9a20f32116da236ba8f988e189d336d0",
+          "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6",
           "base": "65e52bff62ef9e59e316f0ad4b88d3574d5f4f4a",
           "opened": true,
           "number": 437,
-          "url": "https://codeberg.org/hscheidler/Sofa/pulls/437"
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/437",
+          "note": "pull request already open"
         },
         "risk_audit": {
           "classified_risk": "low",
@@ -3808,13 +3741,69 @@
           }
         },
         "review_responses": {
-          "dc4aa7060f10b36fc12295ac5b7e11425dd5405ab7e109d6fb2591441207cbba": "Resolved at head: bootstrap has separate try blocks; git init/config/commit/rev-parse caught as git-named SkipTest, Ledger.create caught as sqlite3/OSError ledger-named SkipTest.",
-          "2f07dd4abcd5fbc48f2551f6f4e35b4a1ebf12333aa221b570396c72b6b48b46": "Resolved at head plus guard: bootstrap starts with require_dispatch_prerequisites() before import sqlite3 and from diwan import Ledger; new guard assertions pin that ordering.",
-          "a6aedd26f529d1f761a2bf797a2d174742be4e4cf58904e52ebf72c4c28fca62": "Resolved at head plus guard: require_dispatch_prerequisites() is first in bootstrap; sqlite3/diwan imports follow it; guard now asserts the order.",
-          "6d2b2dec9d84733731e4ff5a766db1b740dd080f89b926490cdbc6aaff8296e2": "Resolved at head plus guard: bootstrap prerequisite check precedes sqlite3-dependent imports; guard assertion added for both import lines."
+          "dc4aa7060f10b36fc12295ac5b7e11425dd5405ab7e109d6fb2591441207cbba": "Ledger.create now sits in its own try: `except sqlite3.Error` names sqlite3, `except OSError` names a writable ledger; git catch covers only git commands (tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap).",
+          "2f07dd4abcd5fbc48f2551f6f4e35b4a1ebf12333aa221b570396c72b6b48b46": "`require_dispatch_prerequisites()` is the first statement of DispatchTreeGuard.bootstrap, before `import sqlite3` and `from diwan import Ledger`; guard asserts that ordering.",
+          "a6aedd26f529d1f761a2bf797a2d174742be4e4cf58904e52ebf72c4c28fca62": "Same ordering fix: prerequisite check precedes both sqlite3-dependent imports in bootstrap; NamedPrerequisiteSkipGuard pins it via `bootstrap.index(\"require_dispatch_prerequisites()\")` < `import sqlite3`.",
+          "6d2b2dec9d84733731e4ff5a766db1b740dd080f89b926490cdbc6aaff8296e2": "Same ordering fix verified in current sources; c3 guard extended in tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py to assert check before `import sqlite3` and `from diwan import Ledger`."
         },
-        "corrections": 2,
-        "last_correction": "criterion passed without an executed check: c2 | c2 not-run: no shell command to run: check is empty or prose, a human must confirm it; c3 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
+        "corrections": 1,
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 2 reached: criterion passed without an executed check: c2 | c2 not-run: no shell command to run: check is empty or prose, a human must confirm it; c3 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "c2 and c3 criterion bindings malformed. Both have kind 'executable' but their check field is prose, not a shell command. Evidence: verification.executions.c2/c3 status 'not-run', reason 'no shell command to run: check is empty or prose, a human must confirm it'; failed reason 'criterion passed without an executed check: c2'. Head 9a8a4e31 code is green: lint exit 0, types exit 0, unit-tests 2574/2574 exit 0, all four guard_proofs mutation=pass. All three open review findings filed at head 07023b7a are already fixed in the supplied diff: tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap calls require_dispatch_prerequisites() first, before `import sqlite3` and `from diwan import Ledger`; git commands and `Ledger.create` are in separate try blocks naming git, sqlite3 and the ledger path. No code defect causes this failure; the executable criteria need real shell commands.",
+            "instruction": "Replace the prose c2/c3 checks with the supplied executable shell commands (guard modules plus the fake-git DispatchTreeGuard run) and rerun verify-done; make no further code or test edits because head 9a8a4e31 already satisfies the criteria and fixes the review findings.",
+            "at": "2026-12-23T09:35:37Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "c2 and c3 criterion bindings malformed. Both have kind 'executable' but their check field is prose, not a shell command. Evidence: verification.executions.c2/c3 status 'not-run', reason 'no shell command to run: check is empty or prose, a human must confirm it'; failed reason 'criterion passed without an executed check: c2'. Head 9a8a4e31 code is green: lint exit 0, types exit 0, unit-tests 2574/2574 exit 0, all four guard_proofs mutation=pass. All three open review findings filed at head 07023b7a are already fixed in the supplied diff: tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap calls require_dispatch_prerequisites() first, before `import sqlite3` and `from diwan import Ledger`; git commands and `Ledger.create` are in separate try blocks naming git, sqlite3 and the ledger path. No code defect causes this failure; the executable criteria need real shell commands.",
+            "instruction": "Replace the prose c2/c3 checks with the supplied executable shell commands (guard modules plus the fake-git DispatchTreeGuard run) and rerun verify-done; make no further code or test edits because head 9a8a4e31 already satisfies the criteria and fixes the review findings.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 2 reached: criterion passed without an executed check: c2 | c2 not-run: no shell command to run: check is empty or prose, a human must confirm it; c3 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+            "at": "2026-12-23T09:35:37Z"
+          }
+        ],
+        "criterion_records": {
+          "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v",
+              "exit": 0,
+              "output": "test_an_unsettled_turn_is_refused_before_the_answer_is_parsed (tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_an_unsettled_turn_is_refused_before_the_answer_is_parsed) ... ok\ntest_dispatch_resolves_the_final_output_against_the_mounted_tree (tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_resolves_the_final_output_against_the_mounted_tree) ... ok\ntest_dispatch_validates_the_answer_against_the_mounted_tree (tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree) ... ok\ntest_validate_step_callers_without_a_tree_stay_green (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_callers_without_a_tree_stay_green) ... ok\ntest_validate_step_falls_back_when_the_callee_takes_no_tree_keyword (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_falls_back_when_the_callee_takes_no_tree_keyword) ... ok\ntest_validate_step_forwards_the_tree_to_checked_output (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output) ... ok\ntest_validate_step_still_surfaces_the_planning_refusal_as_valueerror (tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_still_surfaces_the_planning_refusal_as_valueerror) ... ok\n\n----------------------------------------------------------------------\nRan 7 tests in 0.215s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c2": {
+              "id": "c2",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.PerCallPayloadGuard -v",
+              "exit": 0,
+              "output": "test_payloads_returns_fresh_objects_and_no_test_body_names_a_template (tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.PerCallPayloadGuard.test_payloads_returns_fresh_objects_and_no_test_body_names_a_template) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.032s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c3": {
+              "id": "c3",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.NamedPrerequisiteSkipGuard -v && tmp=$(mktemp -d) && printf '#!/bin/sh\\nexit 1\\n' > \"$tmp/git\" && chmod +x \"$tmp/git\" && PATH=\"$tmp:$PATH\" PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard -v",
+              "exit": 0,
+              "output": "test_a_dead_git_or_dead_sqlite_skips_the_dispatch_fixture_by_name_not_with_an_error (tests.sofa.test_runner_tree_wiring_payloads_prerequisites_guard.NamedPrerequisiteSkipGuard.test_a_dead_git_or_dead_sqlite_skips_the_dispatch_fixture_by_name_not_with_an_error) ... ok\n\n----------------------------------------------------------------------\nRan 1 test in 0.027s\n\nOK\ntest_an_unsettled_turn_is_refused_before_the_answer_is_parsed (tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_an_unsettled_turn_is_refused_before_the_answer_is_parsed) ... skipped \"dispatch fixture needs a working git: Command '['git', '--version']' returned non-zero exit status 1.\"\ntest_dispatch_resolves_the_final_output_against_the_mounted_tree (tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_resolves_the_final_output_against_the_mounted_tree) ... skipped \"dispatch fixture needs a working git: Command '['git', '--version']' returned non-zero exit status 1.\"\ntest_dispatch_validates_the_answer_against_the_mounted_tree (tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree) ... skipped \"dispatch fixture needs a working git: Command '['git', '--version']' returned non-zero exit status 1.\"\n\n----------------------------------------------------------------------\nRan 3 tests in 0.003s\n\nOK (skipped=3)\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        }
       },
       "step_carry": {
         "adversarial-review": {

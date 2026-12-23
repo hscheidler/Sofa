@@ -1166,22 +1166,54 @@ def referenced_branch_text(title, description, metadata):
 
 
 def _remember_research(store, item_id, step_log):
-    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it."""
+    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it.
+
+    Only metadata.sofa.research_carry is owned here. Each attempt reads the current record, merges that
+    one field into it, and writes it back with the revision from that read so the store's
+    compare-and-swap guard refuses a write that raced another writer (a controller appending step_runs,
+    an operator answer, or task state). A refused stale write is retried from a fresh read; any other
+    fault stays best-effort because this helper runs while another failure is being handled and must
+    not mask it.
+    """
     from .research import research_carry
     digest = research_carry(step_log)
     if not digest:
         return
-    try:
-        item = store.issue(item_id)
-    except Exception:
-        return
-    sofa = item["metadata"].setdefault("sofa", {})
-    if sofa.get("research_carry") == digest:
-        return
-    sofa["research_carry"] = digest
-    try:
-        store.update(item_id, metadata=item["metadata"])
-    except Exception:
+
+    def stale(exc):
+        text = str(exc).lower()
+        return any(word in text for word in ("stale", "revision", "conflict", "changed since"))
+
+    for _ in range(3):
+        try:
+            latest = store.issue(item_id)
+        except Exception:
+            return
+        metadata = latest.get("metadata") if isinstance(latest, dict) else None
+        if not isinstance(metadata, dict):
+            return
+        sofa = metadata.get("sofa")
+        if not isinstance(sofa, dict):
+            sofa = {}
+        if sofa.get("research_carry") == digest:
+            return
+        revision = latest.get("rev")
+        merged = {**metadata, "sofa": {**sofa, "research_carry": digest}}
+        try:
+            parameters = inspect.signature(store.update).parameters
+        except (TypeError, ValueError):
+            parameters = {}
+        try:
+            if "expected_revision" in parameters:
+                store.update(item_id, metadata=merged, expected_revision=revision)
+            elif "guard" in parameters:
+                store.update(item_id, metadata=merged, guard=revision)
+            else:
+                store.update(item_id, metadata=merged, expected_revision=revision)
+        except Exception as exc:
+            if stale(exc):
+                continue
+            return
         return
 
 

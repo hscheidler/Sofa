@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-e0e7ea9f444f442485ba45d3e975207e",
-  "rev": 42,
+  "rev": 62,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,9 +10,9 @@
     "sofa:task-sofa-e0e7ea9f444f442485ba45d3e975207e",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T08:10:01Z",
+  "updated": "2026-12-23T12:13:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -46,9 +46,9 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "grep -rn \"Delivery.__new__\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes.",
+          "check": "sh -c '! grep -rn \"Delivery.__new__\" tests/sofa && PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_delivery_construction_guard.py\" -v'",
           "expected": "A consumer can build a Delivery for one task through a small documented entry point (constructor with a defaults object, or a factory taking state/ledger/store/bundles plus an optional ports bundle), and unit-level consumers never need __new__ or attribute poking. (observed: Consumers either pass the same object three times through keyword slots or skip __init__ and set five attributes themselves; there is no documented way to construct a delivery for a single call.)",
-          "artifact": "grep"
+          "artifact": "shell"
         }
       ],
       "required_links": [
@@ -63,7 +63,7 @@
         "tests/sofa/test_delivery_pin_actor.py",
         "tests/sofa/test_delivery_construction_guard.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "protect-tests",
       "released_by": "fa12deb6cfaa495283cd92f1df22d10a",
       "approval_required": false,
       "impl": {
@@ -2900,34 +2900,8 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
-        "guards": [
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_delivery_construction_guard.py",
-            "case": "tests.sofa.test_delivery_construction_guard.DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition",
-            "wrong_change": "The construction entry point/defaults seam supplies a wrong default output cap (2048 instead of the documented 4096), so a consumer-built Delivery is silently misconfigured.",
-            "evidence": "Base tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py construct Delivery via Delivery.__new__, so no existing case protects the construction defaults. The new guard builds through Delivery.for_task when the factory exists (otherwise the current constructor), asserts output_cap=4096 and the default rules, and drives one Delivery.correct transition without attribute poking. Supplied baseline at a88b560f351d08a56119a5ddb70871512c9fca52 is green: lint, types, unit-tests 2656/2656.",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "approval_lines=None, output_cap=4096):",
-              "new": "approval_lines=None, output_cap=2048):"
-            }
-          }
-        ],
+        "guards": [],
         "implement_head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
-        "criterion_records": {
-          "head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "grep -rn \"Delivery.__new__\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proof_carry": {
           "head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
           "digest": "3dff47f5ba84e562a05f5bb86a04ffeacf3de6c7eb648ad2cd5f2e7b83461547",
@@ -2943,50 +2917,47 @@
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_delivery_construction_guard.DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
           "criteria": [
             {
               "id": "c1",
-              "verdict": "pass",
-              "evidence": "New Delivery.for_task in src/sofa/delivery.py builds a Delivery from state/ledger/store/bundles plus optional ports defaults; omitted gateway/traces/transport/select_route stay None, output_cap stays 4096, rules stay defaults. New guard tests/sofa/test_delivery_construction_guard.py::DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition is in the collected inventory and drives Delivery.correct without touching instance attributes. Executed checks: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, counts 2657/2657; python -m ruff check . exit 0; python -m mypy src/sofa src/ottoman src/diwan exit 0. Guard proof record: mutation src/sofa/delivery.py output_cap=4096 -> output_cap=2048, method mutation, proof pass, so the guard failed its own case under the wrong implementation. The runner's c1 prose grep record is not-run, but the bound guard case executed green and no executed nonzero exit contradicts the pass."
+              "verdict": "unverifiable",
+              "evidence": "c1 bound check not executed. criterion_records.c1: status=not-run, reason=\"no shell command to run: check is empty or prose, a human must confirm it\"; no command, exit or output recorded. Project checks at head 93aa06c: python -m ruff check . exit 0; python -m mypy src/sofa src/ottoman src/diwan exit 0; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 2659/2659 passed (baseline 2656/2656). guard_proofs c1: mutation src/sofa/delivery.py output_cap=4096->2048 made tests.sofa.test_delivery_construction_guard.DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition fail, proof=pass. Static read of supplied sources: Delivery.for_task added in src/sofa/delivery.py; tests/sofa/test_delivery.py CorrectionBranches._delivery and DeliveryCorrectionPolicy._delivery use for_task; tests/sofa/test_delivery_pin_actor.py uses for_task with ports mapping; new guard drives Delivery.correct without touching attributes; supplied test bodies contain no Delivery.__new__. Missing evidence: runner-executed output of grep -rn \"Delivery.__new__\" tests/sofa, and a runner-executed check bound to c1. Exact change: rewrite c1 check as an executable command (e.g. grep -rn \"Delivery.__new__\" tests/sofa with expected no matches) or bind c1 to the guard unittest case so run_criteria records command, exit and output."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one small factory plus one guard test.",
-            "missing": "No shell in this step; direct independent command execution was unavailable.",
-            "wanted": "A directly executable c1 command so the runner could record an executed criterion row instead of not-run prose.",
-            "cost": "Reading delivery.py, the diff, the guard test, and the runner check and proof records; no retries.",
-            "friction": "The c1 check text is prose, so the per-criterion record is not-run even though a guard proof exists.",
-            "cheaper": "yes",
-            "notes": "Verdict uses the runner-executed full suite and guard mutation proof provided at the candidate head."
+            "fit": "one criterion, right-sized",
+            "missing": "runner-executed c1 check: criterion_records shows not-run because check is prose",
+            "wanted": "c1 check as a runnable command or named unittest case",
+            "cost": "most effort deciding not-run record versus passing guard proof",
+            "friction": "criterion check mixes grep with parenthetical and prose; runner rejects it as prose",
+            "cheaper": "unsure",
+            "notes": "change itself is clean; only the criterion binding is not machine-checkable"
           },
           "handover": {
-            "done": "c1 verified pass: Delivery.for_task added in src/sofa/delivery.py; guard added at tests/sofa/test_delivery_construction_guard.py; integrity sensors-intact.",
-            "remains": "No remediation required for c1.",
-            "next": "Inspect Delivery.for_task in src/sofa/delivery.py and the guard test at tests/sofa/test_delivery_construction_guard.py at head 61d037cda9d306edc1d728f0a2a0caecd96595f2.",
-            "decided": "Marked c1 pass from the executed guard mutation proof plus full-suite green result; rejected unverifiable because the runner executed a bound guard sensor for c1, even though the prose criterion record itself is not-run.",
-            "invariants": "Keep Delivery.__init__'s existing collaborator parameters and defaults (output_cap=4096, allow_crc_skip=False, approval_paths=(), approval_lines=None); do not edit or weaken existing acceptance tests.",
-            "verified": "Runner executed lint exit 0, mypy exit 0, unit-tests exit 0 with 2657/2657 passed; guard mutation on output_cap failed the guard's own case.",
-            "assumed": "The runner's guard proof record was executed against the supplied candidate head; this step could not run shell commands independently."
+            "done": "Verified integrity sensors-intact; scored c1 as unverifiable; inspected diff, full supplied sources, project checks, baseline and guard_proofs",
+            "remains": "Rewrite c1 check to an executable command or bind the guard unittest case; then re-run verify-done",
+            "next": "Edit c1 check to a runnable grep or name tests.sofa.test_delivery_construction_guard.DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition, then re-run the verify-done step",
+            "decided": "Returned c1 unverifiable because run_criteria recorded not-run (prose check), matching the rule that an unexecuted bound check is unverifiable; rejected pass based only on static code reading and guard proof because the criterion's own check never executed",
+            "invariants": "Do not weaken tests/sofa/test_delivery_construction_guard.py; keep unfiltered full suite command and 2659 collected cases",
+            "verified": "Read diff and full bodies of src/sofa/delivery.py, tests/sofa/test_delivery.py, tests/sofa/test_delivery_construction_guard.py, tests/sofa/test_delivery_pin_actor.py; project checks exit 0 with 2659/2659 passed; guard mutation proof pass at head 93aa06c; baseline 2656/2656 passed",
+            "assumed": "Assumed no tests/sofa file outside the two named in the finding contains Delivery.__new__; could not run grep to confirm"
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-e0e7ea9f444f442485ba45d3e975207e",
             "notes": [],
             "checked": 3,
             "skipped": []
+          },
+          "executions": {
+            "c1": {
+              "id": "c1",
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
           }
         },
         "prediction": {
@@ -3476,8 +3447,7 @@
             "head_revision": "61d037cda9d306edc1d728f0a2a0caecd96595f2"
           }
         },
-        "corrections": 1,
-        "last_correction": "review rejected: major tests/sofa/test_delivery.py:CorrectionBranches._delivery; tests/sofa/test_delivery_pin_actor.py:DeliveryPinAdmission; src/sofa/delivery.py:Delivery.for_task: Extend the factory/defaults seam as needed for the fields those consumers use (for example actor/version or an explicit defaults object), then convert CorrectionBranches._delivery and DeliveryPinAdmission to Delivery.for_task without attribute poking while keeping the guard green. | minor tests/sofa/test_delivery_cons",
+        "corrections": 2,
         "scope_expansions": [
           {
             "path": "tests/sofa/test_delivery.py",
@@ -3502,12 +3472,77 @@
           }
         ],
         "review_responses": {
-          "0739746f674e26949a81b3f40999742f3a105d152b717510b2a634d797bccc1d": "Converted CorrectionBranches, DeliveryCorrectionPolicy and DeliveryPinAdmission to Delivery.for_task; no Delivery.__new__ remains in tests/sofa.",
-          "243b44c6aa0b7943ec40bdfb6c295a5da4d55f1e8998c34b648bea47188428a5": "Removed constructor fallback; guard asserts Delivery.for_task callable and calls it directly.",
-          "9a7157cce80e99c739cf4633a2385fcdac65b1204fb2bc1e9b6af9c4cc7153d0": "Added guard cases asserting gateway, traces, transport and select_route reach the Delivery for mapping and object ports.",
-          "c3f90d15252b6ed636668ff1cc37d910d54bbb8093070f3cb8bf1def6d42cb16": "Guard now calls Delivery.for_task directly; removing or renaming for_task fails the named assertion.",
-          "cff3181fa7deb4106fa8127f7cb55c7391e0d31966d17608d22652c6927e67bb": "New guard tests exercise port() mapping and getattr branches, forwarding all four collaborators and None defaults."
-        }
+          "0739746f674e26949a81b3f40999742f3a105d152b717510b2a634d797bccc1d": "Head converted both bootstraps to Delivery.for_task: tests/sofa/test_delivery.py CorrectionBranches and DeliveryCorrectionPolicy pass CountingLedger/OrderingLedger/PermissiveLedger with _LedgerDB transaction stubs; tests/sofa/test_delivery_pin_actor.py DeliveryPinAdmission passes ports mapping. No Delivery.__new__ in supplied tests/sofa sources.",
+          "243b44c6aa0b7943ec40bdfb6c295a5da4d55f1e8998c34b648bea47188428a5": "Head helper DeliveryConstructionGuard._delivery asserts callable(getattr(Delivery, 'for_task', None)) then calls Delivery.for_task directly; constructor fallback removed.",
+          "9a7157cce80e99c739cf4633a2385fcdac65b1204fb2bc1e9b6af9c4cc7153d0": "Head added test_ports_mapping_reaches_collaborator_attributes and test_ports_object_reaches_collaborator_attributes asserting gateway/traces/transport/select_route attributes plus partial mapping None defaults.",
+          "c3f90d15252b6ed636668ff1cc37d910d54bbb8093070f3cb8bf1def6d42cb16": "Head removed fallback in DeliveryConstructionGuard._delivery: assertTrue callable for_task then direct Delivery.for_task call, so renamed/removed factory fails the guard.",
+          "cff3181fa7deb4106fa8127f7cb55c7391e0d31966d17608d22652c6927e67bb": "Head guard covers both port() branches: mapping test with all four sentinels and object test with _Ports attributes; asserts each collaborator attribute identity."
+        },
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "tests/sofa/test_delivery_construction_guard.py",
+              "excerpt": "return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "tests/sofa/test_delivery_construction_guard.py",
+            "excerpt": "return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
+          }
+        ],
+        "referee_rounds": 1,
+        "referee_questions": [
+          "unverifiable_criteria | verify-done | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed: c1 unverifiable: c1 bound check not executed. criterion_records.c1: status=not-run, reason=\"no shell command to run: check is empty or prose, a human must confirm it\"; no command, exit or output recorded. project checks at head 93aa06c: python -m ruff check . exit 0; python -m mypy src/sofa src/ottoman src/diwan exit 0; pythonpath=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 2659/2659 passed (baseline 2656/2656). guard_proofs c1: mutation src/sofa/delivery.py output_cap=4096->2048 made te"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "Criterion c1 is unexecutable: its check mixes a grep command with prose (\"grep -rn \\\"Delivery.__new__\\\" tests/sofa (currently ...); after the change ...\"), so verify-done records c1 status=not-run with reason \"no shell command to run: check is empty or prose\". Evidence: project checks at head 93aa06c pass (ruff exit 0, mypy exit 0, unit-tests 2659/2659), and guard_proofs c1 mutation output_cap 4096->2048 makes tests/sofa/test_delivery_construction_guard.py fail; the diff already converts both Delivery.__new__ test bootstraps and guards ports mapping/object.",
+            "instruction": "Resume verify-done with c1 replaced by an executable command that asserts no Delivery.__new__ under tests/sofa and runs tests/sofa/test_delivery_construction_guard.py.",
+            "at": "2026-12-23T11:09:21Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "Criterion c1 is unexecutable: its check mixes a grep command with prose (\"grep -rn \\\"Delivery.__new__\\\" tests/sofa (currently ...); after the change ...\"), so verify-done records c1 status=not-run with reason \"no shell command to run: check is empty or prose\". Evidence: project checks at head 93aa06c pass (ruff exit 0, mypy exit 0, unit-tests 2659/2659), and guard_proofs c1 mutation output_cap 4096->2048 makes tests/sofa/test_delivery_construction_guard.py fail; the diff already converts both Delivery.__new__ test bootstraps and guards ports mapping/object.",
+            "instruction": "Resume verify-done with c1 replaced by an executable command that asserts no Delivery.__new__ under tests/sofa and runs tests/sofa/test_delivery_construction_guard.py.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed: c1 unverifiable: c1 bound check not executed. criterion_records.c1: status=not-run, reason=\"no shell command to run: check is empty or prose, a human must confirm it\"; no command, exit or output recorded. Project checks at head 93aa06c: python -m ruff check . exit 0; python -m mypy src/sofa src/ottoman src/diwan exit 0; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 2659/2659 passed (baseline 2656/2656). guard_proofs c1: mutation src/sofa/delivery.py output_cap=4096->2048 made te",
+            "at": "2026-12-23T11:09:21Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Criterion c1 is unexecutable: its check mixes a grep command with prose (\"grep -rn \\\"Delivery.__new__\\\" tests/sofa (currently ...); after the change ...\"), so verify-done records c1 status=not-run with reason \"no shell command to run: check is empty or prose\". Evidence: project checks at head 93aa06c pass (ruff exit 0, mypy exit 0, unit-tests 2659/2659), and guard_proofs c1 mutation output_cap 4096->2048 makes tests/sofa/test_delivery_construction_guard.py fail; the diff already converts both Delivery.__new__ test bootstraps and guards ports mapping/object.",
+          "instruction": "Resume verify-done with c1 replaced by an executable command that asserts no Delivery.__new__ under tests/sofa and runs tests/sofa/test_delivery_construction_guard.py.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "sh -c '! grep -rn \"Delivery.__new__\" tests/sofa && PYTHONPATH=src python -m unittest discover -s tests -t . -p \"test_delivery_construction_guard.py\" -v'",
+              "exit": 1,
+              "output": "tests/sofa/test_review_delta_execution.py:169:            worker = delivery_module.Delivery.__new__(delivery_module.Delivery)\ntests/sofa/test_review_resume_guards.py:57:        worker = Delivery.__new__(Delivery)\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "93fcb0ff20884b38fbbf122c3ffa8626e70597a2d88937f96349f3663998c65d"
+        ],
+        "last_correction": "criterion c1 has no executed guard proof"
       },
       "step_carry": {
         "adversarial-review": {
