@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-rpkrv3gczixvi4h7",
-  "rev": 3,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": {
@@ -15,7 +15,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T00:04:56Z",
+  "updated": "2026-12-23T00:25:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,7 +74,10 @@
       ],
       "last_step_run": "8fc55ce53d48471d8e244afeb6405111",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-itl6cnlryskdc46b": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_accept_receipts.py:CandidateNeedBinding.test_candidate_need_binds_the_stored_verification_to_this_head\nObserved: No executed case gives accept a stored verification or record head different from `head` and asserts the refusal; the count proxy is satisfied by any two corrective calls, including unrelated ones.\nExpected: Behavioral tests build a candidate with a mismatched stored head and assert the specific `Refused` message; a verify-done case supplies a stale record and asserts correction or park with the stale head named.\nEvidence: This case asserts `d[\"verification\"][\"head\"] == head` and a `check_verification(...)` needle from `inspect.getsource(Delivery.accept)`; `AcceptWiring.test_mismatched_record_head_refuses` also asserts `records.get(\"head\") == head` source text; `WorkerRecordsWiring.test_verify_done_forwards_stored_records_and_refuses_stale_head` uses `self.assertGreaterEqual(block.count(\"self.correct(\"), 2)` rather than observing a refusal.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Mutation: remove the stale-head guard while leaving another `self.correct(` call in the verify-done block; current source/count guards still pass. Add a behavioral test that fails on that mutant.\nAffected paths: tests/sofa/test_delivery_accept_receipts.py, tests/sofa/test_delivery_records.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nStale evidence is a core safety refusal: accept must reject a verify-done reply made against another head, and verify-done must route a stale or mismatched record to correction or park. Current guards inspect source text or count corrective calls, so the refusal can regress while the proxy remains.\nFinding key: stale-head-source-only"
+      }
     }
   },
   "master_sha256": "5ab0f1f9a2e672b4036ea25c64d6f3adbf08394edd1c4ca7c40521233f8ba056"

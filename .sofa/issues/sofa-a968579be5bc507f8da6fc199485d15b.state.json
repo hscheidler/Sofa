@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-a968579be5bc507f8da6fc199485d15b",
-  "rev": 98,
+  "rev": 104,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "755708739c323774e5b9fd10",
-    "expires": 1797988997.1368964
+    "token": "21c501c4f9abdf1c23afebce",
+    "expires": 1797989487.0362535
   },
   "priority": 3,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:2",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-verify-done"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T00:23:52Z",
+  "updated": "2026-12-23T00:32:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -50,14 +50,14 @@
       "done_criteria": [
         {
           "artifact": "tests/ottoman/test_store_new_case.py",
-          "check": "python -m unittest tests.ottoman.test_store_new_case",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store_new_case",
           "expected": "memory_get on a corrupt note still raises IssueError (single-note fail-fast retained, operator answer sofa-ighmdu5qu7wo3kta).",
           "id": "c4-memory-get-still-raises",
           "kind": "executable"
         },
         {
           "artifact": "tests/ottoman/test_store.py:176-181 test_reconcile_returns_a_list_of_strings",
-          "check": "python -m unittest tests.ottoman.test_store",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_store",
           "expected": "reconcile() still returns list[str] on a clean store; no new exception path.",
           "id": "g3-reconcile-contract",
           "kind": "executable"
@@ -87,7 +87,7 @@
         "config/process/process.sofa.yaml:339-341 build cmds",
         "src/ottoman/store.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "protect-tests",
       "released_by": "c359f81263b24d8c816fe8a84f8a5dbd",
       "approval_required": false,
       "impl": {
@@ -1784,106 +1784,10 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
         "test_inventory_revision": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
-        "guards": [
-          {
-            "criterion": "c4-memory-get-still-raises",
-            "path": "tests/ottoman/test_store_new_case.py",
-            "case": "tests.ottoman.test_store_new_case.MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error",
-            "wrong_change": "src/ottoman/store.py Tracker.memory_get is harmonised with the lenient memory_search bulk scan: a corrupt note's parse failure is swallowed and the read returns a silent miss instead of raising IssueError.",
-            "evidence": "Case already present in supplied tests/ottoman/test_store_new_case.py (MemoryGetFailFastTests), no edit needed. Asserts assertRaises(IssueError) on a corrupt note and pins the corrupt bytes unchanged. Mutation makes memory_get catch IssueError and return a dict, so assertRaises fails. Baseline green at head f83e4fa.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "        front, text = _split_master(path.read_text(encoding=\"utf-8\"))\n        return {\"key\": key, \"text\": text, **front}",
-              "new": "        try:\n            front, text = _split_master(path.read_text(encoding=\"utf-8\"))\n        except IssueError:\n            return {\"key\": key, \"text\": \"\", \"corrupt\": True}\n        return {\"key\": key, \"text\": text, **front}"
-            }
-          },
-          {
-            "criterion": "g3-reconcile-contract",
-            "path": "tests/ottoman/test_store.py",
-            "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings",
-            "wrong_change": "src/ottoman/store.py Tracker.reconcile returns a non-list (tuple/generator/None) or non-str rows instead of list[str] on a clean store.",
-            "evidence": "Case already present in supplied tests/ottoman/test_store.py (TrackerTests.test_reconcile_returns_a_list_of_strings), no edit needed. Asserts isinstance(report, list) and all rows are str. Mutation returns tuple(problems), so assertIsInstance fails. Baseline green at head f83e4fa.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "                elif target not in keys:\n                    problems.append(f\"memory/{path.name} links missing target {target}\")\n        return problems",
-              "new": "                elif target not in keys:\n                    problems.append(f\"memory/{path.name} links missing target {target}\")\n        return tuple(problems)"
-            }
-          },
-          {
-            "criterion": "g4-build-no-new-diagnostic",
-            "path": "tests/sofa/test_process_check_commands_guard.py",
-            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "wrong_change": "config/process/process.sofa.yaml project_checks.sofa commands weakened: lint or mypy dropped, or the full unfiltered unit discovery swapped for a filtered subset.",
-            "evidence": "Case already present in supplied tests/sofa/test_process_check_commands_guard.py, no edit needed. assertIn pins the lint, types and full unfiltered discovery command lines verbatim. Mutation removes the lint command line, so assertIn(LINT) fails. Baseline checks green at head f83e4fa.",
-            "mutation": {
-              "path": "config/process/process.sofa.yaml",
-              "old": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n",
-              "new": ""
-            }
-          }
-        ],
-        "corrections": 3,
+        "guards": [],
+        "corrections": 2,
         "implement_head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
-        "criterion_records": {
-          "head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
-          "records": {
-            "c4-memory-get-still-raises": {
-              "id": "c4-memory-get-still-raises",
-              "command": "python -m unittest tests.ottoman.test_store_new_case",
-              "exit": 1,
-              "output": "E\n======================================================================\nERROR: test_store_new_case (unittest.loader._FailedTest.test_store_new_case)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_store_new_case\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a968579be5bc507f8da6fc199485d15b/tests/ottoman/test_store_new_case.py\", line 12, in <module>\n    from ottoman import IssueError, Tracker\nModuleNotFoundError: No module named 'ottoman'\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (errors=1)\n",
-              "truncated": false,
-              "status": "executed",
-              "reason": ""
-            },
-            "g3-reconcile-contract": {
-              "id": "g3-reconcile-contract",
-              "command": "python -m unittest tests.ottoman.test_store",
-              "exit": 1,
-              "output": "E\n======================================================================\nERROR: test_store (unittest.loader._FailedTest.test_store)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_store\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a968579be5bc507f8da6fc199485d15b/tests/ottoman/test_store.py\", line 12, in <module>\n    from ottoman import IssueError, Tracker, merge_metadata\nModuleNotFoundError: No module named 'ottoman'\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (errors=1)\n",
-              "truncated": false,
-              "status": "executed",
-              "reason": ""
-            },
-            "g4-build-no-new-diagnostic": {
-              "id": "g4-build-no-new-diagnostic",
-              "command": "ruff check . ; mypy src/sofa src/ottoman src/diwan ; full unittest suite",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
-        "guard_proofs": [
-          {
-            "criterion": "c4-memory-get-still-raises",
-            "case": "tests.ottoman.test_store_new_case.MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error",
-            "path": "src/ottoman/store.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14"
-          },
-          {
-            "criterion": "g3-reconcile-contract",
-            "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings",
-            "path": "src/ottoman/store.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14"
-          },
-          {
-            "criterion": "g4-build-no-new-diagnostic",
-            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
-            "path": "config/process/process.sofa.yaml",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
         "acknowledgement": {
           "noop": [
@@ -1960,9 +1864,10 @@
             }
           ]
         },
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_questions": [
-          "guard_repair_stalled | protect-tests | guard proof failed: c4-memory-get-still-raises (tests.ottoman.test_store_new_case.memorygetfailfasttests.test_memory_get_on_a_corrupt_note_still_raises_issue_error, none): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 1 more line(s)"
+          "guard_repair_stalled | protect-tests | guard proof failed: c4-memory-get-still-raises (tests.ottoman.test_store_new_case.memorygetfailfasttests.test_memory_get_on_a_corrupt_note_still_raises_issue_error, none): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 1 more line(s)",
+          "correction_limit | implement | correction limit 3 reached: verify-done failed: c4-memory-get-still-raises fail: fail. executed check `python -m unittest tests.ottoman.test_store_new_case` exit 1: `modulenotfounderror: no module named 'ottoman'` at tests/ottoman/test_store_new_case.py:12 (`from ottoman import issueerror, tracker`). runner full suite `pythonpath=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 1453/1453; inventory includes tests.ottoman.test_store_new_case.memorygetfailfasttests.test_memory_get_on_a_corrupt_note_still_raises_issue_error; guard mutation proof pass (src/o | g3-reconcile-contract fail: fail. executed check `python -m unittest tests.ottoman.test_store` exit 1: `modulenotfounderror: no module named 'ottoman'` at tests/ottoman/test_store.py:12 (`from ottoman import issueerror, tracker, merge_metadata`). runner full suite with `pythonpath=src` exit 0, 1453/1453; inventory includes tests.ottoman.test_store.trackertests.test_reconcile_returns_a_list_of_strings; guard mutation proof pass (src/ottoman/store.py tracker.reconcile returning `tuple(problems)` makes the case fail). exact c"
         ],
         "referee_history": [
           {
@@ -1977,6 +1882,17 @@
             "criteria_changed": false,
             "request": "guard proof failed: c4-memory-get-still-raises (tests.ottoman.test_store_new_case.MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 1 more line(s)",
             "at": "2026-12-22T23:09:40Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Malformed criterion bindings, not a task-evidence failure: c4 and g3 check commands run `python -m unittest ...` without `PYTHONPATH=src`, so both fail with `ModuleNotFoundError: No module named 'ottoman'` at the `from ottoman import ...` lines; the runner's full command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exits 0 at 1453/1453, the new case and reconcile case are in the inventory, and all guard mutation proofs pass. Evidence states the source already satisfies both criteria and no production change is required.",
+            "instruction": "Re-verify at head f83e4fa using the amended criterion commands with `PYTHONPATH=src`, keeping the diff test-only in tests/ottoman/test_store_new_case.py and leaving src/ottoman/store.py unchanged.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 3 reached: verify-done failed: c4-memory-get-still-raises fail: FAIL. Executed check `python -m unittest tests.ottoman.test_store_new_case` exit 1: `ModuleNotFoundError: No module named 'ottoman'` at tests/ottoman/test_store_new_case.py:12 (`from ottoman import IssueError, Tracker`). Runner full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 1453/1453; inventory includes tests.ottoman.test_store_new_case.MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error; guard mutation proof pass (src/o | g3-reconcile-contract fail: FAIL. Executed check `python -m unittest tests.ottoman.test_store` exit 1: `ModuleNotFoundError: No module named 'ottoman'` at tests/ottoman/test_store.py:12 (`from ottoman import IssueError, Tracker, merge_metadata`). Runner full suite with `PYTHONPATH=src` exit 0, 1453/1453; inventory includes tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings; guard mutation proof pass (src/ottoman/store.py Tracker.reconcile returning `tuple(problems)` makes the case fail). Exact c",
+            "at": "2026-12-23T00:27:44Z"
           }
         ],
         "scope_expansions": [
@@ -1994,36 +1910,36 @@
             {
               "id": "c4-memory-get-still-raises",
               "verdict": "fail",
-              "evidence": "Bound command `python -m unittest tests.ottoman.test_store_new_case` executed with exit 1: `ModuleNotFoundError: No module named 'ottoman'` at tests/ottoman/test_store_new_case.py:12. The full project suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exited 0 with 1453/1453 passed and the case `tests.ottoman.test_store_new_case.MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error` is in the inventory, but the bound criterion check's nonzero exit cannot be overridden. Exact fix: run the bound command with `PYTHONPATH=src`, e.g. `PYTHONPATH=src python -m unittest tests.ottoman.test_store_new_case`, and rerun; no production or test code change is indicated."
+              "evidence": "FAIL. Executed check `python -m unittest tests.ottoman.test_store_new_case` exit 1: `ModuleNotFoundError: No module named 'ottoman'` at tests/ottoman/test_store_new_case.py:12 (`from ottoman import IssueError, Tracker`). Runner full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 1453/1453; inventory includes tests.ottoman.test_store_new_case.MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error; guard mutation proof pass (src/ottoman/store.py Tracker.memory_get swallowing IssueError makes the case fail). Exact change to make it pass: run the criterion command with the source tree on PYTHONPATH, e.g. `PYTHONPATH=src python -m unittest tests.ottoman.test_store_new_case`, or correct the recorded check to that form; the source already satisfies the criterion."
             },
             {
               "id": "g3-reconcile-contract",
               "verdict": "fail",
-              "evidence": "Bound command `python -m unittest tests.ottoman.test_store` executed with exit 1: `ModuleNotFoundError: No module named 'ottoman'` at tests/ottoman/test_store.py:12. The full project suite exited 0 with 1453/1453 passed and includes `tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings`, but the bound criterion check's nonzero exit cannot be overridden. Exact fix: run `PYTHONPATH=src python -m unittest tests.ottoman.test_store` or add `PYTHONPATH=src` to the criterion's check command; no production or test code change is indicated."
+              "evidence": "FAIL. Executed check `python -m unittest tests.ottoman.test_store` exit 1: `ModuleNotFoundError: No module named 'ottoman'` at tests/ottoman/test_store.py:12 (`from ottoman import IssueError, Tracker, merge_metadata`). Runner full suite with `PYTHONPATH=src` exit 0, 1453/1453; inventory includes tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings; guard mutation proof pass (src/ottoman/store.py Tracker.reconcile returning `tuple(problems)` makes the case fail). Exact change to make it pass: run the criterion command with `PYTHONPATH=src`, or record the `PYTHONPATH=src` form; no production change required."
             },
             {
               "id": "g4-build-no-new-diagnostic",
               "verdict": "pass",
-              "evidence": "Runner-executed project checks at candidate: `python -m ruff check .` exit 0, no diagnostics; `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no diagnostics; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 1453/1453 passed. Baseline recorded 1452/1452 passed with lint and types exit 0, so no new ruff, mypy or unittest failure; count difference is the appended guard test. Guard proof for `ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite`: proof `pass` under mutation of config/process/process.sofa.yaml."
+              "evidence": "PASS. Runner `checks` at candidate head f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14: `python -m ruff check .` exit 0, no diagnostics; `python -m mypy src/sofa src/ottoman src/diwan` exit 0, no diagnostics; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 1453/1453. Baseline 424afcd7765ce164d4b469bf0cd674a3a6b7808f: same commands exit 0, 1452/1452, no diagnostics. Guard tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite mutation proof pass. Note: criterion_records marks g4 `not-run` because its check string is prose; the same three commands were executed under `checks`."
             }
           ],
           "retrospective": {
-            "fit": "yes: three criteria checked against supplied runner records and diff.",
-            "missing": "The per-criterion unit-test commands omitted `PYTHONPATH=src`, so the executed records failed at import before exercising the tests.",
-            "wanted": "Criterion check commands should run with the same `PYTHONPATH=src` as the project's full-suite command, or the runner should resolve the module environment consistently.",
-            "cost": "Reading the large runner payload and reconciling the green full-suite result against two nonzero per-criterion records.",
-            "friction": "The g4 check was supplied as prose-combined commands, so its criterion record was not-run even though the same commands were executed under project checks.",
+            "fit": "Right-sized. One test-only change, three criteria.",
+            "missing": "Criterion check commands run without PYTHONPATH=src, so the per-criterion records fail with ModuleNotFoundError even though the full suite is green.",
+            "wanted": "Per-criterion checks should use the project's PYTHONPATH=src invocation, or the runner should inherit the project env.",
+            "cost": "Most effort went into reconciling the failing per-criterion records with the green full-suite check.",
+            "friction": "Executed criterion records exit 1 on import while the runner's full suite exits 0, forcing a fail verdict under the no-pass-on-nonzero-exit rule.",
             "cheaper": "yes",
-            "notes": "The implementation diff itself is test-only and the full suite passes; the failures are bound-check environment failures, not observed test assertion failures."
+            "notes": "Guard mutation proofs pass for all three criteria; no production files are in the diff."
           },
           "handover": {
-            "done": "Reviewed implementation diff vs base 424afcd7765ce164d4b469bf0cd674a3a6b7808f; confirmed only tests/ottoman/test_store_new_case.py changed. Scored c4-memory-get-still-raises, g3-reconcile-contract, g4-build-no-new-diagnostic.",
-            "remains": "c4 and g3 bound checks must be rerun with `PYTHONPATH=src`; current records exit 1 at module import.",
-            "next": "Run `PYTHONPATH=src python -m unittest tests.ottoman.test_store_new_case` and `PYTHONPATH=src python -m unittest tests.ottoman.test_store`, or update those criterion check strings to include `PYTHONPATH=src`.",
-            "decided": "Scored c4 and g3 fail because the supplied executed records exit 1; a green full suite cannot override a bound check's nonzero exit. Scored g4 pass from the runner-executed project checks and passing mutation proof.",
-            "invariants": "Keep the diff test-only; do not edit existing acceptance tests. Full suite must stay `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` with no new diagnostics.",
-            "verified": "Candidate checks exit 0: ruff, mypy, full unittest suite 1453/1453. Baseline: 1452/1452, lint/types exit 0. Guard proofs passed for all three criteria. Bound c4/g3 commands exited 1 with ModuleNotFoundError.",
-            "assumed": "The full-suite green result exercises the appended MemoryGetFailFastTests and existing reconcile test; those exact tests were not separately observed green due the missing PYTHONPATH in bound commands."
+            "done": "verify-done for sofa-a968579be5bc507f8da6fc199485d15b at head f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14. Diff touches only tests/ottoman/test_store_new_case.py and adds MemoryGetFailFastTests. Integrity: sensors-intact. g4-build-no-new-diagnostic: pass. c4-memory-get-still-raises and g3-reconcile-contract: fail on executed criterion commands.",
+            "remains": "c4-memory-get-still-raises and g3-reconcile-contract need their recorded check commands executed with PYTHONPATH=src. Current records exit 1 with ModuleNotFoundError. No production change is indicated.",
+            "next": "Re-run `PYTHONPATH=src python -m unittest tests.ottoman.test_store_new_case` and `PYTHONPATH=src python -m unittest tests.ottoman.test_store`, or correct those criterion check commands, then re-verify.",
+            "decided": "Scored c4 and g3 fail, not pass or unverifiable, because executed criterion records exit 1 and project rules refuse a pass contradicting a nonzero exit. Scored g4 pass from runner `checks` because the same lint/types/unit-test commands executed exit 0 with no new diagnostics versus baseline; rejected marking g4 unverifiable because the evidence exists.",
+            "invariants": "tests/ottoman/test_store_new_case.py existing tests untouched; full suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`; head f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14; no production code change expected.",
+            "verified": "Read the supplied diff and source files; compared all three criterion records against runner checks and baseline; confirmed guard proofs pass for c4, g3 and g4.",
+            "assumed": "Assumed the runner `checks` entries for lint, types and unit-tests are the commands g4 names; no shell was available to run them independently."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a968579be5bc507f8da6fc199485d15b",
@@ -2042,7 +1958,56 @@
             "checked": 4,
             "skipped": []
           }
-        }
+        },
+        "last_correction": "criterion c4-memory-get-still-raises has no executed guard proof | criterion g3-reconcile-contract has no executed guard proof | criterion g4-build-no-new-diagnostic has no executed guard proof",
+        "criteria_amendments": [
+          {
+            "round": 2,
+            "root_cause": "Malformed criterion bindings, not a task-evidence failure: c4 and g3 check commands run `python -m unittest ...` without `PYTHONPATH=src`, so both fail with `ModuleNotFoundError: No module named 'ottoman'` at the `from ottoman import ...` lines; the runner's full command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exits 0 at 1453/1453, the new case and reconcile case are in the inventory, and all guard mutation proofs pass. Evidence states the source already satisfies both criteria and no production change is required.",
+            "instruction": "Re-verify at head f83e4fa using the amended criterion commands with `PYTHONPATH=src`, keeping the diff test-only in tests/ottoman/test_store_new_case.py and leaving src/ottoman/store.py unchanged.",
+            "at": "2026-12-23T00:27:44Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Malformed criterion bindings, not a task-evidence failure: c4 and g3 check commands run `python -m unittest ...` without `PYTHONPATH=src`, so both fail with `ModuleNotFoundError: No module named 'ottoman'` at the `from ottoman import ...` lines; the runner's full command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exits 0 at 1453/1453, the new case and reconcile case are in the inventory, and all guard mutation proofs pass. Evidence states the source already satisfies both criteria and no production change is required.",
+          "instruction": "Re-verify at head f83e4fa using the amended criterion commands with `PYTHONPATH=src`, keeping the diff test-only in tests/ottoman/test_store_new_case.py and leaving src/ottoman/store.py unchanged.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
+          "records": {
+            "c4-memory-get-still-raises": {
+              "id": "c4-memory-get-still-raises",
+              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store_new_case",
+              "exit": 0,
+              "output": ".......\n----------------------------------------------------------------------\nRan 7 tests in 0.008s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "g3-reconcile-contract": {
+              "id": "g3-reconcile-contract",
+              "command": "PYTHONPATH=src python -m unittest tests.ottoman.test_store",
+              "exit": 0,
+              "output": "............................................\n----------------------------------------------------------------------\nRan 44 tests in 2.662s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "g4-build-no-new-diagnostic": {
+              "id": "g4-build-no-new-diagnostic",
+              "command": "ruff check . ; mypy src/sofa src/ottoman src/diwan ; full unittest suite",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "0d730f4efb2704bf71bc86d53ee360b4929fcddb7f404b0ab41d4f6d831496a6"
+        ]
       }
     }
   },

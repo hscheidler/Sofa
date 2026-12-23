@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-yljerone4evmuwba",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ba4dcaeee20d7a03af6eb7d0",
+    "expires": 1797989184.2053163
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:57:30Z",
+  "updated": "2026-12-23T00:27:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Patch `sofa.sandbox.CAPACITY_PROBE` with a counting stub and drive `worker.claim()` + the conformance advance chain; assert one probe per admission round rather than per call. Record the measured count before changing anything.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`Delivery.capacity()` executes the host capacity probe and re-compares cpu/memory/disk against each bundle's `host_limits`; nothing caches the probe, so if admission consults it once per claim/advance the workflow forks a host inspection several times per task although machine capacity changes on a minutes scale. Measure the call frequency first (`claim`/`advance` call sites), then cache the probe per process with a short TTL and keep only the pure limit comparison per bundle."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/delivery.py:547 `Delivery.capacity` runs `subprocess.check_output([sys.executable, \"-c\", CAPACITY_PROBE, str(self.state)])` and compares cpu/memory/disk to bundle `host_limits`; class holds no cached probe field. Call sites in Delivery: line 569 and line 832 `self.capacity()` (one per claim/advance). Same pattern elsewhere: src/sofa/recovery.py:231-232 `Recovery.capacity(items)` runs CAPACITY_PROBE again and is invoked at recovery.py:340, 348, 389, 454; src/sofa/runner.py:922 and src/sofa/sandbox.py:56 `Sandbox.capacity` also spawn CAPACITY_PROBE. Without memoization, multi-bundle admission or repeated advance re-walks host inspection; unlike `implement._profile` (`@lru_cache`). No cached probe or TTL visible in module. I did not run a counting stub to measure exact count; no code fact remains unknown for routing. Change is internal performance refactor preserving behavior (probe result cached, pure comparison retained), so class refactoring and disposition assessed.",
+      "step_runs": [
+        "26cf924d93b246d89f5234265a296b27"
+      ],
+      "last_step_run": "4cb6ef83e7744ca5ab4a4a9257fd00ba",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c900d671459ea1cc849a1971afa135eae61467c0b7b5b07ca5504c9eabc0d47a"

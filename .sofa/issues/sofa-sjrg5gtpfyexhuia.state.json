@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-sjrg5gtpfyexhuia",
-  "rev": 3,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": {
@@ -15,7 +15,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T00:16:39Z",
+  "updated": "2026-12-23T00:32:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,7 +72,10 @@
       ],
       "last_step_run": "87c4119d919443f8a2db0bcd8283ab60",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-ysqmqxwvmcmo5a3u": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/delivery_conformance.py:stopped_child\nObserved: A child exception becomes a generic parent `RuntimeError`, and a child that hangs or exits before `stop_here()` can block the test indefinitely or fail on process-control timing.\nExpected: The parent waits with a bounded timeout and propagates the child's original traceback or exception; process-control failures are distinguished from production behavior.\nEvidence: The helper catches `BaseException` in the child, prints a traceback and calls `os._exit(88)`; the parent waits with `os.waitpid(pid, os.WUNTRACED)` and has no timeout, while only the child sets `signal.alarm(90)`.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add cases: child raises before stopping -> test fails with that exception; child never stops -> test times out. A subprocess or pipe implementation can make both deterministic.\nAffected paths: tests/sofa/delivery_conformance.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe forked process-control helper can hang the suite and converts child exceptions into a generic fixture failure. This makes review-resume evidence depend on process-control timing rather than the behavior under test.\nFinding key: stopped-child-fork"
+      }
     }
   },
   "master_sha256": "75d624b0fab39fb9e2bbaf499ed7ad80f12e70abd5dc9f9743813f7fd86fbfcd"

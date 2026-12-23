@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-7z2igerxz53cautg",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a7c1c797910726288720b407",
+    "expires": 1797989298.5253658
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:58:47Z",
+  "updated": "2026-12-23T00:31:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "69aedf2f9de06737ea14bf0738a0e302bfa348b20da11dc3ad8631e908702d53"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "A unit test that drives a protect-tests/implement advance whose reply carries scope_expansion for a touchpoint that contains a declared guard case, asserting (a) m['touchpoints'] is unchanged without an approval decision, or (b) Refused/gate is raised. Complement with a grep gate: `grep -n \"scope_expansion\" src/sofa/delivery.py src/sofa/implement.py` must show a classification against the protected inventory next to the merge into touchpoints.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The implementer/protect-tests reply is the only source that decides which paths the model may edit. The contract tells the model it may widen its own permitted set by declaring scope_expansion entries, and nothing in the visible code turns that declaration into an approval; the declared paths are merged straight into the task's touchpoints. Because the same model both proposes the edit and supplies the justification, the rule that a protected test or pin 'must never weaken or delete an assertion' is a natural-language instruction rather than a control. A model that is mistaken, prompt-injected by repository content, or hostile can therefore edit the regression sensors the factory depends on."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observation (confirmed in /source): src/sofa/implement.py `parse_scope_expansion` validates only shape and path safety (`safe_path(touchpoint_path(...))`); `apply_scope_expansion` appends entries to `m[\"touchpoints\"]` and `impl[\"scope_expansions\"]` with no classification against protected tests/pins and no gate. In the protect-tests branch (~line 2535), edits to an existing test only require the path in `declared_before` or `expanded_paths`; then `apply_scope_expansion` and `self.write` run without `open_decision`/human gate. However, docs/design/requirements.md:210 documents this self-declared exception as the intended contract: \"Touchpoint scope and protected/guard-test ownership are guidelines with a documented exception: a task may update an existing protected test or pin... when it declares the path and reason in its reply's scope_expansion\". Existing tests (tests/sofa/test_implement.py around `test_parse_scope_expansion_accepts_entries_and_explicit_not_needed`; tests/sofa/test_guard_case_pins_head_content.py) pin this expansion behavior and prompt text. The actual request is therefore a behavior change: add code-enforced admission and human-gated approval for protected/pin paths, plus an acceptance check for weakened assertions. That is not a refactoring (behavior changes) and not a defect against the documented contract, hence enhancement. Not run: no tests were executed; the proposed unit test and grep gate remain unexecuted. Existing controls noted: `guard_edits` and `test_integrity`/`integrity_boundary` exist in src/sofa/implement.py, but no code path routes scope_expansion to a human decision.",
+      "step_runs": [
+        "ee1004b8403e4e7985b520d919417dd5"
+      ],
+      "last_step_run": "737e1dc046dd40d5b614b7e4de00fa36",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c2891fac3a31e31ab52e1ea5169f403ab66ef618cd011a36baf8c55f6c99dda2"

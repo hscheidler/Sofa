@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-rlgsumslhxtx5iuz",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "a21efabb1ae7fb055183af8c",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T00:23:24Z",
+  "updated": "2026-12-23T00:24:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +64,15 @@
         "command": "Drive the existing CompiledDelivery workflow with `mock.patch` counting `digest` and `source_bodies` calls and assert one call per advance (rather than per step) while tests/sofa/delivery_conformance.py stays green.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`_advance` runs once per workflow step (~10 per task) and each call re-computes work that is invariant across the transition: the input-clump digest, the normalisation of the same finding rows (three times), and the head/base blob bodies for the whole packet. On a medium diff this is repeated hashing, repeated dict re-shaping and repeated I/O per step, not per round. Extract per-step handlers so invariant context is built once per advance (or per delivery round and stored) and handed to the handler."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52 (item revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933). src/sofa/delivery.py:Delivery._advance spans lines 787-1087 (301 nonblank lines, measured with grep -c .) and carries the 5-line input-clump digest `digest([m[\"done_criteria\"], m[\"assessment\"], m[\"parent\"], m[\"touchpoints\"]])` inline at line 812; the identical expression recurs in Delivery._claim (line 568, digest assigned to `m[\"delivery\"][\"inputs\"]`) and module function apply_scope_expansion (line 216, `if \"inputs\" in d: d[\"inputs\"] = digest(...)`). `labelled()` (defined line 461) is applied to `d[\"open_findings\"]` (line 802), to `d[\"review\"][\"findings\"]` (line 806), to `context[\"findings\"]` (line 930, implement branch), and to `context[\"previous_findings\"]` (line 1019, adversarial-review branch); the implement branch labels `d.get(\"open_findings\", {})` which line 802 already labelled, i.e. a second pass over the same rows. Context building sits at lines 839-845: `context[\"sources\"]` is rebuilt by per-path `git cat-file blob` and `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)` (source_bodies defined line 151, calling files_at + git cat-file per path), both rebuilt on every `_advance` regardless of step. Dispatch is a flat `if step == \"related-tasks\"` / `elif` chain from line 859 to the `else: raise ValueError(\"unknown delivery step: ...\")` near line 1076, with early returns interleaved. tests/sofa/delivery_conformance.py exists (557 lines) and pins head-labelling behaviour (comments at lines 177-181), and other tests grep-reference it (test_review_delta_guards.py, test_c4_acceptance_needles_pin.py, test_suite_integrity.py). Not verified: I did not run the conformance suite or any call-count sensor; the item's sensor (mock.patch counting digest and source_bodies calls) is a proposed check, not an executed measurement. The behaviour-preservation goal is internal restructuring with no requested behaviour change, so the item is a refactoring, not a defect or enhancement.",
+      "step_runs": [
+        "cf72b5c65cd84833a4cf050b9e1350b1"
+      ],
+      "last_step_run": "bc8ea8c9adb14497bade50bb5d1c7463",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d698e30bdee8c67b89be2828c5d86c8af8df4d1786f3a65435e76afbebccaf7a"

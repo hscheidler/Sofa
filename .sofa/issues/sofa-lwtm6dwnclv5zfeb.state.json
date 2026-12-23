@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-lwtm6dwnclv5zfeb",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7f14ca410a9dc43c94aba5f5",
+    "expires": 1797989567.6976542
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:59:37Z",
+  "updated": "2026-12-23T00:36:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "5126fd74b3c77878e6a1933862c7610dc98737ed4e8edfd224c18ccd032553a5"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +64,15 @@
         "command": "A unit test in tests/sofa/test_delivery_records.py style that feeds inventory() an inventory containing a DOCTYPE entity reference and a multi-megabyte nested document, asserting a clean Refused (never memory growth or a stack overflow), plus a test that a <TestCase> whose <File> is '../x' or '/etc/passwd' is not used as a guard match.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The unit-test inventory used to match guard case names is XML produced by the project's compiled test binary listing its own test names and source paths. The implementer model writes the test sources, so the text inside that document is model-influenced. It is read back by Delivery's inventory helper through xml.etree.ElementTree with no size bound and no element allowlist, then its case names and file/line values are used for guard matching and recorded as evidence. A document with entity expansion or an unexpected shape reaches a parser chosen for convenience rather than for hostile input."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Inspection of src/sofa/delivery.py at the item revision: module header `import xml.etree.ElementTree as ET` (line 11); `inventory(report)` (line 384-385) is exactly `{c.findtext(\"Name\") for c in ET.parse(Path(report[\"directory\"]) / \"unit-inventory.xml\").getroot()}` \u2014 no byte cap, no element allowlist, no path check. The same raw `ET.parse(...).getroot().findall(\"TestCase\")` is used in the protect-tests branch (line 872) to build `context[\"unit_cases\"]` from `SourceInfo/File`, and line 908 accepts a guard whenever `(g[\"case\"], g[\"path\"]) in context[\"unit_cases\"]`; the reported File value therefore feeds guard matching. Producer is the compiled test binary via `./build/Chufu_Database_unittests --list-tests --reporter xml` (src/sofa/candidate_checks.py:181-186) and the conformance fixture tests/sofa/delivery_conformance.py:40-41 prints `<MatchingTests><TestCase><Name>nonnegative value</Name><SourceInfo><File>` __FILE__ \u2014 i.e. test-authored content. Parallel unhardened parses also in src/sofa/baseline.py:91,157 and src/sofa/candidate_checks.py:186. Verified by running: ET.fromstring expands an internal entity (`<!DOCTYPE a [<!ENTITY a \"lol\">]>...&a;` returned 'lol'), so document content can inject arbitrary extracted names; billion-laughs amplification is already stopped by Python 3.13.5 / ET 1.3.0 (`ParseError limit on input amplification factor (from DTD and entities) breached`), and external entities fail with `undefined entity` (no XXE file read) \u2014 so the reported expansion/XXE risk is partly mitigated by the runtime, while the missing size cap, missing allowlist, and unvalidated File paths remain real. A 500k-deep nested document parsed in 0.22s without error (deep document accepted). No test in tests/sofa/test_delivery*.py exercises inventory() with hostile XML; test_delivery_records.py patches inventory out (lines 487, 677). Not yet checked: actual memory/stack outcome at larger depths and whether a path predicate exists elsewhere for inventory File values. This is a defect (observed parser behavior differs from the hostile-input handling the repository's Security rules require) rather than a pure refactoring.",
+      "step_runs": [
+        "88695e0b8c8a4b05b61e3f86a523e8e6"
+      ],
+      "last_step_run": "7bb300a79b3640dc8dea818853a82165",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "cf1ac216cbe846bf06dd39e633392064d8b30a01b417cb49d353363505c4f777"

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ssiwkzgerllfapyh",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "908b16f163e6fbf92f136c31",
+    "expires": 1797989789.2549174
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T07:01:04Z",
+  "updated": "2026-12-23T00:37:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "0954c3e19ccabb227972bfeef445e2cff4e89ada5253f7036a4e573f1b02a03d"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "New cases in tests/sofa/test_delivery.py calling apply_scope_expansion with '../../etc/passwd', '.git/config' and '.github/workflows/ci.yml' and asserting Refused, plus a Delivery._advance case where an implement reply expands to a sensitive path and the step refuses it until a gate decision exists (python -m unittest tests.sofa.test_delivery -v).",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "delivery's per-step contracts invite the model to declare paths outside the permitted set, and apply_scope_expansion folds that declaration straight into the task's touchpoints and inputs. Nothing in the delivery path validates the declared path (absolute, '..', '.git', CI/workflow or credential files are all possible) and nothing records a verifier or operator approval before the widened scope takes effect. The permitted-file set is the main containment control on what an implemented change may touch; letting the same untrusted reply that produces the edits also produce the permission is a self-grant. A prompt-injected issue description, reviewer comment or model output can therefore authorise writes to CI config, packaging scripts or credential-bearing files inside the worktree that later get committed."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected at HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 in /source.\n\nVerified, reporter position confirmed:\n- `src/sofa/delivery.py:apply_scope_expansion` (lines 216-237) mutates `m[\"touchpoints\"]`, `impl[\"scope_expansions\"]` and `d[\"inputs\"]` in place with no approval check. Record fields are only `{path, reason, step, head, at}` (lines 231-232); no approver/verifier/gate id is stored.\n- `src/sofa/delivery.py` Delivery step branches call `parse_scope_expansion(out)` then `apply_scope_expansion(...)` directly for `protect-tests` (lines ~880-891) and `implement` (lines ~933-939) with no gate, approval, or re-derivation from approved records.\n- `DELIVERY_CONTRACTS[\"implement\"]` and `[\"protect-tests\"]` (src/sofa/delivery.py:50,56) invite the model to declare any path in `scope_expansion`; no contract or code gates it.\n- No deny-list for CI/packaging/credential paths exists on this path. `checked_path` (src/sofa/delivery.py:171) only enforces relative form, rejects `..`, and requires components matching `[A-Za-z0-9_][A-Za-z0-9_. -]*`; it allows e.g. `pyproject.toml`, `Makefile`, `.env`-style names not starting with a dot (e.g. `secrets.env`), `scripts/...`. It incidentally rejects dot-prefixed components (`.git`, `.github`).\n- No approval/authorization mechanism anywhere in `apply_scope_expansion` in either `src/sofa/delivery.py` or `src/sofa/implement.py:apply_scope_expansion` (lines 367-393); implement's variant has the same unapproved in-place mutation.\n\nReporter claim that is inaccurate at this revision:\n- \"applied without path validation\" is partly false. `delivery.parse_scope_expansion` (src/sofa/delivery.py:197-212) calls `checked_path` (line 209), and `implement.parse_scope_expansion` (src/sofa/implement.py:336-363) calls `safe_path` (line 356). So `'../../etc/passwd'`, `'.git/config'` and `'.github/workflows/ci.yml'` already raise via `checked_path`/`safe_path` today. The item's proposed sensor asserting Refused for those three paths would pass partly for the wrong reason; it does not test the missing deny-list (e.g. `pyproject.toml`, `scripts/release.sh`, credential-bearing non-dot files) or the missing approver gate.\n- `safe_path` DOES exist in implement.py (src/sofa/implement.py:168) and is used by implement's scope_expansion path; delivery has its own weaker duplicate `checked_path` instead of sharing.\n\nRemaining real deficiency (defect): the same untrusted model reply that requests edits also widens the permitted write set, with no independent gate/approver recorded, so a prompt-injected or compromised reply can self-grant write access to any non-dot, non-traversal path. This is a missing authorization control on untrusted input, i.e. behavior that violates the containment expectation of the permitted-file set, not merely internal restructuring. It is not `refactoring` because the expected behavior includes new refusals and an approval gate (behavior change).\n\nUnknown / not checked:\n- Exact method name of the Delivery class enclosing lines 880/933 (the item calls it `_advance`); the item's tests/sofa/test_delivery.py has no existing `scope_expansion` tests (grep found none).\n- Did not run `python -m unittest tests.sofa.test_delivery -v`; no new test cases exist in the checkout.\n- Whether any downstream step (e.g. review) catches out-of-scope writes after the fact; not traced.",
+      "step_runs": [
+        "dc5f59e6d3f84e62a9d99306ad29d485"
+      ],
+      "last_step_run": "1a2b86ec73b34032bee0adf09badda19",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d095f1bbd287c7e81109bd6d05864ae2baf65e838ab28ce83b52b290e74564c6"

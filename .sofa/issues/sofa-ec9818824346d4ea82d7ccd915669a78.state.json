@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-ec9818824346d4ea82d7ccd915669a78",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7b4fe6eb1a5ea2491483b220",
+    "expires": 1797989632.7402442
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-ec9818824346d4ea82d7ccd915669a78",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:20Z",
+  "updated": "2026-12-23T00:35:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -39,7 +44,7 @@
         "value": "Next max-price 404 is named as a route fault in the log instead of an anonymous model.deferred."
       },
       "pool": "chufu",
-      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_gateway_route_health.py::test_max_price_404_reports_route_and_routing_step",
@@ -63,14 +68,41 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "534391594b284813b18607cd8c0c8ae2",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "d1e9e79a3c27f1d13028b9814cb57f9296c9e1b3",
         "entry_sha256": "1170d7ff14581813c56327fa6e59f664eede9153a7b37bcb3155da81ae25ce03"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item adds RouteUnroutable and model.route_refused for gateway 404. Source confirms gap: src/sofa/gateway.py raises generic NotDispatched on 404; src/sofa/controller.py defer_model emits only model.deferred. Closest candidate sofa-4d6211c3a4554089dcb5cb29aeefba8e is a dependent follow-up: it consumes RouteUnroutable to change deferral-budget accounting and emit model.route_unavailable. Different root and fix. sofa-498c21dbfacf40973ffa1bd83b5f5653 is report aggregation depending on task 1 event. sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e is closed/grouped and logs provider refusals per step. sofa-70327299c59557a13dfc85911e2e4238 covers gateway config drift/restart before 404. sofa-17fdb17bc0b04f167da5d86665de0cdf, sofa-19c348a208ddd4df69cf703ba8109b43, and sofa-e2f55268699277b204043d60447f6ee6 concern catalog/ledger price-headroom invariants. No candidate is same work.",
+        "compared": [
+          "sofa-092d677e0863e4e60e662261e6efcd9f",
+          "sofa-1343b18a05285d15229b9c05f083d232",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-e2f55268699277b204043d60447f6ee6"
+        ]
+      },
+      "step_runs": [
+        "478bde91f71347369cd580f1efdfac33"
+      ],
+      "last_step_run": "9aa9a1565f494c10be092cf4a4bb17c2"
     }
   },
   "acceptance_criteria": "In a test, point the bridge at a stub HTTP server returning 404 with body {error:{message:'No endpoints found that satisfy the max price for this request', metadata:{provider_specific_fields:{metadata:{failed_routing_step:'Filter by Max Price'}}}}} and call gateway.infer for the glm route; capture the raised exception and the activity() emissions from the controller deferral path. -> Exception is RouteUnroutable (still a NotDispatched), its message keeps the provider text, and exactly one model.route_refused event carries model=z-ai/glm-5.3-flash, failed_routing_step=Filter by Max Price and the provider message; no model.deferred is emitted without a route_refused alongside it.\nFeed a 404 whose body lacks metadata and a plain 500 through the same stub; assert both still defer and the event carries a route-refusal stage of 'unknown' (404) / 'upstream' (5xx). -> No exception escapes as step failure; each event names the route and a routing stage, so a 404 and a 5xx are distinguishable in the controller log.",
