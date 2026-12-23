@@ -633,21 +633,27 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
     Each callable copies plain data out of the store or the ledger. `steps` joins the item's recorded step runs to
     the ledger rows that pin each run's step and state: a run the ledger no longer holds is reported with unknown
     step and state rather than invented, and a run recorded on another item is not served. `step_log` serves this
-    attempt's own log only, because another run's transcript can carry a different work item's text. A fault is
-    not swallowed into a missing answer: the read raises, so research.read_issue answers "read failed" instead of
-    reporting a real issue as absent with empty gates.
+    attempt's own log only, because another run's transcript can carry a different work item's text. One failure
+    convention tells a fault from an answer: a backend fault raises, never an apparent absence; step_log alone
+    answers an explicit {"error": ...} text for a run it will not serve or a log it cannot read. A fault is not
+    swallowed into a missing answer: the read, gates, links and steps reads raise, so research.read_issue
+    answers "read failed" instead of reporting a real issue as absent with empty gates or a ledger fault as an
+    unknown step and state.
     """
     from .research import READ_STEP_LOG_CAP, READ_STEP_LOG_TAIL
     # One read serves the issue and its links, so one tool result never mixes two record versions.
     cache = {}
 
     def read(issue_id):
+        # A store fault raises so research.read_issue answers "read failed" instead of reading as an absent
+        # issue with empty gates.
         if issue_id not in cache:
             cache[issue_id] = store.issue(issue_id)
         return cache[issue_id]
 
     def gates(issue_id):
-        # Store.gates_for owns the gate read; a store without it reads as no gates.
+        # Store.gates_for owns the gate read; a store without it reads as no gates. A store fault raises so
+        # research.read_issue reports a read failure instead of empty gates.
         reader = getattr(store, "gates_for", None)
         return list(reader(issue_id)) if reader is not None else []
 
@@ -668,6 +674,8 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
             run_id = entry.get("run") if isinstance(entry, dict) else entry
             if not isinstance(run_id, str) or not run_id:
                 continue
+            # A ledger fault on a recorded run propagates so research.read_issue reports a read failure, never
+            # serving an unknown step/state that would look like a run the ledger never held.
             row = ledger.get(run_id)
             pin = {}
             if isinstance(row, dict) and isinstance(row.get("pin"), str):
@@ -697,12 +705,12 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
                 owned.append(value)
         if run_id not in owned:
             return {"error": "run belongs to another item"}
+        # A ledger fault on a run this item owns is unavailability, never absence: it returns an error
+        # envelope instead of telling the model the run has no transcript. A row that is present but
+        # carries no usable pin still reads as unpinned.
         try:
             row = ledger.get(run_id)
         except Exception:
-            # A ledger fault on a run this item owns is unavailability, never absence: a transient store
-            # error must not tell the model the transcript does not exist, the rule the file read below
-            # already keeps. A row that is present but carries no usable pin still reads as unpinned.
             return {"error": "log unavailable"}
         pin, readable = {}, True
         if isinstance(row, dict) and isinstance(row.get("pin"), str):
