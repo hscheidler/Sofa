@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-a711a17a8b864acef71f13f0158b06c9",
-  "rev": 9,
+  "rev": 12,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a65121d4a38f9bcc1f11c624",
+    "expires": 1798002618.7199197
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a711a17a8b864acef71f13f0158b06c9",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T02:25:28Z",
+  "updated": "2026-12-23T04:12:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -56,6 +60,27 @@
           "expected": "exactly one problem, naming corrupt id or file; clean id absent; scan reached both masters",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "create issue, rewrite its .state.json with `rev: null`, call `Tracker.reconcile()`",
+          "expected": "one problem string contains the issue id and `rev`",
+          "id": "6864404b-sofa-diag-1-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "rewrite .state.json with `status: \"banana\"`, call `Tracker.reconcile()`",
+          "expected": "one problem string contains the issue id and `status`",
+          "id": "6864404b-sofa-diag-1-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "untouched state (`rev: 1`, status open) then `Tracker.reconcile()` and `Tracker.get()`",
+          "expected": "empty problem list; rev stays 1; existing test_reconcile_returns_a_list_of_strings still passes",
+          "id": "6864404b-sofa-diag-1-c3",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -64,8 +89,11 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "tests/ottoman/test_store.py"
+      ],
+      "next_step": "classify",
       "released_by": "fa5fb32f909c4919a80d6eef05b4d83a",
       "approval_required": false,
       "source": {
@@ -94,11 +122,71 @@
         ]
       },
       "step_runs": [
-        "a28d9e0438e244e2a2cbc5e24637302a"
+        "a28d9e0438e244e2a2cbc5e24637302a",
+        "c04a24e2c56b4bb3a45f3d811e1dc3a2"
       ],
-      "last_step_run": "a6635e750313427b89a254016cc1ae26"
+      "last_step_run": "1e92bb4bf8a04c97bf7155b6927db54b",
+      "grouped_tasks": [
+        {
+          "id": "sofa-4461406c3104a9683fa8efb66864404b",
+          "title": "Reject a no-history state with invalid rev or status in reconcile() and name the field",
+          "description": "Location: src/ottoman/store.py:433 `reconcile()`.\n- Validate each state before it is trusted: rev positive int, status in open/in_progress/closed (constants at store.py:30).\n- On failure append a problem string naming the issue id and the field, e.g. `invalid state rev for sofa-abc: None`.\n- Read-only: leaves master and state files in place; no write, no event.\n- Cost: one int/enum check per record inside the existing per-file loop; no new file read, no hot path.\n- Parking (`sofa:needs-inspection`) is out of scope: `_park_state` does not exist at revision 19d2e8b.\n- Report gap source: adoption path (`Tracker._adopt`) is absent from every reachable revision; this task covers the same invalid state at the seam that exists.",
+          "parent": "sofa-lel7qrnaryeopmuc",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "create issue, rewrite its .state.json with `rev: null`, call `Tracker.reconcile()`",
+              "expected": "one problem string contains the issue id and `rev`",
+              "id": "sofa-diag-1-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "rewrite .state.json with `status: \"banana\"`, call `Tracker.reconcile()`",
+              "expected": "one problem string contains the issue id and `status`",
+              "id": "sofa-diag-1-c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "untouched state (`rev: 1`, status open) then `Tracker.reconcile()` and `Tracker.get()`",
+              "expected": "empty problem list; rev stays 1; existing test_reconcile_returns_a_list_of_strings still passes",
+              "id": "sofa-diag-1-c3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ": `reconcile()` checks only master/state id (src/ottoman/store.py:433-447).: Repro run returned `[]` for rev null + status banana; `get()` returned rev None.: Repair step records the same silent adoption.: `_read` is on every get/list, so the check is placed in `reconcile` to bound cost.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ": null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ": Deleting the added check lines restores the current behaviour; no data, format or API changes.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": ": Next mangled state is named by id and field (rev or status) in `reconcile()` output, instead of a silent pass. Operator sees it without a dump.`;"
+          },
+          "base": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared reconcile() canonical-state path: src/ottoman/store.py reconcile() else-branch parses state JSON and both tasks report invalid state via problems without aborting. Current task guards malformed JSON; sofa-4461406c validates parsed state rev/status. One guarded state read/validation implementation covers both. Excluded master-read guard (different input half), park-path shape tests, absent-state messaging, and history parsing.",
+        "members": [
+          "sofa-4461406c3104a9683fa8efb66864404b"
+        ],
+        "run": "1e92bb4bf8a04c97bf7155b6927db54b"
+      }
     }
   },
   "acceptance_criteria": "tmpdir store; create a,b; overwrite both state files via _state_path(iid) with b'{'; call reconcile() without try/except -> no raise; returns list of two strings; each starts 'unreadable state: ' and contains a.state.json / b.state.json name\none corrupt pair plus one clean pair; call reconcile() -> exactly one problem, naming corrupt id or file; clean id absent; scan reached both masters",
-  "master_sha256": "281e11d14cf5c44f0b2757139d289be57c64f84b73ccf8b7fccb8c85bce35276"
+  "master_sha256": "c0313bec1558251823d078f3de5b73315021f5e69c23b955ab85a32925dbf464"
 }

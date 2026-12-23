@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-b513c676721e5528a09fed25710e530d",
-  "rev": 35,
+  "rev": 39,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "8a399a90cf428a95876dcb6b",
-    "expires": 1798002302.3845336
+    "token": "f0f0693facea9c232f5c1de9",
+    "expires": 1798002865.622387
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b513c676721e5528a09fed25710e530d",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T04:05:02Z",
+  "updated": "2026-12-23T04:14:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +65,7 @@
         "src/sofa/delivery.py",
         "tests/sofa/test_delivery_records.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "7b20f6f60536404590942d3c57866671",
       "approval_required": false,
       "impl": {
@@ -253,7 +253,7 @@
           }
         ],
         "guard_failure": "unit-tests: ERROR: test_a_contradicted_pass_refusal_names_the_criterion_and_exit (tests.sofa.test_delivery_contradicted_cause_guard.ContradictedPassCauseGuard.test_a_contradicted_pass_refusal_names_the_criterion_and_exit) | KeyError: 'head' | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_",
-        "protection_head": "949879c6fe487eb88d08118716b15f2e7e486cf0",
+        "protection_head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2923,7 +2923,15 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_delivery_records.py",
+            "case": "tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit",
+            "wrong_change": "Delivery.accept reports only the generic missing independent verification message for a pass contradicted by an executed nonzero-exit record, omitting the criterion id, the contradiction, and the nonzero exit.",
+            "evidence": "AcceptBehaviour._accept(1) stores a c8 pass with an executed exit-1 record; the guard asserts the refusal message contains c8, 'pass contradicted by its executed record', and 'exit 1'. Supplied baseline unit-tests are green at 2666/2666, and the case is listed in the supplied inventory."
+          }
+        ],
         "implement_head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
         "guard_proof_carry": {
           "head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
@@ -3006,7 +3014,6 @@
           }
         ],
         "corrections": 2,
-        "last_correction": "criterion c1 has no executed guard proof",
         "criteria_amendments": [
           {
             "round": 2,
@@ -3015,12 +3022,6 @@
             "at": "2026-12-23T03:41:02Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "c1 binding is unexecutable: criteria[0].check is prose ('Feed accept a stored verify-done reply...'), so verify-done records criterion_records.c1 as not-run ('no shell command to run') even though src/sofa/delivery.py Delivery.accept appends criterion_failures and tests/sofa/test_delivery_records.py AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit exists and all runner checks pass (ruff exit 0, mypy exit 0, unit-tests 2666/2666). Prior referee retry fixed the code/test side; the remaining failure is the malformed criterion binding, not the implementation.",
-          "instruction": "Apply the supplied criteria amendment so c1 runs `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit`, then rerun verify-done to record c1 executed with exit 0; no code change is needed.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
           "records": {
@@ -3037,6 +3038,52 @@
         },
         "guard_repair_seen": [
           "763f50d3ea80f8c22576b737fe042139c26ff6dab8f21680cfa16062358bd15d"
+        ],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "src/sofa/delivery.py",
+              "excerpt": "why = criterion_failures(d[\"verification\"], records.get(\"records\"))"
+            },
+            {
+              "id": "c1",
+              "path": "src/sofa/delivery.py",
+              "excerpt": "+ (\"\" if verified or why == \"no criterion verdict\" else \": \" + why))"
+            },
+            {
+              "id": "c1",
+              "path": "src/sofa/delivery.py",
+              "excerpt": "parts.append(\"%s pass contradicted by its executed record: status %s, exit %s, %s\""
+            },
+            {
+              "id": "c1",
+              "path": "tests/sofa/test_delivery_records.py",
+              "excerpt": "def test_contradicted_pass_refusal_names_criterion_and_exit(self):"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "why = criterion_failures(d[\"verification\"], records.get(\"records\"))"
+          },
+          {
+            "id": "c1",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "+ (\"\" if verified or why == \"no criterion verdict\" else \": \" + why))"
+          },
+          {
+            "id": "c1",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "parts.append(\"%s pass contradicted by its executed record: status %s, exit %s, %s\""
+          },
+          {
+            "id": "c1",
+            "path": "tests/sofa/test_delivery_records.py",
+            "excerpt": "def test_contradicted_pass_refusal_names_criterion_and_exit(self):"
+          }
         ]
       }
     }

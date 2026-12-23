@@ -1,17 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-9d966a791831cd912fd38ed602ed010b",
-  "rev": 5,
+  "rev": 7,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5f0488f89cdb6f70e04b8058",
+    "expires": 1798002805.443775
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-9d966a791831cd912fd38ed602ed010b",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-referee"
+    "sofa:q-ready-for-implementation"
   ],
-  "updated": "2026-12-23T03:31:55Z",
+  "updated": "2026-12-23T04:14:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -57,11 +60,13 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/delivery.py"
+        "src/sofa/delivery.py",
+        "src/diwan/__init__.py",
+        "tests/sofa"
       ],
-      "next_step": "referee",
+      "next_step": "worktree",
       "released_by": "fbc76016ca6e4deeb73fd34a0279f646",
-      "approval_required": true,
+      "approval_required": false,
       "decisions": [
         {
           "id": "sofa-6lpg5gq5z2kv3yxr",
@@ -82,12 +87,67 @@
         "referee_questions": [
           "risk_approval | worktree | approve high risk for make model-turn cancellation conditional on the reserved run state? rollback: revert patch to src/sofa/delivery.py and any new ledger method in src/diwan/__init__.py. no schema/ddl/data migration. ledger.cancel sql stays unchanged. in-flight runs rely on new method only within same deployable repo; reverting restores prior get-then-cancel path. residual: none after code revert; new tests should also be reverted."
         ],
-        "referee_request": {
-          "kind": "risk_approval",
-          "reason": "Approve high risk for Make model-turn cancellation conditional on the reserved run state? Rollback: Revert patch to src/sofa/delivery.py and any new Ledger method in src/diwan/__init__.py. No schema/DDL/data migration. Ledger.cancel SQL stays unchanged. In-flight runs rely on new method only within same deployable repo; reverting restores prior get-then-cancel path. Residual: none after code revert; new tests should also be reverted.",
-          "resume": "worktree",
-          "round": 1
+        "base": "6fe744f2ac55782059210af9f136bdff2d9ea73d",
+        "branch": "sofa/task-sofa-9d966a791831cd912fd38ed602ed010b",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-9d966a791831cd912fd38ed602ed010b",
+        "head": "6fe744f2ac55782059210af9f136bdff2d9ea73d",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "risk_approval",
+            "decision": "allow_exception",
+            "root_cause": "Risk approval requested, not a loop failure. Scope is Delivery.model read-then-cancel in src/sofa/delivery.py, plus a new conditional Ledger method in src/diwan/__init__.py. Rollback is code revert only; no schema or data migration. Existing Ledger.cancel already uses BEGIN IMMEDIATE and `UPDATE runs SET state='failed' ... WHERE id=? AND state='reserved'`, raising Refused on rowcount != 1. Design should preserve that caller contract and add a reusable conditional operation instead of changing Ledger.cancel's return type.",
+            "instruction": "Proceed to implementation: replace Delivery.model's read-then-cancel gate with an atomic cancel-if-reserved operation (add e.g. Ledger.cancel_if_reserved in src/diwan/__init__.py while keeping existing Ledger.cancel behavior unchanged) and add tests under tests/sofa/ using a fake ledger whose get() returns reserved while the run settles before cancel, asserting no cancel of a settled run and at most one release.",
+            "allowed_paths": [
+              "src/sofa/delivery.py",
+              "src/diwan/__init__.py",
+              "tests/sofa"
+            ],
+            "criteria_changed": false,
+            "request": "Approve high risk for Make model-turn cancellation conditional on the reserved run state? Rollback: Revert patch to src/sofa/delivery.py and any new Ledger method in src/diwan/__init__.py. No schema/DDL/data migration. Ledger.cancel SQL stays unchanged. In-flight runs rely on new method only within same deployable repo; reverting restores prior get-then-cancel path. Residual: none after code revert; new tests should also be reverted.",
+            "at": "2026-12-23T04:13:25Z"
+          }
+        ],
+        "scope_expansions": [
+          {
+            "path": "src/sofa/delivery.py",
+            "reason": "referee exception: Risk approval requested, not a loop failure. Scope is Delivery.model read-then-cancel in src/sofa/delivery.py, plus a new conditional Ledger method in src/diwan/__init__.py. Rollback is code revert only; no schema or data migration. Existing Ledger.cancel already uses BEGIN IMMEDIATE and `UPDATE runs SET state='failed' ... WHERE id=? AND state='reserved'`, raising Refused on rowcount != 1. Design should preserve that caller contract and add a reusable conditional operation instead of changing Ledger.cancel's return type.",
+            "step": "referee",
+            "head": "6fe744f2ac55782059210af9f136bdff2d9ea73d",
+            "at": "2026-12-23T04:13:25Z"
+          },
+          {
+            "path": "src/diwan/__init__.py",
+            "reason": "referee exception: Risk approval requested, not a loop failure. Scope is Delivery.model read-then-cancel in src/sofa/delivery.py, plus a new conditional Ledger method in src/diwan/__init__.py. Rollback is code revert only; no schema or data migration. Existing Ledger.cancel already uses BEGIN IMMEDIATE and `UPDATE runs SET state='failed' ... WHERE id=? AND state='reserved'`, raising Refused on rowcount != 1. Design should preserve that caller contract and add a reusable conditional operation instead of changing Ledger.cancel's return type.",
+            "step": "referee",
+            "head": "6fe744f2ac55782059210af9f136bdff2d9ea73d",
+            "at": "2026-12-23T04:13:25Z"
+          },
+          {
+            "path": "tests/sofa",
+            "reason": "referee exception: Risk approval requested, not a loop failure. Scope is Delivery.model read-then-cancel in src/sofa/delivery.py, plus a new conditional Ledger method in src/diwan/__init__.py. Rollback is code revert only; no schema or data migration. Existing Ledger.cancel already uses BEGIN IMMEDIATE and `UPDATE runs SET state='failed' ... WHERE id=? AND state='reserved'`, raising Refused on rowcount != 1. Design should preserve that caller contract and add a reusable conditional operation instead of changing Ledger.cancel's return type.",
+            "step": "referee",
+            "head": "6fe744f2ac55782059210af9f136bdff2d9ea73d",
+            "at": "2026-12-23T04:13:25Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Risk approval requested, not a loop failure. Scope is Delivery.model read-then-cancel in src/sofa/delivery.py, plus a new conditional Ledger method in src/diwan/__init__.py. Rollback is code revert only; no schema or data migration. Existing Ledger.cancel already uses BEGIN IMMEDIATE and `UPDATE runs SET state='failed' ... WHERE id=? AND state='reserved'`, raising Refused on rowcount != 1. Design should preserve that caller contract and add a reusable conditional operation instead of changing Ledger.cancel's return type.",
+          "instruction": "Proceed to implementation: replace Delivery.model's read-then-cancel gate with an atomic cancel-if-reserved operation (add e.g. Ledger.cancel_if_reserved in src/diwan/__init__.py while keeping existing Ledger.cancel behavior unchanged) and add tests under tests/sofa/ using a fake ledger whose get() returns reserved while the run settles before cancel, asserting no cancel of a settled run and at most one release.",
+          "decision": "allow_exception",
+          "paths": [
+            "src/sofa/delivery.py",
+            "src/diwan/__init__.py",
+            "tests/sofa"
+          ]
         }
+      },
+      "risk_approval": {
+        "decision": "allow_exception",
+        "root_cause": "Risk approval requested, not a loop failure. Scope is Delivery.model read-then-cancel in src/sofa/delivery.py, plus a new conditional Ledger method in src/diwan/__init__.py. Rollback is code revert only; no schema or data migration. Existing Ledger.cancel already uses BEGIN IMMEDIATE and `UPDATE runs SET state='failed' ... WHERE id=? AND state='reserved'`, raising Refused on rowcount != 1. Design should preserve that caller contract and add a reusable conditional operation instead of changing Ledger.cancel's return type.",
+        "instruction": "Proceed to implementation: replace Delivery.model's read-then-cancel gate with an atomic cancel-if-reserved operation (add e.g. Ledger.cancel_if_reserved in src/diwan/__init__.py while keeping existing Ledger.cancel behavior unchanged) and add tests under tests/sofa/ using a fake ledger whose get() returns reserved while the run settles before cancel, asserting no cancel of a settled run and at most one release.",
+        "risk": "high",
+        "at": "2026-12-23T04:13:25Z"
       }
     }
   },
