@@ -158,6 +158,16 @@ def files_at(tree, revision):
 SOURCE_CHAR_LIMIT = 200_000
 
 
+def _cat_file_argv(tree, *args: str) -> list[str]:
+    """Single home for the git cat-file recipe; callers never hand-build it."""
+    return ["git", "-C", str(tree), "cat-file", *args]
+
+
+def blob_text(tree, sha) -> str:
+    """Blob contents at a pinned revision as text; decode is decided here once."""
+    return subprocess.check_output(_cat_file_argv(tree, "blob", sha)).decode()
+
+
 def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):
     """Pinned-revision bodies for the review packet, never a worktree read.
 
@@ -172,7 +182,7 @@ def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):
         entry = files.get(path)
         if entry is None or entry[0] not in ("100644", "100755"):
             continue
-        body = subprocess.check_output(["git", "-C", tree, "cat-file", "blob", entry[1]]).decode()
+        body = blob_text(tree, entry[1])
         if len(body) <= limit:
             bodies[path] = body
     return bodies
@@ -319,7 +329,7 @@ def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()):
         if path in current:
             mode, blob = current[path]
             need(mode in ("100644", "100755") and old, "not an editable text blob: " + path)
-            data = subprocess.check_output(["git", "-C", tree, "cat-file", "blob", blob]).decode()
+            data = blob_text(tree, blob)
             need(data.count(old) == 1, "edit preimage is missing or ambiguous: " + path)
             content = data.replace(old, new, 1)
         else:
@@ -882,7 +892,7 @@ class Delivery:
                        scope_expansions=(m.get("impl") or {}).get("scope_expansions") or [],
                        relationships=m["required_links"], previous=d["history"][-4:],
                        diff=git(tree, "diff", "--no-ext-diff", d["base"], head))
-        context["sources"] = {p: git(tree, "cat-file", "blob", blobs[p][1]) for p in
+        context["sources"] = {p: blob_text(tree, blobs[p][1]) for p in
                               set(scope) | {g["path"] for g in d.get("guards", [])} if p in blobs}
         touched_src = [p for p in git(tree, "diff", "--name-only", "--no-renames", d["base"], head).splitlines()
                        if p.startswith("src/")]
@@ -919,7 +929,7 @@ class Delivery:
             for c in defined.values():
                 path = c["artifact"]
                 if path in blobs and builtin_sensor(path):
-                    context["sources"][path] = git(tree, "cat-file", "blob", blobs[path][1])
+                    context["sources"][path] = blob_text(tree, blobs[path][1])
             out = invoke(step)
             expansions = parse_scope_expansion(out)
             expanded_paths = {entry["path"] for entry in expansions}
@@ -989,7 +999,7 @@ class Delivery:
                     entry = blobs.get(path)
                     if entry is None or entry[0] not in ("100644", "100755"):
                         return 0
-                    return len(git(tree, "cat-file", "blob", entry[1]).splitlines()) or 1
+                    return len(blob_text(tree, entry[1]).splitlines()) or 1
                 d["history"][-1]["no_op"] = acknowledgement(out, defined, head_lines)
             nxt = "check-build"
         elif step == "check-build":
@@ -1076,7 +1086,7 @@ class Delivery:
                 # An unreachable prior (pruned or rebased out of this workspace) must not abort the review
                 # round: the delta key stays absent and the reason is visible, so the reviewers fall back to
                 # the cumulative base->head diff instead of the delivery step crashing on a git error.
-                reachable = subprocess.run(["git", "-C", str(tree), "cat-file", "-e", prior + "^{commit}"],
+                reachable = subprocess.run(_cat_file_argv(tree, "-e", prior + "^{commit}"),
                                            capture_output=True).returncode == 0
                 if reachable:
                     context["delta"] = git(tree, "diff", "--no-ext-diff", prior, head)
