@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-phvjmx43d6wvt5j3",
-  "rev": 12,
+  "rev": 13,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -10,7 +10,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-13T22:04:18Z",
+  "updated": "2026-12-21T08:48:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -119,7 +119,10 @@
           "passed": false
         }
       },
-      "park_reason": "baseline checks failed: unit-tests: ERROR: test_launcher_still_runs (tests.install.test_install.InstallTests.test_launcher_still_runs) | PermissionError: [Errno 13] Permission denied: '/fast/tmp/tmpqmva90jh/prefix/bin/sofa' | FAILED (errors=1)"
+      "park_reason": "baseline checks failed: unit-tests: ERROR: test_launcher_still_runs (tests.install.test_install.InstallTests.test_launcher_still_runs) | PermissionError: [Errno 13] Permission denied: '/fast/tmp/tmpqmva90jh/prefix/bin/sofa' | FAILED (errors=1)",
+      "duplicate_sources": {
+        "sofa-btktpuiax5c3rzbl": "Work class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component delivery \u00b7 class level\nLocation: src/sofa/delivery.py:source_bodies\nObserved: Any non-UTF-8 source body in the touched set causes an uncaught UnicodeDecodeError during packet assembly; the tests only cover ASCII and therefore cannot detect it.\nExpected: Blob bytes are decoded with an explicit policy (UTF-8 with replacement, or a declared project encoding), and binary/undecodable files are represented as unavailable or escaped rather than crashing the delivery step.\nEvidence: The recorded smell evidence for src/sofa/delivery.py:source_bodies / commit_edits / Delivery._advance / head_lines lists subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", <blob>]).decode() repeated four times, with two variants omitting decode. tests/sofa/test_delivery_sources.py only exercises ASCII bodies (BASE_BODY = \"VALUE = 1\\n\"). promote.py:refusal_body decodes HTTPError bytes with errors=\"replace\", showing the intended tolerant pattern.\nSuggested change: Introduce one blob-reading helper in delivery that returns text with a defined encoding policy, use it in source_bodies, commit_edits, _advance context and head_lines, and add a non-UTF-8 source test.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a test in tests/sofa/test_delivery_sources.py that commits a latin-1 or binary file under src/sofa and calls source_bodies; assert a controlled replacement/refusal instead of UnicodeDecodeError, and run python -m unittest tests.sofa.test_delivery_sources.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_sources.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nsource_bodies and the review-packet context repeatedly decode git cat-file blob output with .decode() and no error policy. A tracked source file containing non-UTF-8 bytes makes delivery._advance raise UnicodeDecodeError while assembling the packet, aborting a claimed delivery step. The promote refusal_body helper already uses decode(\"utf-8\", \"replace\"), so the correct pattern exists elsewhere in the delivery/promote surface.\nFinding key: blob-decode-strict-utf8"
+      }
     }
   },
   "master_sha256": "a54437b50f5107c985f9ee8d91df4544b866456643520cff16c259d23010d6f7"

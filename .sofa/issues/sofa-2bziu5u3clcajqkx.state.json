@@ -1,24 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-2bziu5u3clcajqkx",
-  "rev": 24,
+  "rev": 27,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "6c9c0518f6b071fa2b2f3e9b",
-    "expires": 1797375891.9145617
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:step-pending",
     "sofa:deferred:internal-intake.dedupe:1",
-    "sofa:q-internal-defects",
     "sofa:deferred:internal-defect.classify:1",
-    "sofa:deferred:internal-defect.define-done:1",
-    "sofa:next-plan-tasks"
+    "sofa:deferred:internal-defect.define-done:1"
   ],
-  "updated": "2026-12-15T22:11:30Z",
+  "updated": "2026-12-15T23:31:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -46,11 +40,12 @@
         "498562e260914ec8a68a3a5f392f80c2",
         "fbf897840a564fecade0654498d9f275",
         "88f8b3f54b214c4e84b702cb585e2390",
-        "ca78dbc9b87b402f9e413c915888a856"
+        "ca78dbc9b87b402f9e413c915888a856",
+        "4eaa79217d85495fa16245957c96e5f0"
       ],
-      "last_step_run": "aa9e3e138cd94339b031b10b4d122365",
+      "last_step_run": "ad122f9afcc644da849ba1f6925eb667",
       "process_version": "55fa6ff9ebe54e104199770c103315fddce076d216549657bbc5b4513ada91df",
-      "next_step": "plan-tasks",
+      "next_step": "planned",
       "research_carry": "- `sed -n '650,690p' src/sofa/implement.py; echo ---; grep -n \"class Refused\" -r src/diwan/__init__.py src | head` -> \"\"\"Complete the metered run only after the projection is durable, so a crash re-runs the step.\"\"\" from .project_planner import LocalTraces self.ledger.complete(run, output) row = self.ledger.get(run) if row[\"state\"] == \"publishing\": try: LocalTraces(self.state).publish(row, self.ledger.usage(run)) except Exception as exc: self.log(\"implement.trace_failed\", run=run, error=str(exc)) self.ledger.publ\n- `search_issues` -> \n- `search_issues` -> \n- `cd /source && sed -n '55,70p' src/sofa/implement.py; grep -n \"no command given\\|except (OSError, subprocess.SubprocessError)\\|except Refused\" src/sofa/implement.py | head -40; echo ---; ls tests/sofa | grep -i worker_git` -> \"verify-quality\": [\"probability\", \"checklist\"], \"adversarial-review\": [\"verdict\", \"change_risk\", \"evidence\", \"findings\"], } VALIDATE_MODEL = frozenset({\"adversarial-review\", \"merge-conflict\"}) # Every validate-and-merge cursor the dispatcher in `plan()` may receive: the model validation steps plus the # compute `merge`. `promote.validate` routes exactly these three; a step missing here strands wit\n- `cd /source && git rev-parse HEAD; git rev-parse --verify --quiet a048f725 || echo \"no a048f725\"; git log --oneline -3; echo ---; grep -rn \"embedded null byte\\|ValueError\" tests/sofa/test_worker_git_guard.py src/sofa/implement.py | head; echo ---; sed -n '1,60p' tests/sofa/test_worker_git_guard.py` -> 47b7be85febfd833987d08b8c78b624a884f093e no a048f725 47b7be8 Merge pull request 'Caveat define-done contract revision pin' (#255) from sofa/task-sofa-ff23f280f0fd9ad45b3c6adbad36cef2 into main c1c0154 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-ff23f280f0fd9ad45b3c6adbad36cef2 44fbe61 Merge pull request 'Pin strata rates, cap and numeric headroom in CatalogBoundaryGuardTest' (#2\n- `search_issues` -> \n- `cd /source && sed -n '955,1000p' src/sofa/implement.py` -> return \"guard proof failed: \" + \" | \".join(parts) if parts else \"guard proof failed\" def test_inventory(self, tree): \"\"\"The collected unittest case ids, so a criterion that names a case can be confirmed as present and green instead of being called unverifiable. Best effort: enumeration failure yields [].\"\"\" # Discover from the top level with ``src`` on the path, exactly as the profile's unit comma\n- `search_issues` -> \n- `search_issues` -> \n- `cd /source && grep -rn \"git_ok\\|def git\" src/sofa/implement.py | head; echo ---; git log --oneline --all | head -5` -> 662: def git(self, cwd, *args): --- 47b7be8 Merge pull request 'Caveat define-done contract revision pin' (#255) from sofa/task-sofa-ff23f280f0fd9ad45b3c6adbad36cef2 into main c1c0154 Merge remote-tracking branch 'origin/main' into sofa/task-sofa-ff23f280f0fd9ad45b3c6adbad36cef2 44fbe61 Merge pull request 'Pin strata rates, cap and numeric headroom in CatalogBoundaryGuardTest' (#256) from sofa/tas\n- `search_issues` -> \n- `cd /source && grep -rn \"ValueError\\|OSError\\|SubprocessError\" src/sofa/implement.py | sed -n '1,40p'` -> 374: except (OSError, UnicodeDecodeError): 606: except ValueError as exc: 977: except (OSError, subprocess.SubprocessError): 1012: except (OSError, UnicodeDecodeError): 1032: except (OSError, UnicodeDecodeError): 1060: except (OSError, UnicodeDecodeError):",
       "dedupe": {
         "decision": "unique",
@@ -232,6 +227,30 @@
           "id": "C5",
           "kind": "checklist"
         }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C3",
+            "C4",
+            "C5"
+          ],
+          "depends_on": [],
+          "description": "Change src/sofa/implement.py:665, the subprocess.run call in Worker.git. Wrap it in `try: ... except ValueError as exc: raise Refused(\"git %s failed: %s\" % (args[0], exc)) from exc`. Keep it below the empty-argv refusal (implement.py:663-664) so args[0] is safe. Keep rc!=0 refusal (implement.py:666-667) and the argv/flags untouched. Do not use a bare `except Exception`. Create tests/sofa/test_worker_git_null_byte.py with the reproduction guard: `from diwan import Refused` (not sofa.errors, which caused the branch-head ImportError), `from unittest import mock`, patch `sofa.implement.subprocess.run` with side_effect=ValueError('embedded null byte'), call `Worker.git(None, '/repo', 'status', 'msg\\0x')` (instance via object.__new__(Worker) or the existing guard style), assert Refused is raised and its message contains 'status' and 'embedded null byte'. Add a green control in the same file: side_effect=subprocess.SubprocessError('x') still raises Refused. Invariants after: every git spawn-layer failure surfaces as Refused naming args[0].",
+          "key": "T1",
+          "title": "Normalize ValueError from Worker.git spawn into Refused, with NUL-byte sensor",
+          "touchpoints": [
+            "src/sofa/implement.py:662-672 Worker.git",
+            "tests/sofa/test_worker_git_null_byte.py (new sensor)",
+            "tests/sofa/test_worker_git_guard.py (must stay green)",
+            "src/diwan/__init__.py:14 Refused"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9bf5ee22a8ab71e9ad3099db6c4679e5"
       ]
     }
   },

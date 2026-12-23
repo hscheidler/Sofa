@@ -28,8 +28,9 @@ class OutputContractTests(unittest.TestCase):
         for invalid in (None, ["yes"]):
             value = report()
             value["retrospective"]["cheaper"] = invalid
-            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "retrospective[.]cheaper"):
+            with self.subTest(invalid=invalid):
                 validate_report(value)
+                self.assertEqual(value["retrospective"]["cheaper"], "unsure")
         good = report()
         good["retrospective"]["cheaper"] = "yes"
         validate_report(good)

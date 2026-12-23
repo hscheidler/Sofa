@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "id": "sofa-5b2abad89fcf723b14d4f962d2d72956",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-5b2abad89fcf723b14d4f962d2d72956",
+    "sofa:q-operations",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T03:40:39Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "5556c724b5fd4c3ea205f303075a1377",
+      "parent": "sofa-czjwej6zrpkemxvz",
+      "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "./source: grep for BYTES_PER_TOKEN/token_estimate; tests/sofa/planning_conformance.py:40 hard-codes 91 input tokens. No tokenizer or route-density measurement in checkout.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "./source: grep for BYTES_PER_TOKEN/token_estimate; tests/sofa/planning_conformance.py:40 hard-codes 91 input tokens. No tokenizer or route-density measurement in checkout.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert patch; the constant and test expectation return to today's values. No stored data or format change.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "reported-only",
+        "value": "Makes a settlement mismatch explainable, so the next occurrence can be diagnosed from system output."
+      },
+      "pool": "chufu",
+      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_gateway_context.py, expecting a log line with request, max_input, input, output and ratio",
+          "check": "Send a fake-provider request whose reported prompt_tokens exceeds the booked max_input by 1; call ledger.settle with a record sink; assert the log event 'settle.usage_mismatch' carries request id, booked max_input, reported input_tokens, output_tokens and the ratio.",
+          "expected": "A 'settle.usage_mismatch' event fires with those fields on the settled request.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "Call ledger.settle with input_tokens <= max_input and assert no 'settle.usage_mismatch' event is written.",
+          "expected": "No mismatch event on a conforming settlement.",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+          "check": "Begin a request with max_input=1000 then settle(request, 'receipt', actual_route, input_tokens=1500, output_tokens=10) with matching route.",
+          "expected": "Refused message names the failing bound: real input_tokens=1500 vs booked max_input=1000 tokens; event detail records the same numbers and request id, and the pool pause reason is unchanged.",
+          "id": "aeb5efd0-c1",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-czjwej6zrpkemxvz",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "dedupe",
+      "released_by": "5556c724b5fd4c3ea205f303075a1377",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+        "entry_sha256": "cf8883b23c5ad086ace6f994821092a75e5420052f53bd9d60d2b9779850636f"
+      },
+      "duplicate_sources": {
+        "sofa-3cad4bdd20886d592b92807baeb5efd0": "In diwan/__init__.py:521-533, settle() compares input_tokens > q['max_input'] but only reports 'unexpected identity or usage; output quarantined' / '...refused transition', so a real input overrun is indistinguishable from a route-identity mismatch. Split the mismatch reason: report which field failed (route identity, input bound, output bound) and, for the input bound, the provider's real input_tokens against the booked q['max_input'] with the unit stated. Record the numbers in the existing 'alarm'/'failed' event detail or a new 'usage-mismatch' event so the quarantine is diagnosable from ledger output. Keep the quarantine and the pool pause behavior identical. Cost: one reason build on a mismatch path only, no hot-path cost."
+      },
+      "grouped_tasks": [
+        {
+          "id": "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "title": "Report which usage bound failed in ledger settle, naming real input_tokens vs booked max_input",
+          "description": "In diwan/__init__.py:521-533, settle() compares input_tokens > q['max_input'] but only reports 'unexpected identity or usage; output quarantined' / '...refused transition', so a real input overrun is indistinguishable from a route-identity mismatch. Split the mismatch reason: report which field failed (route identity, input bound, output bound) and, for the input bound, the provider's real input_tokens against the booked q['max_input'] with the unit stated. Record the numbers in the existing 'alarm'/'failed' event detail or a new 'usage-mismatch' event so the quarantine is diagnosable from ledger output. Keep the quarantine and the pool pause behavior identical. Cost: one reason build on a mismatch path only, no hot-path cost.",
+          "parent": "sofa-4qlrvoyacfytirqh",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+              "check": "Begin a request with max_input=1000 then settle(request, 'receipt', actual_route, input_tokens=1500, output_tokens=10) with matching route.",
+              "expected": "Refused message names the failing bound: real input_tokens=1500 vs booked max_input=1000 tokens; event detail records the same numbers and request id, and the pool pause reason is unchanged.",
+              "id": "c1",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "diwan/__init__.py:523 folds input_tokens > q['max_input'] into the identity mismatch at :529-533>>unexpected identity or usage<<. Reporter gap: bound check never fires against byte value. implement.py:527 logs byte input_bound, no real token count.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": ".",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the mismatch-detail change in diwan/__init__.py settle; no schema change, existing receipts still replay.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "An overrun of the booked input allowance names real tokens vs booked value, so quarantined receipts are diagnosable."
+          },
+          "base": "eb9942d60c2add6fd27390b2e5c5ede931a72ea5"
+        }
+      ]
+    }
+  },
+  "acceptance_criteria": "Send a fake-provider request whose reported prompt_tokens exceeds the booked max_input by 1; call ledger.settle with a record sink; assert the log event 'settle.usage_mismatch' carries request id, booked max_input, reported input_tokens, output_tokens and the ratio. -> A 'settle.usage_mismatch' event fires with those fields on the settled request.\nCall ledger.settle with input_tokens <= max_input and assert no 'settle.usage_mismatch' event is written. -> No mismatch event on a conforming settlement.",
+  "master_sha256": "36f80870a0a1805af6ee8be0da18cec447b7aad7eab0a57cd6d98827a39cff1a"
+}

@@ -50,8 +50,8 @@ If the block is missing, stop and report a configuration error.
    - the union of touchpoints crosses into the next cost band: the batch costs
      more than the budget this task was scheduled under, so report the band it
      would need and leave the split to the runner and the plan step
-   - the batch would hold tasks whose acceptance tests may not be edited by the
-     same change: list each task's protected tests instead
+   - the batch would require changing one protected test in contradictory
+     directions for two tasks: list each task's protected tests instead
 
 5. Merge what survives. The batch is one change carrying several tasks: keep
    every task's own done criteria and its own acceptance tests, and say which
