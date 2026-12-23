@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-5115d82f02bd90c76fdcd75d04260487",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e7906f0c1d19dfc7b4ac5051",
+    "expires": 1797993388.4011898
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-5115d82f02bd90c76fdcd75d04260487",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T01:36:43Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "d388de4fbf764ba9a08d61f0410630f2",
+      "parent": "sofa-yljerone4evmuwba",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Evidence: src/sofa/delivery.py:547 Delivery.capacity runs subprocess.check_output([sys.executable, '-c', CAPACITY_PROBE, str(self.state)]) and compares cpu/memory/disk to self.bundles['implement']['host_limits'] at line 548-551; no cached probe field in Delivery.__init__ (lines 531-545). Call sites: Delivery._claim line 569 and Delivery._advance line 832, so one probe per claim and one per advance round. Delivery._advance advances one workflow step per call and persists next_step via m['next_step'] = nxt (line 1080) across many steps; each round therefore spawns a fresh probe. src/sofa/recovery.py:231 Recovery.capacity also spawns CAPACITY_PROBE at line 232 and calls it from Recovery.claim (line 340), Recovery.resume_capacity (line 348), Recovery.execute/recovery advance path (line 389), and Recovery.repair (line 454). src/sofa/runner.py:922 dispatch spawns CAPACITY_PROBE; src/sofa/sandbox.py:56 Sandbox.capacity runs CAPACITY_PROBE (constant defined at sandbox.py:76). Contrast src/sofa/implement.py:46-47 @lru_cache _profile memoizes a repeated load. Measured probe cost: EXACT CAPACITY_PROBE could not run in this sandbox because /sys/fs/cgroup/cpu.max and /proc/meminfo are absent (FileNotFoundError); a structurally equivalent Python probe with os.sched_getaffinity and shutil.disk_usage measured 20 runs: min 13.51 ms, median 16.76 ms, max 31.69 ms. Per-task cost unknown; frequency lower bound is 2 probes per claim plus one per advance step (claim and each _advance), exact counts not run with a counting stub. Rejected alternative: treating this as evidence-needed because the frequency was not measured with a counting stub; code shows at least claim + each advance spawn a fresh probe, enough to route. Severity minor: recurring extra work confined to one component (Delivery.capacity and parallel Recovery.capacity) with no customer-visible behavior change; indirect_criteria 'recurring extra work confined to one component with a known workaround' matches. Not major because no repeated defects or blocked changes were evidenced. Priority low: localized optional performance cleanup with no measured regression on a relevant workload; higher would require measured bottleneck. Cost s: one file src/sofa/delivery.py (plus optional shared helper), few touchpoints, no API change, tests need a counting stub rather than rewrite. Risk medium: several internal call sites and tests monkeypatch worker.capacity (tests/sofa/test_delivery_records.py:457, tests/sofa/test_review_delta_execution.py:177), behavior-preserving rollback is deleting cache but tests do not pin probe count today; no public API change. Reversibility readily-reversible: revert cache fields/TTL or patch; no persisted data or external consumers.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "once",
+        "performance_only": true,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the probe cache/TTL fields and helper in src/sofa/delivery.py (and any shared helper); behavior returns to one CAPACITY_PROBE per Delivery.capacity call. No on-disk format, ledger rows, or public API affected. Evidence: src/sofa/delivery.py:547-551 only reads probe and compares limits; no persistence.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect: caching CAPACITY_PROBE removes repeated host inspection per admission round and per advance step; benefit is development/runtime health, not customer-facing behavior."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Patch `sofa.sandbox.CAPACITY_PROBE` with a counting stub and drive `worker.claim()` + the conformance advance chain; assert one probe per admission round rather than per call. Record the measured count before changing anything.",
+          "expected": "One probe per admission round (or a cached probe with TTL) shared across bundles; per-bundle comparison becomes a cheap pure check over cached values. (observed: The probe is an external host inspection whose result is discarded after one comparison; frequency is not derivable from the supplied slice, so the cost per task is unknown but plausibly one probe per transition.)",
+          "artifact": "Patch"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-yljerone4evmuwba",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "d388de4fbf764ba9a08d61f0410630f2",
+      "approval_required": false,
+      "impl": {
+        "base": "03a053bb5181c2b3315b4cd6f09e75497ee9aa89",
+        "branch": "sofa/task-sofa-5115d82f02bd90c76fdcd75d04260487",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-5115d82f02bd90c76fdcd75d04260487",
+        "head": "03a053bb5181c2b3315b4cd6f09e75497ee9aa89"
+      }
+    }
+  },
+  "acceptance_criteria": "Patch `sofa.sandbox.CAPACITY_PROBE` with a counting stub and drive `worker.claim()` + the conformance advance chain; assert one probe per admission round rather than per call. Record the measured count before changing anything. -> One probe per admission round (or a cached probe with TTL) shared across bundles; per-bundle comparison becomes a cheap pure check over cached values. (observed: The probe is an external host inspection whose result is discarded after one comparison; frequency is not derivable from the supplied slice, so the cost per task is unknown but plausibly one probe per transition.)",
+  "master_sha256": "5a820c76ebe77e6b62cf9559344b0dcfc06075f57938af1ab2773881c3e3b766"
+}

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-rfxyvlcsb6upreha",
-  "rev": 6,
+  "rev": 7,
   "status": "open",
   "assignee": null,
   "lease": {
@@ -15,7 +15,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T01:04:11Z",
+  "updated": "2026-12-23T01:34:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,7 +74,10 @@
       ],
       "last_step_run": "d21ba66e84934668a491a69c58d3b71c",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-6biru6o3nu7pluro": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component delivery \u00b7 function level\nLocation: src/sofa/implement.py:_validate_edit_preimages (vs apply_edits)\nObserved: One security control (secret detection) is present in one of two copies of the same admission rule, so the copies can disagree; the bypass is invisible because both paths look like the canonical edit validator and no test asserts that a secret-bearing edit is refused on both.\nExpected: A single edit-admission primitive that every path calls, with preimage uniqueness, scope containment and secret scanning as mandatory ordered stages, so an edit either passes all of them or is refused by name before any blob is hashed or committed.\nEvidence: Smell observation: \"apply_edits and _validate_edit_preimages each independently implement the same edit semantics: new-file creation with old == \"\", overwrite refusal when content differs, occurrence counting (out[path].count(old), files[path].count(old)), and single-replacement, plus the SECRET check existing only in apply_edits.\" A separate observation records that commit_edits \"guards preimage uniqueness, runs a secret regex, hashes blobs\".\nSuggested change: Delete _validate_edit_preimages as an independent implementation and make it (and every other caller) delegate to one validate_edits function that returns the normalized edit list or raises; keep the secret regex inside that single function and cover it with a negative test on both entry points.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: A test that feeds the same secret-bearing edit (e.g. an added line matching gh[pousr]_[A-Za-z0-9]{16,}) through both admission paths and asserts both raise the same refusal, plus `grep -c \"SECRET\" src/sofa/implement.py` showing the check occurs in one shared function rather than one branch.\nAffected paths: src/sofa/implement.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nEditing is implemented twice in implement.py with the same preimage/scope semantics but divergent controls: only apply_edits runs the secret regex. If any caller reaches the second implementation (used for preimage validation of the same edit shapes), the edit is admitted without the secret scan and later hashed and committed by commit_edits. A model reply that embeds a token is then committed into the project repository and can also reach review packets and evidence files that are read elsewhere.\nFinding key: secret-scan-duplicate-path-gap"
+      }
     }
   },
   "master_sha256": "ba9572fad8e5c20996e7bc39f72bb4250728e3cfdf88435d4d9da417b29f3c76",

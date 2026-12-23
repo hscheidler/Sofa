@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-1b5916e60d3a089a0fd235c4a9744759",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-1b5916e60d3a089a0fd235c4a9744759",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-23T01:36:59Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "21a22c485bd349dba3b593a72e5f25b3",
+      "parent": "sofa-lhh4dlwjftggnpmp",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Root cause confirmed at revision f80fa52. src/sofa/implement.py:92-118 evaluates _graph_steps('implement'), _model_steps('implement'), _model_steps('validate-and-merge') and _graph_steps('validate-and-merge') at import. Both helpers call @lru_cache _profile, whose line 54 calls load_profile(ROOT, 'sofa'). src/sofa/profile.py:load_profile reads process.<name>.yaml plus estimate-bands/risk/severity/priority YAML and validates them. Measured by command: python -X importtime -c 'import sofa.implement' ends with '87936 | 188541 | sofa.implement'; load_profile(ROOT, 'sofa') took 0.0919s. Item's reproduction evidence also records 1 load_profile call at import, 1 cache miss and 5 cache hits, and FileNotFoundError from config/process/process.sofa.yaml when ROOT is missing. Worker launch path: src/sofa/controller.py:2236-2240 spawns `_plan` per claimed step; src/sofa/project_planner.py:628 imports sofa.implement.plan; project_planner.py:188,204 imports MODEL and VALIDATE_MODEL. Config graphs: config/process/process.sofa.yaml:339 'worktree -> related-tasks -> protect-tests -> implement -> check-build'; line 359 'merge-conflict -> risk-audit -> adversarial-review -> merge'. Existing tests: python -m unittest tests.sofa.test_derived_step_order ran 10 tests OK; tests/sofa/test_derived_step_order.py imports CURSORS, MODEL, ORDER, VALIDATE_MODEL, VALIDATE_STEPS at module scope and AST-checks module-level derived definitions. tests/sofa/test_implement.py imports ORDER at module scope. Alternative rejected: cost band S/M by changing only implement.py with Python module __getattr__ shims. Rejected because tests/sofa/test_derived_step_order.py requires top-level assignments for ORDER, VALIDATE_MODEL and VALIDATE_STEPS, so test rewrite is likely; project_planner.py also imports MODEL/VALIDATE_MODEL. Alternative rejected: not-worth-it. Rejected because src/sofa/implement.py is a high-fan-in component imported by 29 test modules and 7 source modules, and coupling import success to a valid deployment profile is a real recurring development cost, not a dead-code cleanup. Alternative rejected: high change_risk. Rejected because behavior is internal, existing derivation tests are strong and passing, and no persistent data or external API changes.",
+        "change_risk": "medium",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "always",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "null",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert the refactoring commit; module-level import again resolves profile metadata, no data migration needed. Affected consumers: sofa.implement importers in src/sofa/project_planner.py, src/sofa/promote.py, src/sofa/chufu.py, src/sofa/experiment.py, src/sofa/remediation.py and 29 test modules. Recovery evidence: change is in-process code only; no persistent state, no ledger format change, no on-disk migration. Residual effects: none after revert; in-memory cached values are process-local. Limit: uncommitted local edits in working tree must be reverted manually.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect maintenance value is real but modest. Local reasoning: module import hides a deployment-profile dependency because ORDER, CURSORS, MODEL, VALIDATE_MODEL and VALIDATE_STEPS are computed at module scope (src/sofa/implement.py:_IMPLEMENT_STEPS at line 92). A reader must know src/sofa/profile.py:load_profile runs before any symbol is usable. Cheaper later work: every short-lived worker process repeats load_profile; measured 0.0919s per load and 188541us cumulative import for sofa.implement. Implement graph has 5 steps; validate-and-merge graph has 4, so one task can pay the load roughly 9-10 times. Carried development weight: high; 67 import lines across 29 test modules and 7 source modules import sofa.implement, including src/sofa/project_planner.py:steps importing MODEL and VALIDATE_MODEL and src/sofa/promote.py importing QUEUE, Worker, line_excerpt, touchpoint_path. Confusion cost: medium; _model_steps docstring records that a bad profile used to surface as an unreadable import failure, now named refusals but still at import. Spread: low; the pattern is centralized in implement.py and _profile is already lru_cached. Fix risk: medium; tests pin derived values and module-level names. delivery.py has no profile read: DELIVERY_CONTRACTS is static and SEVERITY_RANK is derived from static SEVERITY, so report's delivery.py mention is not part of the root cause."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -X importtime -c 'import sofa.implement'` before/after, and a test that patches `sofa.profile.load_profile` with a counter while constructing two Workers and asserts a single load.",
+          "expected": "One profile read and one graph parse per long-lived process/controller run, reused by workers; import of pure helpers does not require a profile on disk. (observed: Import-time work includes a profile file read plus graph split/validation; repeated in every process because workers are one-step, and it couples import success to a valid deployment profile.)",
+          "artifact": "`python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-lhh4dlwjftggnpmp",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/implement.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "21a22c485bd349dba3b593a72e5f25b3",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "`python -X importtime -c 'import sofa.implement'` before/after, and a test that patches `sofa.profile.load_profile` with a counter while constructing two Workers and asserts a single load. -> One profile read and one graph parse per long-lived process/controller run, reused by workers; import of pure helpers does not require a profile on disk. (observed: Import-time work includes a profile file read plus graph split/validation; repeated in every process because workers are one-step, and it couples import success to a valid deployment profile.)",
+  "master_sha256": "adef6d2dd1e1872c5c74483817be95a23e8b1f32c7d76632188e0882be724082"
+}

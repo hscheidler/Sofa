@@ -1,19 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
-  "rev": 12,
+  "rev": 15,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d9c944b4b7ac7d548b6d29c7",
+    "expires": 1797993318.2480536
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a7b2efc20bc8003f7c216d15dd3a116e",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations",
-    "sofa:deferred:operations-planning.group-operations:1"
+    "sofa:deferred:operations-planning.group-operations:1",
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-22T23:02:37Z",
+  "updated": "2026-12-23T01:37:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,7 +45,7 @@
         "value": "Next power-loss report is checkable in CI without authorised storage stress."
       },
       "pool": "chufu",
-      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/ottoman/test_durability_harness.py",
@@ -63,6 +67,41 @@
           "expected": "harness fails the durable case and reports the path and write that was not durable",
           "id": "c3",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests",
+          "check": "In tests/ottoman/test_store.py, construct a Tracker on a temp dir and call tracker.health(); assert the returned dict carries a write-durability key whose value is the module constant.",
+          "expected": "health()['write_durability'] == ottoman.store.<constant>; key present for a freshly initialised store",
+          "id": "784e3dfd-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py::TrackerTests",
+          "check": "Fault condition: patch os.fsync to count calls and os.replace to record order; call _atomic_write on a temp path; also assert the same constant and the _atomic_write docstring name both steps.",
+          "expected": "one os.fsync on the temp fd before os.replace, one os.fsync on the parent directory after; constant and docstring mention both steps",
+          "id": "784e3dfd-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project.py",
+          "check": "Call sofa.project.project_store(repo, env, initialize=True, progress=collect) on a fresh repo and inspect the collected messages.",
+          "expected": "at least one progress line contains the durability level taken from Tracker.health()",
+          "id": "784e3dfd-c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py (new case) plus status/health test",
+          "check": "Create issue, unlink issues/<id>.md, keep issues/<id>.state.json and history/<id>.jsonl with created event; run operator health/status path that invokes reconcile.",
+          "expected": "Output names the id and '<id>.state.json'; history/<id>.jsonl gains a reconcile event naming same id; state file still present; no master file created.",
+          "id": "784e3dfd-7d89196b-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Run same scenario twice (reconcile via status twice).",
+          "expected": "Second run does not duplicate the persisted reconcile line; PARK label and note not stacked (matches store.py:612-635 dedupe).",
+          "id": "784e3dfd-7d89196b-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -71,8 +110,15 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "src/sofa/project.py",
+        "tests/ottoman/test_store.py",
+        "tests/sofa/test_project.py",
+        "tests/ottoman/durability_harness.py",
+        "tests/ottoman/test_durability_harness.py"
+      ],
+      "next_step": "classify",
       "released_by": "ee17833bd0834bee906d77b61446b52a",
       "approval_required": false,
       "source": {
@@ -216,12 +262,134 @@
         ]
       },
       "step_runs": [
-        "4503aa98997641a4aa38bbab3a4557ab"
+        "4503aa98997641a4aa38bbab3a4557ab",
+        "c8eb49e9423349498267922e8649cc16"
       ],
-      "last_step_run": "cd53c9c32d1a4be181fae1a2ad79928f"
+      "last_step_run": "a5090976f3004695b1469914be67feee",
+      "grouped_tasks": [
+        {
+          "id": "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "title": "Report the store write-durability level in Tracker.health",
+          "description": "Gap: the ottoman write path exposes no field telling a caller whether a completed write is only crash-atomic or power-durable. Add one source-of-truth constant in src/ottoman/store.py next to _atomic_write (store.py:59-73) naming the contract (temp file fsync'd before os.replace, parent directory fsync'd after), return it from Tracker.health() (store.py:103), and surface it in the launch progress line in project_store (src/sofa/project.py:44-46) so a customer capture shows the durability level. Extend the _atomic_write docstring, which today claims only 'os.replace is atomic within a directory' (store.py:60-64), to state the host-loss contract. No format change; health() gains one key. Cost: one fsync pair already paid by the defect fix; this adds no hot-path work.",
+          "parent": "sofa-vf5nmg5yvlqluwwp",
+          "touchpoints": [
+            "src/ottoman/store.py",
+            "src/sofa/project.py",
+            "tests/ottoman/test_store.py",
+            "tests/sofa/test_project.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py::TrackerTests",
+              "check": "In tests/ottoman/test_store.py, construct a Tracker on a temp dir and call tracker.health(); assert the returned dict carries a write-durability key whose value is the module constant.",
+              "expected": "health()['write_durability'] == ottoman.store.<constant>; key present for a freshly initialised store",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py::TrackerTests",
+              "check": "Fault condition: patch os.fsync to count calls and os.replace to record order; call _atomic_write on a temp path; also assert the same constant and the _atomic_write docstring name both steps.",
+              "expected": "one os.fsync on the temp fd before os.replace, one os.fsync on the parent directory after; constant and docstring mention both steps",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project.py",
+              "check": "Call sofa.project.project_store(repo, env, initialize=True, progress=collect) on a fresh repo and inspect the collected messages.",
+              "expected": "at least one progress line contains the durability level taken from Tracker.health()",
+              "id": "c3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py (new case) plus status/health test",
+              "check": "Create issue, unlink issues/<id>.md, keep issues/<id>.state.json and history/<id>.jsonl with created event; run operator health/status path that invokes reconcile.",
+              "expected": "Output names the id and '<id>.state.json'; history/<id>.jsonl gains a reconcile event naming same id; state file still present; no master file created.",
+              "id": "7d89196b-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "Run same scenario twice (reconcile via status twice).",
+              "expected": "Second run does not duplicate the persisted reconcile line; PARK label and note not stacked (matches store.py:612-635 dedupe).",
+              "id": "7d89196b-c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Operations diagnostic. Confirmed in src/ottoman/store.py: _atomic_write (store.py:59-73) does mkstemp -> fdopen(\"wb\") -> os.replace with no os.fsync; docstring says only 'os.replace is atomic within a directory'. Tracker.health() (store.py:103) returns only tracker/root/issues/schema (executed: health keys ['issues','root','schema','tracker']). src/sofa/project.py:44-45 calls Store(repo).tracker.health() and discards result (only 'Opening the project tracker store' progress line). No tests pin health() keys, fsync ordering, or progress text: tests/ottoman/ contains only test_store.py with no health test; grep for health()/project_store in tests finds only tests/sofa/test_route_protection.py checking initialize behavior. No file format change; health() gains one key. Rejected alternative work_class: defect (wrong docstring/missing diagnostic) is classified as operations per process rule for operations diagnostics; impact indirect. Rejected priority high: diagnostic improves classification of lost-write reports but does not unblock a current workflow; normal matches documented benefit to supported workflow and operations class default. Caveat: the fsync pair this item names is NOT present at this revision \u2014 reproduction evidence from parent sofa-vf5nmg5yvlqluwwp shows zero fsync calls; item depends on the defect fix landing first or the constant will describe an unimplemented contract.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "always",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ": Revert the added constant, the health() key, the docstring paragraph and the progress-line text. No file format or stored data changes; health() returns to 4 keys.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Caller/customer capture shows whether a completed store write is crash-atomic or power-durable without reading source.",
+            "measurement": ": null"
+          },
+          "base": "040d2404e4b6526051e31017e1dfb97089cdc41e"
+        },
+        {
+          "id": "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "title": "Surface reconcile half-pair findings to the operator and persist them in history",
+          "description": "Gap from review finding, partially refuted: state-keyed sweep DOES exist at src/ottoman/store.py:502-509 ('state without a master: <file>', then _park_state), pinned by tests/ottoman/test_store.py:270. What remains true: reconcile findings never reach an operator surface. Grep finds Tracker.reconcile called only from tests; src/ottoman/store.py:138-140 health() returns file counts only. So the next orphan is visible only if someone hand-builds a fixture and calls reconcile directly.\n\nBatched proposals (one task):\n1. Append one history line per reconcile problem (same place the sweep appends problems, store.py:502-509) so the finding outlives the process.\n2. Expose reconcile problems through Tracker.health()/status so the operator's normal health check names the half pair.\n\nConstraints: never recreate a master; never rewrite the surviving state except the existing PARK note; keep store.py:506 message text and extend, do not replace. Cost: one append per problem, rare condition; health() adds one *.state.json glob at status time, not in any hot read path. Untrusted label: gap originates in reporter/review content, cite as such.\n\nRejected scope: wording-only rename to 'missing master for {iid}' (message already names the state file containing the id, and tests/ottoman/test_store.py:275 pins the current text).",
+          "parent": "sofa-whop2bvmzs6loc4e",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py (new case) plus status/health test",
+              "check": "Create issue, unlink issues/<id>.md, keep issues/<id>.state.json and history/<id>.jsonl with created event; run operator health/status path that invokes reconcile.",
+              "expected": "Output names the id and '<id>.state.json'; history/<id>.jsonl gains a reconcile event naming same id; state file still present; no master file created.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "Run same scenario twice (reconcile via status twice).",
+              "expected": "Second run does not duplicate the persisted reconcile line; PARK label and note not stacked (matches store.py:612-635 dedupe).",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Only tests call Tracker.reconcile (tests/ottoman/test_store.py:174-306); no src caller in grep. health() at src/ottoman/store.py:138-140 returns counts only. Half-pair finding lives only in returned list plus PARK note (store.py:502-509, 612-635).",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert task commit; status output returns to counts-only, history keeps extra reconcile lines (append-only, harmless); no migration; no file rewrite.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "reported-only",
+            "value": "Operator sees orphan half pair without hand-built fixture; finding survives the run in history."
+          },
+          "base": "a6bf5a8a8202bc739311c596f32d1040396d9191"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: ottoman write-durability diagnostics. Current task adds fault harness over `src/ottoman/store.py:_atomic_write` via `Tracker.create/update`; `sofa-c10c98a2f595b858d6c35795784e3dfd` exposes same durability contract through `Tracker.health` and `src/sofa/project.py:project_store` progress. Both touch ottoman store durability and tests/ottoman. Config-writer candidates (`sofa-ac53...`, `sofa-a1bf...`) target `src/sofa/project_config.py`, different component, excluded.",
+        "members": [
+          "sofa-c10c98a2f595b858d6c35795784e3dfd"
+        ],
+        "run": "a5090976f3004695b1469914be67feee"
+      }
     }
   },
   "acceptance_criteria": "Drive Tracker.create/update through the harness with fsync effects discarded and read the harness verdict. -> verdict is not-durable and names the missing fsync step\nDrive the same write through the harness with real fsync kept. -> verdict is durable; recorded order is temp fsync, os.replace, parent-dir fsync for both .md and .state.json\nRun the harness against a deliberately broken _atomic_write stub that replaces without fsync. -> harness fails the durable case and reports the path and write that was not durable",
-  "master_sha256": "d55d1ebd418e063c292e96bcdf82d1e1364e8375cd5cd1a0da49ae8fef5a7f37",
+  "master_sha256": "cc64904c06817f45b7b1e44f3beebc36dee4006185dd8ed0a72a315fca271641",
   "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

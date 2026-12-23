@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ifzgd2mpm6hpw6nb",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "720baf14cb0403e10fe766b3",
+    "expires": 1797992641.8022852
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:11:54Z",
+  "updated": "2026-12-23T01:27:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "d7bea7ba96421508439aa377b4546a2a4058cc812145c8ec44c891d48b83507f"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add a context test with `source=None` and a message carrying tool_calls/metadata; assert the first booked bound equals `_window_size(request)` and equals the post-compaction formula.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`_completion` measures request size with two different formulas and bypasses the documented `_window_size` seam, so the ledger can book a bound that does not match the compaction threshold."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 in src/sofa/gateway.py. In _completion the initial request measurement at gateway.py:603 is `bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`, so `source=None` counts only each message's content string plus 64 slack. The post-compaction loop at gateway.py:614 always uses `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`, serializing full message dictionaries, but that loop is only reachable from the admission check at gateway.py:608, which requires `source is not None`. Booking at gateway.py:634 is `ledger.begin_request(run, route, token_estimate(bound), output)`, so for `source=None` the booked bound is computed from the content-only formula, while the actual request sent by `gateway.infer(request, route, messages, output, ...)` carries full message dictionaries. `_window_size` (gateway.py:341, documented as the request window cost and the one seam the window compare and booking must agree on) is only called on the `source is not None` branch at gateway.py:609 and :616; the `source=None` booking path never compares against it. The two formulas are not equivalent: for a plain message, full JSON adds role/key/JSON syntax and escaping beyond `content`, and for messages carrying `tool_calls` or metadata the omission is larger. In production, bridge at gateway.py:761-764 filters incoming messages to `{'role', 'content'}` before calling _completion, so metadata payloads are not reachable through bridge, but the content-only formula still differs from the serialized-request formula and is used for booking. Existing tests/sofa/test_gateway_context.py tests (e.g. test_begin_request_books_the_token_estimate_not_raw_bytes, test_requests_that_fit_are_sent_verbatim) pass `tempfile.mkdtemp()` as source, so the `source=None` formula is untested; `MESSAGE_SLACK = 64` in that file mirrors the per-message slack. No test was run in this step (source inspection only).",
+      "step_runs": [
+        "e46d3498e191457eb32960358ca76316"
+      ],
+      "last_step_run": "acf10bc221544f65a006cbf75df169e2",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d40a92b9566a7378f2bc38f6b75bc75635a9c62f9f841e5d97bd04683624be52"

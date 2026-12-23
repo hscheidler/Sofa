@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-nvwfwxnoizb2ucgc",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a5546d990d599887487ad65b",
+    "expires": 1797992570.7945082
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:18:35Z",
+  "updated": "2026-12-23T01:24:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "9cc2d70ea224566a1728491f596af4802a24fe2c5352dc4503012526a1922cfe"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add a test comparing `inspect.signature(gateway.LiteLLM.infer)` against the keys `_completion` passes, or run `_completion` with a signature-faithful LiteLLM fake and assert no TypeError.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The production gateway adapter and the stub used by tests disagree on the callable contract, so the research/timed path can fail only outside tests. Make the adapter interface explicit and use a signature-faithful fake in the context tests."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source: LiteLLM.infer is defined as `def infer(self, request, route, messages, max_output)` in src/sofa/gateway.py:LiteLLM and accepts no keyword options. _completion builds `options[\"timeout\"]` (when `source is not None or final_reserve`) and `options[\"tools\"]` (when `researching`) and calls `gateway.infer(request, route, messages, output, **options)` in src/sofa/gateway.py:_completion. Any real LiteLLM instance reached on a research/timed path therefore raises TypeError for unexpected keyword argument; tests pass only because tests/sofa/test_gateway_context.py:GatewayStub.infer and test_runner.py doubles accept `**options`/`**kwargs`. src/sofa/implement.py:1268 calls `gateway.infer(request, route, messages, cap)` with no options, so plain paths work but research/timeout paths fail against production adapter. Item's metadata says refactoring, but observed failure is wrong runtime behavior against expected interface (a crash), so the work class is defect. Scope is clear; evidence sufficient, no human decision needed.",
+      "step_runs": [
+        "d14b935e751d4ce4bd647084245aab72"
+      ],
+      "last_step_run": "b99b10c87ec949378bd7b0fc95029813",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "da7d431ade95503a6490c63f6c4c09cb5a45a94e60beead28afd5b1cd5e1b547",

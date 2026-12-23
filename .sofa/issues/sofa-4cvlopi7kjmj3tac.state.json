@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-4cvlopi7kjmj3tac",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5194f879ec9a60c693b718f6",
+    "expires": 1797992784.8823411
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:12:38Z",
+  "updated": "2026-12-23T01:27:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Run the two guards against a catalog fixture with no `price_floors` and no deepseek floor; both must fail with the missing-floor condition, not pass.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The price-floor tests can pass without checking the invariant named in their titles because absent floors and absent deepseek entries are silently skipped."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 in /source. tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates reads `floors = gw.installed_catalog().get(\"price_floors\")` (line 47) and does `return` at line 49 when None, with comment \"the catalog may not declare price_floors; the checks below apply once it does\"; the deepseek pin (line 53-56) is wrapped in `if deepseek_floor is not None:`. tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest (line 261) docstring says \"The price_floors map stays declared so the admin floor guard cannot be silenced\", yet its test at line 272 guards the deepseek floor with `restored = floors.get(\"deepseek/deepseek-v4.1-flash-1017\")` and `if restored is not None` (line 293-297); module docstring (lines 17-19) also states deepseek entry is \"either\" optional. Both defects match the observed behavior: deleting price_floors or dropping the deepseek entry causes a silent pass rather than failure. This is a test/guard assertion defect: the expected contract (floor presence and pinning must be asserted) differs from actual behavior, so the change is internal test-quality structure without changing production behavior. Work item itself labels work_class refactoring; either way it is actionable now, evidence complete, and no scope decision is needed. Note: did not execute the tests or the sensor (no run command performed); finding is from source inspection only.",
+      "step_runs": [
+        "42343fa8fcc24b81a355b215f241f9b7"
+      ],
+      "last_step_run": "b336d2ba5baf4b69a26ef20b2041061c",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "12e0c7ee414f664ffc61f56d85813cc50fec0622e09600f7894885bd1e1eef31"
