@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-7a6514f5089323c488889a60697b5e6b",
-  "rev": 108,
+  "rev": 112,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "53815126b1eed29f7eb77336",
-    "expires": 1798026901.4391162
+    "token": "54b09ef1ccf2ffec3e8634c3",
+    "expires": 1798028408.0974603
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-7a6514f5089323c488889a60697b5e6b",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-23T10:55:01Z",
+  "updated": "2026-12-23T11:20:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -96,14 +96,14 @@
         "src/ottoman/store.py:258-262",
         "tests/ottoman/test_reconcile_corrupt_history_master_present.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "3829e65a456c45d8a79aa6ca09008404",
       "approval_required": false,
       "impl": {
         "base": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
         "branch": "sofa/task-sofa-7a6514f5089323c488889a60697b5e6b",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-7a6514f5089323c488889a60697b5e6b",
-        "head": "21b48e185ecc747746cadf6f32db5f550aedc690",
+        "head": "4e8bbe6f511524a5b078788572e55dde61ef415e",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-016bb3905a642ac2948091b256127b1b",
@@ -280,8 +280,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 2775,
-                "passed": 2775
+                "total": 2776,
+                "passed": 2776
               },
               "failures": [],
               "passed": true
@@ -333,7 +333,7 @@
           "test_reconcile_corrupt_history_with_missing_state_is_reported_and_creates_nothing",
           "test_reconcile_survives_a_corrupt_history_and_reports_the_id"
         ],
-        "protection_head": "21b48e185ecc747746cadf6f32db5f550aedc690",
+        "protection_head": "4e8bbe6f511524a5b078788572e55dde61ef415e",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -383,6 +383,7 @@
           "tests.ottoman.test_full_suite_command_guard.FullSuiteCommandGuard.test_the_unit_test_command_stays_green_over_the_guarded_store",
           "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_corrupt_history_at_a_duplicate_id_is_reported_and_not_adopted",
           "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_damaged_log_is_never_adopted_or_extended_and_no_state_is_created",
+          "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_existing_reconcile_contracts_stay_green_after_the_history_guard",
           "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_history_itself_keeps_raising_on_a_corrupt_log",
           "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_reconcile_survives_a_corrupt_history_and_reports_the_id",
           "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_the_protected_acceptance_file_keeps_its_reconcile_pins",
@@ -3137,8 +3138,58 @@
             "at": "2026-12-23T10:37:18Z"
           }
         ],
-        "test_inventory_revision": "21b48e185ecc747746cadf6f32db5f550aedc690",
-        "guards": [],
+        "test_inventory_revision": "4e8bbe6f511524a5b078788572e55dde61ef415e",
+        "guards": [
+          {
+            "criterion": "C1",
+            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_reconcile_survives_a_corrupt_history_and_reports_the_id",
+            "wrong_change": "Tracker.reconcile returns without naming the damaged missing-state log ('unreadable history' absent), or aborts with JSONDecodeError instead of returning the problem list, or writes to the damaged history bytes.",
+            "evidence": "Case asserts 'unreadable history' plus the damaged id for a paired record and a missing-state record, and asserts history bytes unchanged. At base ab8c54ba the missing-state branch reports only 'missing state for <iid>' and never names the unreadable log, so the case fails at base."
+          },
+          {
+            "criterion": "C1",
+            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_damaged_log_is_never_adopted_or_extended_and_no_state_is_created",
+            "wrong_change": "The missing-state branch treats an unreadable log as an empty log: creates <iid>.state.json and writes an imported line over the damaged log.",
+            "evidence": "Case deletes the state half, writes '{not json' into the history log, asserts 'unreadable history' plus the id, asserts no state file is created and history bytes unchanged. Base reports only the missing state, so the case fails at base."
+          },
+          {
+            "criterion": "C1",
+            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_corrupt_history_at_a_duplicate_id_is_reported_and_not_adopted",
+            "wrong_change": "The duplicate-id branch adopts over an unreadable log or never names it; or the missing-state leg reports only the missing state and omits the unreadable-history report.",
+            "evidence": "Case adds a duplicate master and state over a corrupt log, asserts 'unreadable history' plus the id and no imported line; then a missing-state corrupt-log leg asserts the unreadable report and unchanged bytes. Base fails on the missing-state leg."
+          },
+          {
+            "criterion": "C5",
+            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_existing_reconcile_contracts_stay_green_after_the_history_guard",
+            "wrong_change": "The history guard changes reconcile()'s existing contract: returns non-string rows, stops adopting an empty-history pair, stops parking a duplicate, state-id mismatch or orphan state, or changes the master-hash mismatch wording.",
+            "evidence": "Case asserts list[str] plus unreadable-history reporting, adoption of a pair whose history was deleted ('imported'), parking of duplicate/id mismatch/orphan state, and the exact 'master hash mismatch for <iid>: <master> sha256 differs from the recorded master_sha256' string. Base fails on its first corrupt missing-state leg."
+          },
+          {
+            "criterion": "C6",
+            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_history_itself_keeps_raising_on_a_corrupt_log",
+            "wrong_change": "The try/except moves inside Tracker.history(), so a corrupt log returns [] (or None) instead of raising ValueError; planning and storage lose their failure mode.",
+            "evidence": "Case first requires reconcile() to survive and report the damaged id, then asserts self.tracker.history(id) raises ValueError, and bytes stay unchanged. Base fails on the reconcile report assertion."
+          },
+          {
+            "criterion": "C7",
+            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_the_touched_files_stay_lint_and_type_clean",
+            "wrong_change": "Candidate leaves a ruff diagnostic in src/ottoman/store.py or the guard module, or a mypy error under src/ottoman.",
+            "evidence": "After asserting the unreadable-history behavior, case runs `python -m ruff check src/ottoman/store.py tests/ottoman/test_reconcile_corrupt_history_master_present.py` and `python -m mypy src/ottoman` and requires exit 0. Base fails on the behavior assertion before the subprocesses."
+          },
+          {
+            "criterion": "C8",
+            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_the_protected_acceptance_file_keeps_its_reconcile_pins",
+            "wrong_change": "Existing reconcile pins in tests/ottoman/test_store.py are deleted or weakened to make a broken reconcile() pass.",
+            "evidence": "After asserting the unreadable-history behavior, case asserts tests/ottoman/test_store.py still contains `def test_reconcile_reports_a_foreign_master_edit(self):`, `def test_reconcile_never_resurrects_an_unrecorded_deletion(self):`, and `self.assertEqual(self.tracker.history(issue[\"id\"]), history_before)`. Base fails on the behavior assertion before the pin checks."
+          }
+        ],
         "implement_head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26",
         "guard_proof_carry": {
           "head": "21b48e185ecc747746cadf6f32db5f550aedc690",
@@ -3836,7 +3887,6 @@
           ],
           "passed": false
         },
-        "last_correction": "criterion C1 has no executed guard proof | criterion C5 has no executed guard proof | criterion C6 has no executed guard proof | criterion C7 has no executed guard proof | criterion C8 has no executed guard proof",
         "referee_questions": [
           "correction_limit | implement | correction limit 3 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it; c5 not-run: no shell command to run: check is empty or prose, a human must confirm it; c6 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
         ],
@@ -3848,12 +3898,6 @@
             "at": "2026-12-23T10:37:18Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Criterion bindings C1, C5, C6 are executable-kind but their `check` fields are prose sentences (e.g. C1: \"Run the reproduction test module: ...\"), so runner reports \"no shell command to run: check is empty or prose\" in executions C1/C5/C6 and verify-done fails. Implementation evidence is green: checks show ruff exit 0, mypy exit 0, full unit suite 2775/2775 passed; verification record scores all five criteria pass; diff touches only src/ottoman/store.py and tests/ottoman/test_reconcile_corrupt_history_master_present.py. No scope exception needed; fix is to make the criterion checks executable shell commands.",
-          "instruction": "Do not change the implementation diff; resume verification with the amended executable criteria (C1/C5/C6 as shell commands) so the runner executes them and reruns verify-done.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "21b48e185ecc747746cadf6f32db5f550aedc690",
           "records": {
@@ -3887,7 +3931,8 @@
           }
         },
         "guard_repair_seen": [
-          "d55f43145e42c3188802a71ef34ddf26eb5a84ecb48a2c23b249ba6022b91762"
+          "d55f43145e42c3188802a71ef34ddf26eb5a84ecb48a2c23b249ba6022b91762",
+          "2bb774bc430feac13faecc3c10654ffa5e4847b48b2eaea7ec02640f1b695b0a"
         ]
       },
       "remediation": {

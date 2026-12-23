@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-tkmhdwu56bclvz4a",
-  "rev": 4,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T04:46:24Z",
+  "updated": "2026-12-23T11:08:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +69,10 @@
       ],
       "last_step_run": "b75db41816c14520bcaa4e8c502dc4c6",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-bgrfygpl5niikui3": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:bridge and _completion\nObserved: Multiple same-shaped dicts and callbacks are passed by position, and every new per-run knob requires coordinated edits in bridge, do_POST and _completion.\nExpected: A CompletionContext/BridgeContext value object or keyword-only grouped options, with one place to add a run knob and no positional ambiguity.\nEvidence: Smell observations record bridge(ledger, run, route, model, gateway, cap, *, record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue) and _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue); do_POST forwards them positionally and tests/sofa/test_gateway_context.py calls _completion positionally.\nSuggested change: Introduce a context dataclass carrying ledger, run, route, gateway, deadline, tracker, memory, schema, validate and read_issue; pass it as one argument and require keyword-only options for the remaining per-call values.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a signature guard asserting bridge/_completion expose only a small positional prefix and all run-scoped knobs are keyword-only; run tests/sofa/test_gateway_context.py.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nbridge and _completion thread 15-16 positional parameters through three call layers. A new per-run knob must be added to all three signatures and a swapped dict/callable can silently change behavior.\nFinding key: completion-parameter-clump"
+      }
     }
   },
   "master_sha256": "8128fe6986a2874b5648a752471114aa17776e91738465b3c934ebaa3b19bf9d"

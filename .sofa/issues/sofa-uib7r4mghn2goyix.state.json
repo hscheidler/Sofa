@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-uib7r4mghn2goyix",
-  "rev": 11,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 14,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "97a8ee7ae8e5b79a7e346f59",
-    "expires": 1798027298.3718045
+    "token": "2f437a78464ffdd206d0e7e3",
+    "expires": 1798027527.7258554
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect",
     "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-23T11:01:38Z",
+  "updated": "2026-12-23T11:06:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -73,11 +71,12 @@
       "evidence": "Inspected /source/tests/sofa/test_gateway_context.py:test_repeated_compaction_carries_earlier_rounds_forward (lines 278-311). First compaction asserts both req-0 and req-1 in blurb[0][\"content\"] (lines 294-295). After second compaction only self.assertIn(\"req-0\", blurb2[0][\"content\"]) and self.assertIn(\"req-2\", blurb2[0][\"content\"]) are asserted (lines 307-308); no assertion checks req-1 survives. Finding confirmed by code reading. No behavior change requested in production code, only strengthening a test guard, so class refactoring. The suggested check (add self.assertIn(\"req-1\", blurb2) and run the unittest) was not run because this step only has read-only source inspection; that run remains for implementation. Duplicate sources sofa-zsifkncszz3uzviq and gateway-compaction-missing-carry-assertion describe the same assertion gap.",
       "step_runs": [
         "927acb729e934357852b6701d4033c32",
-        "3ba2a0b88bf7426fa356b8f33d8de85f"
+        "3ba2a0b88bf7426fa356b8f33d8de85f",
+        "e24baa899c9b45e599d6c3c6f19ab1db"
       ],
-      "last_step_run": "b2d911b7265a49c2be5318de227124cb",
+      "last_step_run": "8a66e8bde57b41e7afbd13473106980e",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "tests/sofa/test_gateway_context.py:293-308: first blurb asserts req-0 and req-1; blurb2 asserts only req-0 and req-2. No req-1 assertion after second compaction. Finding confirms gap. Candidate sofa-be2m4wljfxzlndhq (harness factoring) and sofa-sfwjctutw4na4sku (window accounting) touch same module but different work. No candidate describes this assertion gap.",
@@ -221,9 +220,55 @@
           "scenario": "The test claims to verify earlier rounds are carried forward across repeated compaction, but after the second compaction it only asserts req-0 and req-2, not req-1, which was present in the first blurb. A regression that drops req-1 would pass."
         }
       },
-      "research_carry": "- `cd /source && sed -n '250,330p' tests/sofa/test_gateway_context.py && echo \"---\" && wc -l tests/sofa/test_gateway_context.py && grep -n \"def test_repeated_compaction\" -n tests/sofa/test_gateway_context.py` -> def test_protected_prompt_over_threshold_refuses_before_request(self): original, ledger, gateway, events, route = self.prepare(2, 100, [final_round()]) original[0][\"content\"] = \"x\" * 10000 with self.assertRaisesRegex(Refused, \"context threshold reached\"): self.start_step(original, ledger, gateway, events, route) self.assertEqual([], ledger.requests) self.assertEqual([], gateway.calls) def test_com\n- `cd /source && grep -rn \"def compact_research\" src/sofa/ && echo \"---\" && grep -rn \"compact_research\" src/sofa/*.py | head -20` -> src/sofa/gateway.py:356:def compact_research(messages, tool_requests, limit=400): --- src/sofa/gateway.py:356:def compact_research(messages, tool_requests, limit=400): src/sofa/gateway.py:611: messages = compact_research(messages, tool_requests)\n- `cd /source && PYTHONDONTWRITEBYTECODE=1 python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward 2>&1 | tail -20` -> . ---------------------------------------------------------------------- Ran 1 test in 0.000s OK\n- `cd /source && sed -n '340,420p' src/sofa/gateway.py` -> def _window_size(size_bytes, output): \"\"\"A request's window cost in tokens: its serialized size in tokens plus the reserved output. `context_tokens` is the model's window in tokens, so the comparison must be in tokens. Bounding the request by its byte size instead undercounts the window, which made a large work-item prompt fail `context threshold reached` on the first research round. The ledger pr\n- `cd /source && PYTHONDONTWRITEBYTECODE=1 python - <<'EOF'\nimport json\nfrom sofa.gateway import compact_research\nmessages = [{\"role\": \"user\", \"content\": \"grade this work item\"},\n            {\"role\": \"user\", \"content\": \"Before answering, inspect the relevant source\"}]\nfor cid in (\"c1\", \"c2\", \"c3\"):\n    messages.append({\"role\": \"assistant\", \"content\": \"\", \"tool_calls\": [\n        {\"id\": cid, \"type\": \"function\", \"function\": {\"name\": \"inspect_source\", \"arguments\": json.dumps({\"command\": \"echo \" + cid})}}]})\n    messages.append({\"role\": \"tool\", \"tool_call_id\": cid,\n                     \"content\": json.dumps({\"command\": \"echo \" + cid, \"exit_status\": 0, \"output\": cid})})\nmessages.append({\"role\": \"user\", \"content\": \"Time left in this step: 100 seconds. \"})\nrequests = {\"c1\": \"req-0\", \"c2\": \"req-1\", \"c3\": \"req-2\", \"c4\": \"req-3\"}\nfirst = compact_research(messages, requests)\nlater = [*first,\n         {\"role\": \"assistant\", \"content\": \"\", \"tool_calls\": [\n             {\"id\": \"c4\", \"type\": \"function\", \"function\": {\"name\": \"inspect_source\", \"arguments\": json.dumps({\"command\": \"echo c4\"})}}]},\n         {\"role\": \"tool\", \"tool_call_id\": \"c4\", \"content\": json.dumps({\"command\": \"echo c4\", \"exit_status\": 0, \"output\": \"c4\"})},\n         {\"role\": \"user\", \"content\": \"Time left in this step: 90 seconds. \"}]\nsecond = compact_research(later, requests)\nblurb2 = [m for m in second if m.get(\"role\") == \"user\" and m[\"content\"].startswith(\"Compacted earlier research:\")]\nprint(repr(blurb2[0][\"content\"]))\nprint(\"req-1 present:\", \"req-1\" in blurb2[0][\"content\"])\nEOF` -> \"Compacted earlier research:\\n- inspect_source command='echo c1' exit_status=0 request=req-0 excerpt='c1'\\n- inspect_source command='echo c2' exit_status=0 request=req-1 excerpt='c2'\\n- inspect_source command='echo c3' exit_status=0 request=req-2 excerpt='c3'\" req-1 present: True\n- `cd /source && sed -n '580,640p' src/sofa/gateway.py && echo \"--- tests referencing compact_research\" && grep -rn \"compact_research\" tests/ | head -20 && echo \"--- file line counts\" && wc -l src/sofa/gateway.py tests/sofa/test_gateway_context.py` -> tool_requests = {} longest_round = 0 while True: options = {} if source is not None or final_reserve: started = time.monotonic() remaining = deadline - started if remaining <= 0: raise Refused(\"model step reached its deadline before the next request\") research_seconds = remaining - final_reserve if final_reserve and research_seconds <= research_margin(longest_round): researching = False timing = f\n- `search_issues` -> \n- `cd /source && grep -n \"_tool_summary\" -A 12 src/sofa/gateway.py | head -30 && echo \"---\" && sed -n '1,30p' tests/sofa/test_gateway_context.py` -> 250:def _tool_summary(call, result, request, limit): 251- function = call.get(\"function\") if isinstance(call, dict) else None 252- name = function.get(\"name\", \"tool\") if isinstance(function, dict) else \"tool\" 253- arguments = function.get(\"arguments\") if isinstance(function, dict) else None 254- try: 255- parsed = json.loads(arguments) if isinstance(arguments, str) else {} 256- except ValueError: "
+      "research_carry": "- `cd /source && sed -n '250,330p' tests/sofa/test_gateway_context.py && echo \"---\" && wc -l tests/sofa/test_gateway_context.py && grep -n \"def test_repeated_compaction\" -n tests/sofa/test_gateway_context.py` -> def test_protected_prompt_over_threshold_refuses_before_request(self): original, ledger, gateway, events, route = self.prepare(2, 100, [final_round()]) original[0][\"content\"] = \"x\" * 10000 with self.assertRaisesRegex(Refused, \"context threshold reached\"): self.start_step(original, ledger, gateway, events, route) self.assertEqual([], ledger.requests) self.assertEqual([], gateway.calls) def test_com\n- `cd /source && grep -rn \"def compact_research\" src/sofa/ && echo \"---\" && grep -rn \"compact_research\" src/sofa/*.py | head -20` -> src/sofa/gateway.py:356:def compact_research(messages, tool_requests, limit=400): --- src/sofa/gateway.py:356:def compact_research(messages, tool_requests, limit=400): src/sofa/gateway.py:611: messages = compact_research(messages, tool_requests)\n- `cd /source && PYTHONDONTWRITEBYTECODE=1 python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward 2>&1 | tail -20` -> . ---------------------------------------------------------------------- Ran 1 test in 0.000s OK\n- `cd /source && sed -n '340,420p' src/sofa/gateway.py` -> def _window_size(size_bytes, output): \"\"\"A request's window cost in tokens: its serialized size in tokens plus the reserved output. `context_tokens` is the model's window in tokens, so the comparison must be in tokens. Bounding the request by its byte size instead undercounts the window, which made a large work-item prompt fail `context threshold reached` on the first research round. The ledger pr\n- `cd /source && PYTHONDONTWRITEBYTECODE=1 python - <<'EOF'\nimport json\nfrom sofa.gateway import compact_research\nmessages = [{\"role\": \"user\", \"content\": \"grade this work item\"},\n            {\"role\": \"user\", \"content\": \"Before answering, inspect the relevant source\"}]\nfor cid in (\"c1\", \"c2\", \"c3\"):\n    messages.append({\"role\": \"assistant\", \"content\": \"\", \"tool_calls\": [\n        {\"id\": cid, \"type\": \"function\", \"function\": {\"name\": \"inspect_source\", \"arguments\": json.dumps({\"command\": \"echo \" + cid})}}]})\n    messages.append({\"role\": \"tool\", \"tool_call_id\": cid,\n                     \"content\": json.dumps({\"command\": \"echo \" + cid, \"exit_status\": 0, \"output\": cid})})\nmessages.append({\"role\": \"user\", \"content\": \"Time left in this step: 100 seconds. \"})\nrequests = {\"c1\": \"req-0\", \"c2\": \"req-1\", \"c3\": \"req-2\", \"c4\": \"req-3\"}\nfirst = compact_research(messages, requests)\nlater = [*first,\n         {\"role\": \"assistant\", \"content\": \"\", \"tool_calls\": [\n             {\"id\": \"c4\", \"type\": \"function\", \"function\": {\"name\": \"inspect_source\", \"arguments\": json.dumps({\"command\": \"echo c4\"})}}]},\n         {\"role\": \"tool\", \"tool_call_id\": \"c4\", \"content\": json.dumps({\"command\": \"echo c4\", \"exit_status\": 0, \"output\": \"c4\"})},\n         {\"role\": \"user\", \"content\": \"Time left in this step: 90 seconds. \"}]\nsecond = compact_research(later, requests)\nblurb2 = [m for m in second if m.get(\"role\") == \"user\" and m[\"content\"].startswith(\"Compacted earlier research:\")]\nprint(repr(blurb2[0][\"content\"]))\nprint(\"req-1 present:\", \"req-1\" in blurb2[0][\"content\"])\nEOF` -> \"Compacted earlier research:\\n- inspect_source command='echo c1' exit_status=0 request=req-0 excerpt='c1'\\n- inspect_source command='echo c2' exit_status=0 request=req-1 excerpt='c2'\\n- inspect_source command='echo c3' exit_status=0 request=req-2 excerpt='c3'\" req-1 present: True\n- `cd /source && sed -n '580,640p' src/sofa/gateway.py && echo \"--- tests referencing compact_research\" && grep -rn \"compact_research\" tests/ | head -20 && echo \"--- file line counts\" && wc -l src/sofa/gateway.py tests/sofa/test_gateway_context.py` -> tool_requests = {} longest_round = 0 while True: options = {} if source is not None or final_reserve: started = time.monotonic() remaining = deadline - started if remaining <= 0: raise Refused(\"model step reached its deadline before the next request\") research_seconds = remaining - final_reserve if final_reserve and research_seconds <= research_margin(longest_round): researching = False timing = f\n- `search_issues` -> \n- `cd /source && grep -n \"_tool_summary\" -A 12 src/sofa/gateway.py | head -30 && echo \"---\" && sed -n '1,30p' tests/sofa/test_gateway_context.py` -> 250:def _tool_summary(call, result, request, limit): 251- function = call.get(\"function\") if isinstance(call, dict) else None 252- name = function.get(\"name\", \"tool\") if isinstance(function, dict) else \"tool\" 253- arguments = function.get(\"arguments\") if isinstance(function, dict) else None 254- try: 255- parsed = json.loads(arguments) if isinstance(arguments, str) else {} 256- except ValueError: ",
+      "assessment": {
+        "basis": "tests/sofa/test_gateway_context.py:278-311 test_repeated_compaction_carries_earlier_rounds_forward: first blurb asserts req-0 (line 294) and req-1 (line 295); blurb2 asserts only req-0 (line 307) and req-2 (line 308); no req-1 assertion after second compaction. Confirmed by reading source. Ran `PYTHONDONTWRITEBYTECODE=1 python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward`: Ran 1 test, OK. Scratch script calling src/sofa/gateway.py compact_research twice printed second blurb containing req-1 ('req-1 present: True'), so production behavior currently carries req-1 and only the guard is missing. Duplicate sources sofa-zsifkncszz3uzviq and gateway-compaction-missing-carry-assertion describe same gap (metadata.sofa.duplicate_sources, dedupe evidence). Work class refactoring confirmed: no production code change requested. Severity minor via indirect_criteria 'recurring extra work confined to one component with a known workaround' and criterion 'dead test coverage'. Priority low via priority scale 'optional local cleanup' / boundary 'localized optional improvements with little cost of delay', over refactoring default normal because no production change and single assertion. Measurement threshold: heatmap component score 30.4 (provisional, coverage 1.0) from daily quality review; not a numeric threshold this item fired; finding is from component-level daily review.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the added assertIn line(s) in tests/sofa/test_gateway_context.py. No production code, no data, no consumers affected. Verified: test passes before change with same result.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect maintenance value only: one missing assertion in a test guard. No production result, no customer-facing behavior. Component carries gateway context tests; compact_research tested in 4 places in tests/sofa/test_gateway_context.py and called once at src/sofa/gateway.py:611. Fix value: future regressions dropping carried-forward request ids caught by unit test instead of later. Confusion cost: a reader believes carry-forward is fully guarded when it is not. Spread: low, one local test. Fix risk: low, one assertion line in one test."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Assert all earlier request ids, including req-1, remain in blurb2.\",\"location\":\"tests/sofa/test_gateway_context.py:test_repeated_compaction_carries_earlier_rounds_forward\",\"observed\":\"The stated carry-forward invariant is not fully checked.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The test claims to verify earlier rounds are carried forward across repeated compaction, but after the second compaction it only asserts req-0 and req-2, not req-1, which was present in the first blurb. A regression that drops req-1 would pass.\",\"sensor\":\"Add self.assertIn(\\\"req-1\\\", blurb2) and run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add self.assertIn(\"req-1\", blurb2) and run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward.",
+          "expected": "Assert all earlier request ids, including req-1, remain in blurb2. (observed: The stated carry-forward invariant is not fully checked.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Assert req-1 survives the second compaction in the repeated-compaction guard",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_context.py:test_repeated_compaction_carries_earlier_rounds_forward\nObserved: The stated carry-forward invariant is not fully checked.\nExpected: Assert all earlier request ids, including req-1, remain in blurb2.\nEvidence: First compaction asserts req-0 and req-1 in the blurb; second compaction asserts only req-0 and req-2 in blurb2. No assertion verifies req-1 survives the second compaction.\nSuggested change: Pin req-1 in the second compaction assertions.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add self.assertIn(\"req-1\", blurb2) and run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward.\nAffected paths: tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe test claims to verify earlier rounds are carried forward across repeated compaction, but after the second compaction it only asserts req-0 and req-2, not req-1, which was present in the first blurb. A regression that drops req-1 would pass.\nFinding key: compaction-carryforward-assertion\n\nPinned intake evidence: {\"expected\":\"Assert all earlier request ids, including req-1, remain in blurb2.\",\"location\":\"tests/sofa/test_gateway_context.py:test_repeated_compaction_carries_earlier_rounds_forward\",\"observed\":\"The stated carry-forward invariant is not fully checked.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The test claims to verify earlier rounds are carried forward across repeated compaction, but after the second compaction it only asserts req-0 and req-2, not req-1, which was present in the first blurb. A regression that drops req-1 would pass.\",\"sensor\":\"Add self.assertIn(\\\"req-1\\\", blurb2) and run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/test_gateway_context.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-207adc7332cfc8995eef1506b76bcd1b"
+      ]
     }
   },
   "master_sha256": "41e97dfd772aaa736893df5ef2842dc04f18c50154db14d3d6b78489709cf48d",
-  "notes": "Planning paused: ValueError: missing text: basis; deferred 1; no retry charged"
+  "notes": "Planning paused: ValueError: missing text: basis; deferred 1; no retry charged\nSofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

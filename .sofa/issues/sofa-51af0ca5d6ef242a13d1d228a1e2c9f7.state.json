@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
-  "rev": 139,
+  "rev": 141,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "379ad2f3e43f3af925302f19",
-    "expires": 1798026199.4965696
+    "token": "bf3bb1e08710b1a60eb2f83c",
+    "expires": 1798028260.2013845
   },
   "priority": 0,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
     "sofa:deferred:implement.protect-tests:3",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-23T10:44:21Z",
+  "updated": "2026-12-23T11:19:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -102,7 +102,7 @@
         "tests/sofa/test_project_usage_metavar.py, tests/sofa/test_project_help_listing_guard.py (read-only)",
         "src/sofa/project.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "caf8265cd252462cbc3053b90cd73bfd",
       "approval_required": true,
       "decision": {
@@ -2850,7 +2850,43 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "d1efdb821f18af83514d1846365432b35c35a3f3",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "C1",
+            "path": "tests/sofa/test_list_table.py",
+            "case": "tests.sofa.test_list_table.ListTableTests.test_subprocess_table_path_matches_real_build_queue",
+            "wrong_change": "List dispatch does not resolve the configured workflow and print tasklist.build_queue(Store(repo), steps, count) in controller claim order, so the subprocess `python -m sofa.project list <repo>` table rows or row count diverge from the controller.ready union across configured steps.",
+            "evidence": "Case runs the real CLI `python -m sofa.project list <repo>` with only the unresolvable controller.workflow stubbed, asserts exit 0, no Traceback, stdout equals tasklist.render_table(build_queue(Store(repo), STEPS, 0)), row id set equals union of controller.ready over STEPS, equal row count, and .sofa/issues bytes unchanged. Supplied runner checks at head: unit-tests 2537/2537 exit 0; referee directive records C1 guard_proof=pass and verify-done verdict pass. At protection base the list branch prints bare stems, so the expected-table stdout assertion fails. Proof method: runner differential proof at head vs reverted implementation; not executed in this turn."
+          },
+          {
+            "criterion": "C2",
+            "path": "tests/sofa/test_list_table.py",
+            "case": "tests.sofa.test_list_table.ListTableTests.test_table_row_carries_the_six_requested_columns",
+            "wrong_change": "Rendered table omits, reorders or misaligns one of the six requested columns, so a row is not `<taskid> <title> <priority> <type> <next step> <dependents>` under the exact header `taskid  title  priority  type  next step  dependents` and dashes line, with fixed-width row equal to header length.",
+            "evidence": "Case asserts exit 0, header line, dashes line, exactly one data row, re.split of the row equals ['s-t1','Wire','1','task','implement','0'] in order, and row length equals len(HEADER); companion case test_list_renders_the_claimable_table_for_a_resolved_workflow carries the same header/row-order assertion and checks build_queue receives the Store and resolved STEPS. Supplied runner checks at head: unit-tests 2537/2537 exit 0; referee directive records C2 guard_proof=pass and verdict pass. At base no table header is printed, so the assertion fails. Proof method: runner differential proof; not executed in this turn."
+          },
+          {
+            "criterion": "C8",
+            "path": "tests/sofa/test_list_table.py",
+            "case": "tests.sofa.test_list_table.ListTableTests.test_table_path_reads_the_store_without_writing",
+            "wrong_change": "The table path writes to the project store (update/claim/tracker write) instead of being read-only, or does not render the claimable table; a bug in Store(repo) read handling or an accidental write on the first list invocation changes .sofa/issues.",
+            "evidence": "Case snapshots every file under .sofa/issues before running project.main with argv `sofa list <repo>` and real tasklist.build_queue, then asserts exit 0, HEADER in stdout, and byte-for-byte identical snapshot after. Companion static pin test_list_path_source_has_no_update_or_claim asserts the list branch plus tasklist.py source contains no `.update(` or `.claim(` (note: that scan alone also passes at base, so the byte-snapshot case is the differential sensor). Supplied runner checks at head: unit-tests 2537/2537 exit 0; referee directive records C8 guard_proof=pass and verdict pass. At base HEADER is absent, so the case fails. Proof method: runner differential proof; not executed in this turn."
+          },
+          {
+            "criterion": "C9",
+            "path": "tests/sofa/test_list_table.py",
+            "case": "tests.sofa.test_list_table.ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note",
+            "wrong_change": "When no workflow resolves (no .sofa/project.json or no selectable workflow), `sofa list` does not exit 0 listing bare issue ids read-only with stderr note `no workflow configured; listing issue ids`; instead it errors, prints an empty/table header, omits the note, or mutates the store.",
+            "evidence": "Case seeds a real Store with no project.json, snapshots .sofa/issues bytes, runs subprocess `python -m sofa.project list <repo>`, asserts exit 0, unchanged bytes, stderr contains NOTE, stdout contains the generated task id, and stdout does not contain HEADER. Supplied runner checks at head: unit-tests 2537/2537 exit 0; referee directive records C9 guard_proof=pass and verdict pass. At base no stderr note is printed, so the NOTE assertion fails. Proof method: runner differential proof; not executed in this turn."
+          },
+          {
+            "criterion": "C10",
+            "path": "tests/sofa/test_list_table.py",
+            "case": "tests.sofa.test_list_table.ListTableTests.test_protected_list_command_contract_survives_the_dispatch",
+            "wrong_change": "The new list dispatch breaks the previously protected list-command contract for `sofa list <repo>` and `sofa list` in the repo cwd: nonzero exit, missing task id on stdout, a Traceback, or missing fallback stderr note; regression relative to tests/sofa/test_project_list_command.py.",
+            "evidence": "Case runs both protected invocations in a temp repo, asserts exit 0, task id in stdout, 'Traceback' not in stderr, and NOTE in stderr for both explicit and defaulted root. Existing protected cases tests.sofa.test_project_list_command.ListCommandTests.test_list_runs_with_an_explicit_project and test_list_defaults_the_project_to_the_current_directory remain in the suite and unchanged. Supplied runner checks at head: unit-tests 2537/2537 exit 0; referee directive records C10 guard_proof=pass and verdict pass. At base the stderr note is absent, so the case fails. Proof method: runner differential proof; not executed in this turn."
+          }
+        ],
         "corrections": 3,
         "scope_expansions": [
           {
@@ -3690,7 +3726,6 @@
             "at": "2026-12-23T10:42:05Z"
           }
         ],
-        "last_correction": "criterion C1 has no executed guard proof | criterion C2 has no executed guard proof | criterion C8 has no executed guard proof | criterion C9 has no executed guard proof | criterion C10 has no executed guard proof",
         "criteria_amendments": [
           {
             "round": 3,
@@ -3699,12 +3734,6 @@
             "at": "2026-12-23T10:42:05Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Criterion binding unexecutable, not a code defect. All five criteria have kind=executable but prose in check ('Subprocess ...', 'New test ...'), so runner records not-run: 'no shell command to run: check is empty or prose'. At head d1efdb821f18af83514d1846365432b35c35a3f3 checks pass (ruff exit 0, mypy exit 0, unit-tests 2537/2537), all five guard_proofs are proof=pass, and verification verdicts C1/C2/C8/C9/C10 are pass. The guard cases exist in tests/sofa/test_list_table.py.",
-          "instruction": "Do not change source or tests; rerun verify-done against the amended criteria whose check fields execute the existing guard test cases as shell commands.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "d1efdb821f18af83514d1846365432b35c35a3f3",
           "records": {
