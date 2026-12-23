@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-hd3x7mtnmd534smt",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "45528d74fb99e941cb03200b",
+    "expires": 1798051237.9628236
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T17:18:34Z",
+  "updated": "2026-12-23T17:44:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "766a113674ed3085a353b7e53ec85dd79ff47e07d7291e2ad4546dd836d12bfa"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-p3bmukc7vn2njv3d": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component quality \u00b7 component level\nLocation: tests/sofa/test_absent_block_quality_scans_guard.py:AbsentEntryQualityScansGuard\nObserved: A config rewrite that names scans/steps in unrelated clauses and places `unbound`/`unimplemented` elsewhere still passes even if the scan/step classifications are wrong.\nExpected: Each quality scan name is asserted in an unbound clause and each quality step name is asserted in an unimplemented clause, with per-name association rather than module-wide token presence.\nEvidence: `test_absent_entry_names_quality_scans_declared_but_unbound` loops over `QUALITY_SCANS + HISTORICAL` and only calls `assertIn(name, text)` followed by one `assertIn(\"unbound\", text)`. `test_absent_entry_names_the_unimplemented_quality_steps` similarly checks each name is present and then one `assertIn(\"unimplemented\", text)` anywhere in the joined text.\nSuggested change: Parse absent lines/clauses or assert per-name clause membership (for example, each scan name appears on a line containing `unbound` and each step name on a line containing `unimplemented`) instead of checking tokens anywhere in the joined text.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Edit config/process/process.sofa.yaml to move one quality scan or step name to an incorrect clause and verify the guard fails; run `python -m unittest tests.sofa.test_absent_block_quality_scans_guard`.\nAffected paths: tests/sofa/test_absent_block_quality_scans_guard.py, config/process/process.sofa.yaml\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe guard for the absent entry only checks that each quality scan/step name appears somewhere in the joined absent text and that the tokens `unbound` and `unimplemented` appear somewhere. It does not verify that each scan is in an `unbound` clause or each step is in an `unimplemented` clause, so an unrelated rewrite can satisfy the guard while changing the meaning of the absent block.\nFinding key: absent-guard-placement"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in the checkout at revision f80fa52: `tests/sofa/test_absent_block_quality_scans_guard.py` (`AbsentEntryQualityScansGuard.test_absent_entry_names_quality_scans_declared_but_unbound`) loops `for name in QUALITY_SCANS + HISTORICAL: self.assertIn(name, text)` and then calls `self.assertIn(\"unbound\", text)` once; `test_absent_entry_names_the_unimplemented_quality_steps` does the same for `QUALITY_STEPS` with one `self.assertIn(\"unimplemented\", text)`. `absent_text()` in the same file joins `profile[\"absent\"]` from `config/process/process.sofa.yaml` with newlines, so the assertions are global token presence, not clause binding. I ran `PYTHONPATH=src python -m unittest tests.sofa.test_absent_block_quality_scans_guard -v`: all 3 tests pass. I then ran an in-memory mutation of the loaded `absent` list where all required names appear in one sentence and `unbound`/`unimplemented` appear only in an unrelated sentence (\"unrelated thing is unbound and unimplemented.\"); both assertion sets still evaluate True (`scans test passes on mutated: True`, `steps test passes on mutated: True`). The current config makes this worse: the only occurrences of `unbound` and `unimplemented` in the joined absent text are in the negated clause at config/process/process.sofa.yaml under `absent:`: \"so they are not unimplemented and the processes are not declared-but-unbound.\" The guard is green while the config states the opposite of its module docstring's claim that the quality steps are named as unimplemented and the scans as declared-but-unbound. The item's observed behavior (guard does not establish per-name unbound/unimplemented clauses) is therefore reproduced: expected behavior is a failing guard on a misplaced or negated claim, observed behavior is a passing guard. Work class is defect rather than the item's `refactoring` label because the guard's observable behavior (pass/fail under wrong rewrites) violates its stated contract; internal naming/structure is unchanged. No human scope question is needed for the classification; the guard's intended contract is documented in its own module docstring and the item's expected field.",
+      "step_runs": [
+        "1ae03908d8e447a7b12bf2b1132b9219"
+      ],
+      "last_step_run": "d69dd3f65fa7447e9fcbe55565553ab6",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "6a3cbc22319c9c3078918520faf842293bf5ab37e72b6ee8cf666541fc894648"

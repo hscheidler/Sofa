@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-yxssa57nt7axqomw",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3bc04aa2e125f7e3feda1c8a",
+    "expires": 1798051328.5956066
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T17:16:12Z",
+  "updated": "2026-12-23T17:44:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-hgu4islmdy6ubwlm": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component quality \u00b7 component level\nLocation: tests/sofa/test_quality_schedule.py:test_planning_order_still_equals_the_served_reversal\nObserved: Expected planning order is recomputed from the served profile with branch conditions, rather than pinned to an independent expected sequence; profile graph or mechanism changes can be absorbed into the expected value.\nExpected: The test compares the served order against a fixed, independently specified expected order or fixture so changes to process graphs or scheduling declarations fail visibly.\nEvidence: `emitted` is constructed from `by_name[process_name][\"graph\"]` using the same `profile`, with conditionals such as `if process_name == \"internal-defect\" and step == \"reproduce\": continue` and `if process_name == \"self-improvement\" and profile[\"steps\"][step].get(\"mechanism\") != \"compute\": continue`, then compared with `profile[\"scheduling\"][\"planning_order\"]`.\nSuggested change: Replace conditional generation from the loaded profile with a literal tuple of expected `process.step` entries in the desired served order and compare directly.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Mutate a process graph or `scheduling.planning_order` in config/process/process.sofa.yaml and confirm the test fails; run `python -m unittest tests.sofa.test_quality_schedule`.\nAffected paths: tests/sofa/test_quality_schedule.py, config/process/process.sofa.yaml\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe planning-order test builds its expected sequence by walking the same loaded profile with the same conditional exclusions used by the served schedule. A change to process graphs, mechanisms, or scheduling can adapt the expected value and keep the test passing instead of exposing the change.\nFinding key: schedule-test-circular-expectation"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at the item's revision. tests/sofa/test_quality_schedule.py:57-74 (QualityScheduleTests.test_planning_order_still_equals_the_served_reversal) builds `emitted` by iterating `by_name[process_name][\"graph\"]` from the loaded profile and applying profile-derived conditionals `if process_name == \"internal-defect\" and step == \"reproduce\"` and `if process_name == \"self-improvement\" and profile[\"steps\"][step].get(\"mechanism\") != \"compute\"`, then asserts `profile[\"scheduling\"][\"planning_order\"] == list(reversed(emitted))`. The expected value therefore moves with the same profile data under test: a changed graph, mechanism, or exclusion rule is absorbed into the expectation and the test still passes. The expected contract is observable: config/process/process.sofa.yaml:495-496 declares `planning_order` as the exact reverse of emitted order, and src/sofa/project_planner.py `ordered()` / `planning_order` at line 235-239 serves that declared list directly. A non-circular oracle already exists in tests/sofa/test_profile.py:60-75 (test_planning_order_equals_the_served_step_reversal), whose docstring explicitly states the frozen-literal oracle and that 'Deriving the oracle from the same profile graphs was rejected: it compares the profile to a copy of itself and detects nothing, which is the defect this case is written against'; but nothing ties that literal to the quality-schedule test, and test_quality_schedule's test still compares the profile to itself. Assessed as real, actionable test-quality work within existing tests: it is a quality fix to test evidence (refactoring, no served behavior change), clearly scoped to tests/sofa/test_quality_schedule.py. Suggested direction is supported: replace profile-derived conditionals with a literal expected order (or a pinned independent fixture profile) and add separate assertions for the internal-defect.reproduce and non-compute self-improvement exclusions. Not run: `python -m unittest tests.sofa.test_quality_schedule` was not executed in this step, so current green status is unverified. Duplicate judgment against sofa-hgu4islmdy6ubwlm (metadata.duplicate_sources, same finding key family) is left to the deduplication step.",
+      "step_runs": [
+        "a7dc932834914faf9f0ca9552a5cb948"
+      ],
+      "last_step_run": "1b7a3c880c094fcc9cbad648c8ee6634",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "e3d88f63ae09b15e5a979a027726caa9d0d684bf0b740bb93e4b9cf0053860ac"

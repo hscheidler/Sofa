@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-qxczhli3oii6hjzl",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e787820ec62d25331320b04a",
+    "expires": 1798051079.9203796
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:47:56Z",
+  "updated": "2026-12-23T17:39:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,19 @@
         "command": "Run `python -m unittest tests.sofa.test_quality`; verify a mutation that changes daily selection from beta to alpha still fails when the completion status is not completed.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The daily-review test only checks that the lowest-quality component was selected inside an `if done[\"status\"] == \"completed\"` branch. If the review returns another status, the routing assertion is skipped and the test can pass even if the wrong component was served. Split completion-status checking from routing checking so the selected component is always asserted."
-      }
+      },
+      "duplicate_sources": {
+        "sofa-ea4mnwjvdecsxz3a": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component quality \u00b7 component level\nLocation: tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first\nObserved: The test's key distribution property is conditional on the behavior it is supposed to guarantee; incomplete status bypasses it.\nExpected: The test asserts the expected completion status explicitly, then asserts distribution unconditionally; or intentionally tests an incomplete branch with an explicit failure/expected exception.\nEvidence: Smell observation: final distribution check is inside `if done['status'] == 'completed': self.assertEqual(done['task']['component'], 'beta')`; no fail assertion in the non-completed branch.\nSuggested change: Assert `done['status'] == 'completed'` before the task checks (or split a separate incomplete-status test), then assert `done['task']['component'] == 'beta'` unconditionally.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_quality.QualitySchedulingTests.test_daily_review_distributes_lowest_quality_component_first; mutate status to incomplete and confirm the test now fails at the status assertion.\nAffected paths: tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ntest_daily_review_distributes_lowest_quality_component_first wraps the final distribution assertion in `if done['status'] == 'completed': self.assertEqual(done['task']['component'], 'beta')`. When status is not completed the beta assertion is skipped and the test can still pass, so a regression that leaves daily review incomplete would not fail the test intended to verify lowest-quality-first distribution.\nFinding key: daily-review-conditional-assertion",
+        "sofa-4e6kjgdeifgnbfm2": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component quality \u00b7 component level\nLocation: tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first\nObserved: A non-completed daily review avoids the component-selection assertion entirely and the test passes.\nExpected: The test asserts that the daily review completed, then asserts that the selected component is the expected lowest-quality component.\nEvidence: The final distribution check is inside `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")`; when status is anything else the beta assertion is not executed.\nSuggested change: Replace the conditional with an unconditional `assertEqual(done[\"status\"], \"completed\")` followed by the component assertion, or explicitly assert the failure state in a separate branch.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Change the fixture or result to a non-completed status and verify the test fails; run the test in tests/sofa/test_quality.py.\nAffected paths: tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe test that verifies the daily review picks the lowest-quality component only checks the chosen component when `done[\"status\"] == \"completed\"`. If the review does not complete, the selection assertion is skipped and the test can still pass, so a regression in completion or distribution behavior goes undetected.\nFinding key: daily-review-conditional-assertion"
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed at tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first (lines 353-356): `done = quality.run_daily_review(...)` followed by `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")`. Non-completed status skips beta assertion; later assertions only check `state[\"daily\"][\"completed\"]` alpha keys, so test can pass without routing assertion. Earlier checks at lines 345-348 assert alpha selection, perspective, level and store count unconditionally. Item proposes strengthening existing test assertion only; production code src/sofa/quality.py:run_daily_review is unchanged. This matches project vocabulary for refactoring: internal test-quality change without changing runtime behavior. Test was not run in this step (read-only inspection used).",
+      "step_runs": [
+        "53a23f81b65947c0a50fa3e96e34f4e4"
+      ],
+      "last_step_run": "1621994fd55d4645aa002ac0d611cc8c",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "5db375f7110c537c5057d8efdfc77998eefddd0bfe14401e6b693862619e43e1"

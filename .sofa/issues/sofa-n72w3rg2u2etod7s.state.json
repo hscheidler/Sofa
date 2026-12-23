@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-n72w3rg2u2etod7s",
-  "rev": 5,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "faff6b4963767b00bb1eb7a7",
-    "expires": 1798050787.1507444
-  },
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T17:33:07Z",
-  "closed": null,
+  "updated": "2026-12-23T17:34:35Z",
+  "closed": {
+    "at": "2026-12-23T17:34:35Z",
+    "reason": "Duplicate of sofa-7mtbdda5ofwoqduh: src/sofa/quality_scan.py:main hand-parses argv; module-level `sys.path.insert` at src/sofa/quality_scan.py:17. Candidate sofa-7mtbdda5ofwoqduh (open, same file/location) expects a single declarative parser with mutually exclusive --scan/--review {project,daily}, one usage message, explicit unknown-arg handling, and isolating sys.path bootstrap. Same root problem, same component, one argparse+entrypoint fix resolves both. Other candidates are narrower/adjacent: sofa-wf7lw2p2ddzestav (argparse contract, lacks sys.path), sofa-dewsgnmmdwj2hiab (sys.path only), sofa-wnvza3pggxfygwyw (docs/contract), sofa-zdmblnrs4doyhls5 (tests), sofa-f4gfi6el7zlwhnkv (parser plus exit-code mapping)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -68,12 +65,35 @@
       "disposition": "assessed",
       "evidence": "Verified at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 in /source.\n\nsrc/sofa/quality_scan.py (56 lines): module-level `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` sits between `from pathlib import Path` and `from sofa.quality import (...)`; comment says it is for `python -I` mode. `main()` hand-parses: `if \"--scan\" in argv:` precedes `if \"--review\" in argv:`; `index = argv.index(\"--review\"); mode = argv[index + 1] if index + 1 < len(argv) else \"\"`; usage string `usage: quality_scan.py --scan | --review project|daily` repeated in both the invalid-mode and no-command branches.\n\nRan the CLI logic in-process (python, sys.path.insert(0, 'src'), mocked scan_project/run_project_review/run_daily_review, SOFA_PROJECT_ROOT=/tmp):\n- `import sofa.quality_scan` set `sys.path[0]` to `/source/src` (import-time global mutation confirmed).\n- `main(['--review','project','--scan'])` returned 0 with scan calls=1, proj calls=0 (mode precedence depends on order; `--scan` wins).\n- `main(['--scan','--bogus'])` returned 0 with scan calls incremented (unknown flag silently ignored).\n- `main(['--review'])` returned 2 and printed usage (missing mode is rejected, but only via the manual branch).\n\nCallers: src/sofa/project_planner.py `quality_scan_command()` = `[sys.executable, \"-I\", str(Path(__file__).with_name(\"quality_scan.py\")), \"--scan\"]` and `quality_review_command(mode)` = `[sys.executable, \"-I\", ..., \"--review\", mode]`; `tests/sofa/test_quality.py::test_quality_process_is_emitted_as_compute_worker_outside_planning_order` asserts the emitted command ends in `quality_scan.py --scan`. No existing test imports `sofa.quality_scan` or exercises `main()` argv parsing (grep over *.py found only project_planner/controller string references).\n\nThe requested change (argparse with a required mutually exclusive `--scan`/`--review` group, rejecting unknown args; confining or removing sys.path mutation) is internal structure/quality work: the intended valid invocations and outputs (`quality_scan.py --scan`, `quality_scan.py --review project|daily`, exit codes 0/1/2) stay the same, while malformed invocations are rejected instead of silently accepted. No product-scope decision is needed. Caveat recorded for implementation: because callers use `python -I`, the `from sofa.quality import ...` needs src on sys.path before import; simply moving the insert under `if __name__ == '__main__':` (as the finding suggests) would break the `-I` launch, so the real fix must preserve importability under `-I` (e.g. launcher/package setup) rather than blindly relocating it.",
       "step_runs": [
-        "e68bc6a552574da3beec3d038dde821e"
+        "e68bc6a552574da3beec3d038dde821e",
+        "b26c0515298240f0b2996716dc05995f"
       ],
-      "last_step_run": "d7bdb228b2944edb8d363e2f470ae402",
+      "last_step_run": "f0ef06446a6a4f0ab28a3385e79e3379",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/sofa/quality_scan.py:main hand-parses argv; module-level `sys.path.insert` at src/sofa/quality_scan.py:17. Candidate sofa-7mtbdda5ofwoqduh (open, same file/location) expects a single declarative parser with mutually exclusive --scan/--review {project,daily}, one usage message, explicit unknown-arg handling, and isolating sys.path bootstrap. Same root problem, same component, one argparse+entrypoint fix resolves both. Other candidates are narrower/adjacent: sofa-wf7lw2p2ddzestav (argparse contract, lacks sys.path), sofa-dewsgnmmdwj2hiab (sys.path only), sofa-wnvza3pggxfygwyw (docs/contract), sofa-zdmblnrs4doyhls5 (tests), sofa-f4gfi6el7zlwhnkv (parser plus exit-code mapping).",
+        "compared": [
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-7mtbdda5ofwoqduh",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-dewsgnmmdwj2hiab",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-f4gfi6el7zlwhnkv",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-obyog44ymxppydsg",
+          "sofa-pildrkfnv3llhamx",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-wf7lw2p2ddzestav",
+          "sofa-wnvza3pggxfygwyw",
+          "sofa-zdmblnrs4doyhls5"
+        ]
+      },
+      "duplicate_of": "sofa-7mtbdda5ofwoqduh"
     }
   },
-  "master_sha256": "41412bd94a14b4dae827b8fb3d3c1389e2bf7e78f4ca02e2db212f9aeeb042ae"
+  "master_sha256": "09b39ce9a09624a40be188641a23e77c15813d64c67ab9656f8c1473338d9514"
 }

@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-v7yj3eddzo6w4ioh",
-  "rev": 4,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 7,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9cb4a70f7a8d959888064d8c",
+    "expires": 1798051313.499795
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-23T16:09:49Z",
+  "updated": "2026-12-23T17:41:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,11 +69,51 @@
       "disposition": "assessed",
       "evidence": "Verified in src/sofa/quality.py at revision f80fa52c. `_read_text(repo, path, *, limit=None)` (line ~301) does `raw = full.read_bytes()` unconditionally; even with a limit it reads the whole file before slicing `text[:limit] + \"\\n... [truncated]\"`. Grep of `_read_text` calls in src/sofa/quality.py shows only lines 869, 1000, 1057, 1146, 1718; none pass `limit`. `_chunk_files` (line ~863) calls `_read_text(repo, path)` without limit, then re-implements truncation: `if len(text) > max_chars: entry[\"text\"] = text[:max_chars] + \"\\n... [truncated]\"`. `_scan_slices` re-reads each path for coverage `lines_total` (line ~1000) and again for `lines_inspected` (line ~1057), both via `_read_text(...) or \"\"` + `_line_count`. `_score_snapshot` (line ~1134) re-reads all `files` for `size_lines` with `_line_count(_read_text(repo, path) or \"\")` (line ~1146). `MAX_SLICE_CHARS = 60000` and `MAX_PROMPT_FILES = 2000` bound prompt payload only; per-file read is unbounded. tests/sofa/test_quality.py `QualityScanTests` (line 116) covers scoring/progress/failures but has no oversized-file or read-counting test. This is internal resource/I/O structure without behavior change: refactoring. Scope is clear; no operator intent question; the check/sensor is specified and implementable.",
       "step_runs": [
-        "5dbd5d8f905d4859be482658c13fa95b"
+        "5dbd5d8f905d4859be482658c13fa95b",
+        "4169163a74a64da9af95b1d9e5c5f0fa"
       ],
-      "last_step_run": "51161428ee03413ca0d4760fe8bf2527",
+      "last_step_run": "092370764ac24f5e856e19cbb58ee8f8",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item asks two things in src/sofa/quality.py: (a) bound per-file read in _read_text during read, (b) build one shared inventory reused by _chunk_files, _scan_slices coverage lines, _score_snapshot size_lines. Verified at HEAD: _read_text does `raw = full.read_bytes()` then slices text[:limit]; callers at lines 869 (_chunk_files), 1000 and 1057 (_scan_slices), 1146 (_score_snapshot) pass no limit. scan_project calls _chunk_files, _scan_slices, _score_snapshot sequentially with no shared inventory argument. Candidate sofa-4yifwlnieyjpqoj2 (open) covers only the re-read/inventory half; its expected is inventory reuse, no read-bound requirement; one fix (inventory) does not resolve the bounded-read half and a bounded _read_text alone does not satisfy it, so the closest candidate is not the same work. sofa-g5zp56vv3fuvhpni and sofa-vm4ds4rtfnopgnwv cover bounded reads but also add JSON/stat/enumeration caps not in this item; they do not ask for inventory reuse. sofa-nmix7bzxpkzzfb4y proposes deleting limit= rather than enforcing it. Different components (promote.refusal_body, delivery.source_bodies) rejected.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-hhmfun4annbutnst",
+          "sofa-nar4kawcwipppmue",
+          "sofa-nmix7bzxpkzzfb4y",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-obyog44ymxppydsg",
+          "sofa-poi4qgpjzbpvbfoz",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-vm4ds4rtfnopgnwv",
+          "sofa-w3fgkhww3vocl32f",
+          "sofa-xugtqqxffznnb2ya",
+          "sofa-yvqmyl24sovhoeb6"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:_read_text/_chunk_files/_scan_slices/_score_snapshot",
+          "sensor": "Add a QualityScanTests case with a file larger than MAX_SLICE_CHARS and a counting file-reader/mock; assert _read_text receives a limit and each scannable file is opened once per scan.",
+          "expected": "Per-file reads are bounded during reading, and a shared file inventory is built once and reused by chunking, coverage accounting and scoring.",
+          "observed": "Large files are loaded before truncation, and each scannable file is opened/re-read multiple times during one scan.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "_read_text has a limit parameter and truncation marker, but _chunk_files calls it without a limit and re-implements truncation after the full file text is already read. Coverage accounting and scoring later re-read the same files again. MAX_SLICE_CHARS/MAX_PROMPT_FILES bound the prompt payload but not per-file read memory or total I/O. Enforce the limit during read and carry one file inventory (text/line count/size) through chunking, coverage and scoring."
+        }
+      }
     }
   },
   "master_sha256": "7c01f335ef07c06c797b6c0bef37e3c1e558f485375bff7c0a55669b3b50c56f"

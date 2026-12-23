@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-4ii7tyaytlzcmhlq",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "93533b6642a18b70aefdbd8c",
+    "expires": 1798050985.8267767
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:47:09Z",
+  "updated": "2026-12-23T17:38:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Unit test mocking os.name to \"nt\" and writing a live pid into scan-status.json; active_scan_status currently returns None. Also write malformed JSON and assert the documented None behavior.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`active_scan_status` documents returning None only when no scan process is alive, but `_pid_alive` returns False whenever `os.name != \"posix\"` and also treats malformed/unreadable status files as None. On non-POSIX hosts a live scan is always reported as absent, and unreadable state is conflated with no live process."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/quality.py:197-212 active_scan_status: returns None when scan-status.json is missing, when _read_json raises QualityError, when value is not a dict, and when _pid_alive(value.get(\"pid\")) is false. Verified _pid_alive at src/sofa/quality.py:182-194: `if type(pid) is not int or pid <= 0 or os.name != \"posix\": return False`, and its own docstring says \"POSIX-only liveness probe\". Verified _read_json at src/sofa/quality.py:231-238 raises QualityError for OSError/ValueError and non-object JSON, so malformed/unreadable files collapse into the same None. Verified callers src/sofa/controller.py:1068-1073 and 1200-1213 only test truthiness (`if quality_scan`, `**({\"quality_scan\": quality_scan} if quality_scan else {})`); they do not distinguish dead from unknown. Verified docs/design/process-definition.md around line 967 says a running quality scan is reported under quality_scan. Verified tests tests/sofa/test_quality.py:155-182 cover active and dead-pid records but have no non-POSIX or malformed-JSON case; tests/sofa/test_quality.py:464 covers controller status. Reporter's observations are confirmed; I read the code and tests, did not execute them. Behavior on POSIX is deliberate and documented in _pid_alive; the requested change is docstring clarity or optional API extension, with no required behavior change, so refactoring fits better than defect. No genuine human scope question: code facts establish that callers need no unknown/dead distinction.",
+      "step_runs": [
+        "32af8084f67742b9ad84410c61ef8e68"
+      ],
+      "last_step_run": "8804d04ad4e74b61a6daa0fa152df2d7",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "b5af03964ff9978611c3be280ee159edb9d42719f18523105999a143c6256e60"

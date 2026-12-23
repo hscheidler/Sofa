@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-rabfciijpttqvdtk",
-  "rev": 3,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": {
@@ -15,7 +15,7 @@
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T16:51:58Z",
+  "updated": "2026-12-23T17:42:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,7 +72,10 @@
       ],
       "last_step_run": "c8fad55492ed42b49ffd9396b8bddbd3",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-nplxiniqf6igzeae": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_load_history\nObserved: Loaded snapshot objects contain synthetic private metadata, so any consumer that forgets _strip_private can observe or persist it and the in-memory document no longer equals the on-disk JSON.\nExpected: History loading returns an immutable pairing/wrapper carrying the source path separately; domain snapshot dicts are never mutated with transport metadata.\nEvidence: Observed smell evidence: _load_history mutates each snapshot dict loaded from disk by injecting `snapshot['_snapshot_path'] = path.name`, and `_strip_private` exists solely to remove keys starting with `_` later.\nSuggested change: Introduce a small HistoryEntry(path, snapshot) named tuple/dataclass, return it from _load_history, remove the _snapshot_path injection and _strip_private, and have consumers use entry.path/entry.snapshot.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Unit test that _load_history returns entries whose snapshot equals the file JSON and whose source path is exposed separately; assert no key starting with '_' appears in snapshots passed to render/statistics.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_load_history mutates each snapshot dict loaded from disk by adding a private `_snapshot_path` key, and `_strip_private` exists solely to remove injected keys later. This breaks the invariant that a loaded snapshot matches persisted history and mixes transport metadata with domain data. Return the source path alongside the snapshot instead of mutating the snapshot.\nFinding key: quality-history-private-path-key"
+      }
     }
   },
   "master_sha256": "7099b343a2a246ae41a765339fe5498024c5063c510cce9efb140f01b8cf10a6"

@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-35usaxo75a7h6xtq",
-  "rev": 4,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "31c78d6067382404405ad56f",
+    "expires": 1798051320.9841135
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-23T16:14:37Z",
+  "updated": "2026-12-23T17:44:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,11 +69,54 @@
       "disposition": "assessed",
       "evidence": "Verified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/quality.py:_scan_slices builds coverage as plain dicts: `coverage[(cid, family)] = {\"files_total\":..., \"files_inspected\": set(), \"lines_total\":..., \"lines_inspected\": 0, \"status\": \"unscored\" if paths else \"not_applicable\", \"truncated\": False}`; mutation happens in-place at four sites (`[\"truncated\"] = True` on model-call exception, unexamined files, truncated slices; `cov[\"files_inspected\"].add(path)` / `cov[\"lines_inspected\"] += ...`), and a final loop assigns status (not_applicable/complete/partial/unscored) and sorts files_inspected. src/sofa/quality.py:_score_snapshot re-declares the identical literal as fallback in nested family_score (`coverage.get((cid, family)) or {\"files_total\": 0, \"files_inspected\": [], \"lines_total\": 0, \"lines_inspected\": 0, \"status\": \"not_applicable\", \"truncated\": False}`) and re-derives status/ratios from raw keys: `families[family][\"status\"] not in (\"not_applicable\",)`, `all(families[f][\"status\"] == \"complete\" ...)`, and `coverage_ratio = sum(ratios)/len(ratios)` from `cell[\"lines_inspected\"] / cell[\"lines_total\"]`. Other string-status consumers exist: `_render_report` checks `cell.get(\"status\") == \"not_applicable\"` and `(cell or {}).get(\"status\") not in (None, \"not_applicable\")`. tests/sofa/test_quality.py:183 contains `test_slice_failure_marks_component_provisional_not_clean` (existence verified by grep; body not read, test not run). Work is internal structure without behavior change, matching the suggested coverage record/helpers used by both phases. No genuine scope question: internal design choice decided from evidence.",
       "step_runs": [
-        "21bc041bd59f496c8cfb1b10c8c3e3e6"
+        "21bc041bd59f496c8cfb1b10c8c3e3e6",
+        "9bcebc8c4484432096627836a3e863de"
       ],
-      "last_step_run": "2c415abbf52a4fc58f9d28ebc68f0a6f",
+      "last_step_run": "17accec478284b299938fec48effeaab",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same root problem. sofa-4yifwlnieyjpqoj2 and sofa-v7yj3eddzo6w4ioh concern repeated file reads and bounded reading (_read_text/_chunk_files), not coverage-cell schema ownership. sofa-cgmoucdkscryvmp2 concerns splitting _score_snapshot concerns; sofa-yvqmyl24sovhoeb6 concerns decomposing _scan_slices and truncation limits. sofa-3v4bvbgqtsgd3cj3 concerns snapshot document schema/scoring compatibility. sofa-ahfky3lf4jh4j3s7 concerns registries for family/process tables. sofa-t2jtpudwahagd7mg concerns module split. sofa-6orqbenoq6mkk7ju concerns SCORING_VERSION documentation. None proposes a coverage record/helper owning fields, finalization and ratio derivation shared by _scan_slices and _score_snapshot. Confirm item's core smell still present: src/sofa/quality.py:_scan_slices creates raw coverage dicts (lines ~1002-1008), mutates them in place (`coverage[(cid, family)][\"truncated\"] = True`, `cov[\"files_inspected\"].add`, `cov[\"lines_inspected\"] +=`), and _score_snapshot re-declares fallback literal (`\"files_total\": 0, ...`) and re-derives status/ratio from raw keys. Pool search: 8 queries, 8 results each, window 2592000s.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-3v4bvbgqtsgd3cj3",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-ahfky3lf4jh4j3s7",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-jtubtq6x6ehzbiqj",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-wf7lw2p2ddzestav",
+          "sofa-xugtqqxffznnb2ya",
+          "sofa-yvqmyl24sovhoeb6",
+          "sofa-z7z5av7dmzaciwet"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:_scan_slices/_score_snapshot",
+          "sensor": "Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.",
+          "expected": "A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals.",
+          "observed": "Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Coverage cells are mutable dicts created and mutated inside _scan_slices and later interpreted directly by _score_snapshot, which re-declares the same literal default and re-derives status/ratios from raw keys. Status strings are bare values dispatched at several sites. This implicit shared schema can drift when coverage bookkeeping changes. Introduce one coverage record/constructor with finalization and ratio helpers used by both phases."
+        }
+      }
     }
   },
   "master_sha256": "6d1a6b4fdae2fdbf3441a07b5476a8255d9fa74e637ada1e96cb2d6a51062070"

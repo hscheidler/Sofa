@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-3eb3973008806181f678d903fecd6437",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "75b86b3934c7b608fa3add4d",
+    "expires": 1798051245.7423162
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-3eb3973008806181f678d903fecd6437",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:17Z",
+  "updated": "2026-12-23T17:42:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,7 +45,7 @@
         "value": "Turns the bytes-per-token floor into a measured value per route, and makes the estimate conservative where measurement says it is not."
       },
       "pool": "chufu",
-      "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_gateway_context.py",
@@ -64,14 +69,42 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "5556c724b5fd4c3ea205f303075a1377",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "0777bf7f9ea4153f0be02ca813470878e5a61318",
         "entry_sha256": "ec6174517cb2aa6d26e32df637eb7db1101f6d9d4a6df36fb45ca1aaa86fb89f"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates are diagnostics/observability tasks about the same BYTES_PER_TOKEN=4 estimate, not the same work. Closest:\n- sofa-5b2abad89fcf723b14d4f962d2d72956 (closed, grouped-into sofa-19c348a208ddd4df69cf703ba8109b43): adds a structured log event when diwan settle refuses usage; no measurement of per-route ratios and no change to BYTES_PER_TOKEN or booked max_input. Rejected.\n- sofa-38e0b8d2dc374ea65e0a3e29e853d29f: logs input_bound/input_tokens on implement turns. Supplies data for measurement, but is a logging field only; does not measure routes or change the bound. Rejected.\n- sofa-136c044651e362d6ea2623dcc766278d: observation gap about missing settled-vs-estimate ledger record. Rejected.\n- sofa-ff2f2857ac83e105255a42632562d69c: docstring citation gap for token_estimate. Rejected.\n- sofa-87904860afb6bf66a94492d7dcb27283 / sofa-c31090abb3d194c0d16d36737284995e / sofa-b7c2dbea645cf22a14badfdcb83d7792: max_input unit labeling only. Rejected.\n- sofa-8dd4bb027aceefece24f6fb8129836c3: real-ledger refusal test only. Rejected.\nNo candidate asks to measure provider prompt_tokens vs serialized bytes per route, derive per-route ratios, or set the booked bound from that measurement. Source confirms work does not exist: src/sofa/gateway.py has BYTES_PER_TOKEN=4 (line 293), _window_size uses it (line 323), and ledger.begin_request books bound directly (line 601); git grep finds no BYTES_PER_TOKEN_FLOOR or measure_size_tokens on HEAD 0777bf7. Searches: 4 issue-pool queries over open+closed window; 8+ hits reviewed.",
+        "compared": [
+          "sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6",
+          "sofa-136c044651e362d6ea2623dcc766278d",
+          "sofa-13d7112a327f919406b70531dba1f935",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-ec9818824346d4ea82d7ccd915669a78",
+          "sofa-ff2f2857ac83e105255a42632562d69c"
+        ]
+      },
+      "step_runs": [
+        "2eb6a1d791564fd59666e8b09f07c51a"
+      ],
+      "last_step_run": "f1cf8c31c56d41b49c20e316565e4435"
     }
   },
   "acceptance_criteria": "In a gateway fixture, call _window_size with serialized bytes for a known punctuation-heavy sample and assert measure_size_tokens(route, sample) returns at least size_bytes / that route's measured bytes-per-token, not the hard-coded 4. -> Estimate uses the per-route measured ratio; the test fails if the constant is still used.\nBuild a request whose provider-reported prompt_tokens (fixed by fixture) exceeds size_bytes // 4 but is within size_bytes // measured; assert ledger.settle succeeds. Then use a payload over the measured bound and assert settle still refuses. -> Settle admits the case that only breaches the static 4-byte floor and still refuses real over-runs.",

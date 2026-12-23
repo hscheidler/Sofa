@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-kyz5mgtitzh2sqf5",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "d3844346db8112b658c6a894",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T17:33:15Z",
+  "updated": "2026-12-23T17:34:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +64,15 @@
         "command": "Review `_explicit_owner` branch coverage; run python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "A comment explains that a component path prefix may include its mirrored test tree above a duplicated `test_paths` matching block that can never produce matches because the earlier `if test:` branch already ran the same comprehension. The comment describes behavior the code below cannot deliver and hides the actual ownership precedence."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source/src/sofa/quality.py:_explicit_owner (def at line 379). First block: `test = _is_test_path(path)`; `if test:` computes `matches = [c for c in components if any(_matches(pattern, path) for pattern in c.get(\"test_paths\") or [])]` and returns max by `_pattern_specificity` when nonempty. After the `paths` block, trailing block `if test:` recomputes the identical `matches` comprehension; since a nonempty result would already have returned in the first branch, `matches` is necessarily empty here and `if matches: return matches[0]` is unreachable. The comment `# A component path prefix may include its mirrored test tree.` sits above this dead block and describes no behavior the code delivers; mirrored-test ownership is actually handled by the earlier specificity return. `_matches` (line 333) and `_pattern_specificity` (line 348) are the real precedence rules; `_infer_test_owner` (line 409) handles separate test inference. Existing tests: /source/tests/sofa/test_quality.py:ComponentDiscoveryTests.test_structural_map_assigns_source_and_mirrored_tests covers owner map via test_paths, behavior must remain unchanged. No behavior change requested: only remove unreachable duplicate and fix stale comment => refactoring. Test run not performed in this step (source inspection only).",
+      "step_runs": [
+        "4399cb23832b4232a9442203b382edb5"
+      ],
+      "last_step_run": "ea1f3db9d3844a1a8360712a0282585c",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "811089ff5a4b344f88874f910f44c1ad6791cb4ea922bdae507d59a8799116d7"
