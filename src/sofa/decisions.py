@@ -464,15 +464,15 @@ def _decidable(d):
         return None
     state = d.get("state")
     if state == "waiting":
-        # ``isinstance`` alone accepts a deadline that cannot be parsed or that carries no zone. The sweep's
-        # ``now`` is timezone-aware, so ``now >= datetime.fromisoformat(...)`` would raise out of the whole
-        # tick and abandon every other waiter. An unreadable deadline is damage like any other, so it takes
-        # the same repair path as a missing one.
+        # An unreadable deadline is damage like any other, so it takes the same repair path as a missing one.
+        # A parseable stamp that carries no zone is refused by name instead: the shared helper names the gate
+        # and the stored value, so the operator sees the corrupt record rather than a silent repair.
         try:
-            deadline = datetime.fromisoformat(d["deadline"])
+            datetime.fromisoformat(d["deadline"])
         except (KeyError, TypeError, ValueError):
             return None
-        return state if deadline.utcoffset() is not None else None
+        _deadline(d)
+        return state
     if state == "superseded":
         return state
     if state in TERMINAL_DECISION_STATES and isinstance(d.get("actor"), str) and isinstance(d.get("answer"), str):
