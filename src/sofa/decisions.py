@@ -464,15 +464,15 @@ def _decidable(d):
         return None
     state = d.get("state")
     if state == "waiting":
-        # An unreadable deadline is damage like any other, so it takes the same repair path as a missing one.
-        # A parseable stamp that carries no zone is refused by name instead: the shared helper names the gate
-        # and the stored value, so the operator sees the corrupt record rather than a silent repair.
+        # An unreadable or offset-less deadline is damage like any other, so it takes the same repair path as a
+        # missing one: the sweep returns None for this waiter, repairs it where it can and goes on instead of
+        # aborting every other waiter. ``decide`` still refuses the offset-less stamp by name through
+        # ``_deadline``, so the operator sees the corrupt record when they try to answer it.
         try:
-            datetime.fromisoformat(d["deadline"])
+            deadline = datetime.fromisoformat(d["deadline"])
         except (KeyError, TypeError, ValueError):
             return None
-        _deadline(d)
-        return state
+        return state if deadline.utcoffset() is not None else None
     if state == "superseded":
         return state
     if state in TERMINAL_DECISION_STATES and isinstance(d.get("actor"), str) and isinstance(d.get("answer"), str):
