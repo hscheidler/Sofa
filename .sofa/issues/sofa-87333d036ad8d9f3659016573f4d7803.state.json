@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-87333d036ad8d9f3659016573f4d7803",
-  "rev": 88,
+  "rev": 98,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6530535c645d41517bf278fd",
-    "expires": 1798026772.072963
+    "token": "423dd2f0be7fdb3b7501bdde",
+    "expires": 1798028006.0779097
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-87333d036ad8d9f3659016573f4d7803",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T10:54:45Z",
+  "updated": "2026-12-23T11:14:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -50,9 +50,9 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "New/reworked tests: drive a delivery using only accessor calls (worker.current_step(iid) / worker.delivery_state(iid)) with no literal step string and no ['delivery'] subscript; mutation test renames a step in the table and the consumer test still passes because it never spells the name.",
-          "expected": "Delivery exposes a typed view of one delivery (current step, next step, round, open findings, stored evidence) and a single step table that _advance, freeze_delivery and the contracts read, so consumers ask for state instead of decoding metadata. (observed: Consumers can only learn the workflow by copying its string constants and the shape of a private dict; the source itself is the interface.)",
-          "artifact": "New/reworked"
+          "check": "PYTHONPATH=src python -m unittest discover -s tests/sofa -t . -p 'test_delivery_state_accessor_*.py'",
+          "expected": "Delivery exposes a typed view of one delivery (current step, successor, round, base, head, open findings, stored evidence) and a single step table that _advance, freeze_delivery and DELIVERY_CONTRACTS read, so consumers ask for state instead of decoding metadata; the tests drive the delivery with accessor calls only (worker.current_step(iid) / worker.delivery_state(iid)), assert no literal step names are used to dispatch or freeze, and prove a step renamed in DELIVERY_STEPS is followed by accessors and _advance.",
+          "artifact": "tests/sofa/test_delivery_state_accessor_contract.py, tests/sofa/test_delivery_state_accessor_guards.py"
         }
       ],
       "required_links": [
@@ -67,7 +67,7 @@
         "tests/sofa/test_delivery_records.py",
         "tests/sofa/test_delivery_records_guards.py"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "96352526dad34e51bfbfba9320c377bb",
       "approval_required": false,
       "impl": {
@@ -2907,53 +2907,17 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "a1304242581144c673b766c99971b0dd57b20465",
-        "guards": [
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_delivery_state_accessor_contract.py",
-            "case": "tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table",
-            "wrong_change": "The delivery accessor is not driven by the step table: Delivery lacks DeliveryState/current_step/delivery_state, or the accessor ignores a step/successor renamed in DELIVERY_STEPS and reports a hardcoded or stale step or next step from metadata['sofa']['delivery'] instead.",
-            "evidence": "The case reads step and successor dynamically from sofa.delivery.DELIVERY_STEPS, patches the table to rename both, seeds a task with the renamed step, and asserts worker.current_step(iid) and worker.delivery_state(iid) return the renamed step and renamed successor using accessor calls only, with no literal step string and no ['delivery'] subscript. Against src/sofa/delivery.py reverted to base, DELIVERY_STEPS/DeliveryState/current_step/delivery_state are absent, so the case fails; at head it passes."
-          }
-        ],
+        "guards": [],
         "implement_head": "a1304242581144c673b766c99971b0dd57b20465",
-        "corrections": 3,
-        "criterion_records": {
-          "head": "a1304242581144c673b766c99971b0dd57b20465",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "New/reworked tests: drive a delivery using only accessor calls (worker.current_step(iid) / worker.delivery_state(iid)) with no literal step string and no ['delivery'] subscript; mutation test renames a step in the table and the consumer test still passes because it never spells the name.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
-        "guard_proofs": [
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table",
-            "path": null,
-            "head": "a1304242581144c673b766c99971b0dd57b20465",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 5dd77eebe15f"
-          }
-        ],
+        "corrections": 2,
+        "guard_proofs": [],
         "guard_rejections": [],
         "acknowledgement": {
           "noop": [
             {
               "id": "c1",
               "path": "src/sofa/delivery.py",
-              "excerpt": "def delivery_state(self, iid) -> DeliveryState:"
-            },
-            {
-              "id": "c1",
-              "path": "src/sofa/delivery.py",
-              "excerpt": "DELIVERY_STEPS = {"
+              "excerpt": "class DeliveryState(NamedTuple):"
             }
           ]
         },
@@ -2961,12 +2925,7 @@
           {
             "id": "c1",
             "path": "src/sofa/delivery.py",
-            "excerpt": "def delivery_state(self, iid) -> DeliveryState:"
-          },
-          {
-            "id": "c1",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "DELIVERY_STEPS = {"
+            "excerpt": "class DeliveryState(NamedTuple):"
           }
         ],
         "guard_proof_carry": {
@@ -2990,27 +2949,26 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Runner full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2665/2665 passed at head a1304242; baseline 2656/2656. Inventory contains the new accessor cases: tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table, .test_advance_dispatches_a_step_renamed_in_the_delivery_table, .test_advance_and_freeze_read_the_step_table_instead_of_literal_names, .test_delivery_accessor_reads_the_step_table_without_literal_step_names, and tests.sofa.test_delivery_state_accessor_guards.DeliveryStepTableGuard.test_contract_and_freeze_share_every_step_with_its_process. Guard proof pass: test_accessor_follows_a_step_renamed_in_the_delivery_table fails with src/sofa/delivery.py reverted to 5dd77eebe15f and passes at head (differential). src/sofa/delivery.py defines DELIVERY_STEPS (StepSpec: contract/process/successor/action), derives DELIVERY_CONTRACTS from it, adds DeliveryState (current_step, successor, round, base, head, open_findings, evidence) and Delivery.state_of/current_step/delivery_state; freeze_delivery and Delivery._advance read DELIVERY_STEPS instead of literal step names. The criterion's own runner record is not-run because its check is prose, not a shell command; the executed evidence is the guard proof plus the green full suite and collected inventory.",
-              "evidence_note": "c1 pass from executed guard proof and full suite; criterion_records c1 not-run because check is prose."
+              "evidence": "Full suite at head a1304242581144c673b766c99971b0dd57b20465: 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' exit 0, 2665/2665 passed (baseline 2656/2656, exit 0); lint and mypy exit 0 with no diagnostics. Guard case tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table is in the collected test_inventory and its differential guard proof is pass (case failed with src/sofa/delivery.py reverted to 5dd77eebe15f, passed at head). The guard reads step/successor dynamically from sofa.delivery.DELIVERY_STEPS, patches in renamed step and successor, seeds a task, and asserts only via worker.current_step(iid) and worker.delivery_state(iid) \u2014 no literal step string and no ['delivery'] subscript in consumer reads. test_advance_and_freeze_read_the_step_table_instead_of_literal_names AST-pins every 'nxt =' assignment to DELIVERY_STEPS[...].successor and asserts freeze_delivery contains no literal step names. Implementation src/sofa/delivery.py exposes StepSpec, DELIVERY_STEPS, DeliveryState, Delivery.state_of/current_step/delivery_state; _advance dispatches on spec.action; freeze_delivery and DELIVERY_CONTRACTS derive from DELIVERY_STEPS. Note: criterion_record status is not-run because its check is prose, but the executed guard proof plus full-suite result supply the deciding evidence."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one source file plus three test files, all checks ran in one pass.",
+            "fit": "right-sized: one criterion, one source module plus test files, read in one sitting",
             "missing": "none",
             "wanted": "none",
-            "cost": "Reading delivery.py step table and diff; checking modified guard tests preserved assertions.",
-            "friction": "c1's check is prose, so criterion_records is not-run; resolved from guard_proofs and full-suite inventory.",
+            "cost": "reading the diff, guard proof, test inventory and test sources; no re-runs required",
+            "friction": "criterion record is not-run because the check is prose, so the verdict had to be derived from guard_proofs and the full-suite result instead of a bound shell command",
             "cheaper": "unsure",
-            "notes": "Baseline 2656 to head 2665 tests; new accessor tests collected and green. Diff-supplied scope_expansions cover the three modified files."
+            "notes": "All executed checks (lint, mypy, full unfiltered suite) exit 0 at head with no new diagnostics versus baseline."
           },
           "handover": {
-            "done": "Verified task sofa-87333d036ad8d9f3659016573f4d7803 at head a1304242581144c673b766c99971b0dd57b20465: integrity sensors-intact, c1 pass.",
+            "done": "Verified c1 for task sofa-87333d036ad8d9f3659016573f4d7803 at head a1304242581144c673b766c99971b0dd57b20465: integrity sensors-intact, c1 pass.",
             "remains": "none",
-            "next": "Accept change; runner checks lint exit 0, types exit 0, unit-tests exit 0 with 2665/2665 passed.",
-            "decided": "Scored c1 pass on differential guard proof pass plus full-suite exit 0 and collected accessor cases; rejected unverifiable because the prose check's intent is executed by the guard and suite, not missing evidence.",
-            "invariants": "tests/sofa/test_delivery_records.py and tests/sofa/test_delivery_records_guards.py assertions preserved (only slice markers changed to DELIVERY_STEPS actions, plus a DELIVERY_STEPS successor assertion); DELIVERY_CONTRACTS equals table contract steps; freeze_delivery and Delivery._advance read DELIVERY_STEPS.",
-            "verified": "Runner checks: lint exit 0; types exit 0; unit-tests exit 0 2665/2665. Guard differential proof pass for test_accessor_follows_a_step_renamed_in_the_delivery_table against reverted implementation 5dd77eebe15f. Baseline 2656/2656. All changed files are in touchpoints or scope_expansions.",
-            "assumed": "tests/sofa/test_delivery_state_accessor_guards.py is allowed new test coverage; it appears in sources, inventory and green suite but not in the supplied diff text."
+            "next": "none: c1 verified; delivery may advance to verify-quality.",
+            "decided": "c1 = pass based on executed evidence: full suite exit 0 (2665/2665) and differential guard proof pass for tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table. Rejected 'unverifiable' despite criterion_record not-run because executed guard proof and green full suite answer the criterion; rejected 'sensors-touched' because the acceptance test file was newly added by protection and the existing tests touched (tests/sofa/test_delivery_records.py, tests/sofa/test_delivery_records_guards.py) are covered by scope_expansions with assertions preserved or strengthened, and the runner computes the final label from the implement diff anyway.",
+            "invariants": "tests/sofa/test_delivery_records.py and tests/sofa/test_delivery_records_guards.py keep their verify-done/check-build assertions: records read, check_verification(out, defined, records=records) called before the successor, verification_unverifiable, self.correct, run_criteria and head-bound criterion_records; VerifyDoneWiring now additionally pins DELIVERY_STEPS['verify-done'].successor == 'verify-quality'. All three configured checks exit 0.",
+            "verified": "Read supplied diff, guard_proofs, guards, test_inventory, criterion_records, baseline and head checks, and the full sources of src/sofa/delivery.py and the three touched test modules.",
+            "assumed": "The implement commit's edit to tests/sofa/test_delivery_state_accessor_contract.py only added cases and left prior acceptance assertions intact, per the scope_expansion record at head 6f67df84; the per-commit split between protection and implement is not visible in the supplied cumulative diff."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-87333d036ad8d9f3659016573f4d7803",
@@ -3779,17 +3737,18 @@
           }
         },
         "review_responses": {
-          "f74ec47fc2f74b479cddabc0e97ff5ff3c793d6d530f5a9e36b3c075380565ea": "_advance dispatches on StepSpec.action read from DELIVERY_STEPS; literal step marker comments removed.",
-          "efc1208cf268d68cf6518bac24d3ca2ae25602c42cfa95bf00e4d47888d49208": "DeliveryState fields are current_step and successor; state_of maps metadata next_step to current_step.",
-          "3f412d018ec0082b2a8753fb3ece2e8e9ff8822c610d3fc9110a3740953e45c4": "state_of reads metadata/sofa/delivery with .get defaults; absent delivery record returns defaults.",
-          "20e0b72a55f5631afbc9b4b3a466182c597125535ef65f597dc5ae5286823cab": "state_of raises ValueError for nonempty step absent from DELIVERY_STEPS, distinct from known terminal empty successor.",
-          "1ecb3ef683657ef88a36db3d1e9638791a35122bf539697c92888b5a9c063090": "verify-done comment now states DELIVERY_STEPS successor invariant; no removed literal claimed.",
-          "ea24a8aeaff2b18bbf52f4237873b2ce7b8d41fcd7cc06b176af3289087f3479": "Removed literal `# step == ...` marker comments; guards now anchor on DELIVERY_STEPS action values."
+          "f74ec47fc2f74b479cddabc0e97ff5ff3c793d6d530f5a9e36b3c075380565ea": "Already fixed at head: Delivery._advance dispatches on DELIVERY_STEPS action (`action = spec.action if spec else \"\"`, then `elif action == \"related\":` etc.), not literal step names; table-rename dispatch test test_advance_dispatches_a_step_renamed_in_the_delivery_table passes at head a1304242.",
+          "efc1208cf268d68cf6518bac24d3ca2ae25602c42cfa95bf00e4d47888d49208": "Already fixed at head: DeliveryState fields are current_step and successor; no field named next_step, so metadata next_step meaning is not reused.",
+          "3f412d018ec0082b2a8753fb3ece2e8e9ff8822c610d3fc9110a3740953e45c4": "Already fixed at head: Delivery.state_of reads `(task.get(\"metadata\") or {}).get(\"sofa\") or {}` and `m.get(\"delivery\") or {}`; covered by test_delivery_accessor_defaults_when_delivery_record_is_absent.",
+          "20e0b72a55f5631afbc9b4b3a466182c597125535ef65f597dc5ae5286823cab": "Already fixed at head: state_of raises `ValueError(\"unknown delivery step: \" + str(step))` for an unknown nonempty step; covered by test_delivery_accessor_rejects_unknown_nonempty_step.",
+          "1ecb3ef683657ef88a36db3d1e9638791a35122bf539697c92888b5a9c063090": "Already fixed at head: comment is `# The verify-done successor comes from DELIVERY_STEPS and is verify-quality.`; no literal slice claim remains.",
+          "ea24a8aeaff2b18bbf52f4237873b2ce7b8d41fcd7cc06b176af3289087f3479": "Already fixed at head: same rewritten comment; guards in tests/sofa/test_delivery_records_guards.py slice by DELIVERY_STEPS action values via `_branch`."
         },
-        "referee_rounds": 2,
+        "referee_rounds": 3,
         "referee_questions": [
           "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: error: test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality (tests.sofa.test_delivery_records.verifydonewiring.test_contradicting_stored_record_routes_to_correct_or_park_never_verify_quality) | valueerror: substring not found | failed (errors=1)",
-          "correction_limit | implement | correction limit 3 reached: no-op acknowledgement evidence cites no existing file: worker.current_step/delivery_state"
+          "correction_limit | implement | correction limit 3 reached: no-op acknowledgement evidence cites no existing file: worker.current_step/delivery_state",
+          "correction_limit | implement | correction limit 3 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
         ],
         "referee_history": [
           {
@@ -3817,9 +3776,55 @@
             "criteria_changed": false,
             "request": "Correction limit 3 reached: no-op acknowledgement evidence cites no existing file: worker.current_step/delivery_state",
             "at": "2026-12-23T09:46:05Z"
+          },
+          {
+            "round": 3,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Loop is a malformed criterion binding, not a code defect. c1's check field is prose ('New/reworked tests: drive a delivery using only accessor calls ... mutation test renames a step ...'), so verify-done reports 'c1 not-run: no shell command to run: check is empty or prose'. All executed evidence at head a1304242581144c673b766c99971b0dd57b20465 is green: lint exit 0, types exit 0, unit-tests 2665/2665 exit 0, differential guard proof for tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract::test_accessor_follows_a_step_renamed_in_the_delivery_table is pass. The supplied diff already implements every review fix: src/sofa/delivery.py has StepSpec, DELIVERY_STEPS, DeliveryState(current_step, successor, ...), Delivery.state_of reading task.get('metadata').get('sofa') and m.get('delivery') or {}, ValueError for unknown nonempty step, action-based _advance dispatch with all nxt from DELIVERY_STEPS[step].successor, and the verify-done comment now states the successor comes from DELIVERY_STEPS. Only the criterion's check command is unexecutable.",
+            "instruction": "Resubmit the implement step with no production changes; the replacement c1 check runs the new accessor contract and guard test modules as a real shell command, so ensure `PYTHONPATH=src python -m unittest discover -s tests/sofa -t . -p 'test_delivery_state_accessor_*.py'` exits 0 at head and keep every existing assertion intact.",
+            "allowed_paths": [
+              "tests/sofa/test_delivery_state_accessor_guards.py"
+            ],
+            "criteria_changed": true,
+            "request": "Correction limit 3 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+            "at": "2026-12-23T11:12:10Z"
           }
         ],
-        "last_correction": "criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
+        "last_correction": "criterion c1 has no executed guard proof",
+        "criteria_amendments": [
+          {
+            "round": 3,
+            "root_cause": "Loop is a malformed criterion binding, not a code defect. c1's check field is prose ('New/reworked tests: drive a delivery using only accessor calls ... mutation test renames a step ...'), so verify-done reports 'c1 not-run: no shell command to run: check is empty or prose'. All executed evidence at head a1304242581144c673b766c99971b0dd57b20465 is green: lint exit 0, types exit 0, unit-tests 2665/2665 exit 0, differential guard proof for tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract::test_accessor_follows_a_step_renamed_in_the_delivery_table is pass. The supplied diff already implements every review fix: src/sofa/delivery.py has StepSpec, DELIVERY_STEPS, DeliveryState(current_step, successor, ...), Delivery.state_of reading task.get('metadata').get('sofa') and m.get('delivery') or {}, ValueError for unknown nonempty step, action-based _advance dispatch with all nxt from DELIVERY_STEPS[step].successor, and the verify-done comment now states the successor comes from DELIVERY_STEPS. Only the criterion's check command is unexecutable.",
+            "instruction": "Resubmit the implement step with no production changes; the replacement c1 check runs the new accessor contract and guard test modules as a real shell command, so ensure `PYTHONPATH=src python -m unittest discover -s tests/sofa -t . -p 'test_delivery_state_accessor_*.py'` exits 0 at head and keep every existing assertion intact.",
+            "at": "2026-12-23T11:12:10Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Loop is a malformed criterion binding, not a code defect. c1's check field is prose ('New/reworked tests: drive a delivery using only accessor calls ... mutation test renames a step ...'), so verify-done reports 'c1 not-run: no shell command to run: check is empty or prose'. All executed evidence at head a1304242581144c673b766c99971b0dd57b20465 is green: lint exit 0, types exit 0, unit-tests 2665/2665 exit 0, differential guard proof for tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract::test_accessor_follows_a_step_renamed_in_the_delivery_table is pass. The supplied diff already implements every review fix: src/sofa/delivery.py has StepSpec, DELIVERY_STEPS, DeliveryState(current_step, successor, ...), Delivery.state_of reading task.get('metadata').get('sofa') and m.get('delivery') or {}, ValueError for unknown nonempty step, action-based _advance dispatch with all nxt from DELIVERY_STEPS[step].successor, and the verify-done comment now states the successor comes from DELIVERY_STEPS. Only the criterion's check command is unexecutable.",
+          "instruction": "Resubmit the implement step with no production changes; the replacement c1 check runs the new accessor contract and guard test modules as a real shell command, so ensure `PYTHONPATH=src python -m unittest discover -s tests/sofa -t . -p 'test_delivery_state_accessor_*.py'` exits 0 at head and keep every existing assertion intact.",
+          "decision": "retry",
+          "paths": [
+            "tests/sofa/test_delivery_state_accessor_guards.py"
+          ]
+        },
+        "criterion_records": {
+          "head": "a1304242581144c673b766c99971b0dd57b20465",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests/sofa -t . -p 'test_delivery_state_accessor_*.py'",
+              "exit": 0,
+              "output": ".........\n----------------------------------------------------------------------\nRan 9 tests in 0.008s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "190b174ac29ea513e2b9f6784239b867982468510c3637f5022245e7c42eea68"
+        ]
       },
       "step_carry": {
         "adversarial-review": {
