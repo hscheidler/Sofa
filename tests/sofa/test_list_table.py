@@ -24,7 +24,12 @@ from unittest import mock
 
 _SRC = Path(__file__).resolve().parents[2] / "src"
 
-STEPS = {"triage": {}, "implement": {}}
+LABEL = "sofa:q-triage"
+IMPLEMENT_LABEL = "sofa:q-implement"
+STEPS = {
+    "triage": {"type": "task", "labels": [LABEL], "excluded": [], "exclude": []},
+    "implement": {"type": "task", "labels": [IMPLEMENT_LABEL], "excluded": [], "exclude": []},
+}
 ROW = {"id": "s-t1", "title": "Wire", "issue_id": "sofa-a", "issue_title": "A",
        "step": "implement", "type": "task", "priority": 1, "dependents": 0,
        "completion": 1, "created": "2026-01-01T00:00:00Z"}
@@ -64,7 +69,7 @@ def _store(tmp):
     # real build_queue reads; a hand-written master/state pair is only good for
     # the bare-id fallback and raises KeyError on the table path.
     Store(repo).create(title="A", description="body", issue_type="task",
-                        labels=[], metadata={})
+                        labels=[LABEL], metadata={})
     return repo
 
 
@@ -86,7 +91,7 @@ def _run_stubbed(tmp, *args, cwd):
         "import warnings\n"
         "warnings.filterwarnings('ignore', message='.*found in sys.modules.*')\n"
         "from sofa import controller\n"
-        'controller.workflow = lambda name, repo: {"triage": {}, "implement": {}}\n',
+        "controller.workflow = lambda name, repo: " + repr(STEPS) + "\n",
         encoding="utf-8")
     env = dict(os.environ, PYTHONPATH=str(hook) + os.pathsep + str(_SRC), COLUMNS="200")
     return subprocess.run([sys.executable, "-m", "sofa.project", *args],
@@ -153,7 +158,7 @@ class ListTableTests(unittest.TestCase):
             repo = _store(tmp)
             (repo / ".sofa" / "project.json").write_text(PROJECT_JSON, encoding="utf-8")
             Store(repo).create(title="Task B", description="body", issue_type="task",
-                               labels=[], metadata={})
+                               labels=[LABEL], metadata={})
             before = _issues_bytes(repo)
             probe = _run_stubbed(tmp, "list", str(repo), cwd=repo)
             self.assertEqual(probe.returncode, 0, probe.stderr)
