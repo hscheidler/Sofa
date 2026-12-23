@@ -2,6 +2,7 @@ import ast
 import inspect
 import textwrap
 import unittest
+from contextlib import contextmanager
 from unittest.mock import patch
 
 from sofa import delivery
@@ -36,6 +37,28 @@ class FakeStore:
         return self.tasks[iid]
 
 
+class _FakeCursor:
+    def fetchone(self):
+        return (0,)
+
+
+class _FakeDb:
+    def execute(self, *_args, **_kwargs):
+        return _FakeCursor()
+
+
+class FakeLedger:
+    @contextmanager
+    def transaction(self):
+        yield _FakeDb()
+
+    def check_holds(self, _db):
+        return None
+
+    def active_event(self, _db):
+        return None
+
+
 def _worker(tasks):
     worker = delivery.Delivery.__new__(delivery.Delivery)
     worker.store = FakeStore(tasks)
@@ -48,8 +71,9 @@ class DeliveryStateAccessorContract(unittest.TestCase):
         self.assertTrue(table, "delivery step table is empty")
         for step, spec in table.items():
             self.assertTrue(step, "delivery step name must be nonempty")
-            self.assertEqual(spec._fields, ("contract", "process", "successor"), step)
+            self.assertEqual(spec._fields, ("contract", "process", "successor", "action"), step)
             self.assertIsInstance(spec.process, str, step)
+            self.assertIsInstance(spec.action, str, step)
             self.assertTrue(spec.process.strip(), step)
             if spec.successor:
                 self.assertIn(spec.successor, table, step)
@@ -105,9 +129,9 @@ class DeliveryStateAccessorContract(unittest.TestCase):
         state = worker.delivery_state("sofa-1")
         self.assertIsInstance(state, delivery.DeliveryState)
         self.assertEqual(state._fields,
-                         ("step", "next_step", "round", "base", "head", "open_findings", "evidence"))
-        self.assertEqual(state.step, step)
-        self.assertEqual(state.next_step, spec.successor)
+                         ("current_step", "successor", "round", "base", "head", "open_findings", "evidence"))
+        self.assertEqual(state.current_step, step)
+        self.assertEqual(state.successor, spec.successor)
         self.assertEqual(state.round, 2)
         self.assertEqual(state.base, "base-rev")
         self.assertEqual(state.head, "head-rev")
@@ -122,7 +146,7 @@ class DeliveryStateAccessorContract(unittest.TestCase):
         worker = _worker(tasks)
         self.assertEqual(worker.current_step("sofa-2"), "")
         state = worker.delivery_state("sofa-2")
-        self.assertEqual((state.step, state.next_step, state.round, state.base, state.head),
+        self.assertEqual((state.current_step, state.successor, state.round, state.base, state.head),
                          ("", "", 0, "", ""))
         self.assertEqual(dict(state.open_findings), {})
         self.assertEqual(dict(state.evidence), {})
@@ -137,7 +161,7 @@ class DeliveryStateAccessorContract(unittest.TestCase):
         patched = {}
         for name, value in table.items():
             patched[aliases.get(name, name)] = delivery.StepSpec(
-                value.contract, value.process, aliases.get(value.successor, value.successor))
+                value.contract, value.process, aliases.get(value.successor, value.successor), value.action)
         record = {"round": 3, "base": "base-rev", "head": "head-rev", "open_findings": {}, "history": []}
         tasks = {"sofa-renamed": {"id": "sofa-renamed", "metadata": {"sofa": {
             "next_step": renamed, "delivery": record}}}}
@@ -145,8 +169,51 @@ class DeliveryStateAccessorContract(unittest.TestCase):
         with patch.object(delivery, "DELIVERY_STEPS", patched):
             self.assertEqual(worker.current_step("sofa-renamed"), renamed)
             state = worker.delivery_state("sofa-renamed")
-        self.assertEqual(state.step, renamed)
-        self.assertEqual(state.next_step, renamed_successor)
+        self.assertEqual(state.current_step, renamed)
+        self.assertEqual(state.successor, renamed_successor)
+
+    def test_delivery_accessor_defaults_when_delivery_record_is_absent(self):
+        _table()
+        _require_accessor()
+        tasks = {"sofa-3": {"id": "sofa-3", "metadata": {"sofa": {}}}}
+        worker = _worker(tasks)
+        self.assertEqual(worker.current_step("sofa-3"), "")
+        state = worker.delivery_state("sofa-3")
+        self.assertEqual((state.current_step, state.successor, state.round), ("", "", 0))
+        self.assertEqual(dict(state.open_findings), {})
+        self.assertEqual(dict(state.evidence), {})
+
+    def test_delivery_accessor_rejects_unknown_nonempty_step(self):
+        _table()
+        _require_accessor()
+        unknown = "unknown-" + next(iter(_table()))
+        tasks = {"sofa-4": {"id": "sofa-4", "metadata": {"sofa": {
+            "next_step": unknown, "delivery": {}}}}}
+        worker = _worker(tasks)
+        with self.assertRaises(ValueError):
+            worker.delivery_state("sofa-4")
+
+    def test_advance_dispatches_a_step_renamed_in_the_delivery_table(self):
+        table = _table()
+        closed = next((name for name, spec in table.items() if spec.action == "closed"), None)
+        self.assertIsNotNone(closed, "delivery step table has no terminal step")
+        renamed = "renamed-" + closed
+        patched = {}
+        for name, value in table.items():
+            key = renamed if name == closed else name
+            patched[key] = delivery.StepSpec(value.contract, value.process, value.successor, value.action)
+        m = {"next_step": renamed, "done_criteria": [], "assessment": {}, "parent": "parent",
+             "touchpoints": []}
+        m["delivery"] = {"version": "v", "inputs": delivery.digest(
+            [m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]]), "head": "head-rev",
+            "round": 0, "history": []}
+        tasks = {"sofa-advance": {"id": "sofa-advance", "status": "closed",
+                                  "metadata": {"sofa": m}}}
+        worker = _worker(tasks)
+        worker.ledger = FakeLedger()
+        worker.version = "v"
+        with patch.object(delivery, "DELIVERY_STEPS", patched):
+            self.assertEqual(worker._advance("sofa-advance", None), renamed)
 
     def test_advance_and_freeze_read_the_step_table_instead_of_literal_names(self):
         table = _table()

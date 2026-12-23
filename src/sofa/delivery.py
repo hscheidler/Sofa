@@ -120,31 +120,34 @@ _DELIVERY_CONTRACT_TEXT = {
 
 
 class StepSpec(NamedTuple):
-    """One workflow step: prompt contract, process graph and successor."""
+    """One workflow step: prompt contract, process graph, successor and advance action."""
 
     contract: str
     process: str
     successor: str
+    action: str = ""
 
 
 # One ordered vocabulary for delivery. Contract steps carry prose; internal steps carry
 # the successor the coordinator advances to. _advance, freeze_delivery and
 # DELIVERY_CONTRACTS read this table, so consumers never copy names or the process mapping.
 DELIVERY_STEPS = {
-    "related-tasks": StepSpec(_DELIVERY_CONTRACT_TEXT["related-tasks"], "implement", "protect-tests"),
+    "related-tasks": StepSpec(_DELIVERY_CONTRACT_TEXT["related-tasks"], "implement", "protect-tests", "related"),
     "risk-audit": StepSpec(_DELIVERY_CONTRACT_TEXT["risk-audit"], "validate-and-merge", ""),
     "reproduce": StepSpec(_DELIVERY_CONTRACT_TEXT["reproduce"], "internal-defect", ""),
-    "protect-tests": StepSpec(_DELIVERY_CONTRACT_TEXT["protect-tests"], "implement", "implement"),
-    "implement": StepSpec(_DELIVERY_CONTRACT_TEXT["implement"], "implement", "check-build"),
+    "protect-tests": StepSpec(_DELIVERY_CONTRACT_TEXT["protect-tests"], "implement", "implement", "protect"),
+    "implement": StepSpec(_DELIVERY_CONTRACT_TEXT["implement"], "implement", "check-build", "implement"),
     "referee": StepSpec(_DELIVERY_CONTRACT_TEXT["referee"], "implement", ""),
     "merge-conflict": StepSpec(_DELIVERY_CONTRACT_TEXT["merge-conflict"], "validate-and-merge", ""),
-    "verify-done": StepSpec(_DELIVERY_CONTRACT_TEXT["verify-done"], "implement", "verify-quality"),
-    "verify-quality": StepSpec(_DELIVERY_CONTRACT_TEXT["verify-quality"], "implement", "review-prepare"),
-    "adversarial-review": StepSpec(_DELIVERY_CONTRACT_TEXT["adversarial-review"], "validate-and-merge", "merge"),
-    "check-build": StepSpec("", "implement", "verify-done"),
-    "review-prepare": StepSpec("", "implement", "adversarial-review"),
-    "merge": StepSpec("", "validate-and-merge", "closed-successful"),
-    "closed-successful": StepSpec("", "implement", ""),
+    "verify-done": StepSpec(_DELIVERY_CONTRACT_TEXT["verify-done"], "implement", "verify-quality", "done"),
+    "verify-quality": StepSpec(_DELIVERY_CONTRACT_TEXT["verify-quality"], "implement", "review-prepare",
+                              "quality"),
+    "adversarial-review": StepSpec(_DELIVERY_CONTRACT_TEXT["adversarial-review"], "validate-and-merge", "merge",
+                                   "review"),
+    "check-build": StepSpec("", "implement", "verify-done", "check"),
+    "review-prepare": StepSpec("", "implement", "adversarial-review", "prepare"),
+    "merge": StepSpec("", "validate-and-merge", "closed-successful", "merge"),
+    "closed-successful": StepSpec("", "implement", "", "closed"),
 }
 DELIVERY_CONTRACTS = {step: spec.contract for step, spec in DELIVERY_STEPS.items() if spec.contract}
 
@@ -602,10 +605,14 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
 
 
 class DeliveryState(NamedTuple):
-    """Typed view of one delivery; consumers read this instead of metadata['sofa']['delivery']."""
+    """Typed view of one delivery; consumers read this instead of metadata['sofa']['delivery'].
 
-    step: str
-    next_step: str
+    current_step is the queued step the delivery will run next (the store's next_step);
+    successor is the step after it read from DELIVERY_STEPS.
+    """
+
+    current_step: str
+    successor: str
     round: int
     base: str
     head: str
@@ -633,20 +640,22 @@ class Delivery:
 
     def state_of(self, task) -> DeliveryState:
         """Typed delivery state read at the boundary, never decoded by consumers."""
-        m = task["metadata"]["sofa"]
-        d = m["delivery"]
+        m = (task.get("metadata") or {}).get("sofa") or {}
+        d = m.get("delivery") or {}
         step = m.get("next_step") or ""
         spec = DELIVERY_STEPS.get(step)
+        if step and spec is None:
+            raise ValueError("unknown delivery step: " + str(step))
         keys = ("baseline", "precheck", "verification", "prediction", "review", "criterion_records",
                 "proofs", "guards", "protected", "merge_check", "approval_gate")
-        return DeliveryState(step=step, next_step=spec.successor if spec else "",
+        return DeliveryState(current_step=step, successor=spec.successor if spec else "",
                              round=d.get("round", 0), base=d.get("base", ""), head=d.get("head", ""),
                              open_findings=d.get("open_findings") or {},
                              evidence={key: d[key] for key in keys if key in d})
 
     def current_step(self, iid) -> str:
         """The step a delivery will run next; consumers never copy step names."""
-        return self.state_of(self.store.issue(iid)).step
+        return self.state_of(self.store.issue(iid)).current_step
 
     def delivery_state(self, iid) -> DeliveryState:
         """Typed state for one delivery id, read from the store by accessor."""
@@ -914,7 +923,9 @@ class Delivery:
             d["review"]["findings"] = labelled(d["review"]["findings"])
         need(d["version"] == self.version and d["inputs"] == digest(
             [m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]]), "delivery inputs or policy changed")
-        if step == "closed-successful":
+        spec = DELIVERY_STEPS.get(step)
+        action = spec.action if spec else ""
+        if action == "closed":
             if task["status"] != "closed":
                 self.store.close(iid, "Accepted experiment revision " + d["head"])
             return step
@@ -964,13 +975,13 @@ class Delivery:
                 persist(self.store, task)
                 raise Refused("check incomplete; inspect before retrying the same round: " + result["directory"])
             return result
-        if step == "related-tasks":
+        if action == "related":
             out = invoke(step)
             need(set(seq(out["related"], "related", empty=True)) <= {v[0] for v in m["required_links"]},
                  "invented relationship")
             d["related"] = dict(items=out["related"], evidence=text(out["evidence"], "related evidence"))
             nxt = DELIVERY_STEPS[step].successor
-        elif step == "protect-tests":
+        elif action == "protect":
             baseline = check("check-build")
             context["baseline"] = d["baseline"] = baseline
             if not baseline["passed"]:
@@ -1030,7 +1041,7 @@ class Delivery:
                                        allow_crc_skip=self.rules["allow_crc_skip"])
             d.update(head=head, guards=guards, protected={p: files[p] for p in sorted(sensors)})
             nxt = DELIVERY_STEPS[step].successor
-        elif step == "implement":
+        elif action == "implement":
             context.update(guards=d["guards"], related=d["related"], findings=d.get("open_findings", {}))
             # Label at the point of use too: the implementer reads each prior finding's own recorded
             # revision, never the candidate head this round compares against. The packet line above stays
@@ -1056,7 +1067,7 @@ class Delivery:
                     return len(git(tree, "cat-file", "blob", entry[1]).splitlines()) or 1
                 d["history"][-1]["no_op"] = acknowledgement(out, defined, head_lines)
             nxt = DELIVERY_STEPS[step].successor
-        elif step == "check-build":
+        elif action == "check":
             result = check(step)
             d["precheck"] = result
             changed = [p for p, v in d["protected"].items() if blobs.get(p) != v]
@@ -1077,7 +1088,7 @@ class Delivery:
             rows = run_criteria(tree, executable, timeout=self.bundles["implement"]["timeout"])
             d["criterion_records"] = {"head": head, "records": {r["id"]: r for r in rows}}
             nxt = DELIVERY_STEPS[step].successor
-        elif step == "verify-done":
+        elif action == "done":
             # The records check-build stored are the run behind each verdict: a pass (or unverifiable) over an
             # executed record with a nonzero exit is contradicted, never accepted as done.
             records = (d.get("criterion_records") or {}).get("records")
@@ -1100,9 +1111,9 @@ class Delivery:
                     return "parked"
                 self.correct(task, step, "unmet criterion or test integrity: " + reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
-            # Successor is verify-quality; wiring guard slices this branch at literal nxt = "verify-quality".
+            # The verify-done successor comes from DELIVERY_STEPS and is verify-quality.
             nxt = DELIVERY_STEPS[step].successor
-        elif step == "verify-quality":
+        elif action == "quality":
             context.update(verification=d["verification"], checklist=self.bundles[step]["checklist"])
             out = invoke(step)
             p = out["probability"]
@@ -1111,13 +1122,13 @@ class Delivery:
                  and all(text(v, "prediction evidence") for v in out["checklist"].values()), "invalid review prediction")
             d["prediction"] = dict(out, head=head)
             nxt = DELIVERY_STEPS[step].successor
-        elif step == "review-prepare":
+        elif action == "prepare":
             need(type(open_review) is bool, "coordinator must decide whether to open review")
             if not open_review:
                 self.correct(task, step, "coordinator declined to open review")
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             nxt = DELIVERY_STEPS[step].successor
-        elif step == "adversarial-review":
+        elif action == "review":
             reports = {}
             context.update(verification=d["verification"], checks=d["precheck"], previous_findings=d.get("open_findings", {}),
                            permissions="read-only", tokens=self.bundles[step]["tokens"])
@@ -1175,7 +1186,7 @@ class Delivery:
                 self.gate(task, "merge", "Approve reviewed candidate")
                 return "human-gate"
             nxt = DELIVERY_STEPS[step].successor
-        elif step == "merge":
+        elif action == "merge":
             if "merge_check" not in d:
                 d["merge_check"] = check(step)
                 persist(self.store, task)
@@ -1189,8 +1200,10 @@ class Delivery:
         m["next_step"] = nxt
         # A manual approval re-claim refreshed the native issue; publish the locally advanced cursor.
         task["metadata"]["sofa"] = m
+        after = DELIVERY_STEPS.get(nxt)
+        closing = after is not None and after.action == "closed"
         persist(self.store, task, remove=cursor_labels(task),
-                actor=self.actor if nxt == "closed-successful" else None)
-        if nxt == "closed-successful":
+                actor=self.actor if closing else None)
+        if closing:
             self.store.close(iid, "Accepted experiment revision " + head)
         return nxt
