@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-xceedq2t24q3s55l",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "514d0e73361060a7dfc74725",
+    "expires": 1798004099.7189367
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:48:49Z",
+  "updated": "2026-12-23T04:38:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "c3c2c4c335c3911a6ca3d552e81c40d4adc0d5a56f724e93a1193be63e6dafe0"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +64,15 @@
         "command": "Unit test where the injected gateway raises CredentialsExpired and asserts the ledger records a pause/operator-repair deferral, while a plain NotDispatched still marks not_sent and permits fallback; run `python -m unittest tests.sofa.test_gateway_context`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "NotDispatched is documented as the only exception that permits fallback, and CredentialsExpired subclasses it while its own docstring says operator repair is required. The recorded handling in _completion's `except NotDispatched` marks the request not sent and only singles out BudgetExceeded for ledger.pause, so an auth-expired deployment takes the plain fallback path with no distinct operator-repair signal or pause. Callers that decide retry/fallback/pause by isinstance check cannot separate benign non-dispatch from a refused-authentication condition."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at item revision. src/sofa/gateway.py:30-35 defines `class NotDispatched(RuntimeError)` with docstring \"A trusted adapter proved no inference took place. Only this permits fallback.\" and `class CredentialsExpired(NotDispatched)` with \"The deployment refused authentication before inference. Operator repair required.\"; `BudgetExceeded(NotDispatched)` is at gateway.py:208. `LiteLLM.infer` raises CredentialsExpired for HTTP 401/403 (`raise CredentialsExpired(\"deployment authorization refused\")`), BudgetExceeded for 402/budget_exceeded, and plain NotDispatched for 404/5xx/connection-refused. In `_completion` (gateway.py:643-647), `except NotDispatched as exc: ledger.not_sent(request); if isinstance(exc, BudgetExceeded): ledger.pause(\"gateway budget-exhausted\"); raise` \u2014 CredentialsExpired gets no pause or distinct signal. In src/sofa/runner.py:1133-1143, only `except BudgetExceeded` pauses; `except NotDispatched` defers only when `index + 1 == len(routes)`, so with multiple routes CredentialsExpired silently falls through to the next route as a normal fallback. In src/sofa/implement.py:1304-1308, `except NotDispatched` treats CredentialsExpired identically to plain NotDispatched (no BudgetExceeded or CredentialsExpired pause branch; `_defer` calls `defer_local_attempt`). Partial mitigating handling exists elsewhere: src/sofa/recovery.py:421-432 computes `credentials = isinstance(exc, CredentialsExpired)`, sets reason \"deployment authorization expired\", and parks with hold=\"credentials\"; src/sofa/failure.py `_CONFIGURATION_SIGNALS` contains \"credentials expired\", \"credential\", \"deployment authorization\", \"http 401\", \"http 403\", and src/sofa/controller.py `provider_fault` pauses with \"provider configuration: ...\" when that classification reaches it via failure text. The design contract in docs/design/requirements.md:478 states \"Provider outages use bounded backoff or an eligible fallback; expired credentials require operator attention, not unlimited retries\", and requirements.md:208 groups 401/403/404 with fail-fast controller pause. So the type hierarchy does let CredentialsExpired follow the fallback path inside runner/_completion/implement before any text-based controller classification; the gateway/_completion path does not pause. Source inspection only; the suggested `python -m unittest tests.sofa.test_gateway_context` was not run and tests/sofa/test_gateway_context.py contains no CredentialsExpired assertions (CredentialsExpired appears only in tests/sofa/test_recovery.py and tests/sofa/recovery_conformance.py).",
+      "step_runs": [
+        "43327eedae3c4c5e8a26fceeaa8e375d"
+      ],
+      "last_step_run": "1f4c32396e70445582f5f4a3106ad8fb",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "3bc9364c267657e3d6556cd6487f26b0fa5a34f7e393f66a5d9b5a5e1dd05ace"

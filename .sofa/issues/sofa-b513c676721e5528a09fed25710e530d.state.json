@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-b513c676721e5528a09fed25710e530d",
-  "rev": 40,
+  "rev": 48,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f0f0693facea9c232f5c1de9",
-    "expires": 1798002865.622387
+    "token": "ece72f800ab53e6809281759",
+    "expires": 1798004955.254295
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b513c676721e5528a09fed25710e530d",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-verify-done"
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review"
   ],
-  "updated": "2026-12-23T04:19:44Z",
+  "updated": "2026-12-23T04:49:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +65,7 @@
         "src/sofa/delivery.py",
         "tests/sofa/test_delivery_records.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "adversarial-review",
       "released_by": "7b20f6f60536404590942d3c57866671",
       "approval_required": false,
       "impl": {
@@ -2965,27 +2965,27 @@
           "criteria": [
             {
               "id": "c1",
-              "verdict": "unverifiable",
-              "evidence": "The runner's c1 record is not-run: command is the prose check ('Feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction...'), reason 'no shell command to run: check is empty or prose, a human must confirm it'. The diff adds the contradiction suffix in src/sofa/delivery.py:Delivery.accept via criterion_failures and adds tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit, and the runner's full suite passed 2666/2666 with lint and types green, but c1's own bound check was not executed. Missing evidence: an executed c1 command/record with exit 0. Exact change to make c1 pass: rewrite c1's check as an executable command that runs the added case, e.g. `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit`, so the runner records status executed and exit 0."
+              "verdict": "pass",
+              "evidence": "c1 bound check executed exit 0: tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit (Ran 1 test, OK). Guard proof differential passed: guard case failed with src/sofa/delivery.py reverted to 949879c6fe48, passed at head 335c8f6f9e3e. Diff in Delivery.accept calls check_verification(d['verification'], criteria(m['done_criteria']), records.get('records')) and criterion_failures(...), appending ': ' + why to the refusal; criterion_failures (same helper _advance uses) yields 'c8 pass contradicted by its executed record: status executed, exit 1'. Existing accept message 'missing independent verification, protected sensor or LGTM on this candidate' kept for absent evidence. Full suite green 2666/2666, lint and mypy exit 0, no new diagnostics. Test added only (scope_expansion documented); no existing test edited or deleted."
             }
           ],
           "retrospective": {
-            "fit": "fit: one executable criterion, one source hunk, one added test.",
-            "missing": "An executable command in c1's `check`; the runner could only record c1 as not-run because the check is prose.",
-            "wanted": "c1 bound to a runnable unittest command or a named unittest case so verify-done gets an executed record.",
-            "cost": "Reading the diff, criterion record, and runner check results; no extra passes needed.",
-            "friction": "The criterion is marked executable but its check is prose, forcing an unverifiable verdict instead of a behavioral pass.",
+            "fit": "yes: one criterion, small diff (delivery.py accept + one test)",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "reading diff and supplied criterion records; no guessing",
+            "friction": "none",
             "cheaper": "yes",
-            "notes": "Full suite green confirms surrounding health, but it is not c1's own executed criterion record."
+            "notes": "runner supplied full-suite and guard proof results; no shell needed"
           },
           "handover": {
-            "done": "Verified diff in src/sofa/delivery.py:Delivery.accept and tests/sofa/test_delivery_records.py; integrity sensors-intact; runner checks lint, types, and unit-tests all passed (2666/2666).",
-            "remains": "c1 is not verified because its criterion record is not-run. No other criterion supplied.",
-            "next": "Rewrite c1's `check` as an executable command running tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit, then rerun the verify-done step to obtain an executed exit 0 record.",
-            "decided": "Reported sensors-intact because the implement commit adds a new test case and does not edit or delete an existing acceptance test; rejected sensors-touched.",
-            "invariants": "Keep the existing refusal message prefix and the new test's assertions on criterion id, contradiction phrase, and nonzero exit.",
-            "verified": "Runner-executed baseline and candidate checks: ruff exit 0, mypy exit 0, unittest discovery exit 0 with 2666 passed; c1 record explicitly not-run due prose check.",
-            "assumed": "No unverified behavior assumed; the behavioral test exists and passed, but c1 lacks its own executed record."
+            "done": "Verified task sofa-b513c676721e5528a09fed25710e530d c1 at head 335c8f6f9e3e: Delivery.accept names criterion and exit on contradicted record; guard test added; suite green 2666/2666.",
+            "remains": "none for this verify-done step; runner owns next transition",
+            "next": "No action; proceed with delivery per runner",
+            "decided": "c1 judged pass on executed record exit 0 and passing differential guard proof, not on implementer summary",
+            "invariants": "Existing accept refusal prefix 'missing independent verification, protected sensor or LGTM on this candidate' preserved; check_verification two-arg contract unchanged",
+            "verified": "Ran evidence from runner: lint exit 0, types exit 0, unit-tests 2666/2666, c1 record exit 0, differential guard proof pass",
+            "assumed": "none"
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-b513c676721e5528a09fed25710e530d",
@@ -3091,7 +3091,166 @@
             "path": "tests/sofa/test_delivery_records.py",
             "excerpt": "def test_contradicted_pass_refusal_names_criterion_and_exit(self):"
           }
-        ]
+        ],
+        "prediction": {
+          "probability": 0.07,
+          "checklist": {
+            "review-behavior": "Incomplete. `src/sofa/delivery.py:Delivery.accept` now appends `why = criterion_failures(...)` to the refusal, so one accept message can name the criterion and exit. But `check_verification` still returns a bare boolean (`verified = check_verification(...)`), and `_advance` still receives the same falsy result. c1 requires check_verification itself to return or raise one cause-carrying result so every call site reports the same reason.",
+            "review-test-evidence": "Insufficient. New `tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit` checks only accept's message for `c8`, `pass contradicted by its executed record`, and `exit 1`. It does not assert that `check_verification` returns or raises a cause-carrying refusal, nor that `_advance` or other call sites report the same cause. Existing evidence cited in the task documents the old bare-False behavior. Tests were not run in this review.",
+            "review-readability": "Minor concern. `Delivery.accept` encodes a sentinel comparison against the literal string `why == \"no criterion verdict\"`, coupling accept to `criterion_failures`' exact message text. The concatenation expression also makes the refusal text depend on a separate second evaluation rather than the gate result.",
+            "review-error-handling": "Fails the core requirement. In `src/sofa/delivery.py:check_verification / Delivery.accept`, the contradicted-record path still has the same bare-False signal; accept constructs the cause separately with `criterion_failures`, so the fix is local to accept, not a single cause-carrying result shared by all callers. `_advance` was not changed to route on a refusal kind. c1's expected behavior is not fully implemented."
+          },
+          "retrospective": {
+            "fit": "Yes. One focused review of a small diff.",
+            "missing": "Workspace access and ability to run the test suite.",
+            "wanted": "Runner-executed tests for `tests/sofa/test_delivery_records.py` and `tests/sofa/test_delivery.py`.",
+            "cost": "Reading and reasoning over supplied diff only.",
+            "friction": "No tools available to verify the claimed test behavior.",
+            "cheaper": "yes",
+            "notes": "Static review only. `criterion_failures` behavior was inferred from the diff and task text; its import and exact outputs were not verified."
+          },
+          "handover": {
+            "done": "Reviewed supplied diff for task sofa-b513c676721e5528a09fed25710e530d against criterion c1.",
+            "remains": "Run the new c1 test and inspect `check_verification`, `_advance`, and `criterion_failures` in `src/sofa/delivery.py`.",
+            "next": "Open `src/sofa/delivery.py` around `check_verification` and `Delivery.accept`, then run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit`.",
+            "decided": "Judged c1 incomplete because the diff changes only accept's message construction, not the shared `check_verification` failure signal or `_advance` routing. Rejected the alternative reading that accept's message alone satisfies c1 because the expected text explicitly requires a cause-carrying result for every call site.",
+            "invariants": "Do not invent new criteria, files, or behavior; evaluate only the supplied diff and pinned intake evidence.",
+            "verified": "No runtime checks were run; no tool access was available in this step.",
+            "assumed": "`criterion_failures` is available in `src/sofa/delivery.py` and returns the appended diagnostic string; this was not verified from file context."
+          }
+        },
+        "review": {
+          "base": "949879c6fe487eb88d08118716b15f2e7e486cf0",
+          "head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
+          "stat": "src/sofa/delivery.py                | 10 ++++++++--\n tests/sofa/test_delivery_records.py | 14 ++++++++++++++\n 2 files changed, 22 insertions(+), 2 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2666,
+                  "passed": 2666
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "c1 bound check executed exit 0: tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit (Ran 1 test, OK). Guard proof differential passed: guard case failed with src/sofa/delivery.py reverted to 949879c6fe48, passed at head 335c8f6f9e3e. Diff in Delivery.accept calls check_verification(d['verification'], criteria(m['done_criteria']), records.get('records')) and criterion_failures(...), appending ': ' + why to the refusal; criterion_failures (same helper _advance uses) yields 'c8 pass contradicted by its executed record: status executed, exit 1'. Existing accept message 'missing independent verification, protected sensor or LGTM on this candidate' kept for absent evidence. Full suite green 2666/2666, lint and mypy exit 0, no new diagnostics. Test added only (scope_expansion documented); no existing test edited or deleted."
+              }
+            ],
+            "retrospective": {
+              "fit": "yes: one criterion, small diff (delivery.py accept + one test)",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "reading diff and supplied criterion records; no guessing",
+              "friction": "none",
+              "cheaper": "yes",
+              "notes": "runner supplied full-suite and guard proof results; no shell needed"
+            },
+            "handover": {
+              "done": "Verified task sofa-b513c676721e5528a09fed25710e530d c1 at head 335c8f6f9e3e: Delivery.accept names criterion and exit on contradicted record; guard test added; suite green 2666/2666.",
+              "remains": "none for this verify-done step; runner owns next transition",
+              "next": "No action; proceed with delivery per runner",
+              "decided": "c1 judged pass on executed record exit 0 and passing differential guard proof, not on implementer summary",
+              "invariants": "Existing accept refusal prefix 'missing independent verification, protected sensor or LGTM on this candidate' preserved; check_verification two-arg contract unchanged",
+              "verified": "Ran evidence from runner: lint exit 0, types exit 0, unit-tests 2666/2666, c1 record exit 0, differential guard proof pass",
+              "assumed": "none"
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-b513c676721e5528a09fed25710e530d",
+              "notes": [],
+              "checked": 1,
+              "skipped": []
+            }
+          },
+          "prediction": {
+            "probability": 0.07,
+            "checklist": {
+              "review-behavior": "Incomplete. `src/sofa/delivery.py:Delivery.accept` now appends `why = criterion_failures(...)` to the refusal, so one accept message can name the criterion and exit. But `check_verification` still returns a bare boolean (`verified = check_verification(...)`), and `_advance` still receives the same falsy result. c1 requires check_verification itself to return or raise one cause-carrying result so every call site reports the same reason.",
+              "review-test-evidence": "Insufficient. New `tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit` checks only accept's message for `c8`, `pass contradicted by its executed record`, and `exit 1`. It does not assert that `check_verification` returns or raises a cause-carrying refusal, nor that `_advance` or other call sites report the same cause. Existing evidence cited in the task documents the old bare-False behavior. Tests were not run in this review.",
+              "review-readability": "Minor concern. `Delivery.accept` encodes a sentinel comparison against the literal string `why == \"no criterion verdict\"`, coupling accept to `criterion_failures`' exact message text. The concatenation expression also makes the refusal text depend on a separate second evaluation rather than the gate result.",
+              "review-error-handling": "Fails the core requirement. In `src/sofa/delivery.py:check_verification / Delivery.accept`, the contradicted-record path still has the same bare-False signal; accept constructs the cause separately with `criterion_failures`, so the fix is local to accept, not a single cause-carrying result shared by all callers. `_advance` was not changed to route on a refusal kind. c1's expected behavior is not fully implemented."
+            },
+            "retrospective": {
+              "fit": "Yes. One focused review of a small diff.",
+              "missing": "Workspace access and ability to run the test suite.",
+              "wanted": "Runner-executed tests for `tests/sofa/test_delivery_records.py` and `tests/sofa/test_delivery.py`.",
+              "cost": "Reading and reasoning over supplied diff only.",
+              "friction": "No tools available to verify the claimed test behavior.",
+              "cheaper": "yes",
+              "notes": "Static review only. `criterion_failures` behavior was inferred from the diff and task text; its import and exact outputs were not verified."
+            },
+            "handover": {
+              "done": "Reviewed supplied diff for task sofa-b513c676721e5528a09fed25710e530d against criterion c1.",
+              "remains": "Run the new c1 test and inspect `check_verification`, `_advance`, and `criterion_failures` in `src/sofa/delivery.py`.",
+              "next": "Open `src/sofa/delivery.py` around `check_verification` and `Delivery.accept`, then run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit`.",
+              "decided": "Judged c1 incomplete because the diff changes only accept's message construction, not the shared `check_verification` failure signal or `_advance` routing. Rejected the alternative reading that accept's message alone satisfies c1 because the expected text explicitly requires a cause-carrying result for every call site.",
+              "invariants": "Do not invent new criteria, files, or behavior; evaluate only the supplied diff and pinned intake evidence.",
+              "verified": "No runtime checks were run; no tool access was available in this step.",
+              "assumed": "`criterion_failures` is available in `src/sofa/delivery.py` and returns the appended diagnostic string; this was not verified from file context."
+            }
+          },
+          "criteria": [
+            {
+              "id": "c1",
+              "kind": "executable",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_refusal_names_criterion_and_exit",
+              "expected": "check_verification returns or raises a single, cause-carrying result (e.g. Refused naming criterion id + record exit) so every call site reports the same, correct reason; accept's refusal then distinguishes missing evidence from a contradicted run. (observed: One failure class (a verdict the executed run contradicts) is signalled as a plain False, and accept converts it into the missing-evidence refusal text, losing which criterion and record caused it.)",
+              "artifact": "Feed"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-b513c676721e5528a09fed25710e530d",
+          "head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
+          "base": "949879c6fe487eb88d08118716b15f2e7e486cf0",
+          "opened": true,
+          "number": 462,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/462"
+        },
+        "risk_audit": {
+          "classified_risk": "medium",
+          "change_risk": "medium",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "reviewers": 2,
+          "rationale": "Actual change is a local internal behavior fix in one component: Delivery.accept now routes the existing check_verification result into a cause-carrying refusal message and adds one regression test. No public API, wire format, persistent format, migration, security surface or irreversible effect changes. Reversibility is ready: revert the patch. Classified medium is preserved because the change alters operator-visible failure reporting and has existing test protection plus a new test.",
+          "evidence": "Inspected supplied diff: src/sofa/delivery.py Delivery.accept adds `verified = check_verification(...)`, `why = criterion_failures(...)`, and appends `: ` + why to the existing missing-evidence need message unless verified or `why == \"no criterion verdict\"`. tests/sofa/test_delivery_records.py adds `test_contradicted_pass_refusal_names_criterion_and_exit`, asserting message contains `c8`, `pass contradicted by its executed record`, and `exit 1`. Assessment identifies only src/sofa/delivery.py and tests/sofa/test_delivery_records.py as touchpoints; existing tests pin current gate behavior. No public contract, storage, concurrency or security change appears in the diff.",
+          "head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110"
+        }
       }
     }
   },

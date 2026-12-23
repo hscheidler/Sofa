@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
-  "rev": 13,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 14,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "7a973bacb20666ae23864d56",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T04:27:33Z",
+  "updated": "2026-12-23T04:30:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +26,7 @@
       "base": "72493183a237c96c33af9bb8222bd977e60a481f",
       "work_class": "operations",
       "assessment": {
-        "basis": "reproduction.diagnostic_gaps item 1. runner.py:512 records run.admitted only; no ref field anywhere (grep record( in runner.py). Gateway records tool.result bodies at gateway.py:663 after the fact.",
+        "basis": "Runner evidence reproduction.diagnostic_gaps item 1: 'Step output records no fetched refs; prompt-promises vs fetched-refs mismatch invisible on research step.' Confirmed in code: src/sofa/runner.py dispatch emits only record('run.admitted', ...) at :512; referenced_branches(...) computed at :563; snapshot(tree, pin['base'], refs, checkout) called at :607-608. src/sofa/research.py:185-191 referenced_branches returns only names resolving as refs/remotes/origin/<name>; :235-239 fetches exactly those refs. src/sofa/gateway.py:536 unconditionally says branch 'is available as origin/<branch>'. No existing log event names requested or fetched refs (grep record( in runner.py/gateway.py: only run.admitted, context.compacted, tool.result, bridge.*, opencode.*). Live failure case sofa-k5f3cecz7tnmlgzh cited in source_defect sofa-poiefmsadjqbecbf. Classification: operations (diagnostics product), impact indirect per project vocabulary. Severity minor: missing diagnostic, no workaround needed since log is additive. Likelihood regular: every research step takes this path when item text names a branch. Change risk low: one record call in runner.py (plus optional test); no API change; append-only log. Cost s: \u22643 touchpoints, no test rewrite, no API change. Priority normal: operations class default; diagnostic covers every research step, moderate benefit, small cost. performance_only=false: new observability, not faster existing workload. measurement=null. scope_changes_cost=false: adding one log event does not alter scope materially. Verified only by static reading; attempted test run of tests.sofa.test_runner.SnapshotBranchTests failed in sandbox with git init exit 1 (environment restriction), so runtime sensor not run.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -37,11 +37,11 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Delete the log call; logs are append-only evidence, no consumer contract.",
+        "rollback": ". Delete the added record call in src/sofa/runner.py dispatch; step logs are append-only evidence with no consumer contract (existing consumers: failure.read_worker_error, project_planner.LocalTraces, dashboard step_log display). Evidence: src/sofa/activity.py:120 record appends a JSON line; no schema validation of event names. If a test was added, delete it. No data migration, no persisted state changes.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Step output alone proves which refs the sandbox fetched; mismatch diagnosable without model narration."
+        "value": "Step output alone proves which refs the sandbox fetched; requested-vs-fetched mismatch diagnosable from the research step log without reading model narration."
       },
       "pool": "chufu",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
@@ -104,7 +104,7 @@
         "src/sofa/runner.py:560-580",
         "src/sofa/research.py:183"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "4cbd99d413fe41a5a9285a9d85d50b0b",
       "approval_required": false,
       "source": {
@@ -227,9 +227,10 @@
       },
       "step_runs": [
         "27e92201a6774c709146211ef8348aa5",
-        "6def95066ec045beaa379a1edc3ac86f"
+        "6def95066ec045beaa379a1edc3ac86f",
+        "d23cb40f22754b64bcfad1ba623d903f"
       ],
-      "last_step_run": "7cdc1ad3f358439dab420dffa66a228a",
+      "last_step_run": "b8577116e74a44249750d787df9526d6",
       "grouped_tasks": [
         {
           "id": "sofa-74fb8c66ef9f830427081cf8d75466bb",
@@ -292,7 +293,8 @@
           "sofa-74fb8c66ef9f830427081cf8d75466bb"
         ],
         "run": "7cdc1ad3f358439dab420dffa66a228a"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Dispatch a research step for an item naming one existing and one absent sofa/task-* branch; read the step log file. -> Log has a `research.refs` event with fetched=[existing] and missing=[absent]; event written before the first inference request.\nCompare the logged fetched refs with the branch names rendered into the research prompt. -> Sets equal: no prompt branch lacks a fetched ref and no fetched ref is omitted from the prompt.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 0 failures.",

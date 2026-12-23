@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-103ecc34de6eb1873a4975e96147c01c",
-  "rev": 43,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 68,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2adccff945044c2480b19e3e",
-    "expires": 1798003537.1381862
+    "token": "330cf98624cb6b93df53fb8b",
+    "expires": 1798006797.3592756
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-103ecc34de6eb1873a4975e96147c01c",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:15"
+    "sofa:deferred:implement.implement:23",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T04:25:37Z",
+  "updated": "2026-12-23T05:20:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,16 +63,17 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/delivery.py"
+        "src/sofa/delivery.py",
+        "tests/sofa/test_delivery_records.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "cb7bc6d340b6472bbdae63d515b15b1c",
       "approval_required": false,
       "impl": {
         "base": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
         "branch": "sofa/task-sofa-103ecc34de6eb1873a4975e96147c01c",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-103ecc34de6eb1873a4975e96147c01c",
-        "head": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
+        "head": "6cd6f8e75904cb07f4f756368f36ce699c681153",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -171,35 +172,25 @@
             {
               "name": "lint",
               "command": "python -m ruff check .",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "F821 Undefined name `d`",
+                "--> src/sofa/delivery.py:880:78",
+                "|",
+                "878 |             need(not rows(self.store, \"--assignee\", self.actor, \"--status\", \"in_progress\"), \"delivery slot occupied\")",
+                "879 |             decision = task_meta[\"decision\"]",
+                "880 |             need(decision[\"state\"] == \"approved\" and decision[\"revision\"] == d[\"head\"] and decision[\"resume\"] == step",
+                "|                                                                              ^",
+                "881 |                  and self.store.issue(decision[\"id\"])[\"status\"] == \"closed\", \"review gate not resolved\")",
+                "882 |             claimed = self.store.claim_ready(self.actor, labels=[\"sofa:task-\" + iid, \"sofa:q-pull-request\"])",
+                "Found 1 error."
+              ],
               "counts": null,
               "failures": [],
-              "passed": true
-            },
-            {
-              "name": "types",
-              "command": "python -m mypy src/sofa src/ottoman src/diwan",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": null,
-              "failures": [],
-              "passed": true
-            },
-            {
-              "name": "unit-tests",
-              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
-              "counts": {
-                "total": 2665,
-                "passed": 2665
-              },
-              "failures": [],
-              "passed": true
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -2918,11 +2909,23 @@
               "new": "            d[\"criterion_records\"] = {\"head\": d[\"base\"], \"records\": {r[\"id\"]: r for r in rows}}"
             }
           }
+        ],
+        "implement_head": "6cd6f8e75904cb07f4f756368f36ce699c681153",
+        "corrections": 2,
+        "last_correction": "check-build failed: lint: F821 Undefined name `d` | --> src/sofa/delivery.py:880:78 | |",
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_delivery_records.py",
+            "reason": "Source-text pins in VerifyDoneWiring, AcceptWiring and receipt equality assert old one-letter locals d/m/r; updated to renamed delivery/task_meta/receipt. Assertion strength and coverage unchanged.",
+            "step": "implement",
+            "head": "2ffb03446545e84dd75e7acd9fea222e72e4da0e",
+            "at": "2026-12-23T05:17:19Z"
+          }
         ]
       }
     }
   },
   "acceptance_criteria": "Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift -> Locals named for their role, so a branch can be read without a legend. (observed: Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.)",
   "master_sha256": "8eb7f1d702122f954d83ece72b0f359e8ac4741e3f1791d87060664046c53d7b",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 8; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 9; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 10; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 11; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 12; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 13; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 14; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 15; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 8; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 9; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 10; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 11; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 12; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 13; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 14; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 15; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 16; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 17; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 18; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 19; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 20; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 21; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 22; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 23; no retry charged"
 }
