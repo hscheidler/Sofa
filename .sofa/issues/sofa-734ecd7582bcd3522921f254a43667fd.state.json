@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-734ecd7582bcd3522921f254a43667fd",
-  "rev": 23,
-  "status": "open",
+  "rev": 62,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-734ecd7582bcd3522921f254a43667fd",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.protect-tests:1",
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-16T22:18:24Z",
-  "closed": null,
+  "updated": "2026-12-20T02:19:06Z",
+  "closed": {
+    "at": "2026-12-20T02:19:06Z",
+    "reason": "Merged pull request #404: Carry item impl.branch into dispatch ref text"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -67,31 +70,18 @@
         [
           "sofa-jtkwv4ss5fmo6x62",
           "parent-child"
-        ],
-        [
-          "sofa-a04fcfecc5560b6f1558c158b0891455",
-          "validates"
-        ],
-        [
-          "sofa-d4d494608aae1173e1fa33ca84bcfe46",
-          "validates"
-        ],
-        [
-          "sofa-5294581044875af31c75a170907cfef0",
-          "validates"
         ]
       ],
       "touchpoints": [
         "src/sofa/runner.py:624-628",
         "src/sofa/research.py:266"
       ],
-      "next_step": "protect-tests",
+      "next_step": "closed-successful",
       "released_by": "2e291ab502cd449cb7d72d53a0fe33ca",
       "approval_required": false,
       "impl": {
         "base": "d5609de3ca714202127f32430040c0d5f4623e87",
         "branch": "sofa/task-sofa-734ecd7582bcd3522921f254a43667fd",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-734ecd7582bcd3522921f254a43667fd",
         "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
@@ -298,7 +288,7 @@
           ],
           "passed": true
         },
-        "protection_head": "6c4f5b8c71b8949eb626d12fd02c8773f2c76a5a",
+        "protection_head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1236,7 +1226,6 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
         "corrections": 1,
-        "last_correction": "criterion c4 has no executed guard proof | criterion c5 has no executed guard proof | criterion c6 has no executed guard proof",
         "guard_failure": "lint: F401 [*] `diwan.Refused` imported but unused | --> tests/sofa/test_impl_branch_carry_guard.py:13:19 | |",
         "referee_rounds": 1,
         "referee_history": [
@@ -1253,17 +1242,667 @@
         ],
         "implement_head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
         "test_inventory_revision": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
-        "guard_proofs": [],
-        "guard_rejections": []
+        "guard_proofs": [
+          {
+            "criterion": "c6",
+            "case": "tests.sofa.test_runner.DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c"
+          },
+          {
+            "criterion": "c4",
+            "case": "tests.sofa.test_runner.SnapshotBranchTests.test_referenced_branches_keeps_the_origin_only_filter",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c"
+          },
+          {
+            "criterion": "c5",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "path": "config/process/process.sofa.yaml",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c"
+          }
+        ],
+        "guard_rejections": [],
+        "guards": [
+          {
+            "criterion": "c6",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches",
+            "wrong_change": "dispatch reverts to inline data[\"title\"] + \"\\n\" + data[\"description\"] as the referenced_branches second arg, dropping the carried metadata.impl.branch (a reconciliation item's snapshot fetches nothing) or computing refs unconditionally off the research flag. Guard pins the wired named-helper call and forbids the inline concat.",
+            "evidence": "Runner proof: mutation fast path \u2014 apply the declared old\u2192new to src/sofa/runner.py at head; the wired assertIn no longer matches and the inline concat trips assertNotIn, so the case goes red, and the red is the named wrong change, not a revert artifact. Head green: unit-tests 934/934 at 14a81522 include this case (inventory revision 14a81522). Companion case tests.sofa.test_runner.DispatchCarriedRefGuard.test_referenced_branch_text_without_impl_branch_carries_nothing pins the helper boundary: bare title+description when impl.branch is absent/empty, no crash on None, {} or non-dict impl, and no metadata content in the searched text (fails if the helper appends whole metadata). Scope note: the helper wiring itself landed with sofa-poiefmsadjqbecbf before base d5609de3c, so a revert-to-base keeps the wired call; the proof therefore rides the exact mutation. The task description allows the collapse to a review-only diff check with no duplicate helper.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "        refs = (referenced_branches(checkout, referenced_branch_text(\n            data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else [])",
+              "new": "        refs = (referenced_branches(checkout, data[\"title\"] + \"\\n\" + data[\"description\"]) if research else [])"
+            }
+          },
+          {
+            "criterion": "c4",
+            "path": "tests/sofa/test_runner.py",
+            "case": "tests.sofa.test_runner.SnapshotBranchTests.test_referenced_branches_keeps_the_origin_only_filter",
+            "wrong_change": "referenced_branches (src/sofa/research.py:266) drops the refs/remotes/origin verification or changes the (checkout, text) signature, so a branch held only as a local ref is carried into the snapshot.",
+            "evidence": "Existing inventory case, referenced not duplicated (class command c4). Proof rides the declared mutation: with the rev-parse target mutated to the bare short name, a branch that exists only as a local ref resolves, referenced_branches returns it, and the pinned assertEqual([], ...) goes red. Head green: unit-tests 934/934 at 14a81522; SnapshotBranchTests companions carry the rest of the class (signature, existing-ref filter, metadata-only carry, no-fetch boundary). Baseline red line shifted for the new guard class at tests/sofa/test_runner.py:310 (collected by the unfiltered discovery, so the configured command runs it); no line-number assertion on files outside this task was added or relied on.",
+            "mutation": {
+              "path": "src/sofa/research.py",
+              "old": "        [\"git\", \"-C\", str(checkout), \"rev-parse\", \"--verify\", \"--quiet\", \"refs/remotes/origin/\" + name],",
+              "new": "        [\"git\", \"-C\", str(checkout), \"rev-parse\", \"--verify\", \"--quiet\", name],"
+            }
+          },
+          {
+            "criterion": "c5",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "config/process/process.sofa.yaml project_checks.sofa drops or relaxes a project check (lint or types command removed, or unit-tests expect no longer full-unfiltered-suite-passed), so a filtered suite reads as a pass; applies every task and every risk level.",
+            "evidence": "Standing build-rule guard, already registered in inventory; head green with lint exit 0, types exit 0, unit-tests 934/934 (full unfiltered suite). Proof rides the declared mutation: with the lint row removed, the pinned assertIn of the exact lint command line goes red. This guard protects a promised boundary (the check contract), which is behavior-preserving for this task; the mutation, not a base revert, is what demonstrates detection, since the yaml is identical at base and head.",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n",
+              "new": ""
+            }
+          }
+        ],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c4",
+              "path": "tests/sofa/test_runner.py",
+              "excerpt": "class SnapshotBranchTests(unittest.TestCase):",
+              "line": 113
+            },
+            {
+              "id": "c5",
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }\n      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+              "line": 338
+            },
+            {
+              "id": "c6",
+              "path": "src/sofa/runner.py",
+              "excerpt": "        refs = (referenced_branches(checkout, referenced_branch_text(\n            data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else [])",
+              "line": 661
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c4",
+            "path": "tests/sofa/test_runner.py",
+            "excerpt": "class SnapshotBranchTests(unittest.TestCase):",
+            "line": 113
+          },
+          {
+            "id": "c5",
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }\n      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
+            "line": 338
+          },
+          {
+            "id": "c6",
+            "path": "src/sofa/runner.py",
+            "excerpt": "        refs = (referenced_branches(checkout, referenced_branch_text(\n            data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else [])",
+            "line": 661
+          }
+        ],
+        "criterion_records": {
+          "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+          "records": {
+            "c4": {
+              "id": "c4",
+              "command": "env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.SnapshotBranchTests -v",
+              "exit": 0,
+              "output": "test_a_named_task_branch_is_carried_into_the_snapshot (tests.sofa.test_runner.SnapshotBranchTests.test_a_named_task_branch_is_carried_into_the_snapshot) ... ok\ntest_an_impl_branch_only_in_metadata_is_carried_into_the_refs (tests.sofa.test_runner.SnapshotBranchTests.test_an_impl_branch_only_in_metadata_is_carried_into_the_refs) ... ok\ntest_an_impl_branch_without_an_origin_ref_fetches_nothing (tests.sofa.test_runner.SnapshotBranchTests.test_an_impl_branch_without_an_origin_ref_fetches_nothing) ... ok\ntest_referenced_branches_keeps_the_origin_only_filter (tests.sofa.test_runner.SnapshotBranchTests.test_referenced_branches_keeps_the_origin_only_filter) ... ok\ntest_the_work_item_tracker_is_not_exposed_in_the_snapshot (tests.sofa.test_runner.SnapshotBranchTests.test_the_work_item_tracker_is_not_exposed_in_the_snapshot) ... ok\n\n----------------------------------------------------------------------\nRan 5 tests in 0.323s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c5": {
+              "id": "c5",
+              "command": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "All checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:266: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:247: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:234: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:235: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:271: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:506: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:112: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 49 source files\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n.........................................................................implement.carry_discarded reason=no_entry key=k-new\n......................................................................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-734ecd7582bcd3522921f254a43667fd/src/sofa/dashboard.py:87: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8ec0220>\n  def _count(values: Iterable[str]) -> dict[str, int]:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../usr/lib/python3.13/pathlib/_local.py:277: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8bea980>\n  @property\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................................................................................................................................................{\"time\":\"2026-12-20T01:58:28.848365+00:00\",\"event\":\"controller.started\",\"pid\":1062,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T01:58:28.848963+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-yxoloqwu/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T01:58:28.849669+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-12cfvz2p/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T01:58:28.849782+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T01:58:29.000201+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-yxoloqwu/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T01:58:29.000263+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T01:58:29.201051+00:00\",\"event\":\"controller.stopped\",\"pid\":1062,\"error\":null}\n.........................................................{\"time\":\"2026-12-20T01:58:29.572263+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpi7ghs_o1/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T01:58:29.572653+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpbrzu9ub1/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T01:58:29.572834+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpbrzu9ub1/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b802fd30>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................................./usr/lib/python3.13/email/feedparser.py:476: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b81806d0>\n  for lineno, line in enumerate(lines):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:476: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8180040>\n  for lineno, line in enumerate(lines):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:476: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8180a90>\n  for lineno, line in enumerate(lines):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:476: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8180220>\n  for lineno, line in enumerate(lines):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:476: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8180310>\n  for lineno, line in enumerate(lines):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/email/feedparser.py:476: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8180400>\n  for lineno, line in enumerate(lines):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................<frozen importlib._bootstrap>:170: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8180400>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen importlib._bootstrap>:170: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8180310>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen importlib._bootstrap>:170: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b81807c0>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen importlib._bootstrap>:170: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7044b8180220>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-734ecd7582bcd3522921f254a43667fd/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-734ecd7582bcd3522921f254a43667fd/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-734ecd7582bcd3522921f254a43667fd/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n..................................\n----------------------------------------------------------------------\nRan 934 tests in 23.996s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_proof_carry": {
+          "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+          "digest": "1a59e491c71a92637426ade84de18dc791e85811ec8e50ef40acf18b11a49f96",
+          "proofs": [
+            {
+              "criterion": "c6",
+              "case": "tests.sofa.test_runner.DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c"
+            },
+            {
+              "criterion": "c4",
+              "case": "tests.sofa.test_runner.SnapshotBranchTests.test_referenced_branches_keeps_the_origin_only_filter",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c"
+            },
+            {
+              "criterion": "c5",
+              "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+              "path": "config/process/process.sofa.yaml",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c4",
+              "verdict": "pass",
+              "evidence": "Executed record c4: `env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.SnapshotBranchTests -v` exit 0, 'Ran 5 tests ... OK' at head 14a81522. Class includes test_referenced_branches_keeps_the_origin_only_filter, which pins src/sofa/research.py referenced_branches(checkout, text) keeping the refs/remotes/origin-only verification and returning only existing sofa/task-* refs. Expected text said '2 tests OK'; class now runs 5 cases (companions added over time), all green \u2014 filter case still pinned, no assertion weakened. Guard proof: mutation of the rev-parse target to the bare short name (src/sofa/research.py) made the case red, so it is a live sensor. Artifact line hint :113-157 is stale; located by class symbol."
+            },
+            {
+              "id": "c5",
+              "verdict": "pass",
+              "evidence": "Executed record c5, exit 0: ruff 'All checks passed!', mypy 'Success: no issues found in 49 source files', unit-tests 'Ran 934 tests in 23.996s OK' via the full unfiltered discovery command from config/process/process.sofa.yaml project_checks.sofa. Baseline at d5609de3: same three commands, 932/932. Delta is +2 = the new DispatchCarriedRefGuard cases; no case removed. mypy 'annotation-unchecked' note lines are pre-existing (untyped defs in unchanged modules, e.g. runner.py:506, failure.py:153; the diff only edits a comment in dispatch and adds tests), so no new diagnostic; head structured diagnostics arrays empty like baseline. Guard proof: deleting the lint row from process.sofa.yaml made ProcessCheckCommandsGuard red \u2014 build-rule guard live."
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "Checklist judged on the supplied diff: head call site in src/sofa/runner.py dispatch reads `refs = (referenced_branches(checkout, referenced_branch_text(data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else [])` \u2014 second arg is the named runner helper over the item data fields, not an inline title+description concat. The helper and its wiring landed with sofa-poiefmsadjqbecbf before base d5609de3, so per the task description the change correctly collapsed to a review-only diff check with no duplicate helper; the diff only extends the explanatory comment. Guard proof: the declared mutation reverting to `referenced_branches(checkout, data[\"title\"] + \"\\n\" + data[\"description\"])` failed DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches at head 14a81522. Companion case test_referenced_branch_text_without_impl_branch_carries_nothing pins the helper boundary (bare title+description on absent/empty/non-dict impl.branch; no whole-metadata leak)."
+            }
+          ],
+          "scope": "Changed files: src/sofa/runner.py (inside touchpoint runner.py:624-628; comment-only at the dispatch ref construction) and tests/sofa/test_runner.py (new guard class DispatchCarriedRefGuard; test-tree guard addition, the permitted protect set). src/sofa/research.py untouched \u2014 correct, its boundary is held by the c4 guard. scope_expansions empty. Final scope ruling belongs to the review step.",
+          "design_promises": [
+            "referenced_branches(checkout, text) signature unchanged \u2014 kept in src/sofa/research.py; pinned by green SnapshotBranchTests run plus mutation proof.",
+            "refs computed only when research \u2014 call site keeps `if research else []`; pinned by the wired-string guard.",
+            "only impl.branch is carried, never whole metadata \u2014 referenced_branch_text appends str(carried or '') only; pinned by the no-impl-boundary companion case.",
+            "no public API change \u2014 diff adds no symbols, comment-only in runner.py; suite and checks green."
+          ],
+          "reproduction": "No defect-reproduction criterion in this task; task collapsed to review-only per description (equivalent helper already landed by sofa-poiefmsadjqbecbf). New guard cases are green-at-base by design (wiring pre-exists); detection is demonstrated by the recorded mutation proofs, not by a base revert \u2014 recorded explicitly in the c6 guard evidence.",
+          "diagnostics": "Before (d5609de3): lint exit 0, types exit 0, 932/932. After (14a81522): lint exit 0, types exit 0, 934/934. Compared the same configured commands (ruff, mypy over src/sofa src/ottoman src/diwan, full unfiltered unittest discovery). Head raw output carries pre-existing ResourceWarning/SyntaxWarning noise from untouched files (sqlite fixtures, tests/sofa/test_dashboard_sensor_retarget_guard.py escape sequences) \u2014 not introduced by this diff.",
+          "unverifiable": [],
+          "coverage": "Read: the supplied diff; src/sofa/runner.py (dispatch, referenced_branch_text); src/sofa/research.py (referenced_branches, TASK_BRANCH); tests/sofa/test_runner.py (SnapshotBranchTests, DispatchCarriedRefGuard); config/process/process.sofa.yaml project_checks block; tests/sofa/test_process_check_commands_guard.py. Runner executed: c4 class run (exit 0, 5 tests), c5 full chain (exit 0, 934/934), three mutation proofs all failing their own cases at head 14a81522, head inventory 934 cases. Could not reach: no shell of my own \u2014 mutation applications trusted from recorded proof records; baseline raw output not supplied, so 'pre-existing' status of mypy notes/warnings is inferred from untouched files; runner citation_gaps note 'research.py cited but absent at base revision' left as a hint (file present at head, guard pins it), not verdict-relevant.",
+          "handover": {
+            "done": "none",
+            "remains": "none",
+            "next": "none",
+            "decided": "none",
+            "invariants": "none",
+            "verified": "none",
+            "assumed": "none"
+          },
+          "retrospective": {
+            "fit": "none",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "none",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "none"
+          }
+        },
+        "prediction": {
+          "task": "sofa-734ecd7582bcd3522921f254a43667fd",
+          "title": "Carry item impl.branch into dispatch ref text",
+          "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+          "scope_read": "Diff is collapse-to-review variant: comment-only edit in src/sofa/runner.py dispatch (one comment line replaced by two) plus new DispatchCarriedRefGuard class in tests/sofa/test_runner.py. referenced_branch_text call is context, not addition \u2014 poief (sofa-poiefmsadjqbecbf) already landed the helper; no duplicate carried_ref_text added. Matches description's collapse clause.",
+          "round": "1 \u2014 no previous_findings supplied; divergence rule not applicable",
+          "converged": false,
+          "verdict": "reject",
+          "verdict_basis": "One open in-scope finding at severity unknown (f1): the change's own new tests have never been observed running; c5 (ruff/mypy/full suite, mandatory every task) carries no recorded observation. Not minor/trivial-only, so reject stands. Second open finding is minor only and does not decide.",
+          "holds_confirmed": [
+            "Signature hold: referenced_branches(checkout, text) unchanged \u2014 c4 observed green, 2 tests OK.",
+            "Refs-only-on-research hold: refs line unchanged in diff; new test pins 'if research else []'.",
+            "No-leak hold: diff adds no new call site for the carried text; only existing dispatch site uses it.",
+            "No duplicate helper: head reuses referenced_branch_text; carried_ref_text not introduced."
+          ],
+          "findings": [
+            {
+              "id": "f1",
+              "signature": "new-tests-unverified:DispatchCarriedRefGuard:full-suite-green",
+              "cause": "new-tests-unverified",
+              "location": "tests/sofa/test_runner.py ~309-347 DispatchCarriedRefGuard (new); config/process/process.sofa.yaml:338-341 (c5 definition)",
+              "attribution": "review-test-evidence",
+              "scenario": "Reviewer asks whether the change's own new tests ran. c5 runs the full suite discover that executes DispatchCarriedRefGuard; no c5 observation exists at head 14a81522, and this review step has no execution grant.",
+              "expected": "c5 exits zero at head and the two new guard tests pass, recorded next to c4's green.",
+              "observed": "No c5 result in supplied inputs; new tests' pass/fail unestablished.",
+              "evidence": "Criteria record: c4 shows 'Observed green: 2 tests OK' (SnapshotBranchTests only); c5 has expected, no observation. Diff adds DispatchCarriedRefGuard; it executes only under c5's discover pattern test_*.py. Body of referenced_branch_text (src/sofa/runner.py) absent from inputs, so boundary assertions (metadata None, impl 'not-a-dict', empty branch) cannot be confirmed statically.",
+              "impact": "indirect",
+              "impact_note": "No direct customer damage if real: failure mode is a blocked build/merge, caught loudly by c5 whenever it runs.",
+              "likelihood": "unknown",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "unknown",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Run c5 at head: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Record outputs. If referenced_branch_text mishandles metadata None or non-dict impl, align helper or test with the documented 'when present' contract. On green with boundary confirmed, restate as addressed."
+            },
+            {
+              "id": "f2",
+              "signature": "exact-source-pin-brittle:test_dispatch_wires_the_carried_helper_into_referenced_branches",
+              "cause": "exact-source-pin-brittle",
+              "location": "tests/sofa/test_runner.py DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches (wired literal)",
+              "attribution": "review-test-evidence",
+              "scenario": "A future edit or formatter reflows the two-line referenced_branch_text call inside dispatch while semantics stay identical.",
+              "expected": "Guard fails only for the named wrong changes: inline title+description concat at the call site, unconditional refs computation.",
+              "observed": "assertIn pins the call char-for-char including the 12-space continuation indent, so any whitespace reflow fails the guard on unchanged semantics.",
+              "evidence": "wired literal ends '...referenced_branch_text(\\n            data[\"title\"], ...' \u2014 indentation is part of the assertion; static check confirms it currently matches head source.",
+              "impact": "indirect",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Normalize whitespace before matching: compare ' '.join(inspect.getsource(dispatch).split()) against ' '.join(wired.split()); keep assertNotIn on the normalized source. Preserves both named wrong-change guards."
+            }
+          ],
+          "perspectives_reviewed": {
+            "review-behavior": "No runtime delta: only comment lines changed in dispatch; refs expression unchanged (referenced_branches(checkout, referenced_branch_text(...)) if research else []). No caller-visible change from this diff; carried-branch behavior already present via helper.",
+            "review-test-evidence": "c4 green pins referenced_branches (research.py:266) signature and sofa/task-* filtering. New guard class statically consistent with head source (exact 12-space continuation matches; assertNotIn target absent). New tests unexecuted \u2014 f1. Exact-pin brittleness \u2014 f2.",
+            "review-readability": "Updated comment accurate vs code: helper appends only the impl.branch field, refs stay [] off research. Docstring consistent with the two assertions. No stale prose introduced.",
+            "review-error-handling": "Error surface is the helper boundary: metadata None / {} / impl non-dict / empty branch must yield title+description only. Pinned by second test but helper body not supplied \u2014 unverified, folded into f1. No removed controls or changed defaults in this diff."
+          },
+          "checks": [
+            {
+              "id": "c4",
+              "kind": "executable",
+              "result": "Green per recorded observation: SnapshotBranchTests -v, 2 tests OK; referenced_branches keeps (checkout, text) signature."
+            },
+            {
+              "id": "c5",
+              "kind": "executable",
+              "result": "Not executed in supplied inputs; no observation recorded; this step has no execution grant."
+            },
+            {
+              "id": "c6",
+              "kind": "checklist",
+              "result": "Satisfied by inspection: second arg of referenced_branches is named runner helper referenced_branch_text over data fields; not an inline concat; referral comment present in diff; collapse applied, no duplicate helper."
+            }
+          ],
+          "missing_evidence": [
+            "c5 outputs at head 14a81522: ruff, mypy (src/sofa src/ottoman src/diwan), full unfiltered unittest suite.",
+            "Body of referenced_branch_text in src/sofa/runner.py \u2014 needed to confirm None/non-dict/empty-branch handling statically.",
+            "implement.py:614-629 branch shape cited in task description, not supplied."
+          ],
+          "unreviewed_areas": [
+            "referenced_branches body (src/sofa/research.py:266) beyond signature \u2014 c4 covers signature only.",
+            "Rest of dispatch body outside the refs construction.",
+            "Other research-classifier paths and their consumers."
+          ],
+          "probability": 0.7,
+          "checklist": {
+            "review-behavior": "No behavior delta found: diff hunk in src/sofa/runner.py is comment-only; refs context line unchanged; refs still [] off research; no new call sites, so impl.branch cannot leak. Evidence: diff hunks + c6 inspection.",
+            "review-test-evidence": "c4 recorded green (SnapshotBranchTests, 2 OK) \u2014 signature hold confirmed. New DispatchCarriedRefGuard statically matches head source but was never observed running: c5 unobserved -> f1 (severity unknown, decides verdict). f2: exact-source pin fails on any reflow.",
+            "review-readability": "Comment matches code semantics (appends only impl.branch field; refs [] off research); docstring matches assertions; no dead text. Evidence: diff lines vs refs context line.",
+            "review-error-handling": "Boundary (None / {} / non-dict impl / empty branch -> title+description only) pinned by test_referenced_branch_text_without_impl_branch_carries_nothing; helper body absent from inputs so unconfirmed \u2014 folded into f1. Evidence: diff test body; absent helper source."
+          },
+          "conclusion": "Verdict reject on f1 (unknown severity, open). f2 minor rides along to same rework round. c4 green, c6 holds, all four description holds confirmed. If runner already ran c5 green, supply output and verdict re-derives; nothing else blocks.",
+          "retrospective": {
+            "fit": "Right-sized. Comment plus two tests. Review-only scope. No execution granted \u2014 verification capped at static reading.",
+            "missing": "c5 observed result. referenced_branch_text body in inputs. Execution capability for this step.",
+            "wanted": "Runner-supplied c5 output (ruff/mypy/full suite) packaged with review inputs.",
+            "cost": "Effort went: diff read twice (comment vs context line), criteria cross-check, helper-body search that inputs lacked.",
+            "friction": "c4 artifact line range stale vs head (file grew); harmless, check runs by class name. Criteria mix observed/expected with no marker \u2014 c5 status had to be inferred.",
+            "cheaper": "unsure",
+            "notes": "Verdict rests on missing c5 evidence, not a found code defect. Design holds all confirmed. If c5 was run, attach output; verdict flips to LGTM with f2 polish only."
+          },
+          "handover": {
+            "done": "Review of sofa-734ecd7582bcd3522921f254a43667fd complete at head 14a81522. Diff read fully. Four perspectives taken. c4 green (recorded), c6 holds by inspection. All four task holds confirmed.",
+            "remains": "Run and record c5 at head (f1). Whitespace-normalize wired pin in DispatchCarriedRefGuard (f2). Then re-review round.",
+            "next": "Run: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 record outputs against f1.",
+            "decided": "Reject, cause new-tests-unverified: new guard tests never observed running, c5 mandatory every task. Option rejected: LGTM with missing-evidence note \u2014 skill forbids LGTM on unverified change. Collapse variant confirmed correct: poief landed referenced_branch_text, no duplicate helper.",
+            "invariants": "referenced_branches(checkout, text) signature fixed. refs [] off research. referenced_branch_text appends impl.branch field only. No new runner call sites for the text.",
+            "verified": "c4 green per criteria record. Wired literal statically matches head source including 12-space continuation. Inline concat absent (assertNotIn target).",
+            "assumed": "referenced_branch_text handles None/non-dict impl per documented contract \u2014 body unseen. Full suite green at head \u2014 unverified."
+          }
+        },
+        "review": {
+          "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+          "stat": "src/sofa/runner.py        |  3 ++-\n tests/sofa/test_runner.py | 38 ++++++++++++++++++++++++++++++++++++++\n 2 files changed, 40 insertions(+), 1 deletion(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 934,
+                  "passed": 934
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c4",
+                "verdict": "pass",
+                "evidence": "Executed record c4: `env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.SnapshotBranchTests -v` exit 0, 'Ran 5 tests ... OK' at head 14a81522. Class includes test_referenced_branches_keeps_the_origin_only_filter, which pins src/sofa/research.py referenced_branches(checkout, text) keeping the refs/remotes/origin-only verification and returning only existing sofa/task-* refs. Expected text said '2 tests OK'; class now runs 5 cases (companions added over time), all green \u2014 filter case still pinned, no assertion weakened. Guard proof: mutation of the rev-parse target to the bare short name (src/sofa/research.py) made the case red, so it is a live sensor. Artifact line hint :113-157 is stale; located by class symbol."
+              },
+              {
+                "id": "c5",
+                "verdict": "pass",
+                "evidence": "Executed record c5, exit 0: ruff 'All checks passed!', mypy 'Success: no issues found in 49 source files', unit-tests 'Ran 934 tests in 23.996s OK' via the full unfiltered discovery command from config/process/process.sofa.yaml project_checks.sofa. Baseline at d5609de3: same three commands, 932/932. Delta is +2 = the new DispatchCarriedRefGuard cases; no case removed. mypy 'annotation-unchecked' note lines are pre-existing (untyped defs in unchanged modules, e.g. runner.py:506, failure.py:153; the diff only edits a comment in dispatch and adds tests), so no new diagnostic; head structured diagnostics arrays empty like baseline. Guard proof: deleting the lint row from process.sofa.yaml made ProcessCheckCommandsGuard red \u2014 build-rule guard live."
+              },
+              {
+                "id": "c6",
+                "verdict": "pass",
+                "evidence": "Checklist judged on the supplied diff: head call site in src/sofa/runner.py dispatch reads `refs = (referenced_branches(checkout, referenced_branch_text(data[\"title\"], data[\"description\"], data[\"metadata\"])) if research else [])` \u2014 second arg is the named runner helper over the item data fields, not an inline title+description concat. The helper and its wiring landed with sofa-poiefmsadjqbecbf before base d5609de3, so per the task description the change correctly collapsed to a review-only diff check with no duplicate helper; the diff only extends the explanatory comment. Guard proof: the declared mutation reverting to `referenced_branches(checkout, data[\"title\"] + \"\\n\" + data[\"description\"])` failed DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches at head 14a81522. Companion case test_referenced_branch_text_without_impl_branch_carries_nothing pins the helper boundary (bare title+description on absent/empty/non-dict impl.branch; no whole-metadata leak)."
+              }
+            ],
+            "scope": "Changed files: src/sofa/runner.py (inside touchpoint runner.py:624-628; comment-only at the dispatch ref construction) and tests/sofa/test_runner.py (new guard class DispatchCarriedRefGuard; test-tree guard addition, the permitted protect set). src/sofa/research.py untouched \u2014 correct, its boundary is held by the c4 guard. scope_expansions empty. Final scope ruling belongs to the review step.",
+            "design_promises": [
+              "referenced_branches(checkout, text) signature unchanged \u2014 kept in src/sofa/research.py; pinned by green SnapshotBranchTests run plus mutation proof.",
+              "refs computed only when research \u2014 call site keeps `if research else []`; pinned by the wired-string guard.",
+              "only impl.branch is carried, never whole metadata \u2014 referenced_branch_text appends str(carried or '') only; pinned by the no-impl-boundary companion case.",
+              "no public API change \u2014 diff adds no symbols, comment-only in runner.py; suite and checks green."
+            ],
+            "reproduction": "No defect-reproduction criterion in this task; task collapsed to review-only per description (equivalent helper already landed by sofa-poiefmsadjqbecbf). New guard cases are green-at-base by design (wiring pre-exists); detection is demonstrated by the recorded mutation proofs, not by a base revert \u2014 recorded explicitly in the c6 guard evidence.",
+            "diagnostics": "Before (d5609de3): lint exit 0, types exit 0, 932/932. After (14a81522): lint exit 0, types exit 0, 934/934. Compared the same configured commands (ruff, mypy over src/sofa src/ottoman src/diwan, full unfiltered unittest discovery). Head raw output carries pre-existing ResourceWarning/SyntaxWarning noise from untouched files (sqlite fixtures, tests/sofa/test_dashboard_sensor_retarget_guard.py escape sequences) \u2014 not introduced by this diff.",
+            "unverifiable": [],
+            "coverage": "Read: the supplied diff; src/sofa/runner.py (dispatch, referenced_branch_text); src/sofa/research.py (referenced_branches, TASK_BRANCH); tests/sofa/test_runner.py (SnapshotBranchTests, DispatchCarriedRefGuard); config/process/process.sofa.yaml project_checks block; tests/sofa/test_process_check_commands_guard.py. Runner executed: c4 class run (exit 0, 5 tests), c5 full chain (exit 0, 934/934), three mutation proofs all failing their own cases at head 14a81522, head inventory 934 cases. Could not reach: no shell of my own \u2014 mutation applications trusted from recorded proof records; baseline raw output not supplied, so 'pre-existing' status of mypy notes/warnings is inferred from untouched files; runner citation_gaps note 'research.py cited but absent at base revision' left as a hint (file present at head, guard pins it), not verdict-relevant.",
+            "handover": {
+              "done": "none",
+              "remains": "none",
+              "next": "none",
+              "decided": "none",
+              "invariants": "none",
+              "verified": "none",
+              "assumed": "none"
+            },
+            "retrospective": {
+              "fit": "none",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "none",
+              "friction": "none",
+              "cheaper": "unsure",
+              "notes": "none"
+            }
+          },
+          "prediction": {
+            "task": "sofa-734ecd7582bcd3522921f254a43667fd",
+            "title": "Carry item impl.branch into dispatch ref text",
+            "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+            "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+            "scope_read": "Diff is collapse-to-review variant: comment-only edit in src/sofa/runner.py dispatch (one comment line replaced by two) plus new DispatchCarriedRefGuard class in tests/sofa/test_runner.py. referenced_branch_text call is context, not addition \u2014 poief (sofa-poiefmsadjqbecbf) already landed the helper; no duplicate carried_ref_text added. Matches description's collapse clause.",
+            "round": "1 \u2014 no previous_findings supplied; divergence rule not applicable",
+            "converged": false,
+            "verdict": "reject",
+            "verdict_basis": "One open in-scope finding at severity unknown (f1): the change's own new tests have never been observed running; c5 (ruff/mypy/full suite, mandatory every task) carries no recorded observation. Not minor/trivial-only, so reject stands. Second open finding is minor only and does not decide.",
+            "holds_confirmed": [
+              "Signature hold: referenced_branches(checkout, text) unchanged \u2014 c4 observed green, 2 tests OK.",
+              "Refs-only-on-research hold: refs line unchanged in diff; new test pins 'if research else []'.",
+              "No-leak hold: diff adds no new call site for the carried text; only existing dispatch site uses it.",
+              "No duplicate helper: head reuses referenced_branch_text; carried_ref_text not introduced."
+            ],
+            "findings": [
+              {
+                "id": "f1",
+                "signature": "new-tests-unverified:DispatchCarriedRefGuard:full-suite-green",
+                "cause": "new-tests-unverified",
+                "location": "tests/sofa/test_runner.py ~309-347 DispatchCarriedRefGuard (new); config/process/process.sofa.yaml:338-341 (c5 definition)",
+                "attribution": "review-test-evidence",
+                "scenario": "Reviewer asks whether the change's own new tests ran. c5 runs the full suite discover that executes DispatchCarriedRefGuard; no c5 observation exists at head 14a81522, and this review step has no execution grant.",
+                "expected": "c5 exits zero at head and the two new guard tests pass, recorded next to c4's green.",
+                "observed": "No c5 result in supplied inputs; new tests' pass/fail unestablished.",
+                "evidence": "Criteria record: c4 shows 'Observed green: 2 tests OK' (SnapshotBranchTests only); c5 has expected, no observation. Diff adds DispatchCarriedRefGuard; it executes only under c5's discover pattern test_*.py. Body of referenced_branch_text (src/sofa/runner.py) absent from inputs, so boundary assertions (metadata None, impl 'not-a-dict', empty branch) cannot be confirmed statically.",
+                "impact": "indirect",
+                "impact_note": "No direct customer damage if real: failure mode is a blocked build/merge, caught loudly by c5 whenever it runs.",
+                "likelihood": "unknown",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "unknown",
+                "disposition": "evidence-needed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "Run c5 at head: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Record outputs. If referenced_branch_text mishandles metadata None or non-dict impl, align helper or test with the documented 'when present' contract. On green with boundary confirmed, restate as addressed."
+              },
+              {
+                "id": "f2",
+                "signature": "exact-source-pin-brittle:test_dispatch_wires_the_carried_helper_into_referenced_branches",
+                "cause": "exact-source-pin-brittle",
+                "location": "tests/sofa/test_runner.py DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches (wired literal)",
+                "attribution": "review-test-evidence",
+                "scenario": "A future edit or formatter reflows the two-line referenced_branch_text call inside dispatch while semantics stay identical.",
+                "expected": "Guard fails only for the named wrong changes: inline title+description concat at the call site, unconditional refs computation.",
+                "observed": "assertIn pins the call char-for-char including the 12-space continuation indent, so any whitespace reflow fails the guard on unchanged semantics.",
+                "evidence": "wired literal ends '...referenced_branch_text(\\n            data[\"title\"], ...' \u2014 indentation is part of the assertion; static check confirms it currently matches head source.",
+                "impact": "indirect",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "Normalize whitespace before matching: compare ' '.join(inspect.getsource(dispatch).split()) against ' '.join(wired.split()); keep assertNotIn on the normalized source. Preserves both named wrong-change guards."
+              }
+            ],
+            "perspectives_reviewed": {
+              "review-behavior": "No runtime delta: only comment lines changed in dispatch; refs expression unchanged (referenced_branches(checkout, referenced_branch_text(...)) if research else []). No caller-visible change from this diff; carried-branch behavior already present via helper.",
+              "review-test-evidence": "c4 green pins referenced_branches (research.py:266) signature and sofa/task-* filtering. New guard class statically consistent with head source (exact 12-space continuation matches; assertNotIn target absent). New tests unexecuted \u2014 f1. Exact-pin brittleness \u2014 f2.",
+              "review-readability": "Updated comment accurate vs code: helper appends only the impl.branch field, refs stay [] off research. Docstring consistent with the two assertions. No stale prose introduced.",
+              "review-error-handling": "Error surface is the helper boundary: metadata None / {} / impl non-dict / empty branch must yield title+description only. Pinned by second test but helper body not supplied \u2014 unverified, folded into f1. No removed controls or changed defaults in this diff."
+            },
+            "checks": [
+              {
+                "id": "c4",
+                "kind": "executable",
+                "result": "Green per recorded observation: SnapshotBranchTests -v, 2 tests OK; referenced_branches keeps (checkout, text) signature."
+              },
+              {
+                "id": "c5",
+                "kind": "executable",
+                "result": "Not executed in supplied inputs; no observation recorded; this step has no execution grant."
+              },
+              {
+                "id": "c6",
+                "kind": "checklist",
+                "result": "Satisfied by inspection: second arg of referenced_branches is named runner helper referenced_branch_text over data fields; not an inline concat; referral comment present in diff; collapse applied, no duplicate helper."
+              }
+            ],
+            "missing_evidence": [
+              "c5 outputs at head 14a81522: ruff, mypy (src/sofa src/ottoman src/diwan), full unfiltered unittest suite.",
+              "Body of referenced_branch_text in src/sofa/runner.py \u2014 needed to confirm None/non-dict/empty-branch handling statically.",
+              "implement.py:614-629 branch shape cited in task description, not supplied."
+            ],
+            "unreviewed_areas": [
+              "referenced_branches body (src/sofa/research.py:266) beyond signature \u2014 c4 covers signature only.",
+              "Rest of dispatch body outside the refs construction.",
+              "Other research-classifier paths and their consumers."
+            ],
+            "probability": 0.7,
+            "checklist": {
+              "review-behavior": "No behavior delta found: diff hunk in src/sofa/runner.py is comment-only; refs context line unchanged; refs still [] off research; no new call sites, so impl.branch cannot leak. Evidence: diff hunks + c6 inspection.",
+              "review-test-evidence": "c4 recorded green (SnapshotBranchTests, 2 OK) \u2014 signature hold confirmed. New DispatchCarriedRefGuard statically matches head source but was never observed running: c5 unobserved -> f1 (severity unknown, decides verdict). f2: exact-source pin fails on any reflow.",
+              "review-readability": "Comment matches code semantics (appends only impl.branch field; refs [] off research); docstring matches assertions; no dead text. Evidence: diff lines vs refs context line.",
+              "review-error-handling": "Boundary (None / {} / non-dict impl / empty branch -> title+description only) pinned by test_referenced_branch_text_without_impl_branch_carries_nothing; helper body absent from inputs so unconfirmed \u2014 folded into f1. Evidence: diff test body; absent helper source."
+            },
+            "conclusion": "Verdict reject on f1 (unknown severity, open). f2 minor rides along to same rework round. c4 green, c6 holds, all four description holds confirmed. If runner already ran c5 green, supply output and verdict re-derives; nothing else blocks.",
+            "retrospective": {
+              "fit": "Right-sized. Comment plus two tests. Review-only scope. No execution granted \u2014 verification capped at static reading.",
+              "missing": "c5 observed result. referenced_branch_text body in inputs. Execution capability for this step.",
+              "wanted": "Runner-supplied c5 output (ruff/mypy/full suite) packaged with review inputs.",
+              "cost": "Effort went: diff read twice (comment vs context line), criteria cross-check, helper-body search that inputs lacked.",
+              "friction": "c4 artifact line range stale vs head (file grew); harmless, check runs by class name. Criteria mix observed/expected with no marker \u2014 c5 status had to be inferred.",
+              "cheaper": "unsure",
+              "notes": "Verdict rests on missing c5 evidence, not a found code defect. Design holds all confirmed. If c5 was run, attach output; verdict flips to LGTM with f2 polish only."
+            },
+            "handover": {
+              "done": "Review of sofa-734ecd7582bcd3522921f254a43667fd complete at head 14a81522. Diff read fully. Four perspectives taken. c4 green (recorded), c6 holds by inspection. All four task holds confirmed.",
+              "remains": "Run and record c5 at head (f1). Whitespace-normalize wired pin in DispatchCarriedRefGuard (f2). Then re-review round.",
+              "next": "Run: python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 record outputs against f1.",
+              "decided": "Reject, cause new-tests-unverified: new guard tests never observed running, c5 mandatory every task. Option rejected: LGTM with missing-evidence note \u2014 skill forbids LGTM on unverified change. Collapse variant confirmed correct: poief landed referenced_branch_text, no duplicate helper.",
+              "invariants": "referenced_branches(checkout, text) signature fixed. refs [] off research. referenced_branch_text appends impl.branch field only. No new runner call sites for the text.",
+              "verified": "c4 green per criteria record. Wired literal statically matches head source including 12-space continuation. Inline concat absent (assertNotIn target).",
+              "assumed": "referenced_branch_text handles None/non-dict impl per documented contract \u2014 body unseen. Full suite green at head \u2014 unverified."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_runner.py:113-157",
+              "check": "env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.SnapshotBranchTests -v",
+              "expected": "Still green: helper referenced_branches(research.py:266) keeps signature (checkout, text) and returns only existing sofa/task-* refs. Observed green: 2 tests OK.",
+              "id": "c4",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:338-341",
+              "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "All exit-zero, full unfiltered suite passes, no new ruff/mypy diagnostic. Applies every task, every risk level.",
+              "id": "c5",
+              "kind": "executable"
+            },
+            {
+              "artifact": "src/sofa/runner.py:624-628",
+              "check": "review diff of dispatch ref construction",
+              "expected": "Second arg to referenced_branches is a named runner helper call over `data`, not an inline title+description concat; referral also present in the same change that lands impl.branch carry (sofa-poiefmsadjqbecbf).",
+              "id": "c6",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-734ecd7582bcd3522921f254a43667fd",
+          "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+          "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "opened": true,
+          "number": 404,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/404"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Checked actual diff hunk by hunk against classified low.\n- src/sofa/runner.py hunk: comment lines only. Code line refs=(referenced_branches(...referenced_branch_text(...)) if research else []) is context, unchanged.\n- tests/sofa/test_runner.py hunk: adds class DispatchCarriedRefGuard, two tests. No existing test touched.\n- Zero production behavior delta. No public API change, no export change, no migration, no persistent format, no auth or data-loss surface, no concurrency.\n- Carry wiring (referenced_branch_text) already present at base d5609de \u2014 context lines, not added lines. Matches task description fallback: 'collapse to review-only diff check, no duplicate helper'.\n- Rollback: git revert restores comment + test state. No data, no consumers, no coordination.\n- Two files, one component, tests-plus-comment. Fits low criteria: behavior-preserving, local pin, no caller-visible contract change.\n- Keep classified low. No upgrade trigger found.",
+          "evidence": "Inspected:\n- diff src/sofa/runner.py @@ -661,7 +661,8 @@ def dispatch: two comment lines replaced by three; no code +/\u2212 line.\n- diff tests/sofa/test_runner.py @@ -307,6: added DispatchCarriedRefGuard with test_dispatch_wires_the_carried_helper_into_referenced_branches (inspect.getsource string pin on dispatch) and test_referenced_branch_text_without_impl_branch_carries_nothing (None, {}, non-dict impl, empty branch, carried branch).\n- assessment basis: runner.py:628 title+description-only build at rev 21d8a150; referenced_branch_text symbol flagged unmerged PR #157 at triage; base d5609de diff context shows wiring landed before this change.\n- touchpoints: src/sofa/research.py:266 declared but absent from diff \u2014 helper untouched, pin-level only.\n- criteria: c6 checklist 'named runner helper call over data' satisfied by head context lines; this diff adds documentation comment and guard tests only.\n- risk vocab low effect: reviewers_max 1, review_perspectives [review-behavior, review-test-evidence]; selection is the full allowed set for low.",
+          "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c"
+        },
+        "adversarial_review": {
+          "head": "14a81522b139f778426c3f9cdd322ef8eff4e18c",
+          "base": "d5609de3ca714202127f32430040c0d5f4623e87",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "fb1b1e61218444739477d6a665cfad2f04988519ae96eea0b4ca1a9c3e666fed",
+        "review_posted_key": "fb1b1e61218444739477d6a665cfad2f04988519ae96eea0b4ca1a9c3e666fed",
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2398,
+                "passed": 2398
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
       },
       "remediation": {
         "actions": [
           "referee"
         ],
         "last": "referee"
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "fb1b1e61218444739477d6a665cfad2f04988519ae96eea0b4ca1a9c3e666fed",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-behavior, round 1, task sofa-734ecd7582bcd3522921f254a43667fd, base d5609de3 \\u2192 head 14a81522. Diff scope: a comment-only extension of the dispatch ref-construction comment in src/sofa/runner.py (the call site `refs = (referenced_branches(checkout, referenced_branch_text(...)) if research else [])` appears as unchanged context) plus a new two-case guard class DispatchCarriedRefGuard in tests/sofa/test_runner.py; src/sofa/research.py is untouched, as intended. Collapse authorized: the task description explicitly permits collapsing to a review-only diff check with no duplicate helper when poief already landed the equivalent helper \\u2014 the verification record places referenced_branch_text with sofa-poiefmsadjqbecbf before base, and the companion guard case pins its contract (title + description, plus only metadata.impl.branch when present). Criteria: c4 pass \\u2014 executed SnapshotBranchTests run exit 0, 5 tests OK at head (artifact line hint :113-157 is stale; located by class symbol); the recorded mutation of the rev-parse target in referenced_branches turns test_referenced_branches_keeps_the_origin_only_filter red, so the (checkout, text) signature boundary and the refs/remotes/origin-only filter are live sensors. c5 pass \\u2014 lint exit 0, types exit 0, full unfiltered suite 934/934 at head vs 932/932 at base (+2 = the new guard cases, none removed); mypy annotation-unchecked notes pre-date this change in untouched modules, so no new diagnostic; deleting the lint row from config/process/process.sofa.yaml turns ProcessCheckCommandsGuard red, so the build-rule contract stays live. c6 pass \\u2014 the second argument to referenced_branches is the named runner helper called over the item data fields, not an inline title+description concat; the declared mutation reverting to an inline concat over data fails the wired-string guard at head (assertIn no longer matches and assertNotIn trips), and the red is the named wrong change, not a revert artifact (the wiring pre-exists base, so a base revert keeps the guard green \\u2014 the mutation fast path is the correct evidence here). Behavior scenarios traced: reconciliation item with metadata.impl.branch set \\u2192 the carried sofa/task-* ref reaches refs (SnapshotBranchTests.test_an_impl_branch_only_in_metadata_is_carried_into_the_refs green); impl absent, None, {}, non-dict, or empty branch \\u2192 bare title+description text, no crash, no metadata content leaking into the searched text (companion guard case green, covering the helper's 'when present' contract including the empty-branch-not-appended edge); research false \\u2192 refs stay [] (the pinned wired string carries the `if research else []` guard); no public API change (comment-only in production code, new symbols only in the test tree). All four recorded design promises check out against the diff and the executed records. Missing evidence: full current bodies of runner.py dispatch, referenced_branch_text, and research.py referenced_branches were not attached to this review; resolvability of referenced_branch_text inside dispatch is supported indirectly by the green behavioral carry tests, the guard's successful `from sofa.runner import referenced_branch_text`, and mypy exit 0; the no-leak promise over other runner paths rests on the recorded read of runner.py, not re-derived here. Unreviewed areas beyond that: none in scope. No open findings \\u2014 absence of findings means the checked scope found none, not a guarantee of correctness. Empty open set, no previous findings, no new problems: converged at this perspective.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: with the helper already landed by sofa-poiefmsadjqbecbf, the change collapsed to a comment-only diff plus a two-case guard class, and the review completed in one sitting from the supplied records.\", \"missing\": \"Full current bodies of src/sofa/runner.py dispatch (ref-construction block) and referenced_branch_text, and src/sofa/research.py referenced_branches, were not attached; scope beyond the diff context had to be judged from recorded reads, green behavioral tests (SnapshotBranchTests), and the guard import rather than direct text.\", \"wanted\": \"Attach the current bodies of the touched functions (runner.py dispatch ref block, referenced_branch_text, referenced_branches) alongside the diff, so a behavior reviewer can verify call-site scope and the no-leak promise directly instead of inferring from context lines and recorded claims.\", \"cost\": \"Effort went to reading the diff and cross-checking the new guard's pinned strings against the recorded mutation proofs and the green check records; no re-running of checks was needed.\", \"friction\": \"Stale line hints in the criteria (c6 artifact names runner.py:624-628 while the hunk sits near :661; c4 artifact names test_runner.py:113-157) forced locating by class symbol; the step rules already cover this, so the cost was small.\", \"cheaper\": \"unsure\", \"notes\": \"Guard detection here rests on mutation proofs rather than a base revert because the wired call pre-exists base (green-at-base by design); the proofs record the exact old\\u2192new strings and the red case, which made judging against them straightforward.\"}, \"handover\": {\"done\": \"review-behavior verdict recorded for task sofa-734ecd7582bcd3522921f254a43667fd at head 14a81522: LGTM, change_risk low, zero findings; criteria c4, c5, c6 judged pass on the executed records; three mutation proofs accepted as live-sensor evidence.\", \"remains\": \"Coordinator merge of this perspective with the other routed perspectives into the round verdict, then promotion per the graph; nothing blocking from review-behavior.\", \"next\": \"Coordinator: merge the perspective reports for head 14a81522 (this one is LGTM with an empty open set) and emit the round verdict.\", \"decided\": \"Accepted the description's collapse clause \\u2014 sofa-poiefmsadjqbecbf landed the equivalent helper referenced_branch_text before base d5609de3 \\u2014 instead of demanding a duplicate carried_ref_text(data) helper; rejected treating the green-at-base guard as weak evidence because the recorded mutation proofs demonstrate detection on the exact named wrong changes.\", \"invariants\": \"Keep referenced_branches(checkout, text) and its refs/remotes/origin verification in src/sofa/research.py; keep `if research else []` at the dispatch ref construction in src/sofa/runner.py; keep referenced_branch_text appending only metadata.impl.branch (never whole metadata; bare text when absent/empty); keep the config/process/process.sofa.yaml project_checks full-unfiltered-suite contract.\", \"verified\": \"By reading executed records: c4 class run exit 0 (5 tests OK) at head; c5 chain exit 0 (lint, mypy, 934/934 unfiltered; baseline 932/932, +2 new guard cases); three guard mutation proofs red at head under their declared old\\u2192new strings; the new guard's pinned wired string cross-checked against the diff's call-site context text.\", \"assumed\": \"referenced_branch_text is resolvable in dispatch's scope (the guard's sofa.runner import succeeds and the behavioral carry tests are green); no other runner path consumes metadata.impl.branch (asserted by the recorded read of runner.py, not re-derived here); the mypy annotation-unchecked notes are pre-existing baseline noise from untouched modules.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-test-evidence, base d5609de3 vs head 14a81522. Scope: the diff touches src/sofa/runner.py only inside the dispatch ref construction (comment-only, within touchpoint runner.py:624-628) and adds tests/sofa/test_runner.py class DispatchCarriedRefGuard with two cases; src/sofa/research.py is untouched, matching the task description's fallback clause (the equivalent helper referenced_branch_text and its wiring landed with sofa-poiefmsadjqbecbf before base, so the collapse to a review-only diff check with no duplicate helper is sanctioned). Base-vs-head: no source behavior change; coverage only added (932 to 934, the +2 being the new guard cases; nothing removed or weakened). Scenarios checked and their evidence: (1) dispatch wiring guarantee (c6) - DispatchCarriedRefGuard.test_dispatch_wires_the_carried_helper_into_referenced_branches pins the exact wired call `referenced_branches(checkout, referenced_branch_text(...)) if research else []` via inspect.getsource and forbids the inline title+description concat; the exact-string pin also detects an unconditional refs computation because the `if research else []` tail is part of the pinned text. Mutation proof at head 14a81522: applying the declared inline-concat mutation to src/sofa/runner.py turned this case red, so it is a live sensor whose red is the named wrong change, not a revert artifact. (2) Helper when-present boundary - test_referenced_branch_text_without_impl_branch_carries_nothing behaviorally asserts observable return values: title+description only for metadata None, empty dict, non-dict impl, empty impl dict, and empty branch string (invalid-input boundaries covered without crashing), and the carried branch appended exactly when present; no whole-metadata leak into the searched text. Executed green in the full suite. (3) research.py boundary (c4) - runner-executed SnapshotBranchTests exit 0 with 5 tests OK; test_referenced_branches_keeps_the_origin_only_filter is mutation-proven live (rev-parse target mutated to the bare short name went red), so the origin-only filter and the (checkout, text) signature stay pinned. The criterion expected-text saying 2 tests OK is a stale count, reconciled: companions were added to the class over time, no assertion was weakened; located by class symbol since the line hint is stale. (4) Build rule (c5) - lint exit 0, mypy exit 0 with no new diagnostics (head structured diagnostics empty like baseline; pre-existing annotation-unchecked notes sit in untouched untyped modules, and the diff adds no typed src code), full unfiltered unittest discovery 934/934; the standing ProcessCheckCommandsGuard is mutation-proven live (deleting the lint row from config/process/process.sofa.yaml went red). Assertion quality: the source-pin guard is formatting-brittle by design, consistent with the repository's established guard style, and its detection power is demonstrated by the recorded mutation rather than merely asserted; the helper test uses realistic invalid shapes with no mocks or doubles. Material-gap scan: no behavioral test executes dispatch with research=false to observe empty refs at runtime; that guarantee is pinned textually by the mutation-proven wired-string guard and the wiring pre-existed at base, so any residual depth gap is pre-existing, not introduced or newly exposed by this change, and is not material enough to file as a defect or a work item - noted here, deliberately not recorded as a finding. Design promises all hold on the checked evidence: signature unchanged (c4 green plus mutation proof), refs computed only when research (pinned wired text), only metadata.impl.branch carried (companion boundary case), no public API change (comment-only src diff, test-tree additions only). Convergence: previous_findings is empty, so there is nothing to re-state and no divergence to declare; this is the first round and the open set is empty. Findings deciding the verdict: none. Unreviewed or unavailable evidence: I executed nothing myself - the runner-executed records are authoritative; guard mutation applications are trusted from the recorded proof records since I have no shell; baseline raw output was not supplied, so the pre-existing status of mypy note lines is inferred from the untouched diff. A lack of findings means the checked scope found none, not a guarantee of correctness.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: the change collapsed to a comment edit plus one two-case guard class, so the review reduced to judging three criteria, three recorded mutation proofs, and two new test bodies against the base-vs-head delta; no expansion was needed.\", \"missing\": \"Criterion c4's expected text pinned a stale test count (2 tests OK) for SnapshotBranchTests, which now runs 5 cases, so the green record could not be taken at face value until the count drift was explained as companions added over time with no weakened assertion.\", \"wanted\": \"Criteria should anchor expected results by symbol and property (filter behavior, signature, exit status) or the runner should regenerate counts at execution time, so a green executable record is self-evidencing instead of needing a manual reconciliation against the inventory.\", \"cost\": \"Effort went to reading: the diff, both new test bodies, the three guard evidence records, and a cross-check of the inventory names and suite count (932 to 934) to confirm nothing was dropped; no re-runs were attempted since the runner records are authoritative.\", \"friction\": \"The stale expected count in c4 (covered under missing) forced a re-derivation that the added SnapshotBranchTests companions were pre-existing growth, not part of this diff's burden of proof.\", \"cheaper\": \"unsure\", \"notes\": \"First review round with empty previous_findings, so no convergence or divergence reporting was required; the verdict rests on zero open findings with all criteria and mutation proofs green at head 14a81522.\"}, \"handover\": {\"done\": \"Reviewed change sofa-734ecd7582bcd3522921f254a43667fd (Carry item impl.branch into dispatch ref text) from the review-test-evidence perspective at head 14a81522b139f778426c3f9cdd322ef8eff4e18c against base d5609de3ca714202127f32430040c0d5f4623e87: the diff is comment-only in src/sofa/runner.py dispatch plus new tests/sofa/test_runner.py class DispatchCarriedRefGuard (test_dispatch_wires_the_carried_helper_into_referenced_branches, test_referenced_branch_text_without_impl_branch_carries_nothing); criteria c4, c5, c6 all judged pass; three mutation guard proofs accepted as recorded; verdict LGTM with zero findings and change_risk low.\", \"remains\": \"Nothing for this perspective. The review coordinator merges this report with the other perspectives into the single change verdict; no rework, polish, or follow-up item is owed by this review.\", \"next\": \"Coordinator: fold this LGTM (zero open findings) into the merged verdict. Any reader wanting to re-check: open tests/sofa/test_runner.py class DispatchCarriedRefGuard and read the three guard_proofs entries plus the c4/c5 executed records at head 14a81522.\", \"decided\": \"Accepted the review-only collapse because the task description explicitly permits it when an equivalent helper already landed (referenced_branch_text, landed with sofa-poiefmsadjqbecbf before base d5609de3), and adding a duplicate carried_ref_text would violate the no-duplicate clause. Rejected filing the absent behavioral dispatch-level research=false test as a finding: the guarantee is pinned textually by the mutation-proven wired-string guard and the wiring pre-existed at base, so the gap is neither introduced nor newly exposed. Rejected treating c4's stale 2-tests-OK expectation as a criterion failure: the class grew by companions over time and no assertion was weakened.\", \"invariants\": \"referenced_branches(checkout, text) signature unchanged; refs computed only when research is true; only metadata.impl.branch is carried into the searched text, never whole metadata; no public API change from this task; config/process/process.sofa.yaml project_checks.sofa must keep the lint, types, and full-unfiltered-unit-tests rows - each of these is pinned by a mutation-proven guard at head 14a81522.\", \"verified\": \"Runner-executed and recorded: c4 SnapshotBranchTests run (exit 0, 5 tests OK), c5 full chain (ruff exit 0, mypy exit 0 over src/sofa src/ottoman src/diwan, unit-tests 934/934 via full unfiltered discovery) at head 14a81522; three mutation proofs each turned their own guard case red; the test inventory at revision 14a81522 lists both new DispatchCarriedRefGuard cases. I inspected the supplied diff and both new test bodies directly against the criteria. I did not execute anything myself.\", \"assumed\": \"The recorded guard proofs faithfully report the described mutation applications and red outcomes, since I have no shell to re-apply them; the baseline mypy note lines are pre-existing because the diff adds no typed src code (comment-only) - inferred from the untouched diff, not measured.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },
   "acceptance_criteria": "env -u GIT_DIR -u GIT_WORK_TREE PYTHONPATH=src python -m unittest tests.sofa.test_runner.SnapshotBranchTests -v -> Still green: helper referenced_branches(research.py:266) keeps signature (checkout, text) and returns only existing sofa/task-* refs. Observed green: 2 tests OK.\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All exit-zero, full unfiltered suite passes, no new ruff/mypy diagnostic. Applies every task, every risk level.\nreview diff of dispatch ref construction -> Second arg to referenced_branches is a named runner helper call over `data`, not an inline title+description concat; referral also present in the same change that lands impl.branch carry (sofa-poiefmsadjqbecbf).",
-  "master_sha256": "037f13057776c34b0ea479e88bdb9a9c377008b6e43fe9c44f5da06bcc1001f5"
+  "master_sha256": "1248dab0f23b03d400069cec951a5189f3bc5faec34df18df4e209fc32c57645",
+  "notes": "Planning paused: NotDispatched: unreconciled provider request; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }

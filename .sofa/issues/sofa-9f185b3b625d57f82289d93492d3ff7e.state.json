@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "id": "sofa-9f185b3b625d57f82289d93492d3ff7e",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-9f185b3b625d57f82289d93492d3ff7e",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T03:31:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "f4d3c825eb7740f6ad0c380ed3424f45",
+      "parent": "sofa-2anmvpmxlwralm43",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "class=enhancement. Reporter premise false: src/sofa/delivery.py Delivery.accept (read at f80fa52c) inserts 'prepared' row before ref ('INSERT INTO deliveries VALUES(?,?,?,?,'prepared',?)'), replays early on state='accepted', refuses 'conflicting acceptance replay', CAS guard 'if git(repo,\"rev-parse\",REF)!=head' before update-ref, then 'UPDATE deliveries SET state='accepted'' in same ledger transaction. Not defect: no observed misbehavior; crash after 'prepared' replays to completion. Not refactoring: adds new state literal 'ref_written', named refusal, new guarantee. Residual real gaps confirmed by grep: recovery.py inspect tolerates only state=='prepared' (line ~280); experiment.py queries prepared/accepted only (~254-255); project_gc.py ACCEPTED='accepted' (~41); grep of tests/sofa/test_delivery*.py and delivery_conformance.py found no fault-injection/crash test (only unrelated mount comment). Impact=prospective-benefit: durability hardening, no evidenced stuck item; likelihood/severity not-applicable: enhancement, crash window rare with existing replay as partial workaround. Risk=high: change_risk criteria met - persisted deliveries.state contract crosses module readers (delivery.py, recovery.py, experiment.py, project_gc.py), and coverage of changed behavior missing (no crash test). Extreme rejected: no b-tree format change, no new component dependencies - text state column extended. Rejected defect/minor reading: primary claim contradicted by source; crash-after-accepted retry replays accept early and resumes. Cost=l over m: reporter effort l; chosen scope spans delivery.py accept+_advance, recovery.py inspect, state readers, plus new fault-injection tests; m lost because state-contract readers make it multi-module. Priority=low: impact prospective only (no blocked workflow, replay already covers prepared window) lowers; cost l lowers; risk high lowers; normal rejected because no evidenced current beneficiary or stuck item. value=modest: benefit real but unmeasured; not-worth-it rejected - durable-ledger guarantee is core factory data, benefit not below overhead floor.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "runner-observed value_threshold (median_cost_usd 0.0524, 904 items, 30d window) cited as the not-worth-it floor; item benefit exceeds it, so schedule-eligible.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "coordinated",
+        "rollback": "Revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "reported-only",
+        "value": "modest"
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_delivery.py CandidateEvidence, MergeConflictContract; src/sofa/delivery.py Delivery.accept row-equality need",
+          "check": "Existing tests/sofa/test_delivery.py CandidateEvidence/MergeConflictContract plus new case: seed matching row with different repo/base/head/evidence, call accept",
+          "expected": "Refused 'conflicting acceptance replay' unchanged; suite exit 0",
+          "id": "c10",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/delivery_conformance.py CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+          "check": "tests/sofa/delivery_conformance.py CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge run unedited",
+          "expected": "passes; merge path still reaches closed-successful with one accepted row and idempotent retry",
+          "id": "c11",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery._advance merge branch (`self.accept(task, tree)` -> `persist` -> `store.close`); tests/sofa/test_delivery_accept_crash.py",
+          "check": "New case: patch planning.persist to raise once after accept returns in the merge branch, then advance the same item again with unchanged inputs",
+          "expected": "first call raises with ledger state 'accepted' and ref at head; second advance returns 'closed-successful' and task status closed",
+          "id": "c12",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept; src/sofa/project_gc.py _deliveries; src/sofa/delivery.py Delivery._advance",
+          "check": "Diff review of candidate: `git diff` on Delivery.accept shows no signature change and no new refusal string other than the 'half-committed acceptance' one; `src/sofa/project_gc.py _deliveries` and Delivery._advance input-drift guard untouched",
+          "expected": "no public API change; project_gc accepts only state 'accepted'; input-drift bypass absent",
+          "id": "c13",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff.lint] select; src/sofa/delivery.py Delivery.accept",
+          "check": "`python -m ruff check .` in candidate tree",
+          "expected": "exit 0; no new ruff diagnostic under pinned select E4,E9,F",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.mypy] files; src/sofa/delivery.py Delivery.accept",
+          "check": "`python -m mypy src/sofa src/ottoman src/diwan`",
+          "expected": "exit 0; no new mypy diagnostic",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa unit-tests",
+          "check": "`PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` full unfiltered suite",
+          "expected": "exit 0; full unfiltered suite, zero failures and zero errors; no new unittest diagnostic",
+          "id": "c3",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-2anmvpmxlwralm43",
+          "parent-child"
+        ],
+        [
+          "sofa-44c7aeef1fb8dc0dfb5f6d0da39b62fe",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_delivery_accept_crash.py (persist fault case)",
+        "tests/sofa/test_delivery.py CandidateEvidence/MergeConflictContract (new conflicting-replay case)",
+        "tests/sofa/delivery_conformance.py CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge (run unedited)",
+        "src/sofa/delivery.py Delivery._advance merge branch (self.accept(task, tree) -> persist -> store.close) untouched behavior",
+        "src/sofa/project_gc.py _deliveries read-only check"
+      ],
+      "next_step": "referee",
+      "released_by": "f4d3c825eb7740f6ad0c380ed3424f45",
+      "approval_required": true,
+      "decisions": [
+        {
+          "id": "sofa-uvxdrpixa42t257y",
+          "run": "f4d3c825eb7740f6ad0c380ed3424f45",
+          "owner": "vscode",
+          "question": "Approve high risk for Pin contract boundaries, accept-to-store replay, full suite? Rollback: Revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible.",
+          "deadline": "2026-12-29T23:28:22+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "sofa-close",
+          "at": "2026-12-23T03:31:55.232259+00:00",
+          "answer": "routed to referee risk review"
+        }
+      ],
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for pin contract boundaries, accept-to-store replay, full suite? rollback: revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Pin contract boundaries, accept-to-store replay, full suite? Rollback: Revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "Existing tests/sofa/test_delivery.py CandidateEvidence/MergeConflictContract plus new case: seed matching row with different repo/base/head/evidence, call accept -> Refused 'conflicting acceptance replay' unchanged; suite exit 0\ntests/sofa/delivery_conformance.py CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge run unedited -> passes; merge path still reaches closed-successful with one accepted row and idempotent retry\nNew case: patch planning.persist to raise once after accept returns in the merge branch, then advance the same item again with unchanged inputs -> first call raises with ledger state 'accepted' and ref at head; second advance returns 'closed-successful' and task status closed\nDiff review of candidate: `git diff` on Delivery.accept shows no signature change and no new refusal string other than the 'half-committed acceptance' one; `src/sofa/project_gc.py _deliveries` and Delivery._advance input-drift guard untouched -> no public API change; project_gc accepts only state 'accepted'; input-drift bypass absent\n`python -m ruff check .` in candidate tree -> exit 0; no new ruff diagnostic under pinned select E4,E9,F\n`python -m mypy src/sofa src/ottoman src/diwan` -> exit 0; no new mypy diagnostic\n`PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` full unfiltered suite -> exit 0; full unfiltered suite, zero failures and zero errors; no new unittest diagnostic",
+  "master_sha256": "277eb718e6ae90346f46152b95e8ae9b2f3ab233dedecb54690b639e3651d6ab"
+}

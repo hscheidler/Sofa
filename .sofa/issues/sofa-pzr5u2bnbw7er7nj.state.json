@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-pzr5u2bnbw7er7nj",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:51:59Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3889549c1f647903ad6f59e15b191e807a980c2f19cbbd4dd1b8d46c8c9a0a32"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "tests/sofa/test_gateway_admin.py:ProbeTests.test_probe_returns_none_when_nothing_answers",
+        "finding_key": "probe-flaky-loopback-test"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "tests/sofa/test_gateway_admin.py:ProbeTests.test_probe_returns_none_when_nothing_answers",
+        "finding_key": "probe-flaky-loopback-test",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Test result measures the host network stack; on a host with a listener on port 9 (or different refusal behaviour) it fails for reasons unrelated to probe's error path, and it always burns the probe timeout budget.",
+        "expected": "The unreachable-endpoint path is exercised deterministically by stubbing the opener/socket or by binding a local refusing endpoint owned by the test.",
+        "evidence": "`self.assertIsNone(gw.probe(\"http://127.0.0.1:9/v1\", timeout=1))` \u2014 a real URL and real timeout with no stub or local refused socket.",
+        "sensor": "Bind a listener on 127.0.0.1:9 (or run in a container that binds it) and rerun `python -m unittest tests.sofa.test_gateway_admin`; current test fails while a stubbed test passes deterministically.",
+        "suggested_change": "Patch gateway_admin's HTTP opener (or an injected probe transport) to raise URLError/return non-200 and assert probe returns None, removing the real 127.0.0.1:9 network dependency and the timeout budget.",
+        "affected_paths": [
+          "tests/sofa/test_gateway_admin.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_admin.py:ProbeTests.test_probe_returns_none_when_nothing_answers",
+        "expected": "The unreachable-endpoint path is exercised deterministically by stubbing the opener/socket or by binding a local refusing endpoint owned by the test.",
+        "observed": "Test result measures the host network stack; on a host with a listener on port 9 (or different refusal behaviour) it fails for reasons unrelated to probe's error path, and it always burns the probe timeout budget.",
+        "command": "Bind a listener on 127.0.0.1:9 (or run in a container that binds it) and rerun `python -m unittest tests.sofa.test_gateway_admin`; current test fails while a stubbed test passes deterministically.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The test that is supposed to exercise probe's 'nothing answers' recovery path calls the real probe against http://127.0.0.1:9/v1 with timeout=1. The outcome depends on whether anything listens on port 9 and on host connection-refusal timing rather than on probe's failure handling, so the error path is only exercised when the environment happens to leave the port closed (and costs a fixed 1s ceiling on hosts that do not refuse immediately)."
+      }
+    }
+  },
+  "master_sha256": "149536350fe83daf91fda1d8fa8cba0a009eb733120ff0f3f21c1e848858d7f0"
+}

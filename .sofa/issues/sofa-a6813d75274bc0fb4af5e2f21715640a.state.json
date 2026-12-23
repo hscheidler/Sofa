@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-a6813d75274bc0fb4af5e2f21715640a",
-  "rev": 43,
+  "rev": 52,
   "status": "closed",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:deferred:implement.implement:2",
     "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-15T08:32:36Z",
+  "updated": "2026-12-17T02:21:20Z",
   "closed": {
     "at": "2026-12-15T08:32:36Z",
     "reason": "Merged pull request #168: Guard closed_at parse in dedupe pool and pin it with guard tests"
@@ -106,38 +106,6 @@
         [
           "sofa-i2vdj32sxgmb2fos",
           "parent-child"
-        ],
-        [
-          "sofa-73dabfc0356d1145d4d849a3d72882b4",
-          "validates"
-        ],
-        [
-          "sofa-ae7f458aa121272f9aa319e6e76eed4e",
-          "validates"
-        ],
-        [
-          "sofa-84815f03cc3d051d518ab3d44d4e46ca",
-          "validates"
-        ],
-        [
-          "sofa-7aa738949941aa1cc41c3d1451ac7021",
-          "validates"
-        ],
-        [
-          "sofa-7a3303940714a8555dfe92dd0227ff06",
-          "validates"
-        ],
-        [
-          "sofa-aa2256156fa33650d3b2d752909d1dcf",
-          "validates"
-        ],
-        [
-          "sofa-66652cde99ac476e574c8b50fd20ed54",
-          "validates"
-        ],
-        [
-          "sofa-40986644a1502dfca3c9a6f03f6be20c",
-          "validates"
         ]
       ],
       "touchpoints": [
@@ -1158,6 +1126,6 @@
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_planning_malformed_closed_at -v -> Reproduce-step sensor. Before fix: red (ValueError from src/sofa/planning.py:227; currently red for the wrong reason, AttributeError 'Store' object has no attribute 'put' \u2014 the test calls a nonexistent Store.put, so it must be rewritten onto Store.create/Store.update). After fix: green: dedupe step_context completes, malformed row absent from `_pool`.\nunit test: Store with one closed row closed_at='not-a-timestamp' and one closed row closed_at='2099-01-01T00:00:00Z', same metadata.sofa.source.path; call planning.step_context(item, pin step=dedupe, policy.recent_seconds=86400) -> No exception. Malformed row id not in ctx['_pool']. Replaces the current ValueError observed at planning.py:227.\nsame test setup with closed row closed_at=None -> No exception; row treated stale, absent from `_pool`. Currently AttributeError 'NoneType' has no 'replace' at planning.py:227 on this checkout.\nclosed row closed_at='2099-01-01T00:00:00' (naive ISO) -> No exception; treated stale, absent from `_pool`. Currently TypeError offset-naive/aware at planning.py:227.\nregression guard: closed rows '2099-01-01T00:00:00Z' (fresh), '2000-01-01T00:00:00Z' (stale), one open row; step_context dedupe -> fresh True, stale False, open True in `_pool`. Observed green now on /source (script run).\nPYTHONPATH=src python -m unittest tests.sofa.test_storage -v -> LockedRows/StorageTests test_a_closed_record_exposes_a_flat_closed_at still green: storage.py:31-38 flat closed_at contract unchanged. Observed green (34 tests OK across test_planning, test_storage, test_shortlist_guards).\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Exit 0 all three; suite total 777 (776 pass + the acceptance test), zero failures; no new ruff/mypy diagnostic. Baseline before change: ruff 0, mypy 0 (item impl.last_check).\ngit diff on candidate revision -> Only src/sofa/planning.py plus new test file changed; no change to src/sofa/storage.py, src/ottoman/store.py, runner.py:517-520 call, or step_context return keys.",
-  "master_sha256": "64fb86022454490399d2e2e276e894e40dc697d72fb175005d09b39b25fc6d85",
+  "master_sha256": "f988a3d0b1459727a5c04927cb145ff1875d4fa5211508c65e396d68fb7bf0c7",
   "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: NotDispatched: unreconciled provider request; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged"
 }

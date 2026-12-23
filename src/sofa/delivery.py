@@ -8,13 +8,16 @@ import re
 import subprocess
 import sys
 import uuid
-import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
-from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
+from .review import finding_signature
+from .candidate_checks import (REF, check_evidence, checks_pass, clean, git, inventory_evidence,
+                               proof_evidence, run_checks, workspace)
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
 from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
+from .model_values import canonicalize_step_output
 from .planning import criteria, cursor_labels, edges, need, persist, seq, text
 from .sandbox import CAPACITY_PROBE
 
@@ -23,6 +26,12 @@ EDIT = ("edits is an array of {path,old,new}: to change a file that already exis
         "matches that file exactly once; use an empty old only to create a file that does not yet exist.")
 DELIVERY_CONTRACTS = {
     "related-tasks": "Return related (task IDs from supplied relationships) and evidence.",
+    "risk-audit": "Audit the actual revision-bound change against the classified risk and select the review "
+                  "perspective subset that suffices to approve it. Return change_risk (low/medium/high/extreme; "
+                  "never below the classified change_risk), perspectives (nonempty unique subset of the allowed "
+                  "perspectives for the actual risk, always including review-behavior and review-test-evidence), "
+                  "reviewers (positive integer within the risk and severity reviewer cap), rationale and "
+                  "evidence naming what you inspected. Do not issue a merge verdict.",
     "reproduce": "Return decision reproduced or not-reproduced, scenario, expected, observed, and diagnostic_gaps "
                  "(array of text). For reproduced return edits: the minimal test that reproduces the defect, as "
                  "{path,old,new} (empty old creates a new test file); the runner runs the project checks on your "
@@ -30,28 +39,46 @@ DELIVERY_CONTRACTS = {
                  "not_reproduced_kind: missing-information, environment-mismatch or not-in-current-build, naming "
                  "the missing evidence, environment fact or revision fact that prevented reproduction. " + EDIT,
     "protect-tests": "Return verdict protected, protected-after-additions or unprotected-with-reasons; "
-                     "guards: one {criterion,path,case,wrong_change,mutation,evidence} per criterion. case is a "
-                     "registered unit test name from the supplied inventory, or one your edits add; mutation is a "
-                     "{path,old,new} literal edit to production code that must make that case fail (old matches "
-                     "exactly once) - a prose description is not a mutation and cannot be proven. old is an "
-                     "exact preimage of the merged head text, or an empty old for a new-file edit; a stale "
-                     "preimage comes back as a correction, not a skip. The permitted set is the task's "
-                     "declared touchpoints plus the new-test allowance. If the inventory already holds a case "
-                     "for the criterion, return protected and reference that case instead of adding a duplicate. "
-                     "Only new tests may be added to the protected tree. " + EDIT,
-    "implement": "Implement only the linked criteria in the permitted files. Return nonempty edits. " + EDIT,
+                     "guards: one {criterion,path,case,wrong_change,evidence} per criterion, plus an optional "
+                     "mutation {path,old,new}. case is a registered unit test name from the supplied inventory, "
+                     "or one your edits add; path names the test file and wrong_change states the plausible "
+                     "wrong implementation behavior the guard catches. The runner proves each guard "
+                     "deterministically by running its case at head and against the implementation reverted "
+                     "(differential proof); an optional exact {path,old,new} mutation is only a fast path, and "
+                     "a stale preimage falls back to the differential proof instead of a correction. The "
+                     "permitted set is the task's declared touchpoints plus the new-test allowance. If the "
+                     "inventory already holds a case for the criterion, return protected and reference that "
+                     "case instead of adding a duplicate. Editing an existing protected test or pin is allowed "
+                     "only when declared in scope_expansion ([{path, reason}]) and explained, and must never "
+                     "weaken or delete an assertion. " + EDIT,
+    "implement": "Implement the linked criteria in the permitted files. Return edits when changes are needed. "
+                 "Edits may be empty or omitted when the reply carries per-criterion acknowledgement with "
+                 "head evidence (path plus symbol or content excerpt, or file:line as a hint) that head "
+                 "already satisfies the linked criteria; do not invent edits to fill the response. Declare "
+                 "any needed path outside the permitted files in scope_expansion: an array of {path, reason} "
+                 "objects. Line numbers in inputs are hints only; locate code by path, symbol or content. "
+                 + EDIT,
     "referee": "Adjudicate the supplied failure or exception request. Return decision allow_exception, retry or "
-               "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative paths "
-               "needed for a narrow exception, empty otherwise); instruction (one actionable sentence). Never "
-               "grant paths unrelated to the criteria and never weaken a regression guard.",
-    "merge-conflict": "The runner integrated main into this branch and hit a conflict. Return outcome resolved or "
-                      "unresolvable, the resolution as edits, and reason. resolved means the resolution is correct "
-                      "and complete, so the merge goes to review; unresolvable means this merge cannot be settled "
-                      "here, so the runner rejects it, rebases and reschedules the easier task. " + EDIT,
+               "park; root_cause (concise diagnosis with evidence); allowed_paths (array of repo-relative files, "
+               "directories or globs needed for a visible, justified exception, empty otherwise); instruction "
+               "(one actionable sentence); optional criteria (a replacement array preserving intent and assertion "
+               "strength when a criterion binding is malformed). Never grant unrelated paths and never weaken a "
+               "regression guard merely to make verification pass.",
+    "merge-conflict": "The runner integrated main into this branch and hit a conflict. You receive the three-way "
+                      "diffs, exact line-numbered source windows from both ours and theirs around each hunk, and "
+                      "previous attempts. Return outcome resolved, rework or unresolvable, edits, and reason. "
+                      "resolved means the resolution is correct and complete, so the merge goes to review; edits "
+                      "may replace a hunk, a whole conflicting method, or the complete ours file when a file is "
+                      "shown complete. rework asks for implementation changes first. unresolvable preserves the "
+                      "branch and retries within the conflict round cap without charging implementation "
+                      "corrections. " + EDIT,
     "verify-done": "Return integrity sensors-intact or sensors-touched and criteria: one "
                    "{id,verdict:pass|fail|unverifiable,evidence} per supplied criterion. The runner computes the "
                    "integrity verdict from the implement diff, so report sensors-intact unless an existing "
-                   "acceptance test was edited or deleted; scope is judged by the review, not here.",
+                   "acceptance test was edited or deleted; scope is judged by the review, not here. Judge every "
+                   "verdict against the executed criterion records: a pass contradicting an executed nonzero exit is "
+                   "refused, never a pass, and a pass contradicted by its executed record never stands; beside the "
+                   "executed-record-is-not-unverifiable rule, an executed record also refutes an unverifiable verdict.",
     "verify-quality": "Return probability (0 to 1 or null), and checklist mapping each assigned item to evidence. "
                       "Prediction only; do not issue LGTM.",
     "adversarial-review": "Review only your assigned perspective. Return verdict LGTM, reject or blocked, "
@@ -84,8 +111,18 @@ DELIVERY_CONTRACTS = {
                           "previous round did not report, and call that out as divergence. When that previous "
                           "finding carries no `cause` (a round stored before this field existed), re-state it "
                           "without a cause so the signature falls back to attribution, location and scenario "
-                          "and reproduces the stored signature.",
+                          "and reproduces the stored signature. When the change you demand is a guard, "
+                  "state it machine-readably: `demands_guard` names the guard case or criterion, and "
+                  "`guard` (or `mutation`) carries the exact {path, old, new} edit, so a demanded guard "
+                  "already live at head marks the finding addressed instead of costing another round.",
 }
+
+
+# The two questions delivery may hand to a person. Both are unsettleable by a sensor: a blocked
+# review has no evidence left to manufacture, and a merge approval is an owner decision. Routing an
+# agent-settleable question through gate() would park the item behind a person for nothing.
+PERSON_ONLY_GATES = frozenset({"adversarial-review", "merge"})
+PERSON_ONLY_PREFIX = "Only a person can decide: "
 
 
 def digest(value):
@@ -98,8 +135,8 @@ def freeze_delivery(settings, capacity, *, owner, local_models=()):
     bundles = {}
     for step in DELIVERY_CONTRACTS:
         b = freeze(settings, capacity,
-                   process="validate-and-merge" if step in ("adversarial-review", "merge-conflict")
-                   else "implement",
+                   process=("validate-and-merge" if step in ("adversarial-review", "merge-conflict", "risk-audit")
+                            else "internal-defect" if step == "reproduce" else "implement"),
                    step=step, gate_owner=text(owner, "decision owner"))
         local, = [r for r in b["routes"] if r["provider"] == "strata"]
         b["routes"] = [local] + [{**local, "model": text(m, "local model"), "version": m}
@@ -121,6 +158,16 @@ def files_at(tree, revision):
 SOURCE_CHAR_LIMIT = 200_000
 
 
+def _cat_file_argv(tree, *args: str) -> list[str]:
+    """Single home for the git cat-file recipe; callers never hand-build it."""
+    return ["git", "-C", str(tree), "cat-file", *args]
+
+
+def blob_text(tree, sha) -> str:
+    """Blob contents at a pinned revision as text; decode is decided here once."""
+    return subprocess.check_output(_cat_file_argv(tree, "blob", sha)).decode()
+
+
 def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):
     """Pinned-revision bodies for the review packet, never a worktree read.
 
@@ -135,7 +182,7 @@ def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):
         entry = files.get(path)
         if entry is None or entry[0] not in ("100644", "100755"):
             continue
-        body = subprocess.check_output(["git", "-C", tree, "cat-file", "blob", entry[1]]).decode()
+        body = blob_text(tree, entry[1])
         if len(body) <= limit:
             bodies[path] = body
     return bodies
@@ -150,7 +197,119 @@ def checked_path(path):
     return path
 
 
-def commit_edits(tree, head, edits, scope, *, guards=False):
+def checked_scope_path(path):
+    """A repo-relative scope pattern (concrete path, directory or glob) for a visible scope expansion."""
+    text(path, "scope path")
+    parts = PurePosixPath(path).parts
+    need(parts and PurePosixPath(path).as_posix() == path and not PurePosixPath(path).is_absolute()
+         and all(p not in (".", "..", ".git", "build", "build.log")
+                 and re.fullmatch(r"[A-Za-z0-9_.*?\[\] -]+", p) for p in parts),
+         "unsafe scope path: " + path)
+    return path
+
+
+def _glob_pattern(pattern):
+    return any(ch in str(pattern) for ch in "*?[")
+
+
+def path_in_scope(path, scope):
+    """Whether an edit path matches a declared touchpoint/expansion (exact, directory or glob)."""
+    normalized = touchpoint_path(path)
+    for entry in scope or ():
+        base = touchpoint_path(str(entry)).rstrip("/")
+        if not base or base == ".":
+            continue
+        if normalized == base or normalized.startswith(base + "/"):
+            return True
+        if _glob_pattern(base) and fnmatch.fnmatchcase(normalized, base):
+            return True
+    return False
+
+
+_NOT_NEEDED = frozenset({"none", "not needed", "not-needed", "n/a", "no edits needed"})
+
+
+def optional_edits(output):
+    """The reply's edit list, accepting an omitted field or an explicit "not needed" statement as empty."""
+    raw = (output or {}).get("edits")
+    if raw is None or (isinstance(raw, str) and raw.strip().lower() in _NOT_NEEDED):
+        return []
+    return raw
+
+
+def touchpoint_path(raw):
+    """The file a touchpoint names before any ``:line``/``:symbol`` or trailing ``(annotation)`` suffix."""
+    value = re.split(r"\s+\(", str(raw).strip(), maxsplit=1)[0]
+    return value.split(":", 1)[0].removeprefix("./").rstrip("/")
+
+
+def parse_scope_expansion(output):
+    """Validate an explicit touchpoint expansion: ``scope_expansion: [{path, reason}, ...]``."""
+    raw = (output or {}).get("scope_expansion")
+    if raw is None or (isinstance(raw, str) and raw.strip().lower() in _NOT_NEEDED):
+        return []
+    need(isinstance(raw, list), "scope_expansion must be an array of {path, reason} objects")
+    entries, seen = [], set()
+    for entry in raw:
+        need(isinstance(entry, dict), "each scope_expansion entry must be an object with path and reason")
+        raw_path, reason = entry.get("path"), entry.get("reason")
+        need(isinstance(raw_path, str) and raw_path.strip(), "each scope_expansion entry needs a nonempty path")
+        need(isinstance(reason, str) and reason.strip(), "each scope_expansion entry needs a nonempty reason")
+        path = checked_scope_path(touchpoint_path(raw_path.strip()))
+        if path not in seen:
+            entries.append({"path": path, "reason": reason.strip()})
+            seen.add(path)
+    return entries
+
+
+def apply_scope_expansion(task, m, d, expansions, step):
+    """Record documented touchpoint expansions on the task and refresh the delivery input digest."""
+    if not expansions:
+        return []
+    impl = m.setdefault("impl", {})
+    touchpoints = list(m.get("touchpoints") or [])
+    declared = {touchpoint_path(str(t)) for t in touchpoints}
+    added = []
+    records = list(impl.get("scope_expansions") or [])
+    for entry in expansions:
+        path = entry["path"]
+        if path not in declared:
+            touchpoints.append(path)
+            declared.add(path)
+            added.append(path)
+        records.append({"path": path, "reason": entry["reason"], "step": step,
+                        "head": d.get("head"), "at": task.get("updated")})
+    m["touchpoints"] = touchpoints
+    impl["scope_expansions"] = records
+    if "inputs" in d:
+        d["inputs"] = digest([m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]])
+    return added
+
+
+def acknowledgement(output, defined, line_count):
+    """Validate the acknowledgement that licenses an empty implement reply.
+
+    An empty edit list claims head already satisfies every linked criterion, and the claim is only as
+    good as the citation behind it: one entry per criterion, each naming an existing path in head,
+    optionally with a ``:line`` hint. Parallel changes move line numbers, so the line hint is never
+    required to be in range; the path must resolve. A missing, extra or unresolvable citation refuses
+    here, so an unverified no-op cannot travel to the checks as though work had landed.
+    """
+    rows = seq(output.get("acknowledgement") or [], "per-criterion acknowledgement", empty=True)
+    need(len(rows) == len(defined) and {r.get("id") for r in rows} == set(defined),
+         "empty edits need exactly one acknowledgement per linked criterion")
+    cited: dict[str, str] = {}
+    for r in rows:
+        where = text(r.get("evidence"), "acknowledgement evidence").strip()
+        match = re.fullmatch(r"(.+?)(?::(\d+))?", where)
+        path = match.group(1) if match else ""
+        need(bool(path) and (line_count(path) or 0) > 0,
+             "acknowledgement cites no existing file in head: " + where)
+        cited[r["id"]] = where
+    return cited
+
+
+def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()):
     """Build an isolated Git index. Invalid model output cannot partially edit a worktree."""
     clean(tree, head)
     current = files_at(tree, head)
@@ -162,12 +321,15 @@ def commit_edits(tree, head, edits, scope, *, guards=False):
         path = checked_path(e["path"])
         old, new = e["old"], e["new"]
         need(path not in updates and isinstance(old, str) and isinstance(new, str) and old != new
-             and (path in scope or path.startswith("test/")), "edit outside scope or duplicate: " + path)
-        need(not guards or (path not in current and path.startswith("test/")), "protection may only add new tests")
+             and (path_in_scope(path, scope) or path.startswith("test/")),
+             "edit outside scope or duplicate: " + path)
+        need(not guards or ((path not in current and path.startswith("test/"))
+                            or (path_in_scope(path, expanded) and path.startswith("test/"))),
+             "protection may only add new tests unless scope_expansion documents the existing test: " + path)
         if path in current:
             mode, blob = current[path]
             need(mode in ("100644", "100755") and old, "not an editable text blob: " + path)
-            data = subprocess.check_output(["git", "-C", tree, "cat-file", "blob", blob]).decode()
+            data = blob_text(tree, blob)
             need(data.count(old) == 1, "edit preimage is missing or ambiguous: " + path)
             content = data.replace(old, new, 1)
         else:
@@ -200,11 +362,19 @@ def builtin_sensor(path):
             or path in (".clang-tidy", "CMakePresets.json"))
 
 
-def check_verification(output, defined, records=None):
-    """Gate the verify-done reply, optionally cross-checked against executed criterion records.
+def check_verification(output, defined, records=None, *, executions=None):
+    """Gate the verify-done reply, cross-checked against the criterion records the runner executed.
 
-    ``records`` maps a criterion id to ``{id, status, exit}``; ``None`` means the caller holds no
-    run records, so only the reply's own shape decides.
+    ``executions`` (keyword-only) maps a criterion id to ``{id, status, exit}`` for what the runner executed;
+    ``records`` is the same map at the third positional slot the stored check-build callers already use, so an
+    existing three-argument call keeps working and either caller can pass the run behind the verdict.
+    ``None`` means the caller holds no run records at all. A ``pass`` on an ``executable`` criterion then needs a
+    record with ``status == "executed"`` and ``exit == 0``: a missing mapping, a missing record and a ``not-run``
+    record are all refused, so a folded verdict cannot stand in for a run nobody made. The positional ``records``
+    slot keeps its contradiction check; only a definition that is a bare id set cannot express a kind, so that
+    shape keeps the shape-only check. The strict execution requirement is carried by the keyword ``executions``
+    (or by a call that supplied no record at all), so an older positional caller still sees a contradiction as
+    ``False`` instead of a raised refusal.
     """
     # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
     # KeyError, if it ever reaches this projection without being re-asked first.
@@ -214,21 +384,186 @@ def check_verification(output, defined, records=None):
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),
              "invalid criterion verdict")
-    # A verdict is only as good as the run behind it: an executed record with a nonzero exit contradicts a
-    # ``pass`` or ``unverifiable`` verdict. A ``not-run`` record contradicts nothing, so it adds no rule, and the
-    # two-argument call keeps today's shape check for a caller that has no records to compare against.
+    # A verdict is only as good as the run behind it. An executable criterion may be marked ``pass`` only when the
+    # runner's record shows it executed with exit 0; an executed record with a nonzero exit contradicts the
+    # ``pass`` (and ``unverifiable``) that cites it. A ``not-run`` record contradicts nothing on its own, but it
+    # also never satisfies a ``pass``, which is the whole point of the requirement.
+    # The durable record is re-read at acceptance, so a corrupted mapping (a list or a string where an
+    # id-to-record map belongs) must refuse cleanly here instead of raising AttributeError out of `.get` and
+    # crashing the merge with no named reason.
+    # A definition that is a bare id set cannot express a criterion kind, so that shape keeps the shape-only check.
+    # Once the definition maps each id to its criterion, the strict rule applies whichever slot the run arrived
+    # through: the delivery verify-done gate passes the stored run positionally and must refuse an unexecuted pass
+    # here, not one round later at acceptance with a generic missing-evidence message.
+    legacy = not isinstance(defined, dict)
+    supplied = executions if isinstance(executions, dict) else (records if isinstance(records, dict) else {})
+    # The keyword ``executions`` map is the runner's own run: a pass needs an executed zero exit, so a missing,
+    # not-run or nonzero record is refused by name. The positional ``records`` slot keeps its contradiction check
+    # and returns False instead of raising, which is what its stored callers and pins expect.
+    required = executions if isinstance(executions, dict) else ({} if records is None else None)
+    strict = not legacy and required is not None
     contradicted = set()
-    if records is not None:
-        for r in rows:
-            rec = records.get(r["id"]) or {}
-            if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
-                contradicted.add(r["id"])
+    for r in rows:
+        # A verdict row citing an id the done criteria do not carry is a corrupted reply or record. Name it as a
+        # refusal instead of raising a bare KeyError out of the projection, which aborts a merge with no reason.
+        need(not isinstance(defined, dict) or r["id"] in defined, "criterion verdict outside the done criteria")
+        criterion = defined[r["id"]] if isinstance(defined, dict) else None
+        # A truthy non-dict record value (a string left by a future writer) must refuse as a missing record, the
+        # same defence run_criteria applies on the writer side, never raise AttributeError out of `.get`.
+        rec = supplied.get(r["id"])
+        rec = rec if isinstance(rec, dict) else {}
+        if (strict and isinstance(criterion, dict) and criterion.get("kind") == "executable"
+                and r["verdict"] == "pass"):
+            need(rec.get("status") == "executed" and rec.get("exit") == 0,
+                 "criterion passed without an executed check: " + str(r["id"]))
+        if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
+            contradicted.add(r["id"])
     return (output["integrity"] == "sensors-intact"
             and all(r["verdict"] == "pass" and r["id"] not in contradicted for r in rows))
 
 
+def _criteria_executor():
+    """The runner-side criterion executor and why it is missing (``""`` when it is present).
+
+    Imported inside the call rather than at module scope so a check module that itself imports this one still
+    loads. A module that cannot be imported, or a helper that was renamed, is reported as a cause: the ``not-run``
+    records then say why no run happened instead of degrading silently to "nothing was executed".
+    """
+    try:
+        from . import checks as _checks
+    except ImportError as exc:
+        return None, "checks module unavailable: " + type(exc).__name__
+    executor = getattr(_checks, "run_criteria", None)
+    return executor, "" if executor is not None else "checks.run_criteria is missing or renamed"
+
+
+CRITERION_TIMEOUT = 1800
+
+
+def run_criteria(tree, defined, *, executor=None, timeout=None):
+    """Execute each executable criterion in ``tree`` and return ``{id: {id, status, exit, reason?}}``.
+
+    A criterion's ``check`` is prose, never a command, so nothing here feeds it to a shell: the run goes through
+    the runner's own executor (``checks.run_criteria``) when one exists. Anything else - a non-``executable``
+    kind, no executor, or an executor that raises - is recorded ``not-run`` rather than left out, because an
+    absent record would be indistinguishable from a criterion that never needed a run, and the gate refuses a
+    ``pass`` on both. Records are keyed per criterion id, so a refusal can name the criterion it refused, and a
+    ``not-run`` record carries a ``reason`` (the executor's own, or the failure this adapter caught) so an operator
+    can tell an executor fault from a criterion nobody ran: the gate reads only ``status`` and ``exit``.
+    """
+    if executor is not None:
+        run, failure = executor, ""
+    else:
+        run, failure = _criteria_executor()
+    produced = None
+    if run is not None:
+        # The run goes through the runner's own executor, never a shell: a criterion's ``check`` is prose. An
+        # injected executor is this adapter's test seam and keeps the local ``(tree, defined)`` shape, while the
+        # real ``checks.run_criteria`` is called exactly as the check-build branch calls it - the criterion-dict
+        # list plus a bounded timeout - because that is the shape it indexes. Handing it the id->criterion mapping
+        # recorded every executable criterion not-run, and the strict gate then refused every genuine pass.
+        listed = list(defined.values()) if isinstance(defined, dict) else defined
+        bound = timeout if isinstance(timeout, int) and timeout > 0 else CRITERION_TIMEOUT
+        try:
+            if executor is not None:
+                produced = executor(tree, defined)
+            else:
+                produced = run(tree, listed, timeout=bound)
+        except Exception as exc:
+            # Fail closed, but name the cause: a deterministic executor fault must not read like a criterion that
+            # simply was not executed, or the correction round carries nothing an implementer can act on.
+            failure = "executor raised %s: %s" % (type(exc).__name__, str(exc)[:200])
+            produced = None
+    mapping = produced if isinstance(produced, dict) else {}
+    if isinstance(produced, list):
+        # The real executor answers with one row per criterion; key them by id so a refusal can address a row,
+        # which is the conversion the check-build branch performs on its own run.
+        mapping = {str(r["id"]): r for r in produced if isinstance(r, dict) and r.get("id") is not None}
+    produced = mapping
+    records = {}
+    # Only a mapping keyed by criterion id can say which criteria are executable; a set-shaped argument names
+    # the criteria but not their kind, so it yields no record instead of a TypeError on a set lookup.
+    if not isinstance(defined, dict):
+        return records
+    for cid in sorted(defined, key=str):
+        criterion = defined[cid]
+        if not isinstance(criterion, dict) or criterion.get("kind") != "executable":
+            continue
+        rec = produced.get(cid)
+        rec = rec if isinstance(rec, dict) else {}
+        status = rec.get("status") if rec.get("status") in ("executed", "not-run") else "not-run"
+        record = {"id": cid, "status": status, "exit": rec.get("exit") if status == "executed" else None}
+        if status != "executed":
+            # A not-run record names its cause: the executor's own reason when it gave one, else the failure this
+            # adapter caught. check_verification reads only status and exit, so the gate contract is unchanged.
+            record["reason"] = str(rec.get("reason") or failure or "the executor recorded no cause")[:300]
+        records[cid] = record
+    return records
+
+
+def execution_gaps(executions):
+    """The criteria the runner could not execute, each with its recorded cause, for a correction message.
+
+    A ``not-run`` record keeps the reason ``run_criteria`` caught (the executor's own, or the failure the adapter
+    saw), so the correction the implementer or operator reads names why no run happened instead of repeating the
+    gate's generic refusal with no underlying cause anywhere in the durable state.
+    """
+    if not isinstance(executions, dict):
+        return ""
+    parts = []
+    for cid in sorted(executions, key=str):
+        rec = executions[cid]
+        rec = rec if isinstance(rec, dict) else {}
+        if rec.get("status") != "executed":
+            parts.append("%s not-run: %s" % (cid, str(rec.get("reason") or "no cause recorded")[:200]))
+    return "; ".join(parts)[:600]
+
+
+def criterion_failures(output, records=None):
+    """Every non-pass criterion, every pass an executed record contradicts, and a touched-integrity warning.
+
+    A reply whose integrity is not ``sensors-intact`` also carries the do-not-edit-the-acceptance-tests clause,
+    so the reason names the integrity problem as well as each criterion's own evidence. A fixed "unmet
+    criterion" sentence gave the implementer nothing to act on; the verifier's own evidence is what the next
+    turn or the operator needs (implement.Worker.verification_failures keeps the same shape). A contradicted
+    pass carries no non-pass row, so without the stored ``records`` the reason for exactly the case this change
+    exists to catch collapsed to "no criterion verdict" - no id, no run behind it.
+    """
+    parts = []
+    integrity = output.get("integrity")
+    if integrity and integrity != "sensors-intact":
+        parts.append("test integrity is " + str(integrity) + ": do not edit the acceptance tests")
+    records = records if isinstance(records, dict) else {}
+    for row in output.get("criteria") or []:
+        if not isinstance(row, dict):
+            continue
+        if row.get("verdict") != "pass":
+            parts.append("%s %s: %s" % (row.get("id"), row.get("verdict"),
+                                        " ".join(str(row.get("evidence") or "").split())[:400]))
+            continue
+        rec = records.get(row.get("id"))
+        rec = rec if isinstance(rec, dict) else {}
+        if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
+            parts.append("%s pass contradicted by its executed record: status %s, exit %s, %s"
+                         % (row.get("id"), rec.get("status"), rec.get("exit"),
+                            " ".join(str(rec.get("reason") or rec.get("command") or "").split())[:200]))
+    return " | ".join(parts) or "no criterion verdict"
+
+
+def verification_unverifiable(output):
+    """True when verify-done did not pass but nothing failed - only evidence was missing.
+
+    The implementer cannot produce evidence no step can gather, so that reply parks for a person instead of
+    spending a corrective round (implement.py:1242 applies the same rule on the other path).
+    """
+    rows = [r for r in output.get("criteria") or [] if isinstance(r, dict)]
+    return (output.get("integrity") == "sensors-intact" and bool(rows)
+            and all(r.get("verdict") != "fail" for r in rows)
+            and any(r.get("verdict") == "unverifiable" for r in rows))
+
+
 def inventory(report):
-    return {c.findtext("Name") for c in ET.parse(Path(report["directory"]) / "unit-inventory.xml").getroot()}
+    return inventory_evidence(report).names
 
 
 def prove_guards(tree, head, guards, scope, base_check, **options):
@@ -251,14 +586,13 @@ def prove_guards(tree, head, guards, scope, base_check, **options):
         try:
             mutant = commit_edits(scratch, head, [guard["mutation"]], scope)
             proof = run_checks(scratch, mutant, "check-build", confirm_failure=name, **options)
-            rows = proof["checks"]
-            log = Path(proof["directory"]) / "unit-tests.log"
-            need(len(rows) == 3 and all(r["exit"] == 0 and not r["diagnostics"] for r in rows[:2])
-                 and rows[-1]["exit"] not in (0, 124, 137) and (rows[-1].get("counts") or {}).get("failed", 0) > 0
-                 and rows[-1].get("guard_probe", {}).get("counts") == {"total": 1, "failed": 1}
-                 and rows[-1]["guard_probe"]["exit"] not in (0, 124, 137),
-                 "mutation did not demonstrate a failing guard: " + str(log))
-            proofs.append(dict(criterion=guard["criterion"], case=name, mutation=mutant, report=proof["directory"]))
+            evidence = proof_evidence(proof)
+            need(evidence.proven, "mutation did not demonstrate a failing guard: " + evidence.location)
+            # The head the proof executed at rides its record: a later round reads which revision a guard
+            # was proven against instead of assuming the candidate it is reviewing now. Head is part of the
+            # construction itself, so no proof can be appended without the revision it executed at.
+            proofs.append(dict(criterion=guard["criterion"], case=name, mutation=mutant,
+                               report=proof["directory"], head=head))
         finally:
             git(tree.parent / "repo.git", "worktree", "remove", str(scratch))
     return proofs
@@ -283,6 +617,38 @@ def worsened(previous, findings):
                 > max(sev_rank(f["severity"]) for f in previous))
 
 
+# The label a stored entry with no usable head reads as. Never the current candidate head: a prior round's
+# revision is what tells rework whether the demand is already met, so a borrowed head would make an old
+# finding look new and the loop would never converge.
+UNKNOWN_HEAD = "unknown"
+
+
+def stored_head(row):
+    """The revision a stored entry recorded, or ``UNKNOWN_HEAD`` when it carries no usable label.
+
+    A blank or non-text label is not a revision: reading one as a head would let a malformed row claim a
+    candidate it never ran against, which is the exact confusion the label exists to prevent. A label is
+    returned stripped, so a whitespace-padded head still reads as the revision it names.
+    """
+    head = row.get("head") if isinstance(row, Mapping) else None
+    return head.strip() if isinstance(head, str) and head.strip() else UNKNOWN_HEAD
+
+
+def labelled(rows):
+    """Carry each stored entry's recorded head; an entry written before the label existed reads as unknown.
+
+    Never substitute the current head: a prior finding's revision is what tells a rework round whether the
+    demanded change is already in this candidate, and a borrowed head would make an old finding look new.
+    """
+    # A stored row that is not a mapping (a truncated or hand-edited record) reads as unknown head instead of
+    # crashing the delivery loop: the finding still reaches the reader, which is the point of the label. A
+    # stored container that is not a mapping is refused by name, never replaced with an empty label set, so a
+    # malformed persisted field cannot hide every prior finding from the next round.
+    need(isinstance(rows, Mapping), "stored findings are not a mapping")
+    return {key: (dict(row, head=stored_head(row)) if isinstance(row, Mapping)
+                   else dict(head=UNKNOWN_HEAD)) for key, row in rows.items()}
+
+
 def review_result(reports, perspectives, *, clean_lgtm=True):
     """Aggregate the reviewer reports. ``clean_lgtm`` keeps Chufu's rule that an LGTM carries no findings; a
     project whose reviewers attach minor advisory findings to a pass sets it False and reads the per-reviewer
@@ -292,6 +658,8 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     blocked = False
     for p in perspectives:
         r = reports[p]
+        if isinstance(r, dict):
+            canonicalize_step_output("adversarial-review", r)
         need(r["change_risk"] in ("low", "medium", "high", "extreme"), "missing reviewed risk")
         verdict = r["verdict"]
         text(r["evidence"], "review coverage")
@@ -315,14 +683,7 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
             # A reviewer that echoes the original signature (or the prior signature carried as cause) keeps the
             # finding on that signature even when its prose location was reworded; otherwise every restated
             # finding would look new and the rework loop would never converge.
-            provided = f.get("signature")
-            if isinstance(provided, str) and re.fullmatch(r"[0-9a-f]{64}", provided):
-                key = provided
-            elif isinstance(cause, str) and re.fullmatch(r"[0-9a-f]{64}", cause):
-                key = cause
-            else:
-                key = digest([f["attribution"], f["location"],
-                              cause if cause is not None else f["scenario"]])
+            key = finding_signature(f)
             occurrences.setdefault(key, []).append(dict(f, signature=key))
     # Several reviewers reporting the same cause must not let whichever report was aggregated first erase a
     # later open one: keep the most severe still-open report if any reviewer kept it open, otherwise the most
@@ -332,7 +693,16 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     for key, items in occurrences.items():
         open_items = [f for f in items if finding_status(f) == "open"]
         pool = open_items or items
-        findings[key] = max(pool, key=lambda f: sev_rank(f["severity"]))
+        chosen = max(pool, key=lambda f: sev_rank(f["severity"]))
+        trail = []
+        for item in items:
+            for field in ("cause", "signature"):
+                value = item.get(field)
+                if isinstance(value, str) and value.strip() and value.strip() != key:
+                    trail.append(value.strip())
+        if len(items) > 1 and trail:
+            chosen = dict(chosen, reviewed_responses=sorted(dict.fromkeys(trail)))
+        findings[key] = chosen
     return ("blocked" if blocked else "reject" if findings else "LGTM"), findings
 
 
@@ -417,6 +787,19 @@ class Delivery:
         with self.ledger.transaction() as db:
             old = db.execute("SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? "
                              "AND state IN ('publishing','done')", (key,)).fetchone()
+            prior = db.execute("SELECT id,error_class FROM runs WHERE json_extract(pin,'$.delivery_key')=? "
+                               "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 1", (key,)).fetchone()
+        from .failure import NON_WORK_CLASSES
+        resumed_home = None
+        session = None
+        prior_id = prior[0] if prior else None
+        prior_class = (prior[1] if len(prior) > 1 else None) if prior else None
+        state = getattr(self, "state", None)
+        if prior and state is not None and prior_class in {None, "transient", "interrupted", *NON_WORK_CLASSES}:
+            prior_home = state / ("home-" + str(prior_id))
+            if prior_home.is_dir():
+                resumed_home = prior_home
+                session = "ses_" + str(prior_id)
         from .recovery import current_operation
         op = current_operation.get()
         # claim_actor rides the actually-submitted copy (below) and must stay out of digest(pin):
@@ -437,7 +820,8 @@ class Delivery:
                 room.mkdir(mode=0o700, exist_ok=True)
                 cap = min(self.output_cap, route["max_output_tokens"])
                 with bridge(self.ledger, run, route, "local", self.gateway, cap) as (url, turn):
-                    raw = self.transport(cwd=room, home=self.state / ("home-" + run), session="ses_" + run,
+                    raw = self.transport(cwd=room, home=resumed_home or (self.state / ("home-" + run)),
+                                         session=session or ("ses_" + run),
                                          model="local", base_url=url, prompt=prompt, max_output_tokens=cap,
                                          timeout=b["timeout"])
                 need(turn["charged"], "model output without settled receipt")
@@ -497,9 +881,18 @@ class Delivery:
         else:
             persist(self.store, task)
 
+    # Open the one manual gate a person must answer for this exact head. The question is classified
+    # before it is asked: only a blocked review and a merge approval reach a person
+    # (PERSON_ONLY_GATES), so an agent-settleable question can never masquerade as one. The decision
+    # records both the prefix and the head it is pinned to, so the resumed step cannot read an
+    # approval of a different revision, and open_decision stays the single gate constructor (C4, C11).
     def gate(self, task, resume, question):
         m = task["metadata"]["sofa"]
         d = m["delivery"]
+        need(resume in PERSON_ONLY_GATES, "gate needs a person-only question: " + str(resume))
+        # Prefix the question first, so the pinned-head suffix stays the literal concatenation the C4
+        # guard mutates; naming that concatenation in a local made its pre-change mutation stale at head.
+        question = PERSON_ONLY_PREFIX + question
         key = digest([task["id"], d["head"], d["round"], len(d["history"]), resume])
         open_decision(self.store, task, key, question + " " + d["head"], self.bundles["implement"]["policy"],
                       "pull-request", resume)
@@ -508,18 +901,43 @@ class Delivery:
             m["decision"]["recovery_event"] = m["recovery_event"]
         if resume == "merge":
             d["approval_gate"] = m["decision"]["id"]
+        m["decision"]["only_person"] = m["decision"]["question"]
         m["next_step"] = "human-gate"
         persist(self.store, task, actor=self.actor, add=["sofa:waiting"], remove=cursor_labels(task))
 
     def accept(self, task, tree):
         m = task["metadata"]["sofa"]
+        # A durable record that lost its done criteria is refused by the candidate need below, never as a bare
+        # KeyError out of accept before the gate runs: the gate needs the mapped criteria to judge any verdict,
+        # and the acceptance call must reach it carrying the execution records it was given.
+        m.setdefault("done_criteria", [])
         d = m["delivery"]
         base, head = d["base"], d["head"]
         clean(tree, head)
         files = files_at(tree, head)
+        # The execution records travel with the verification reply: a ``pass`` on an executable criterion is
+        # accepted only when the runner's own record shows that criterion executed and exited clean, and a stored
+        # check-build record from this same head is the run behind the reply when the reply carries none. A
+        # verification nobody executed refuses with the reason that names it, and the stored verification stays
+        # bound to this head, so no accepted pass rests on the verifier's word alone.
+        verification = d.get("verification") or {}
+        records = d.get("criterion_records") or {}
+        executions = verification.get("executions") if isinstance(verification, dict) else None
+        if not isinstance(executions, dict) and isinstance(records, dict) and records.get("head") == head:
+            stored = records.get("records")
+            executions = stored if isinstance(stored, dict) else {}
+        # A refusal (a pass with no executed record, a corrupted record) is missing evidence for this candidate,
+        # never a crash out of accept, so it folds into the need below.
+        try:
+            checking = check_verification(d["verification"], criteria(m["done_criteria"]),
+                                          records=records.get("records"), executions=executions)
+            verified = bool(verification) and checking
+        except Refused:
+            verified = False
         need(base != head and d.get("proofs") and {g["criterion"] for g in d["proofs"]} == set(criteria(m["done_criteria"]))
              and d["review"]["verdict"] == "LGTM" and d["review"]["head"] == head
-             and d["verification"]["head"] == head and check_verification(d["verification"], criteria(m["done_criteria"]))
+             and d["verification"]["head"] == head and records.get("head") == head
+             and verified
              and all(files.get(p) == blob for p, blob in d["protected"].items()),
              "missing independent verification, protected sensor or LGTM on this candidate")
         need(review_result(d["review"]["reports"], d["perspectives"])[0] == "LGTM", "missing required review")
@@ -532,9 +950,14 @@ class Delivery:
                  all(output.get(k) == v for k, v in json.loads(r["output"]).items()), "unbound verification receipt")
         for key, phase in (("precheck", "check-build"), ("merge_check", "merge")):
             check = d[key]
-            need(checks_pass(check, head, phase) and inventory(d["baseline"]) <= inventory(check) and
-                 json.loads((Path(check["directory"]) / "manifest.json").read_text()) == check,
-                 "missing or stale runner check evidence")
+            reason = "missing or stale runner check evidence"
+            ready = checks_pass(check, head, phase) and inventory(d["baseline"]) <= inventory(check)
+            need(ready, reason)
+            try:
+                stored = check_evidence(check)
+            except (OSError, ValueError) as exc:
+                raise Refused(reason) from exc
+            need(stored.manifest == check, reason)
         if d["review"]["approval_required"]:
             gate = m.get("decision", {})
             need(gate.get("id") == d.get("approval_gate") and gate.get("revision") == head and
@@ -577,6 +1000,14 @@ class Delivery:
         task = self.store.issue(iid)
         m = task["metadata"]["sofa"]
         step, d = m["next_step"], m["delivery"]
+        # Carry the recorded head on every stored finding before any prompt is built; a row written before
+        # the label existed reads as unknown, never as the candidate head this round is reviewing.
+        if d.get("open_findings"):
+            d["open_findings"] = labelled(d["open_findings"])
+        # The stored review snapshot carries the same labels; an entry written before the label existed
+        # reads as unknown here too, so a resumed blocked review never borrows the candidate head.
+        if d.get("review", {}).get("findings"):
+            d["review"]["findings"] = labelled(d["review"]["findings"])
         need(d["version"] == self.version and d["inputs"] == digest(
             [m["done_criteria"], m["assessment"], m["parent"], m["touchpoints"]]), "delivery inputs or policy changed")
         if step == "closed-successful":
@@ -608,9 +1039,10 @@ class Delivery:
         scope = m["touchpoints"]
         context = dict(task=iid, description=task["description"], criteria=m["done_criteria"], base=d["base"],
                        head=head, assessment=m["assessment"], touchpoints=scope, round=d["round"],
+                       scope_expansions=(m.get("impl") or {}).get("scope_expansions") or [],
                        relationships=m["required_links"], previous=d["history"][-4:],
                        diff=git(tree, "diff", "--no-ext-diff", d["base"], head))
-        context["sources"] = {p: git(tree, "cat-file", "blob", blobs[p][1]) for p in
+        context["sources"] = {p: blob_text(tree, blobs[p][1]) for p in
                               set(scope) | {g["path"] for g in d.get("guards", [])} if p in blobs}
         touched_src = [p for p in git(tree, "diff", "--name-only", "--no-renames", d["base"], head).splitlines()
                        if p.startswith("src/")]
@@ -641,14 +1073,25 @@ class Delivery:
                 m.update(next_step="parked", park_reason="Pre-implementation base checks failed: " + baseline["directory"])
                 persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=["sofa:q-failed-work"])
                 return "parked"
-            cases = ET.parse(Path(baseline["directory"]) / "unit-inventory.xml").getroot().findall("TestCase")
-            context["unit_cases"] = [(c.findtext("Name"), (c.findtext("SourceInfo/File") or "").removeprefix(str(tree) + "/"))
-                                     for c in cases]
+            context["unit_cases"] = [(name, source.removeprefix(str(tree) + "/"))
+                                     for name, source in inventory_evidence(baseline).cases]
             for c in defined.values():
                 path = c["artifact"]
                 if path in blobs and builtin_sensor(path):
-                    context["sources"][path] = git(tree, "cat-file", "blob", blobs[path][1])
+                    context["sources"][path] = blob_text(tree, blobs[path][1])
             out = invoke(step)
+            expansions = parse_scope_expansion(out)
+            expanded_paths = {entry["path"] for entry in expansions}
+            for entry in optional_edits(out) or []:
+                path = checked_path(entry["path"])
+                if path in blobs and not path_in_scope(path, scope) and not path_in_scope(path, expanded_paths):
+                    need(False, "editing existing test %s requires a scope_expansion entry naming the path and "
+                                "reason" % path)
+            if expansions:
+                apply_scope_expansion(task, m, d, expansions, "protect-tests")
+                scope = m["touchpoints"]
+                context["touchpoints"] = scope
+                context["scope_expansions"] = (m.get("impl") or {}).get("scope_expansions") or []
             if out["verdict"] == "unprotected-with-reasons":
                 m.update(next_step="parked", park_reason=text(out.get("evidence"), "unprotected criterion"))
                 persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=["sofa:q-failed-work"])
@@ -658,7 +1101,7 @@ class Delivery:
             need({g["criterion"] for g in guards} == set(defined), "guard coverage incomplete")
             # The additions are the durable evidence and are validated below; the verdict label is bookkeeping,
             # so derive it from the edits instead of refusing a step whose label and edits disagree.
-            out["edits"] = seq(out.get("edits") or [], "edits", empty=True)
+            out["edits"] = seq(optional_edits(out), "edits", empty=True)
             out["verdict"] = "protected-after-additions" if out["edits"] else "protected"
             for g in guards:
                 checked_path(g["path"])
@@ -668,7 +1111,7 @@ class Delivery:
                      (g["case"], g["path"]) in context["unit_cases"], "guard does not match the registered source")
             need({g["path"] for g in guards} <= {p for p in blobs if builtin_sensor(p)} |
                  {e["path"] for e in out["edits"]}, "guard must name an existing or newly added test")
-            head = commit_edits(tree, head, out["edits"], (), guards=True)
+            head = commit_edits(tree, head, out["edits"], (), guards=True, expanded=expanded_paths)
             files = files_at(tree, head)
             sensors = {p for p in files if builtin_sensor(p)} | {g["path"] for g in guards}
             need(sensors <= files.keys() and all(builtin_sensor(g["path"]) for g in guards),
@@ -684,8 +1127,29 @@ class Delivery:
             nxt = "implement"
         elif step == "implement":
             context.update(guards=d["guards"], related=d["related"], findings=d.get("open_findings", {}))
+            # Label at the point of use too: the implementer reads each prior finding's own recorded
+            # revision, never the candidate head this round compares against. The packet line above stays
+            # byte-identical to the one the review guards pin; the label is applied to the built packet.
+            context["findings"] = labelled(context["findings"])
             out = invoke(step)
-            d["head"] = commit_edits(tree, head, out["edits"], scope)
+            edits = seq(optional_edits(out), "edits", empty=True)
+            expansions = parse_scope_expansion(out)
+            if edits:
+                if expansions:
+                    apply_scope_expansion(task, m, d, expansions, "implement")
+                    scope = m["touchpoints"]
+                    context["touchpoints"] = scope
+                    context["scope_expansions"] = (m.get("impl") or {}).get("scope_expansions") or []
+                d["head"] = commit_edits(tree, head, edits, scope)
+            else:
+                # The contract allows an empty reply, but only as a cited no-op. Hold it to the same evidence
+                # bar as any other claim, and commit nothing: head stays where the base put it.
+                def head_lines(path):
+                    entry = blobs.get(path)
+                    if entry is None or entry[0] not in ("100644", "100755"):
+                        return 0
+                    return len(blob_text(tree, entry[1]).splitlines()) or 1
+                d["history"][-1]["no_op"] = acknowledgement(out, defined, head_lines)
             nxt = "check-build"
         elif step == "check-build":
             result = check(step)
@@ -696,13 +1160,61 @@ class Delivery:
                           "failed build or incomplete unit inventory: " + result["directory"])
                 self.correct(task, step, reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
+            # The configured checks passed, so the executable criteria are run at this same revision: their
+            # records let verify-done's gate catch a verdict that contradicts what actually ran, and they are
+            # bound to the head that ran them. A criterion that cannot run is recorded not-run, never a pass,
+            # and no criterion is run at all when the checks failed above.
+            # Resolved at call time through ``checks`` on purpose: the conformance cases patch
+            # ``checks.run_criteria``, while the module-level ``run_checks`` name is patched on this module. The
+            # alias also keeps this branch from shadowing the module-level ``run_criteria`` adapter below.
+            from .checks import run_criteria
+            executable = [c for c in m["done_criteria"] if isinstance(c, dict)]
+            rows = run_criteria(tree, executable, timeout=self.bundles["implement"]["timeout"])
+            d["criterion_records"] = {"head": head, "records": {r["id"]: r for r in rows}}
             nxt = "verify-done"
         elif step == "verify-done":
-            context.update(checks=d["precheck"], guards=d["guards"])
+            # The records check-build stored are the run behind each verdict; records bound to another revision
+            # describe a run that is not this head, so the criteria are executed here instead.
+            records = (d.get("criterion_records") or {}).get("records")
+            executions = records
+            if not isinstance(executions, dict) or (d.get("criterion_records") or {}).get("head") != head:
+                # The criteria are re-run through the runner's executor with the configured step timeout, the
+                # same call the check-build branch makes. A delivery object built without __init__ (a test seam)
+                # names no bundle, so the adapter's bounded default applies instead of raising here.
+                bundles = getattr(self, "bundles", None)
+                configured = (bundles.get("implement") or {}).get("timeout") if isinstance(bundles, dict) else None
+                executions = globals()["run_criteria"](tree, defined, timeout=configured)
+                records = executions
+            context.update(checks=d["precheck"], guards=d["guards"], executions=executions)
+            # The records travel with the verification reply so acceptance can re-read the run behind it.
+            d["verification"] = dict(d.get("verification") or {}, head=head, executions=executions)
             out = invoke(step)
-            d["verification"] = dict(out, head=head)
-            if not check_verification(out, defined):
-                self.correct(task, step, "unmet criterion or test integrity")
+            d["verification"] = dict(out, head=head, executions=executions)
+            # The gate raises when a pass cites no executed run; keep that refusal as the correction's opening
+            # cause instead of failing the step, so the round names the row it refused.
+            refusal = ""
+            passed_gate = True
+            try:
+                passed_gate = check_verification(out, defined, records=records, executions=executions)
+            except Refused as exc:
+                passed_gate, refusal = False, str(exc)
+            if not passed_gate:
+                # The durable reason names the refused row, every non-pass or contradicted verdict, and why each
+                # criterion did not run: a not-run cause that reached no correction or park message was invisible
+                # to the implementer and the operator alike.
+                gaps = execution_gaps(executions)
+                failures = criterion_failures(out, executions)
+                reason = " | ".join(part for part in (
+                    refusal[:200], gaps[:600],
+                    failures[:580] if failures != "no criterion verdict" else "") if part)[:1400]
+                if verification_unverifiable(out):
+                    # Nothing failed; the verifier could not obtain evidence. That is not a change the
+                    # implementer can make, so it parks for a person instead of a blind corrective round.
+                    m.update(next_step="parked", park_reason="verify-done unverifiable: " + reason)
+                    persist(self.store, task, actor=self.actor, remove=cursor_labels(task),
+                            add=["sofa:q-failed-work"])
+                    return "parked"
+                self.correct(task, step, "unmet criterion or test integrity: " + reason)
                 return self.store.issue(iid)["metadata"]["sofa"]["next_step"]
             nxt = "verify-quality"
         elif step == "verify-quality":
@@ -724,11 +1236,40 @@ class Delivery:
             reports = {}
             context.update(verification=d["verification"], checks=d["precheck"], previous_findings=d.get("open_findings", {}),
                            permissions="read-only", tokens=self.bundles[step]["tokens"])
+            # Same rule for the reviewers' previous_findings packet: an unlabelled or blank stored row reads
+            # as unknown head, so no reviewer is told a prior demand was made against this candidate. The
+            # packet line above stays byte-identical to the one the review-delta guards pin; the label is
+            # applied to the built packet, after it, never inline.
+            context["previous_findings"] = labelled(context["previous_findings"])
+            # A rework review must see what changed since the last review, not only the cumulative base->head
+            # diff. A correction pops ``review`` from ``d``, so the last adversarial-review entry in ``history``
+            # is the fallback source of the reviewed head; round 0 has neither and gets no fabricated delta.
+            # The delta key stays absent, never an empty string, when there is no earlier reviewed head or the
+            # head did not move; ``diff``, ``previous`` and ``previous_findings`` keep their existing shape.
+            prior = d.get("review", {}).get("head")
+            if not prior:
+                reviewed = [h["head"] for h in d["history"]
+                            if h.get("step") == "adversarial-review" and h.get("head")]
+                prior = reviewed[-1] if reviewed else None
+            context["previous_reviewed_head"] = prior or None
+            if prior and prior != head:
+                # An unreachable prior (pruned or rebased out of this workspace) must not abort the review
+                # round: the delta key stays absent and the reason is visible, so the reviewers fall back to
+                # the cumulative base->head diff instead of the delivery step crashing on a git error.
+                reachable = subprocess.run(_cat_file_argv(tree, "-e", prior + "^{commit}"),
+                                           capture_output=True).returncode == 0
+                if reachable:
+                    context["delta"] = git(tree, "diff", "--no-ext-diff", prior, head)
+                else:
+                    context["delta_unavailable"] = "previous reviewed head is missing here: " + prior
             previous = list(context["previous_findings"].values())
             for i, p in enumerate(d["perspectives"]):
                 context["assigned_perspective"] = p
                 reports[p] = invoke(step, perspective=p, reviewer=i % d["reviewers"])
             verdict, findings = review_result(reports, d["perspectives"])
+            # Each stored finding carries the head its reviewer executed at; the aggregate signature is
+            # computed without the label, so a restated finding still lands on its original signature.
+            findings = {key: dict(f, head=head) for key, f in findings.items()}
             stats = git(tree, "diff", "--numstat", "--no-renames", d["base"], head).splitlines()
             size = sum(int(n) for line in stats for n in line.split("\t")[:2] if n.isdigit())
             required = d["gate"] or any(r["change_risk"] in ("high", "extreme") for r in reports.values())
