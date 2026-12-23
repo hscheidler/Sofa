@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-ikud7nbudxozcr7k",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "dec08607cbfb0e37db65c11e",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T19:03:24Z",
+  "updated": "2026-12-23T19:05:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "4c48339452102a832e4adde93a2a18d13ed2b1c9d9af487d2d294a13b6a611c7"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -63,7 +65,15 @@
         "command": "Unit test mocking `subprocess.check_output` to raise OSError/CalledProcessError and asserting the revision failure is surfaced (QualityError or recorded warning), plus a repo with no HEAD returning the explicit no-revision marker.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_git discards stderr and revision_of swallows OSError/SubprocessError, returning \"working-tree\" both for a legitimately commitless HEAD and for a failed probe (missing git binary, repo permission/corruption, unexpected output). Snapshots and scan status then record a plausible-looking revision with no error context, masking the failure."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed in src/sofa/quality.py: `_git` (line 241-243) calls `subprocess.check_output([\"git\", \"-C\", str(repo), *args], text=True, stderr=subprocess.DEVNULL).strip()`; `revision_of` (lines 246-253) does `rev = _git(repo, \"rev-parse\", \"HEAD^{commit}\")`, returns `rev` only if `re.fullmatch(r\"[a-f0-9]{40}\", rev)`, swallows `(OSError, subprocess.SubprocessError)`, and otherwise returns `\"working-tree\"`. Observed behavior (ran with PYTHONPATH=/source/src, GIT_DIR/GIT_WORK_TREE unset): non-git dir -> working-tree; unborn HEAD (fresh `git init`) -> working-tree; committed repo -> 40-hex sha; OSError('git missing') -> working-tree; CalledProcessError(128, stderr='fatal: corrupt') -> working-tree; malformed output 'garbage' -> working-tree; nonexistent path -> working-tree. So failed/malformed/non-repo probes are indistinguishable from a commitless repo, and stderr is discarded. Callers propagate the string: scan_project line 1462 sets `revision = revision_of(repo)` and writes it to scan-status.json (line 1468) and the snapshot via `_score_snapshot(repo, revision, ...)` (line 1499, stored at line 1261); run_project_review line 2115-2117 and the daily review scan line 2200-2202 fall back to `revision_of(repo)` when snapshot revision is not 40 hex, then put it in summary/review state; the report prints `Revision changed: ... -> ...` (line 1316) and run_id (line 1430). `_review_intake_evidence` (lines 1947-1962) only includes revision in evidence if it matches 40 hex, so a bogus \"working-tree\" silently drops revision metadata. Existing tests: tests/sofa/test_quality.py line 169 asserts `active[\"revision\"] == quality.revision_of(repo)`; line 457 creates an empty `git init` repo only to check `report` refuses with \"no quality snapshot\"; no test mocks git failure or malformed output. The documented contract (docs/design/process-definition.md:967) only says scan status carries revision; no code or doc defines \"working-tree\" as the unborn-HEAD marker, so the current behavior mismatches the stated expected behavior (use working-tree only for a genuinely commitless repository; surface probe failures with stderr).",
+      "step_runs": [
+        "bd16b150ac904b428d03ba39e36fc4ff"
+      ],
+      "last_step_run": "bfb5e53990074827b537ec649915c53c",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "661906f88643862901e656f3fac21faf54e12e3a62ad894feac7b724462e1e73"

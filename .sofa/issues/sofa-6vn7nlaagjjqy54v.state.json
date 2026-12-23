@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-6vn7nlaagjjqy54v",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a6bf94f1e6ceada10a432703",
+    "expires": 1798056547.062121
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:56:49Z",
+  "updated": "2026-12-23T19:11:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "ecc0c7087d6b69b9f9b5e4e217633a0185243fa269a2fbf33154446747aecd32"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add a test creating a temporary repository with `.sofa/quality` symlinked to an outside directory, run `quality.discover_components(repo)` or `scan_project(repo)`, and assert the outside directory remains untouched and a `QualityError` is raised; run `python -m unittest tests.sofa.test_quality`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Quality state is written into the scanned repository under `.sofa/quality`. If that path (or its parent) is a symlink in the checkout, the atomic-write helper follows the symlink and writes snapshot, report, component-map, scan-status, and review-state files outside the repository. State-directory resolution should reject symlinked parents or otherwise enforce containment."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source (HEAD f80fa52): src/sofa/quality.py:178 `_quality_root(repo)` returns `Path(repo) / \".sofa\" / QUALITY_DIR` with no symlink or resolved-containment check; src/sofa/quality.py:215 `_atomic_write` does `path.parent.mkdir(parents=True, exist_ok=True)`, `tempfile.mkstemp(prefix=path.name + \".\", dir=str(path.parent))`, `os.replace(tmp, path)` \u2014 all follow a symlinked `.sofa` or `.sofa/quality`, writing snapshot/report/components/scan-status/review-state outside the checkout. All writers (`active_scan_status`, `_write_json(_quality_root(...))`, `scan_project` at line 1505, review state at 2061) route through `_quality_root`/`_atomic_write`. grep for `is_symlink|resolve()|realpath|is_relative_to` in quality.py shows only a source-file symlink skip at line 303 (`if full.is_symlink() or not full.is_file()`) and `str(repo.resolve())` at line 1596 for schedule fire keys \u2014 none on state writes. tests/sofa/test_quality.py has no symlink test (grep `symlink` returns nothing). This is a concrete security/correctness defect (behavior escapes checkout; expected fail-closed per `QualityError` pattern already used in quality.py), not merely a refactor; the item's suggested change is a fix. Existing `QualityError` exception (line 143) supports the fail-closed contract.",
+      "step_runs": [
+        "0fe6bfba784d418b93b10f3b87f73831"
+      ],
+      "last_step_run": "ad9803ec365e4994874e77f0ee28b389",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "dc531730a1210a61ea3570918bb6f36a745180146e264286c32c656903a622a8"

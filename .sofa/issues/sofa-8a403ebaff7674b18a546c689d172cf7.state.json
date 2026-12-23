@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-8a403ebaff7674b18a546c689d172cf7",
-  "rev": 10,
+  "rev": 12,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "aa778fd354c13f7c569fa8f9",
+    "expires": 1798057156.9398923
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-8a403ebaff7674b18a546c689d172cf7",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T12:08:52Z",
+  "updated": "2026-12-23T19:20:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,8 +75,11 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/project.py",
+        "tests/sofa/test_project_usage_metavar_internal.py"
+      ],
+      "next_step": "classify",
       "released_by": "72d60b6a8f794af99c8f6ff0b4b98b04",
       "approval_required": false,
       "source": {
@@ -110,9 +117,15 @@
         ]
       },
       "step_runs": [
-        "5628c2eb7a6e4bcea6c5fcb8cd6e0c6d"
+        "5628c2eb7a6e4bcea6c5fcb8cd6e0c6d",
+        "ea4ce06a109a409fbd7ba88344a2379d"
       ],
-      "last_step_run": "567d302882114bfea273d118518a0378"
+      "last_step_run": "519b5662c0cf4535b14c95a70f144eb6",
+      "grouping": {
+        "evidence": "Shared area: parent parser subparser registration in src/sofa/project.py main() (metavar literal plus add_parser loop for launch/shutdown/status/_controller/_plan). Candidate sofa-81cf9100cd55488a00b828226d4f4886 edits same parser but its fix derives metavar from registered names, which would widen public metavar unless SUPPRESS lands; its dedupe decision records one fix does not resolve both, so keep separate. Other candidates (report deferrals, promote anchor, digest audit, durability, guards, checks) merely list src/sofa/project.py as a shared path with unrelated components.",
+        "members": [],
+        "run": "519b5662c0cf4535b14c95a70f144eb6"
+      }
     }
   },
   "acceptance_criteria": "Build parser via new project.build_parser(); read subparsers action `_choices_actions` names and metavar tokens; for synthetic parser add subparser `leak` with help= and metavar `{pub}`; call the same guard on it. -> Real parser guard passes; synthetic parser guard fails naming `leak` as listed but not in metavar.\nAssert `_controller` and `_plan` subparser kwargs carry help=argparse.SUPPRESS; render `sofa --help` at COLUMNS=200 and scan listing. -> Internal names absent from rendered listing; public nine tokens and metavar unchanged.\nRegister a help-listed subparser not in a hand-written metavar in a throwaway parser and assert the guard rejects it. -> Guard error message names the offending token and both directions (listed-not-in-metavar, metavar-not-listed).",

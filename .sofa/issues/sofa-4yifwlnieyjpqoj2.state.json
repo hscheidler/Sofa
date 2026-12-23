@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-4yifwlnieyjpqoj2",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a31bbf769d38aa35bbb97b18",
+    "expires": 1798056312.1349728
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:55:03Z",
+  "updated": "2026-12-23T19:07:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add a scan test that instruments file reads (for example wrap `_read_text`/`Path.open`) and asserts each owned path's content is read at most once during `scan_project`; run `python -m unittest tests.sofa.test_quality.QualityScanTests`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The scan re-reads owned files across three phases: `_chunk_files` loads each file and counts lines, `_scan_slices` re-reads every file for coverage line totals, and `_score_snapshot` re-reads every file again for `size_lines`. On large repositories this multiplies file opens, decoding, and line counting for every scan, and the repeated passes also obscure which phase owns file I/O. Build a single file inventory once per scan and pass it through the chunking, scanning, and scoring phases."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Source verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (git rev-parse HEAD matches item revision). src/sofa/quality.py:301 `_read_text` calls `full.read_bytes()` then decodes; no cache. `_chunk_files` (src/sofa/quality.py:863, `_chunk_files`) calls `text = _read_text(repo, path)` and computes `_line_count(text)` for each entry's `lines`; it is invoked from `_scan_slices.add_slices` (src/sofa/quality.py:956) once per family/component, so architecture reads all scannable files and each component family re-reads its source/test files again. `_scan_slices` (src/sofa/quality.py:937) then re-reads every scannable file in the coverage-total loop (`total_lines += _line_count(text)` around lines 1000-1006) and again in the inspection loop (`cov[\"lines_inspected\"] += _line_count(text)`, around line 1058). `_score_snapshot` (src/sofa/quality.py:1134) re-reads each owned file in `size_lines += _line_count(_read_text(repo, path) or \"\")` (around line 1146). `scan_project` calls `_scan_slices` then `_score_snapshot` with no shared inventory (src/sofa/quality.py:1494, 1499). Existing tests/sofa/test_quality.py `QualityScanTests` (line 116) has no read-count instrumentation; the suggested sensor test is absent. Behavior is internal I/O only: no output/contract change is requested, so this is refactoring. Evidence supports the route; the sensor test was not executed in this step (only source and tests inspected).",
+      "step_runs": [
+        "7097ff63694f4688b58d622ab4ca642c"
+      ],
+      "last_step_run": "f5af718b52e14dfe800aa1b8bf30b909",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d68864b6595d2d2b23549dadda7aecd7e2518abcdd8108e609b804ee7a448d05"

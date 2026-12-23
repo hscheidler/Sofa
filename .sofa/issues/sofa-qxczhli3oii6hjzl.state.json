@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-qxczhli3oii6hjzl",
-  "rev": 5,
+  "rev": 7,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a75c469b54a9d971fbb96220",
+    "expires": 1798056995.3568125
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-23T18:38:48Z",
+  "updated": "2026-12-23T19:17:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,11 +72,46 @@
       "disposition": "assessed",
       "evidence": "Confirmed at tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first (lines 353-356): `done = quality.run_daily_review(...)` followed by `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")`. Non-completed status skips beta assertion; later assertions only check `state[\"daily\"][\"completed\"]` alpha keys, so test can pass without routing assertion. Earlier checks at lines 345-348 assert alpha selection, perspective, level and store count unconditionally. Item proposes strengthening existing test assertion only; production code src/sofa/quality.py:run_daily_review is unchanged. This matches project vocabulary for refactoring: internal test-quality change without changing runtime behavior. Test was not run in this step (read-only inspection used).",
       "step_runs": [
-        "53a23f81b65947c0a50fa3e96e34f4e4"
+        "53a23f81b65947c0a50fa3e96e34f4e4",
+        "8fc317f55ec4479d967ea802480f78a8"
       ],
-      "last_step_run": "1621994fd55d4645aa002ac0d611cc8c",
+      "last_step_run": "3d85acbd44ae44a2bf3ded3114c759f9",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Source confirmed: tests/sofa/test_quality.py test_daily_review_distributes_lowest_quality_component_first has `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")` \u2014 routing assertion skipped for non-completed status. No candidate matches: search_issues path=tests/sofa/test_quality.py returned 0; query returned 8 unrelated candidates (daily scan parent items, delivery/ledger concurrency, gateway compaction, quality_scan exit codes, model_call prose contract). None addresses this conditional assertion in this test.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-c2syapaalam3r53s",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-hd3x7mtnmd534smt",
+          "sofa-jstqm42s6zbo6vry",
+          "sofa-jtubtq6x6ehzbiqj",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-obyog44ymxppydsg",
+          "sofa-pfeesxhzpgmcs4t5",
+          "sofa-uib7r4mghn2goyix",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-yqk67vgpnz34owrc",
+          "sofa-yxssa57nt7axqomw"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first",
+          "sensor": "Run `python -m unittest tests.sofa.test_quality`; verify a mutation that changes daily selection from beta to alpha still fails when the completion status is not completed.",
+          "expected": "Every execution path of the test asserts the selected component, independently of whether the review completed successfully.",
+          "observed": "The guarantee that daily review selects the lowest-quality component is conditionally asserted and can be silently skipped.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The daily-review test only checks that the lowest-quality component was selected inside an `if done[\"status\"] == \"completed\"` branch. If the review returns another status, the routing assertion is skipped and the test can pass even if the wrong component was served. Split completion-status checking from routing checking so the selected component is always asserted."
+        }
+      }
     }
   },
   "master_sha256": "5db375f7110c537c5057d8efdfc77998eefddd0bfe14401e6b693862619e43e1"

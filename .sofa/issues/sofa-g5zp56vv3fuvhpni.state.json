@@ -1,15 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-g5zp56vv3fuvhpni",
-  "rev": 1,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1a21bf26dc67cd6064b8e2d2",
+    "expires": 1798057341.545765
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:57:13Z",
+  "updated": "2026-12-23T19:23:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,8 +66,18 @@
         "command": "Add a test creating a large tracked file (or sparse file) and an oversized state JSON, run the scan path, and assert it fails or skips within the configured bound instead of reading the whole file; run `python -m unittest tests.sofa.test_quality`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The scanner reads tracked repository files and state JSON before applying output-size limits. A malicious or accidental oversized file or JSON document can consume large memory or stall the scan worker before truncation/prompt limits take effect. Inputs should be size-checked before reading."
-      }
+      },
+      "research_carry": "- `cd /source && grep -n \"_read_text\\|_chunk_files\\|_read_json\\|MAX_SLICE_CHARS\\|MAX_PROMPT_FILES\" src/sofa/quality.py | head -60 && wc -l src/sofa/quality.py` -> 139:MAX_SLICE_CHARS = 60000 140:MAX_PROMPT_FILES = 2000 207: value = _read_json(path) 231:def _read_json(path): 301:def _read_text(repo, path, *, limit=None): 623: listing = files[:MAX_PROMPT_FILES] 739: existing = _read_json(path) 863:def _chunk_files(repo, paths, max_chars=MAX_SLICE_CHARS): 869: text = _read_text(repo, path) 956: for chunk in _chunk_files(repo, paths): 1000: text = _read_text(re\n- `cd /source && sed -n '125,150p;195,250p;290,340p;855,885p;1275,1300p' src/sofa/quality.py` -> }) IGNORED_FILES = frozenset({ \"package-lock.json\", \"yarn.lock\", \"pnpm-lock.yaml\", \"poetry.lock\", \"Cargo.lock\", \"Pipfile.lock\", \"composer.lock\", }) CODE_EXTENSIONS = frozenset({ \".py\", \".pyi\", \".js\", \".jsx\", \".ts\", \".tsx\", \".mjs\", \".cjs\", \".go\", \".rs\", \".c\", \".cc\", \".cpp\", \".cxx\", \".h\", \".hh\", \".hpp\", \".cs\", \".java\", \".kt\", \".kts\", \".rb\", \".php\", \".swift\", \".sh\", \".bash\", \".zsh\", \".ps1\", \".lua\", \"\n- `cd /source && grep -n \"truncat\\|MAX_SLICE\\|MAX_PROMPT\\|oversize\\|large\" tests/sofa/test_quality.py | head -40; grep -n \"def test\" tests/sofa/test_quality.py | wc -l` -> 277: \"title\": \"Split oversized component into cohesive units\", 22\n- `cd /source && grep -n \"_read_text(.*limit\\|limit=\" src/sofa/quality.py | head; ls tests/sofa/ | head -30; wc -l tests/sofa/test_quality.py` -> 301:def _read_text(repo, path, *, limit=None): 1663:def _memory_context(repo, *, limit=6000): 1676:def _snapshot_summary(snapshot, *, observations_limit=60): __init__.py controller_conformance.py delivery_conformance.py experiment_conformance.py m12_sandbox.py m13_sandbox.py m14_real_probe.py m14_sandbox.py m15_sandbox.py m16_sandbox.py opencode_conformance.py planning_conformance.py project_confo",
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/quality.py: `MAX_SLICE_CHARS = 60000` and `MAX_PROMPT_FILES = 2000` exist. `_read_text(repo, path, *, limit=None)` calls `full.read_bytes()` with no byte bound; binary check `b\"\\0\" in raw[:4096]` and truncation `text[:limit] + \"\\n... [truncated]\"` happen after full read. `_chunk_files(repo, paths, max_chars=MAX_SLICE_CHARS)` calls `_read_text(repo, path)` with no limit, then applies `text[:max_chars] + \"\\n... [truncated]\"`. `_read_json(path)` calls `Path(path).read_text(encoding=\"utf-8\")` before `json.loads`, with no `stat()` or maximum-size check. Reporter observations confirmed by source inspection. Tests grep found no size-bound/oversized-input test in tests/sofa/test_quality.py. Behavior for valid within-limit inputs is unchanged; bounded reads preserve existing truncation/error handling, so this is internal quality/security hardening rather than a requested user capability. No genuine scope question remains; route is ready for deduplication and assessment.",
+      "step_runs": [
+        "d2d1451ec0a548f5a38f59af31fc3949"
+      ],
+      "last_step_run": "c9b8023bb627438590460c07f71008a5",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "3a2d68cff621a89de05f32d5bdf2f97717f6a14b48746ce135276fbd0413fd46"
+  "master_sha256": "3a2d68cff621a89de05f32d5bdf2f97717f6a14b48746ce135276fbd0413fd46",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

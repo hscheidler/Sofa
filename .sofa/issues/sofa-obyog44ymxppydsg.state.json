@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-obyog44ymxppydsg",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "acdca543d7b7f6550c783e53",
+    "expires": 1798056479.5389183
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:56:27Z",
+  "updated": "2026-12-23T19:11:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "a4b7936362c7481edf25188371f64b230df0a317374d5032e098427849d25aed"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The quality scanner enumerates repository paths and then reads their contents for smell and review prompts. A repository can contain a tracked symlink pointing outside the checkout, so following such paths can expose host files to the model and to generated reports or issues. The scan should read only regular files whose resolved paths remain inside the repository."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 in /source.\n- src/sofa/quality.py `list_repo_files` (line 284) runs `git ls-tree -r --name-only -z HEAD` (line 288), discards file modes, returns path names filtered only by `_is_owned`. Consumers: `discover_components` (line 794), `scan_project` (line 1463), `run_project_review` (line 2118), `run_daily_review` (line 2184). Fallback `root.rglob(\"*\")` uses `path.is_file()` (line 296), which follows symlinks.\n- Contradicts item's \"no visible is_symlink check\": `_read_text` (line 301) already has `if full.is_symlink() or not full.is_file(): return None` at line 303. All read sites go through `_read_text`: `_chunk_files` (line 869), coverage (lines 1000, 1057), component size (line 1146), `_review_files_bundle` (line 1718).\n- Reproduced direct tracked symlink (temp repo, PYTHONPATH=/source/src): `git ls-tree -r HEAD` shows `120000 blob ... src/alpha/secret.py`; `quality.list_repo_files(repo)` returns `['src/alpha/a.py', 'src/alpha/secret.py', 'tests/test_a.py']`; `quality._read_text(repo, 'src/alpha/secret.py')` returns `None`; `_chunk_files` paths are `[['src/alpha/a.py', 'tests/test_a.py']]`. Direct symlink content is not read; only its path name is enumerated.\n- Reproduced missing containment check (parent directory swapped to symlink outside checkout, tracked path `src/alpha/a.py`): `quality._read_text(repo, 'src/alpha/a.py')` returns `'SECRET_VIA_PARENT_SYMLINK = 1\\n'`; `_chunk_files` includes it. `full.is_symlink()` is False and `full.is_file()` is True through the symlinked parent, and no `resolve()`/`realpath()` containment check exists (only `.resolve()` in quality.py is line 1596 for fire keys). So expected behavior \"regular files whose resolved real path is inside the scanned repository\" is not met, and `list_repo_files` does not skip mode 120000 entries as the expected behavior requires.\n- tests/sofa/test_quality.py has `ComponentDiscoveryTests` (line 74) and `QualityScanTests` (line 119), no symlink test (`grep -rn \"symlink\" tests/sofa/test_quality.py` found none). `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests` could not run in this sandbox: fixture `make_repo` -> `_git(repo, \"init\", \"-q\")` exited 1 because sandbox `GIT_DIR=/git` with read-only `/git/config`; environment failure, not code.\n- Direct evidence is verified by running Python snippets; test suite execution is not verified. The issue is a behavior-vs-contract defect (security input handling), not pure refactoring.",
+      "step_runs": [
+        "350f5126b4584f80bf4bd5b4a5583c7d"
+      ],
+      "last_step_run": "add608f04c264908842fd0abf737359e",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "3cef904cfdc31817e885826e8f42dd9eb546cef765af148ba5ac83d2799ad4b6"
