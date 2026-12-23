@@ -1,23 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-65ef4d535d819fa0605b9cc463a40409",
-  "rev": 44,
+  "rev": 53,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "263788969ca967c974a71962",
-    "expires": 1798067023.9335961
+    "token": "4c98a09633393cff15d9208b",
+    "expires": 1798070286.387129
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-65ef4d535d819fa0605b9cc463a40409",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations",
-    "sofa:deferred:operations-planning.group-operations:16"
+    "sofa:deferred:operations-planning.group-operations:17",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T22:03:44Z",
+  "updated": "2026-12-23T22:58:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -27,26 +27,26 @@
       "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
       "work_class": "operations",
       "assessment": {
-        "basis": "Gap 2 text from item reproduction. Probe at ./src/install/install.py:140-141 has no timeout and no duration output; only later _note lines at :142/:144 reveal phase. Batch decision: same call as task 1.",
+        "basis": "Operations diagnostic task: work_class=operations, impact=indirect per step rule. Code check at HEAD 0777bf7f: src/install/install.py install_gateway probe subprocess.run([str(python),'-c','import litellm.proxy.proxy_server'], capture_output=True) at lines 140-141 has no timeout and no preceding _note; only post-probe _note lines at 142 ('gateway present: {binary}') and 144 ('installing the LiteLLM gateway (needs network): {target}'); sibling pip call at 146-147 has timeout=1800. _note at lines 118-120 writes 'install: {message}' to stderr and never aborts. tests/install contains only __init__.py and test_install.py; grep for 'install_gateway' in tests/ returned empty, so no test pins the probe or its diagnostics. Runner observations (reproduction.diagnostic_gaps): probe emits no log before/after, no timeout/duration observability; once hung no output separates probe from pip repair phase. Repo evidence resolves all facts; no operator intent open.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
-        "likelihood": "rare",
+        "likelihood": "once",
         "measurement": "./src/install/install.py:140-141",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Remove the phase breadcrumb; revert one function file.",
+        "rollback": "Delete the added _note breadcrumb lines around the probe in install_gateway (src/install/install.py) and revert the added stderr assertion in tests/install/test_install_gateway_probe_diagnostics.py. Emission-only change; no stored data, no artifact format, no external consumer depends on the text. Original behavior restored by reverting one file plus its test.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Operator can tell probe phase from pip phase when install stalls."
+        "value": "Operator can tell probe phase from pip phase, and probe duration, when gateway install stalls or is slow."
       },
       "pool": "chufu",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
       "done_criteria": [
         {
           "artifact": "tests/install/test_install_gateway_probe_diagnostics.py",
@@ -82,6 +82,41 @@
           "expected": "Line before probe names start, line after names outcome; OSError treated as not installed, not traceback.",
           "id": "f1a3c55e-C3",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py",
+          "check": "Probe fixture with existing bin/python and patched subprocess.run raising PermissionError; call install_gateway and capture stderr.",
+          "expected": "the failure line contains the probed interpreter path (prefix/lib/sofa/venvs/gateway/bin/python) and the text 'PermissionError'.",
+          "id": "7f70b276-probe-failure-names-command-and-class",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py",
+          "check": "Same fixture, patch subprocess.run to raise FileNotFoundError for the probe (interpreter vanished after the is_file() check), call install_gateway and capture stderr.",
+          "expected": "the failure line contains the interpreter path and 'FileNotFoundError', and install_gateway returns None in both cases.",
+          "id": "7f70b276-vanished-interpreter-reported-by-class",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install_gateway_failure_stage.py",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_install_gateway_failure_stage -v",
+          "expected": "stderr line contains 'stage=venv-create' and the exception class name; install_gateway returns None; probe and pip stages emit their own distinct stage tags",
+          "id": "7f10422f-C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py",
+          "check": "Build a temp gateway venv target with bin/python as a non-executable file (chmod 000), patch install.install.subprocess.run so the probe call raises PermissionError and any other call returns CompletedProcess(returncode=0), call install_gateway(prefix), capture stderr.",
+          "expected": "stderr carries exactly one 'install:' line for the failure that contains a stable probe stage token, install_gateway returns None, and no traceback escapes.",
+          "id": "7f10422f-bac68731-probe-skip-carries-stage-token",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py",
+          "check": "Same fixture, then call install(source, prefix, gateway=True) over a minimal source tree and capture stderr plus return.",
+          "expected": "install() completes with no exception; stderr shows the probe stage token, so an operator can distinguish probe skip from venv or pip skip.",
+          "id": "7f10422f-bac68731-install-completes-with-stage-token",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -90,8 +125,11 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/install/install.py",
+        "tests/install/test_install_gateway_probe_diagnostics.py"
+      ],
+      "next_step": "define-done",
       "released_by": "fceaa717d7684ddb99790e438f6f0e05",
       "approval_required": false,
       "source": {
@@ -152,6 +190,142 @@
             "value": "Next wedged gateway venv gives operator a named, bounded failure and a stderr breadcrumb instead of an unbounded hang."
           },
           "base": "0777bf7f9ea4153f0be02ca813470878e5a61318"
+        },
+        {
+          "id": "sofa-208320e968f1e8ac100043be7f70b276",
+          "title": "Name the probed interpreter and error class when the gateway probe fails",
+          "description": "The unguarded probe at src/install/install.py:140-141 emits nothing the code itself writes: a PermissionError or FileNotFoundError escapes as a traceback and no log line records the probe command or its error class. A non-executable venv interpreter therefore looks like a successful-but-broken venv in install()'s output. Wrap the probe in try/except OSError (leaving the defect fix to sofa-za2sby55lkc7etfb) and make the skip line carry the probed interpreter path and the exception class name, e.g. 'gateway probe failed (PermissionError: ...): <python>', so the failure mode is reportable from stderr. Cost: one try block and one message format in src/install/install.py, one test file; no extra subprocess or runtime cost on the success path.",
+          "parent": "sofa-za2sby55lkc7etfb",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/install/test_gateway_probe_degrade.py",
+              "check": "Probe fixture with existing bin/python and patched subprocess.run raising PermissionError; call install_gateway and capture stderr.",
+              "expected": "the failure line contains the probed interpreter path (prefix/lib/sofa/venvs/gateway/bin/python) and the text 'PermissionError'.",
+              "id": "probe-failure-names-command-and-class",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/install/test_gateway_probe_degrade.py",
+              "check": "Same fixture, patch subprocess.run to raise FileNotFoundError for the probe (interpreter vanished after the is_file() check), call install_gateway and capture stderr.",
+              "expected": "the failure line contains the interpreter path and 'FileNotFoundError', and install_gateway returns None in both cases.",
+              "id": "vanished-interpreter-reported-by-class",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Reproduction diagnostic gap 3 states the probe command and error class were never logged. Code: failure path at src/install/install.py:140-141 has no try and no error line; pip failure line :149 names exc but not probe.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the probe failure message format and the added assertion in tests/install/test_gateway_probe_degrade.py; message text only, no artifact depends on it.",
+            "scope_changes_cost": false,
+            "severity": "not-applicable",
+            "source_trust": "confirmed-in-code",
+            "value": "Operator can report which interpreter was probed and which OS error class occurred, without manually inspecting a traceback."
+          },
+          "base": "0777bf7f9ea4153f0be02ca813470878e5a61318"
+        },
+        {
+          "id": "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "title": "Tag install_gateway failure logs with the failing stage and exception class",
+          "description": "install_gateway failure lines carry no stage or exception class. Host output cannot separate a venv-create failure (including the pip bootstrap inside create) from an import-probe or pip-install failure.\n\nAdd a stage tag to each _log failure line in install_gateway: venv-create at src/install/install.py:145, probe at :155, pip-install at :165, plus the exception class name. Keep the 'install: ' prefix and the existing human text so current output readers stay valid. No behavior change: still log and return None.\n\nCost: one f-string per failure pattern, cold path only, no hot-path cost.",
+          "parent": "sofa-f5sdz4jbmvrazj6b",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/install/test_install_gateway_failure_stage.py",
+              "check": "PYTHONPATH=src python -m unittest tests.install.test_install_gateway_failure_stage -v",
+              "expected": "stderr line contains 'stage=venv-create' and the exception class name; install_gateway returns None; probe and pip stages emit their own distinct stage tags",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/install/test_gateway_probe_degrade.py",
+              "check": "Build a temp gateway venv target with bin/python as a non-executable file (chmod 000), patch install.install.subprocess.run so the probe call raises PermissionError and any other call returns CompletedProcess(returncode=0), call install_gateway(prefix), capture stderr.",
+              "expected": "stderr carries exactly one 'install:' line for the failure that contains a stable probe stage token, install_gateway returns None, and no traceback escapes.",
+              "id": "bac68731-probe-skip-carries-stage-token",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/install/test_gateway_probe_degrade.py",
+              "check": "Same fixture, then call install(source, prefix, gateway=True) over a minimal source tree and capture stderr plus return.",
+              "expected": "install() completes with no exception; stderr shows the probe stage token, so an operator can distinguish probe skip from venv or pip skip.",
+              "id": "bac68731-install-completes-with-stage-token",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "> src/install/install.py:145 logs create failures as free text 'gateway venv could not be created ({exc})' while pip path :164-165 logs 'gateway install failed'; no stage tag or exception class field.\n> src/install/install.py:122-125 _log writes only 'install: <message>' to stderr.\n> reproduction.diagnostic_gaps[0]: bootstrap failure indistinguishable from any other create failure.\n> No test pins the create-failure log content; tests/install/test_install.py has no gateway create-failure case.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": ".sofa/operations stage-tag assertion at tests/install/test_install_gateway_failure_stage.py",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the _log call argument in src/install/install.py:145; no stored data, no API, no consumer of the line text beyond test.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Host operator can tell venv-create failure from import-probe and pip-install failure without reading tracebacks."
+          },
+          "base": "19f8318a72c7c050a07fba2169229ad1efb4577b"
+        },
+        {
+          "id": "sofa-12ee750d886af8a02f8bca93bac68731",
+          "title": "Tag the failing gateway stage on every install_gateway skip",
+          "description": "install_gateway's six _note sites (src/install/install.py:131,136,142,144,149,151) all print 'install: gateway ...' with no stage tag. An operator who sees a skip cannot tell venv creation from probe from pip without a traceback. Add a stable stage token to each skip message inside install_gateway (venv, probe, pip, present), keeping the 'install:' prefix and the _note contract at src/install/install.py:119. Extend tests/install/test_gateway_probe_degrade.py with a probe-failure fixture (existing non-executable bin/python plus patched subprocess.run raising PermissionError on the probe) that asserts the stderr line names the probe stage. Cost: one file touched, one message string set, one test file; no new runtime check, no hot-path cost.",
+          "parent": "sofa-za2sby55lkc7etfb",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/install/test_gateway_probe_degrade.py",
+              "check": "Build a temp gateway venv target with bin/python as a non-executable file (chmod 000), patch install.install.subprocess.run so the probe call raises PermissionError and any other call returns CompletedProcess(returncode=0), call install_gateway(prefix), capture stderr.",
+              "expected": "stderr carries exactly one 'install:' line for the failure that contains a stable probe stage token, install_gateway returns None, and no traceback escapes.",
+              "id": "probe-skip-carries-stage-token",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/install/test_gateway_probe_degrade.py",
+              "check": "Same fixture, then call install(source, prefix, gateway=True) over a minimal source tree and capture stderr plus return.",
+              "expected": "install() completes with no exception; stderr shows the probe stage token, so an operator can distinguish probe skip from venv or pip skip.",
+              "id": "install-completes-with-stage-token",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Reproduction: PermissionError at probe aborts install after files copied, confirmed red at head a54e480. Code: skips at src/install/install.py:131,136,142,144,149,151 carry no stage token; install() calls install_gateway unguarded :113-114.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert message prefix strings in src/install/install.py and the added assertion in tests/install/test_gateway_probe_degrade.py; no installed artifact or data depends on the text.",
+            "scope_changes_cost": false,
+            "severity": "not-applicable",
+            "source_trust": "confirmed-in-code",
+            "value": "Operator reading stderr alone can name which gateway stage degraded, without a traceback."
+          },
+          "base": "0777bf7f9ea4153f0be02ca813470878e5a61318"
         }
       ],
       "dedupe": {
@@ -183,13 +357,24 @@
         ]
       },
       "step_runs": [
-        "81be317783fb44a6b2f88f77efb6da14"
+        "81be317783fb44a6b2f88f77efb6da14",
+        "89b1e513b956414ba0fb7640da748399",
+        "284f8c54bdef44a899c5b67123717bd9"
       ],
-      "last_step_run": "37e62bab02e2477f95e69ca86981982c",
-      "research_carry": "- `sed -n '1,240p' src/install/install.py; printf '\\n--- tests ---\\n'; find tests/install -maxdepth 2 -type f -print 2>/dev/null | sort` -> \"\"\"Install the project CLI (Linux). No project data or services are created.\"\"\" import argparse import subprocess import sys import venv from importlib import metadata from pathlib import Path try: # PyYAML is vendored at install time; a missing reader must fail closed inside install(), # not at import time, so install() can name PyYAML in its ValueError. import yaml except ImportError: yaml = Non\n- `grep -rn \"install_gateway\\|probe\" tests/install/test_install.py | head -30` -> "
+      "last_step_run": "916618e9ed344be18d1d5746b4f10bdb",
+      "research_carry": "- `sed -n '1,240p' src/install/install.py; printf '\\n--- tests ---\\n'; find tests/install -maxdepth 2 -type f -print 2>/dev/null | sort` -> \"\"\"Install the project CLI (Linux). No project data or services are created.\"\"\" import argparse import subprocess import sys import venv from importlib import metadata from pathlib import Path try: # PyYAML is vendored at install time; a missing reader must fail closed inside install(), # not at import time, so install() can name PyYAML in its ValueError. import yaml except ImportError: yaml = Non\n- `grep -rn \"install_gateway\\|probe\" tests/install/test_install.py | head -30` -> ",
+      "grouping": {
+        "evidence": "Shared area: install_gateway probe block in src/install/install.py (subprocess.run import litellm.proxy.proxy_server, probe outcome _note lines, pip timeout=1800). Current task adds probe breadcrumb and duration; sofa-208320e968f1e8ac100043be7f70b276 wraps same probe in try/except OSError with interpreter path and error class in skip line; sofa-e25327ee78db37ef63f50e5b7f10422f tags same install_gateway probe failure line with stage and exception class. All edit same probe diagnostics path and test surface.",
+        "members": [
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f"
+        ],
+        "run": "dc5f4da3de9f442da365d516dfbe7f76"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Simulate slow probe (mock subprocess.run sleeping); capture stderr before it returns. -> Stderr shows probe-phase line naming the subprocess and timeout before pip phase line.\nTime bounded probe call with mock raising TimeoutExpired. -> Probe call carries finite timeout and returns within it.",
-  "master_sha256": "8d6cb968e06090cc6f8d180b562beb57cadd0b135fdd679ed4860a2c8f4b7e6a",
-  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 6; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 7; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 8; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 9; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 10; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 11; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 12; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 13; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 14; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 15; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 16; no retry charged"
+  "master_sha256": "53bb43f52f149a333fb13be0f30924ca9dc6e10a67dcc96d03d850f120f392c7",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 6; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 7; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 8; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 9; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 10; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 11; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 12; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 13; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 14; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 15; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 16; no retry charged\nPlanning paused: provider configuration: model unavailable before inference: gateway refused the request before inference: HTTP 404; deferred 17; no retry charged"
 }
