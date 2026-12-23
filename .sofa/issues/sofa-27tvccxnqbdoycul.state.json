@@ -1,15 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-27tvccxnqbdoycul",
-  "rev": 1,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 5,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d72001a969f3c6539da26f0d",
+    "expires": 1798045357.7740455
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1"
   ],
-  "updated": "2026-12-23T10:34:48Z",
+  "updated": "2026-12-23T16:02:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,8 +63,10 @@
         "command": "Add a unit test around `quality._atomic_write` that patches `os.fsync` and `os.replace` and asserts file fsync occurs before replace and parent-directory fsync after replace; use `strace -f -e fsync,rename` over a scan as runtime evidence.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`_atomic_write` is the single persistence primitive for components.json, latest.json, heatmap snapshots, reports, scan status and review state. It provides atomic visibility via `os.replace` but does not force data or directory metadata to stable storage, so a crash after a successful write can lose or truncate durable state."
-      }
+      },
+      "research_carry": "- `cd /source && grep -n \"_atomic_write\" -r src tests | head -50; echo ---; grep -n \"def _atomic_write\" -A 40 src/sofa/quality.py` -> src/sofa/project_gc.py:242: fsynced. A platform that cannot open or fsync a directory raises here, so _atomic_write src/sofa/project_gc.py:253:def _atomic_write(path, items, raw=()): src/sofa/project_gc.py:418: _atomic_write(summaries, [existing[k] for k in sorted(existing)], raw) src/sofa/quality.py:215:def _atomic_write(path, text): src/sofa/quality.py:228: _atomic_write(path, json.dumps(value, \n- `cd /source && git log --oneline -3; git rev-parse HEAD; grep -rn \"fsync\" src tests | head -30` -> f80fa52 Save the live work-item store 6f45107 Open human gates for operator-judgment work 3cc8e12 Report active quality scans in status and reconcile README guards f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 src/sofa/project_gc.py:238:def _fsync_dir(directory): src/sofa/project_gc.py:239: '''fsync the directory that holds the summary, or raise. src/sofa/project_gc.py:242: fsynced. A platform that can\n- `cd /source && sed -n 230,280p src/sofa/project_gc.py; echo ===; sed -n 80,140p src/ottoman/store.py; echo ===; sed -n 1,100p tests/ottoman/test_atomic_write_fsync.py` -> continue if isinstance(item, dict) and item.get('issue_id'): out[item['issue_id']] = item else: raw.append(line) return out, raw def _fsync_dir(directory): '''fsync the directory that holds the summary, or raise. The rename that replaces summaries.jsonl is durable only once its directory is fsynced. A platform that cannot open or fsync a directory raises here, so _atomic_write propagates OSError a\n- `cd /source && ls tests/sofa | grep -i quality; grep -rn \"quality._atomic_write\\|quality import _atomic_write\\|_atomic_write\" tests/sofa | head -20; echo ===; grep -rn \"atomic\" tests/sofa/test_quality*.py | head -20; echo ===; sed -n 1,30p src/sofa/quality.py; grep -n \"def _quality_root\\|def .*_atomic\" src/sofa/quality.py` -> test_absent_block_quality_scans_guard.py test_quality.py test_quality_schedule.py === === \"\"\"Monthly smell scan, per-component quality scores and the human-readable heatmap report. The scan is project-relative by design: it identifies ownership units (\"components\") in the checked out repository, invokes the existing smell-mapping skills against bounded slices, and turns the returned observations i"
     }
   },
-  "master_sha256": "f2f971e0945ef3a6fa8feb79ed7d7164103b34a6c76351eb458a8454d0867d28"
+  "master_sha256": "f2f971e0945ef3a6fa8feb79ed7d7164103b34a6c76351eb458a8454d0867d28",
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

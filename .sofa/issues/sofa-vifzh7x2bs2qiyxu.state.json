@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-vifzh7x2bs2qiyxu",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3619575aa6a8c45db51ace55",
+    "expires": 1798042206.6958065
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:55:10Z",
+  "updated": "2026-12-23T15:11:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_infer_test_owner is called while resolving ownership and nests a full _explicit_owner match for every component against every file. That makes ownership inference O(components x files x patterns) over the whole repository and hides ownership semantics in a generator. Precompute a path-to-component map/index once and infer test ownership from it."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Concrete expression in src/sofa/quality.py, _infer_test_owner (line ~415): \"stem_matches = [c for c in components if stem.lower() == c[\"id\"].lower() or stem.lower() == c[\"name\"].lower() or any(_strip_ext(PurePosixPath(p).name).lower() == stem.lower() for p in files if _explicit_owner(p, [c]) is not None)]\". This comprehension is evaluated per component c, and _explicit_owner(p, [c]) re-runs _matches over c's patterns for every file p; _infer_test_owner is itself called per unowned test path from _owner_map (lines ~438-446: \"if owner is None and _is_test_path(path): owner = _infer_test_owner(path, components, files)\"), so unowned tests x components x files x patterns. _owner_map is called at multiple points: _fill_unowned (line ~679), scan_project (line ~1493), and report/task path (line ~2185), so the cost repeats per scan. _explicit_owner (line ~379) also linearly scans all components for each path, so even the existing full pass is O(files x components x patterns), and the requested path->component index would serve both. Existing tests: tests/sofa/test_quality.py has make_repo with src/alpha/a.py, src/beta/b.py, tests/test_a.py, tests/test_beta.py, and ComponentDiscoveryTests.test_structural_map_assigns_source_and_mirrored_tests (line ~75) asserting owners of src/alpha/a.py -> alpha, tests/test_a.py -> alpha, tests/test_beta.py -> beta. No existing test counts _explicit_owner calls or exercises _infer_test_owner directly (grep finds only src/sofa/quality.py uses). Behavior-preserving goal (same ownership outputs, cheaper inference) => refactoring. Not run: a call-counting or scaled benchmark; item's proposed sensor (mock counting _explicit_owner calls during discover_components asserting sub-quadratic growth) is absent from tests and would need to be added. Unknown: exact runtime impact on large repos, and whether equal-cost paths should be cached inside a single _owner_map call vs across callers (all callers are per-scan, in-process).",
+      "step_runs": [
+        "65050ccc10834f698c70ad5ba616cf73"
+      ],
+      "last_step_run": "064fc387e2804493833af0b21b9c25ec",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "2d3a1d88a33928414fe918f228c6326895e923132cf014fd8505b114635e556b",

@@ -1,23 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-  "rev": 228,
+  "rev": 244,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f5302a7b86d3bb49767a8e77",
-    "expires": 1798041552.5923572
+    "token": "681d8a377c418d8261d7db27",
+    "expires": 1798045326.093146
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-fafc8c1f66b6c478f37ea90efa027c4d",
     "sofa:deferred:validate-and-merge.adversarial-review:4",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests",
-    "sofa:deferred:implement.protect-tests:17"
+    "sofa:deferred:implement.protect-tests:17",
+    "sofa:next-implement",
+    "sofa:deferred:implement.implement:3"
   ],
-  "updated": "2026-12-23T15:06:59Z",
+  "updated": "2026-12-23T16:03:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -116,14 +117,14 @@
         "tests/sofa/test_runner.py",
         "tests/sofa/test_runner_collaborators_seam.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "e171ed5f42c44c39a37daf6aaf9a4bd9",
       "approval_required": false,
       "impl": {
         "base": "5bf4667a18990fc74697e25064feaff57ce3972d",
         "branch": "sofa/task-sofa-fafc8c1f66b6c478f37ea90efa027c4d",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-        "head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af",
+        "head": "d53f9c96030991ecf319dbb8620914bba68b5bbc",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -243,8 +244,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 2781,
-                "passed": 2781
+                "total": 2782,
+                "passed": 2782
               },
               "failures": [],
               "passed": true
@@ -316,7 +317,7 @@
           "test_dispatch_honors_the_injected_collaborators",
           "test_validate_step_uses_the_injected_checked_output"
         ],
-        "protection_head": "9f8c8aedb7fcb3968b3ba5a18a90bae858a0ab76",
+        "protection_head": "d53f9c96030991ecf319dbb8620914bba68b5bbc",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2839,6 +2840,7 @@
           "tests.sofa.test_runner.ValidateStepCitationGate.test_a_citation_absent_at_base_is_refused_and_a_present_one_accepted",
           "tests.sofa.test_runner.WorktreeTests.test_empty_source_and_profile_source",
           "tests.sofa.test_runner.WorktreeTests.test_symlinked_source_file_is_refused",
+          "tests.sofa.test_runner_collaborators_injection.EveryCollaboratorInjectionGuard.test_dispatch_honors_every_injected_collaborator",
           "tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators",
           "tests.sofa.test_runner_collaborators_seam.ValidateStepInjectionGuard.test_validate_step_uses_the_injected_checked_output",
           "tests.sofa.test_runner_docstring_guard.RunnerDocstringGuard.test_the_runner_docstring_documents_the_coordination_contract",
@@ -3100,85 +3102,60 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "88ee798dfd6d7f9efc11881fee14fcf6f69505af",
+        "test_inventory_revision": "d53f9c96030991ecf319dbb8620914bba68b5bbc",
         "guards": [
           {
             "criterion": "C6-tree-wiring-guards-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
             "case": "tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_callers_without_a_tree_stay_green",
-            "wrong_change": "validate_step loses the tree=None default and makes tree required, so the existing five-argument caller raises TypeError.",
-            "evidence": "src/sofa/runner.py:validate_step has signature `def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):`; tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard calls `validate_step(PIN, ITEM, BUNDLE, CONTEXT, TEXT)` with sofa.planning.checked_output patched and expects {\"design\": \"ok\"}. The mutation removes the tree=None default, so that five-argument call raises TypeError and the case fails; at head it passes.",
-            "mutation": {
-              "path": "src/sofa/runner.py",
-              "old": "def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):",
-              "new": "def validate_step(pin, item, bundle, context, text, tree, *, checked_output=None):"
-            }
+            "wrong_change": "validate_step makes tree required instead of keeping its None default, so existing five-positional callers raise TypeError.",
+            "evidence": "TreeWiringGuard calls validate_step with five positional arguments and expects a result; at head the default keeps the call valid."
           },
           {
             "criterion": "C7-dispatch-tree-cases-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
             "case": "tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree",
-            "wrong_change": "the dispatch validate closure stops forwarding the mounted snapshot as tree=answer_tree, so checked_output receives None and the citation gate runs without a tree.",
-            "evidence": "src/sofa/runner.py:dispatch closure returns `validate_step(pin, item, bundle, context, text, tree=answer_tree, checked_output=resolved[\"checked_output\"])`. tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard records the mounted snapshot path and asserts calls[0] equals it; the mutation drops tree=answer_tree so calls[0] is None and the assertion fails; at head it passes.",
-            "mutation": {
-              "path": "src/sofa/runner.py",
-              "old": "            return validate_step(pin, item, bundle, context, text, tree=answer_tree,\n                                 checked_output=resolved[\"checked_output\"])",
-              "new": "            return validate_step(pin, item, bundle, context, text,\n                                 checked_output=resolved[\"checked_output\"])"
-            }
+            "wrong_change": "dispatch validate closure stops forwarding the mounted snapshot as tree, so checked_output resolves citations without the tree.",
+            "evidence": "DispatchTreeGuard records the real mounted snapshot path and asserts calls[0] equals it; dropping the tree makes calls[0] None."
           },
           {
             "criterion": "C8-gate-cases-green",
             "path": "tests/sofa/test_gates.py",
             "case": "tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
-            "wrong_change": "the new seam is made a required keyword-only parameter of dispatch, breaking existing positional callers such as tests/sofa/test_gates.py.",
-            "evidence": "src/sofa/runner.py:dispatch keeps the existing positional order and adds only keyword-only collaborators=None; tests/sofa/test_gates.py:RunnerDoesNotReopenGateTests calls runner_module.dispatch with bundle positional and routes/output_cap/checkout/state/transport/owned keywords. Mutation adds a required keyword-only parameter, so this unchanged caller raises TypeError and the case fails; at head the case passes.",
-            "mutation": {
-              "path": "src/sofa/runner.py",
-              "old": "             classifier_slot=None, collaborators=None):",
-              "new": "             classifier_slot=None, collaborators=None, required_seam):"
-            }
+            "wrong_change": "The new seam becomes a required keyword-only parameter or changes positional order, breaking existing dispatch callers.",
+            "evidence": "test_gates calls dispatch with the existing positional and keyword arguments; at head the seam is optional and keyword-only."
           },
           {
             "criterion": "C9-signature-and-callers-unchanged",
             "path": "tests/sofa/test_runner_collaborators_seam.py",
             "case": "tests.sofa.test_runner_collaborators_seam.ValidateStepInjectionGuard.test_validate_step_uses_the_injected_checked_output",
-            "wrong_change": "validate_step does not accept or honor the keyword-only checked_output injection and resolves the ambient planning.checked_output instead.",
-            "evidence": "Guard first asserts inspect.signature(validate_step) declares checked_output as keyword-only with default None, so base 5bf4667a fails this case by AssertionError on its own name instead of an uncaught TypeError. With injection present it patches ambient sofa.planning.checked_output to a recorder, calls validate_step(..., checked_output=injected), and asserts output {'design': 'injected'}, injected calls [ANSWER], and ambient calls []. At head all hold; dropping or ignoring checked_output fails an assertion."
+            "wrong_change": "validate_step drops the keyword-only checked_output injection or ignores it and resolves ambient planning.checked_output.",
+            "evidence": "Case asserts the signature has keyword-only checked_output defaulting to None, patches ambient planning.checked_output to a double, and asserts the injected callable runs while ambient does not."
           },
           {
             "criterion": "C10-lint-gate",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "runner.py gains an unused import that the pinned ruff F401 rule rejects.",
-            "evidence": "pyproject.toml [tool.ruff.lint] select = [\"E4\", \"E9\", \"F\"]; tests/sofa/test_lint_rule_set_guard.py:TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check runs the pinned ruff check over the repository and expects exit 0. Mutation adds unused_marker_import in src/sofa/runner.py, which ruff reports as F401, so the case fails; at head it passes.",
-            "mutation": {
-              "path": "src/sofa/runner.py",
-              "old": "from .planning import planning_input, structured_text",
-              "new": "from .planning import planning_input, structured_text, unused_marker_import"
-            }
+            "wrong_change": "The new code introduces an unused import or other diagnostic that the pinned ruff rule set rejects.",
+            "evidence": "pyproject.toml pins select E4, E9 and F; the case runs the same ruff check and requires exit 0."
           },
           {
             "criterion": "C11-mypy-gate",
             "path": "tests/sofa/test_mypy_config_guard.py",
             "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "runner.py gains a module-level annotated int bound to a string, so mypy reports an incompatible assignment.",
-            "evidence": "pyproject.toml [tool.mypy] files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"] and allow_untyped_globals = true; annotated globals are still type-checked. tests/sofa/test_mypy_config_guard.py:MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check runs the pinned mypy check and expects exit 0. Mutation adds `_MYPY_PROBE: int = \"not an int\"` in src/sofa/runner.py, so mypy reports an incompatible assignment and the case fails; at head it passes.",
-            "mutation": {
-              "path": "src/sofa/runner.py",
-              "old": "from .planning import planning_input, structured_text",
-              "new": "from .planning import planning_input, structured_text\n\n_MYPY_PROBE: int = \"not an int\""
-            }
+            "wrong_change": "The new code introduces a mypy diagnostic on the configured source packages.",
+            "evidence": "The case runs the pinned mypy command over src/sofa, src/ottoman and src/diwan and requires exit 0."
           },
           {
             "criterion": "C12-full-suite",
-            "path": "tests/sofa/test_runner_collaborators_seam.py",
-            "case": "tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators",
-            "wrong_change": "dispatch does not accept or apply the keyword-only collaborators injection, or drops the injected checked_output at one of its validate_step hops, so ambient collaborators run.",
-            "evidence": "Guard first asserts inspect.signature(dispatch) declares collaborators as keyword-only with default None, so base 5bf4667a fails this case by AssertionError on its own name instead of an uncaught TypeError. dispatch_once patches sofa.planning.checked_output to a recording ambient double, injects every collaborator including checked_output=injected, stubs bridge, and asserts run == 'run-1', one stub bridge use, planning_input reached, resolved == [DESIGN, DESIGN], and ambient calls == []. At head all hold; ignoring collaborators or dropping either validate_step hop fails an assertion."
+            "path": "tests/sofa/test_runner_collaborators_injection.py",
+            "case": "tests.sofa.test_runner_collaborators_injection.EveryCollaboratorInjectionGuard.test_dispatch_honors_every_injected_collaborator",
+            "wrong_change": "dispatch drops or ignores injected collaborators for any key other than checked_output, so the seam's advertised injection contract is only partially implemented while the older checked_output case stays green.",
+            "evidence": "New case injects distinct sentinels for all twelve collaborator keys and patches every ambient attribute to raise. Success path asserts planning_input, bridge, CLASSIFIERS, worktree, referenced_branches, issue_detail_suppliers, _prior_model_session, tracker_for, step_context, checked_output and snapshot are each reached from the injection; failure path asserts injected park_failed is called on an aborted dispatch. Reverting dispatch to base removes the collaborators keyword, so the case fails there and passes at head."
           }
         ],
         "implement_head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af",
-        "corrections": 2,
+        "corrections": 3,
         "referee_rounds": 3,
         "referee_questions": [
           "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_checked_output_keeps_one_call_site_inside_validate_step (tests.sofa.test_runner.accountingtests.test_checked_output_keeps_one_call_site_inside_validate_step) | assertionerror: 'checked_output' unexpectedly found in 'def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,\\n observations=none, owned=none, record=none,",
@@ -3224,7 +3201,7 @@
         ],
         "guard_proof_carry": {
           "head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af",
-          "digest": "bad9d0f73b091bd3b0115fd54adfb56e7c655b0dc89b8a36ac60aea8c5cb60a2",
+          "digest": "b5821544d6c3f449c00f96ac3794e84b44990f8305926097f97324bdaf72ee16",
           "proofs": [
             {
               "criterion": "C6-tree-wiring-guards-green",
@@ -3247,6 +3224,24 @@
             {
               "criterion": "C8-gate-cases-green",
               "case": "tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af"
+            },
+            {
+              "criterion": "C9-signature-and-callers-unchanged",
+              "case": "tests.sofa.test_runner_collaborators_seam.ValidateStepInjectionGuard.test_validate_step_uses_the_injected_checked_output",
+              "path": "src/sofa/runner.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af"
+            },
+            {
+              "criterion": "C9-signature-and-callers-unchanged",
+              "case": "tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators",
               "path": "src/sofa/runner.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -3304,11 +3299,20 @@
           {
             "criterion": "C9-signature-and-callers-unchanged",
             "case": "tests.sofa.test_runner_collaborators_seam.ValidateStepInjectionGuard.test_validate_step_uses_the_injected_checked_output",
-            "path": null,
-            "head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af"
+          },
+          {
+            "criterion": "C9-signature-and-callers-unchanged",
+            "case": "tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators",
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af"
           },
           {
             "criterion": "C10-lint-gate",
@@ -3327,15 +3331,6 @@
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
             "head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af"
-          },
-          {
-            "criterion": "C12-full-suite",
-            "case": "tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators",
-            "path": null,
-            "head": "88ee798dfd6d7f9efc11881fee14fcf6f69505af",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           }
         ],
         "guard_rejections": [],
@@ -3344,22 +3339,22 @@
             {
               "id": "C6-tree-wiring-guards-green",
               "path": "tests/sofa/test_runner_tree_wiring.py",
-              "excerpt": "def test_validate_step_callers_without_a_tree_stay_green"
+              "excerpt": "class TreeWiringGuard(unittest.TestCase):"
             },
             {
               "id": "C7-dispatch-tree-cases-green",
               "path": "tests/sofa/test_runner_tree_wiring.py",
-              "excerpt": "def test_dispatch_validates_the_answer_against_the_mounted_tree"
+              "excerpt": "class DispatchTreeGuard(unittest.TestCase):"
             },
             {
               "id": "C8-gate-cases-green",
               "path": "tests/sofa/test_gates.py",
-              "excerpt": "def test_runner_does_not_reopen_gate_for_answered_thread"
+              "excerpt": "def test_runner_does_not_reopen_gate_for_answered_thread(self):"
             },
             {
               "id": "C9-signature-and-callers-unchanged",
               "path": "src/sofa/runner.py",
-              "excerpt": "classifier_slot=None, collaborators=None):"
+              "excerpt": "def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,"
             },
             {
               "id": "C10-lint-gate",
@@ -3374,7 +3369,7 @@
             {
               "id": "C12-full-suite",
               "path": "tests/sofa/test_runner_collaborators_seam.py",
-              "excerpt": "def test_dispatch_honors_the_injected_collaborators"
+              "excerpt": "def test_dispatch_honors_the_injected_collaborators(self):"
             }
           ]
         },
@@ -3382,22 +3377,22 @@
           {
             "id": "C6-tree-wiring-guards-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
-            "excerpt": "def test_validate_step_callers_without_a_tree_stay_green"
+            "excerpt": "class TreeWiringGuard(unittest.TestCase):"
           },
           {
             "id": "C7-dispatch-tree-cases-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
-            "excerpt": "def test_dispatch_validates_the_answer_against_the_mounted_tree"
+            "excerpt": "class DispatchTreeGuard(unittest.TestCase):"
           },
           {
             "id": "C8-gate-cases-green",
             "path": "tests/sofa/test_gates.py",
-            "excerpt": "def test_runner_does_not_reopen_gate_for_answered_thread"
+            "excerpt": "def test_runner_does_not_reopen_gate_for_answered_thread(self):"
           },
           {
             "id": "C9-signature-and-callers-unchanged",
             "path": "src/sofa/runner.py",
-            "excerpt": "classifier_slot=None, collaborators=None):"
+            "excerpt": "def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,"
           },
           {
             "id": "C10-lint-gate",
@@ -3412,7 +3407,7 @@
           {
             "id": "C12-full-suite",
             "path": "tests/sofa/test_runner_collaborators_seam.py",
-            "excerpt": "def test_dispatch_honors_the_injected_collaborators"
+            "excerpt": "def test_dispatch_honors_the_injected_collaborators(self):"
           }
         ],
         "verification": {
@@ -3541,7 +3536,7 @@
               "id": "C7-dispatch-tree-cases-green",
               "command": "cd \"$(git rev-parse --show-toplevel)\" && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard",
               "exit": 0,
-              "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.206s\n\nOK\n",
+              "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.214s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3550,7 +3545,7 @@
               "id": "C8-gate-cases-green",
               "command": "cd \"$(git rev-parse --show-toplevel)\" && PYTHONPATH=src python -m unittest tests.sofa.test_gates",
               "exit": 0,
-              "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.011s\n\nOK\n",
+              "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.010s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -3577,7 +3572,7 @@
               "id": "C12-full-suite",
               "command": "cd \"$(git rev-parse --show-toplevel)\" && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmp5vtsxdsp/out/heatmap.html\n...................install: gateway present: /fast/tmpyblcyhxx/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpqlb4v8ib/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpqlb4v8ib/prefix/lib/sofa/venvs/gateway/bin/litellm\n....................install: creating the LiteLLM gateway venv: /fast/tmprysh2tiq/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmprysh2tiq/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n..................................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n............................................................................................................................................................................{\"time\":\"2026-12-23T09:19:09.814500+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T09:19:09.814887+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T09:19:09.815343+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n........................................................................adversarial-review.carry_discarded reason=no_entry key=305b4af6089b35792d13fed3b0d297a5f9e299b2a12b796450cb91a835017517\n................................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebeac8220>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebdf03a60>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebd17c7c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebd17c9a0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebd17ca90>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................................{\"time\":\"2026-12-23T09:19:29.084211+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-23T09:19:29.085837+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmplvz8wg82/.sofa/project.json\"}\n.......................................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-23T09:19:35.811408+00:00\",\"event\":\"controller.started\",\"pid\":6830,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-23T09:19:35.811721+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-69ehovxe/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T09:19:35.814549+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-tser1rqz/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-23T09:19:35.814763+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-69ehovxe/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T09:19:35.815060+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-69ehovxe/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T09:19:35.815396+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-23T09:19:35.962834+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-69ehovxe/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T09:19:35.965506+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-23T09:19:36.166351+00:00\",\"event\":\"controller.stopped\",\"pid\":6830,\"error\":null}\n................................................................................................................................................................{\"time\":\"2026-12-23T09:19:39.059719+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpnzegnpl2/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-23T09:19:39.060093+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmphtff5gpy/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-23T09:19:39.060283+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmphtff5gpy/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..........................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n............................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n........................................................................................quality html: no quality heatmap snapshot found under /fast/tmpi7eo5q6y; run `sofa quality scan` first\n................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebd426a70>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebd427e20>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebd4273d0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebd4275b0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebe03ca90>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x788ebe03c8b0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n",
+              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmphkqoig9_/out/heatmap.html\n...................install: gateway present: /fast/tmp81lx9n4s/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpf9r0k6bm/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpf9r0k6bm/prefix/lib/sofa/venvs/gateway/bin/litellm\n....................install: creating the LiteLLM gateway venv: /fast/tmp0wx5altp/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp0wx5altp/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n..................................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n............................................................................................................................................................................{\"time\":\"2026-12-23T15:29:28.529035+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T15:29:28.529328+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T15:29:28.529685+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n........................................................................adversarial-review.carry_discarded reason=no_entry key=305b4af6089b35792d13fed3b0d297a5f9e299b2a12b796450cb91a835017517\n................................./home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe91a5c220>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/error.py:6: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe90e97b50>\n  def __init__(self, name, index, line, column, buffer, pointer):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe901947c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe901949a0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe90194a90>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................................{\"time\":\"2026-12-23T15:29:47.751593+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-23T15:29:47.753420+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmproxerd0t/.sofa/project.json\"}\n.......................................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-23T15:29:54.585999+00:00\",\"event\":\"controller.started\",\"pid\":6838,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-23T15:29:54.586314+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-uitw3sy_/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T15:29:54.589007+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-qqmklyxe/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-23T15:29:54.589280+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-uitw3sy_/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T15:29:54.589705+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-uitw3sy_/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T15:29:54.590063+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-23T15:29:54.737379+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-uitw3sy_/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T15:29:54.740209+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-23T15:29:54.940967+00:00\",\"event\":\"controller.stopped\",\"pid\":6838,\"error\":null}\n................................................................................................................................................................{\"time\":\"2026-12-23T15:29:57.731509+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp8p4ojzzv/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-23T15:29:57.731902+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp32tgblxq/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-23T15:29:57.732100+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp32tgblxq/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..........................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n............................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n........................................................................................quality html: no quality heatmap snapshot found under /fast/tmp5z6t599i; run `sofa quality scan` first\n................................................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe90372a70>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe90373e20>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe903733d0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe903735b0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe90fd0a90>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79fe90fd08b0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
@@ -4061,12 +4056,12 @@
           }
         },
         "review_responses": {
-          "8162a975381363e78c25f285cd34e430ba498ce94db5f6bfd55ed905bd6b38bd": "Narrowed module and class docstrings plus fixture comment to claim only checked_output injection and ambient entry resolution for planning_input, worktree and bridge; other keys and research/exception paths are explicitly outside the fixture."
+          "8162a975381363e78c25f285cd34e430ba498ce94db5f6bfd55ed905bd6b38bd": "Head test docstring narrowed to the injection actually proven: DispatchCollaboratorsGuard docstring now states only checked_output is a distinct override and entry resolution is proven for planning_input, worktree, bridge; research and exception paths excluded; no case claims an override wins for other keys."
         },
         "guard_repair_seen": [
-          "8592f410788c9bc95c1614ac71215f5952fb6d74dce02e6a93548b1420a84f95"
-        ],
-        "last_correction": "guard proof failed: C9-signature-and-callers-unchanged (tests.sofa.test_runner_collaborators_seam.ValidateStepInjectionGuard.test_validate_step_uses_the_injected_checked_output, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 1 more line(s)"
+          "8592f410788c9bc95c1614ac71215f5952fb6d74dce02e6a93548b1420a84f95",
+          "e08c230942b86eb3e5bdf70e48e641a753fd027d02a03609779aac1541b40ad4"
+        ]
       },
       "step_carry": {
         "adversarial-review": {
@@ -4083,5 +4078,5 @@
   },
   "acceptance_criteria": "cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.TreeWiringGuard -> exit 0; every TreeWiringGuard case passes: tree=None default, refusal surfaced as ValueError, tree forwarded to checked_output, four-argument fallback\ncd /source && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard -> exit 0 in a writable-git checkout; existing mounted-tree cases keep both tree hops and the unmetered-turn refusal precedence; environment error is not a pass\ncd /source && PYTHONPATH=src python -m unittest tests.sofa.test_gates -> exit 0; gate cases calling runner dispatch keep unchanged positional arguments and behaviour; runner records counts, prose pins none\nDiff review of `src/sofa/runner.py:dispatch`: seam is keyword-only with a default; positional order unchanged; grep shows no edit at `src/sofa/decisions.py` dispatch call, `src/sofa/project_planner.py:plan` dispatch call, `tests/sofa/planning_conformance.py` dispatch call. -> no caller edit required; every existing call compiles and runs unchanged\ncd /source && python -m ruff check . -> exit 0; no new E4/E9/F diagnostic versus base\ncd /source && python -m mypy $(sed -n '/^\\[tool.mypy\\]/,/^\\[/p' pyproject.toml | grep -oE '^[a-z][a-z0-9_]*(/[a-z][a-z0-9_]*)+' | tr '\\n' ' ') -> exit 0; no new mypy diagnostic on the `[tool.mypy]` files list; exact list not re-read this pass, implementer confirms from pyproject.toml before claiming\ncd /source && PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0; full unfiltered suite, zero failures, no new diagnostic; runner records counts, prose pins none",
   "master_sha256": "12f08d7a7a7bc349b869175902e2699b5907bf524779acc89e563e5028796ed9",
-  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 8; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 9; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 10; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 11; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 12; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 13; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 14; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 15; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 16; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 17; no retry charged"
+  "notes": "Sofa step implement.protect-tests exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.protect-tests exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step implement.protect-tests exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 1; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 2; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 8; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 9; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 10; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 11; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 12; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 13; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 14; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 15; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 16; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 17; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned a noop block that is not a nonempty array; return noop as a JSON array of {id, path, excerpt} objects covering every linked criterion. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement returned both a noop block and a criteria array; return the checked noop block (a JSON array of {id, path, excerpt} objects) alone, or the edits the criteria require. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: implement: criteria must be an array of id/evidence string objects. Return the whole answer again.; deferred 3; no retry charged"
 }

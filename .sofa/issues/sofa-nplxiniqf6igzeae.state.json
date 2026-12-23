@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-nplxiniqf6igzeae",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7c05f20a34bea607a6d28352",
+    "expires": 1798042306.6019244
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:34:54Z",
+  "updated": "2026-12-23T15:14:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Unit test that _load_history returns entries whose snapshot equals the file JSON and whose source path is exposed separately; assert no key starting with '_' appears in snapshots passed to render/statistics.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_load_history mutates each snapshot dict loaded from disk by adding a private `_snapshot_path` key, and `_strip_private` exists solely to remove injected keys later. This breaks the invariant that a loaded snapshot matches persisted history and mixes transport metadata with domain data. Return the source path alongside the snapshot instead of mutating the snapshot."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/quality.py:_load_history injects synthetic key: `snapshot[\"_snapshot_path\"] = path.name` after `_read_json(path)`. Injected key is never read; `_snapshot_path` appears only at that assignment. `_strip_private` (src/sofa/quality.py:1446) exists only to remove `_`-prefixed keys, called at scan_project lines 1503-1504 on `_previous_snapshot` result and every history item. `_previous_snapshot` returns `history[-1]` from `_load_history`, so `previous` also carries the private key until stripped. Consumers currently strip before `render_report`, and `_save_snapshot`/`statistics_for_review` use fresh/latest snapshot, so no existing user-visible output changes; this is internal representation cleanup, not an observed external behavior contract violation. Tests in tests/sofa/test_quality.py cover scan/report/trends (`test_scan_scores_components_relative_to_the_project`, `test_changes_and_trends_appear_after_three_snapshots`) but none call `_load_history` or assert absence of `_` keys. No test run performed; source inspection only.",
+      "step_runs": [
+        "ccb2511a667a43dc9e407081d5014720"
+      ],
+      "last_step_run": "2bf120085ffb42b8b585a028583a3d90",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "05efe7bef194fb813006fab805c15af215f462afc125df72e38be840e3fcbe46",

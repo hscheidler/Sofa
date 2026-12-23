@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-e25327ee78db37ef63f50e5b7f10422f",
-  "rev": 5,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:q-operations",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T05:52:20Z",
+  "updated": "2026-12-23T15:14:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -48,6 +48,20 @@
           "expected": "stderr line contains 'stage=venv-create' and the exception class name; install_gateway returns None; probe and pip stages emit their own distinct stage tags",
           "id": "C1",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py",
+          "check": "Build a temp gateway venv target with bin/python as a non-executable file (chmod 000), patch install.install.subprocess.run so the probe call raises PermissionError and any other call returns CompletedProcess(returncode=0), call install_gateway(prefix), capture stderr.",
+          "expected": "stderr carries exactly one 'install:' line for the failure that contains a stable probe stage token, install_gateway returns None, and no traceback escapes.",
+          "id": "bac68731-probe-skip-carries-stage-token",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_gateway_probe_degrade.py",
+          "check": "Same fixture, then call install(source, prefix, gateway=True) over a minimal source tree and capture stderr plus return.",
+          "expected": "install() completes with no exception; stderr shows the probe stage token, so an operator can distinguish probe skip from venv or pip skip.",
+          "id": "bac68731-install-completes-with-stage-token",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -64,9 +78,57 @@
         "path": "internal",
         "revision": "19f8318a72c7c050a07fba2169229ad1efb4577b",
         "entry_sha256": "7214610bf95893f846e4f0ef18648003a2593ae85a5fc6ae05e1223db0d2c852"
-      }
+      },
+      "duplicate_sources": {
+        "sofa-12ee750d886af8a02f8bca93bac68731": "install_gateway's six _note sites (src/install/install.py:131,136,142,144,149,151) all print 'install: gateway ...' with no stage tag. An operator who sees a skip cannot tell venv creation from probe from pip without a traceback. Add a stable stage token to each skip message inside install_gateway (venv, probe, pip, present), keeping the 'install:' prefix and the _note contract at src/install/install.py:119. Extend tests/install/test_gateway_probe_degrade.py with a probe-failure fixture (existing non-executable bin/python plus patched subprocess.run raising PermissionError on the probe) that asserts the stderr line names the probe stage. Cost: one file touched, one message string set, one test file; no new runtime check, no hot-path cost."
+      },
+      "grouped_tasks": [
+        {
+          "id": "sofa-12ee750d886af8a02f8bca93bac68731",
+          "title": "Tag the failing gateway stage on every install_gateway skip",
+          "description": "install_gateway's six _note sites (src/install/install.py:131,136,142,144,149,151) all print 'install: gateway ...' with no stage tag. An operator who sees a skip cannot tell venv creation from probe from pip without a traceback. Add a stable stage token to each skip message inside install_gateway (venv, probe, pip, present), keeping the 'install:' prefix and the _note contract at src/install/install.py:119. Extend tests/install/test_gateway_probe_degrade.py with a probe-failure fixture (existing non-executable bin/python plus patched subprocess.run raising PermissionError on the probe) that asserts the stderr line names the probe stage. Cost: one file touched, one message string set, one test file; no new runtime check, no hot-path cost.",
+          "parent": "sofa-za2sby55lkc7etfb",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/install/test_gateway_probe_degrade.py",
+              "check": "Build a temp gateway venv target with bin/python as a non-executable file (chmod 000), patch install.install.subprocess.run so the probe call raises PermissionError and any other call returns CompletedProcess(returncode=0), call install_gateway(prefix), capture stderr.",
+              "expected": "stderr carries exactly one 'install:' line for the failure that contains a stable probe stage token, install_gateway returns None, and no traceback escapes.",
+              "id": "probe-skip-carries-stage-token",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/install/test_gateway_probe_degrade.py",
+              "check": "Same fixture, then call install(source, prefix, gateway=True) over a minimal source tree and capture stderr plus return.",
+              "expected": "install() completes with no exception; stderr shows the probe stage token, so an operator can distinguish probe skip from venv or pip skip.",
+              "id": "install-completes-with-stage-token",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Reproduction: PermissionError at probe aborts install after files copied, confirmed red at head a54e480. Code: skips at src/install/install.py:131,136,142,144,149,151 carry no stage token; install() calls install_gateway unguarded :113-114.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert message prefix strings in src/install/install.py and the added assertion in tests/install/test_gateway_probe_degrade.py; no installed artifact or data depends on the text.",
+            "scope_changes_cost": false,
+            "severity": "not-applicable",
+            "source_trust": "confirmed-in-code",
+            "value": "Operator reading stderr alone can name which gateway stage degraded, without a traceback."
+          },
+          "base": "0777bf7f9ea4153f0be02ca813470878e5a61318"
+        }
+      ]
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.install.test_install_gateway_failure_stage -v -> stderr line contains 'stage=venv-create' and the exception class name; install_gateway returns None; probe and pip stages emit their own distinct stage tags",
-  "master_sha256": "54f0a21f67149dc2bd7e105ca675c9c19d2378b2a15df0629dab8b88f8e75cc7"
+  "master_sha256": "01d847f66dffb3d6c3a892c9f2b5549f86886201b6a34f1e11c26bddaeb50b46"
 }

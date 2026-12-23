@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-isdnjgfrgvxpi76s",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "4e2cc7641743918a122fa7ce",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T15:06:54Z",
+  "updated": "2026-12-23T15:10:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,7 +65,15 @@
         "command": "tests/sofa/test_quality.py:test_scan_writes_an_active_scan_status_for_status_reporting and test_active_scan_status_ignores_dead_process_records; extend with interleaved progress callbacks from two scans and mocked pid-reuse/unreadable status cases.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "scan_project publishes the shared .sofa/quality/scan-status.json record while active_scan_status reads it from another process. The record is keyed only by pid, written on every progress tick without a lock or owner token, and liveness is a single bool from os.kill(pid, 0). A concurrent CLI/scheduled scan overwrites the other's record; a recycled pid or permission-denied probe can make a stale scan look live; non-POSIX hosts always report every scan dead; unreadable JSON and a dead process both collapse to None. Make the record carry a scan owner/token and start identity, serialize or guard updates, and expose a tri-state liveness result so callers can distinguish absent, dead, unknown and live records."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observations confirmed in src/sofa/quality.py. `scan_project` (line ~1450) builds status with only `schema`, `pid`, `started_at`, `updated_at`, `revision`, `message`; no scan id, owner token, or expiry. Its inner `report()` rewrites the single `.sofa/quality/scan-status.json` (`SCAN_STATUS_FILE`) through `_write_json` on every progress tick with no lock, and `finish_status()` unlinks only when `_read_json(status_path).get(\"pid\") == os.getpid()`. `_pid_alive` (~line 182) rejects `type(pid) is not int or pid <= 0 or os.name != \"posix\"`, returns True on `PermissionError`, False on other `OSError`. `active_scan_status` (~line 197) returns None for missing file, `QualityError` from `_read_json`, non-dict, or `_pid_alive` false, collapsing unreadable/dead/absent. Own probe with `PYTHONPATH=src python` confirmed `_pid_alive(0)=False`, `_pid_alive(99999999)=False`, `_pid_alive(os.getpid())=True`, `_pid_alive('x')=False`; unreadable JSON -> `active_scan_status` None; live-pid record -> dict. Own source check found callers `src/sofa/controller.py` (~1068, ~1200) use `active_scan_status` truthiness to emit `quality_scan`; a tri-state return needs caller updates. `docs/design/process-definition.md` (~967) documents `quality_scan` with pid, revision, last progress message and update time only, so no concurrency/ownership contract exists to break. Existing tests `tests/sofa/test_quality.py::test_scan_writes_an_active_scan_status_for_status_reporting` (~155), `test_active_scan_status_ignores_dead_process_records` (~173), and `test_controller_status_reports_an_active_command_line_quality_scan` (~464) assert the current pid-only dict/None contract. Test execution was not achieved: `pytest` is absent and `unittest -k scan_status` errored in this sandbox because `git -C /tmp/... init -q` returned 1; tests were read, not run. Unknown: exact enum names/record schema and cross-platform lock implementation, which are internal design choices for implementation.",
+      "step_runs": [
+        "97e6f96493244254874b8990c2ee8b02"
+      ],
+      "last_step_run": "304d8d11850948ebb9ce0d5aff413734",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "349cc636cd85c31d0409dcf761b9bda1202a78f662674855b2be56cbdd346dd8"

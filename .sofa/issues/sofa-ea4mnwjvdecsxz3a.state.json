@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-ea4mnwjvdecsxz3a",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "45a6903248e30c699c6be29e",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T15:05:23Z",
+  "updated": "2026-12-23T15:08:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +64,15 @@
         "command": "python -m unittest tests.sofa.test_quality.QualitySchedulingTests.test_daily_review_distributes_lowest_quality_component_first; mutate status to incomplete and confirm the test now fails at the status assertion.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "test_daily_review_distributes_lowest_quality_component_first wraps the final distribution assertion in `if done['status'] == 'completed': self.assertEqual(done['task']['component'], 'beta')`. When status is not completed the beta assertion is skipped and the test can still pass, so a regression that leaves daily review incomplete would not fail the test intended to verify lowest-quality-first distribution."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified tests/sofa/test_quality.py `ReviewHookupTests.test_daily_review_distributes_lowest_quality_component_first`: final check is `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")`; no assertion in the non-completed branch. src/sofa/quality.py `run_daily_review` returns status \"completed\" at the end of a task (return line with `\"status\": \"completed\", \"task\": task`) or status \"complete\" with task None when the queue is exhausted (`tasks = review_tasks(snapshot)`; `next((item for item in tasks if item[\"key\"] not in completed), None)`). `AREA_REVIEW_PERSPECTIVES` has 14 entries; `review_tasks` yields 28 tasks (alpha then beta, `scored.sort(key=lambda c: (float(c[\"score\"]), str(c.get(\"id\") or \"\")))`). The test runs 1+14=15 alpha/beta[0] calls then a 16th call that lands on beta's second perspective, so the 16th return is status \"completed\" and the assertion is reachable, but it is only checked conditionally. Mutation check run by me: monkeypatching the 16th `quality.run_daily_review` call to return {\"status\": \"incomplete\", \"task\": None} and running the test through unittest gave 16 calls, 0 failures, 0 errors, wasSuccessful True. Unmodified test also passes (OK, 0.064s) when run with GIT_DIR/GIT_WORK_TREE unset and GIT_CONFIG_GLOBAL=/dev/null. The item names class QualitySchedulingTests, but the method lives in ReviewHookupTests (line 336); that is a stale class hint, not a scope question. Suggested fix (assert done[\"status\"] == \"completed\" then assert component unconditionally) is sound because the 16th task is beta and status can only be \"complete\" after all 28 tasks. This is refactoring (test-code quality, no product behavior change), not a defect in product behavior and not a model-instruction artifact.",
+      "step_runs": [
+        "11dea8e5b63e4a91b3f0fa6fad554b26"
+      ],
+      "last_step_run": "f327f8875e3b48d1a806d6dd168289f6",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "74e344c96dd6065be936fbd4dff856942d1f45ad415398c8d1e5a789caf9cd40"

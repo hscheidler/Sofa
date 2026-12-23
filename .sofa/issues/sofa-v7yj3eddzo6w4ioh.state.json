@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-v7yj3eddzo6w4ioh",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b14120a5fac1c2e848cec9f9",
+    "expires": 1798042125.219268
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:32:45Z",
+  "updated": "2026-12-23T15:10:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Add a QualityScanTests case with a file larger than MAX_SLICE_CHARS and a counting file-reader/mock; assert _read_text receives a limit and each scannable file is opened once per scan.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_read_text has a limit parameter and truncation marker, but _chunk_files calls it without a limit and re-implements truncation after the full file text is already read. Coverage accounting and scoring later re-read the same files again. MAX_SLICE_CHARS/MAX_PROMPT_FILES bound the prompt payload but not per-file read memory or total I/O. Enforce the limit during read and carry one file inventory (text/line count/size) through chunking, coverage and scoring."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/quality.py at revision f80fa52c. `_read_text(repo, path, *, limit=None)` (line ~301) does `raw = full.read_bytes()` unconditionally; even with a limit it reads the whole file before slicing `text[:limit] + \"\\n... [truncated]\"`. Grep of `_read_text` calls in src/sofa/quality.py shows only lines 869, 1000, 1057, 1146, 1718; none pass `limit`. `_chunk_files` (line ~863) calls `_read_text(repo, path)` without limit, then re-implements truncation: `if len(text) > max_chars: entry[\"text\"] = text[:max_chars] + \"\\n... [truncated]\"`. `_scan_slices` re-reads each path for coverage `lines_total` (line ~1000) and again for `lines_inspected` (line ~1057), both via `_read_text(...) or \"\"` + `_line_count`. `_score_snapshot` (line ~1134) re-reads all `files` for `size_lines` with `_line_count(_read_text(repo, path) or \"\")` (line ~1146). `MAX_SLICE_CHARS = 60000` and `MAX_PROMPT_FILES = 2000` bound prompt payload only; per-file read is unbounded. tests/sofa/test_quality.py `QualityScanTests` (line 116) covers scoring/progress/failures but has no oversized-file or read-counting test. This is internal resource/I/O structure without behavior change: refactoring. Scope is clear; no operator intent question; the check/sensor is specified and implementable.",
+      "step_runs": [
+        "5dbd5d8f905d4859be482658c13fa95b"
+      ],
+      "last_step_run": "51161428ee03413ca0d4760fe8bf2527",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7c01f335ef07c06c797b6c0bef37e3c1e558f485375bff7c0a55669b3b50c56f"
