@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "id": "sofa-klrwp3yjxbluhv6j",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T01:27:58Z",
+  "closed": {
+    "at": "2026-12-23T01:27:58Z",
+    "reason": "Duplicate of sofa-jeaoljkzikwy2jba: Candidate sofa-jeaoljkzikwy2jba asks same shared fixture in tests/sofa/delivery_conformance.py. Source confirms four near-identical setups: CompiledDelivery, DeliveryGatePersonContract, MergeApprovalRouting, ReviewResumeAfterKill each repeat tempdir/env/git/PROJECT/initialize/Ledger/Delivery/plan_task. Each also repeats related-tasks\u2192protect-tests\u2192implement\u2192check-build\u2192verify-done\u2192verify-quality\u2192review-prepare. Candidate adds readability scope: split mega-scenario, assertion messages. Current item adds performance scope: one compiled build per module, mutating rounds own copy, wall-time counter. One shared module/class fixture with advance_to helper resolves both. Candidate broader; keep it original. Search: inspected source plus search_issues pool, 8 matches, 12 runner candidates. suite not run: tests/sofa/delivery_conformance.py fixture.json absent."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "90a0bae256974a29254d549d19a7b25f2f5167392c00c2a01382968820ff314a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/delivery_conformance.py:DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate",
+        "finding_key": "conformance-fixture-reuse"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/delivery_conformance.py:DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate",
+        "finding_key": "conformance-fixture-reuse",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Fixture cost is paid once per class, and the compiled C++ build is performed again for each class that needs a green check, so the suite's cost scales with the number of test classes rather than with distinct scenarios.",
+        "expected": "One compiled fixture built once and reused by the read-only gate/routing cases; per-case cost proportional to the scenarios actually exercised.",
+        "evidence": "Recorded: the temp-dir/env/git/PROJECT/initialize/serving/Ledger/StepResults/Delivery/plan_task setup and the related-tasks\u2192protect-tests\u2192implement\u2192check-build\u2192verify-done\u2192verify-quality\u2192review-prepare advance sequence are repeated nearly verbatim in `DeliveryGatePersonContract`, `MergeApprovalRouting`, `ReviewResumeAfterKill` and `CompiledDelivery`; `CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge` additionally loops `for n in (1, 2, 3)` over full check runs; `stopped_child` forks and SIGSTOPs a child.",
+        "sensor": "`time python -m unittest tests.sofa.delivery_conformance` before/after (wall time is currently unmeasured \u2014 record it first), plus a counter on the fixture helper asserting one build per module; the suite must stay green.",
+        "suggested_change": "Extract a `setUpModule`/class-level fixture that builds the repo, PROJECT files, store and Worker once, returning a small handle with an `advance_to(step)` helper; keep `CompiledDelivery`'s mutating rounds on their own copy.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate",
+        "expected": "One compiled fixture built once and reused by the read-only gate/routing cases; per-case cost proportional to the scenarios actually exercised.",
+        "observed": "Fixture cost is paid once per class, and the compiled C++ build is performed again for each class that needs a green check, so the suite's cost scales with the number of test classes rather than with distinct scenarios.",
+        "command": "`time python -m unittest tests.sofa.delivery_conformance` before/after (wall time is currently unmeasured \u2014 record it first), plus a counter on the fixture helper asserting one build per module; the suite must stay green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Four test classes in the delivery conformance suite repeat the same temp-dir/env/git/PROJECT/store/Worker setup and the same ~8-step advance chain, and each pays a cmake configure+build plus real git commits \u2014 while the biggest case runs a multi-round loop that re-runs the checks each round. Suite wall time is therefore roughly (number of classes) \u00d7 one full delivery, which slows the feedback cycle this component's regressions are caught in. Move the read-only fixture to a module- or class-scoped helper and let only mutating cases build their own repository."
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed duplication in tests/sofa/delivery_conformance.py: CompiledDelivery (line 77), DeliveryGatePersonContract (line 308), MergeApprovalRouting (line 380), ReviewResumeAfterKill (line 452) each repeat temp-dir/env/init/PROJECT/commit/initialize/initialize/serving/Ledger.create/Delivery/plan_task and same advance sequence (e.g. lines 82-139 vs 315-362 vs 387-434 vs 459-512). initialize(state,src,base) at lines 103,336,408,480; Ledger.create at 107,338,410,483; bounded regression loop `for n in (1, 2, 3)` at line 251; stopped_child fork at line 289. Behavior-preserving test-speed change, so refactoring. Could not run `time python -m unittest tests.sofa.delivery_conformance`: no /source/fixture.json and neither cmake nor python test runtime present in sandbox (`which cmake` failed), so wall time remains unmeasured; still a clear actionable route, not a scope question.",
+      "step_runs": [
+        "6ad28723b71447b09a9474340ce0edc6",
+        "73c55b5a511e4fcda196ad011e80b754"
+      ],
+      "last_step_run": "f371586aea164abeaf2428dbf87a36e7",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-jeaoljkzikwy2jba asks same shared fixture in tests/sofa/delivery_conformance.py. Source confirms four near-identical setups: CompiledDelivery, DeliveryGatePersonContract, MergeApprovalRouting, ReviewResumeAfterKill each repeat tempdir/env/git/PROJECT/initialize/Ledger/Delivery/plan_task. Each also repeats related-tasks\u2192protect-tests\u2192implement\u2192check-build\u2192verify-done\u2192verify-quality\u2192review-prepare. Candidate adds readability scope: split mega-scenario, assertion messages. Current item adds performance scope: one compiled build per module, mutating rounds own copy, wall-time counter. One shared module/class fixture with advance_to helper resolves both. Candidate broader; keep it original. Search: inspected source plus search_issues pool, 8 matches, 12 runner candidates. suite not run: tests/sofa/delivery_conformance.py fixture.json absent.",
+        "compared": [
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-2anmvpmxlwralm43",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-d72jcbgfdbwgpjhh",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-ikafbts2mro42n7d",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-lhh4dlwjftggnpmp",
+          "sofa-lwtm6dwnclv5zfeb",
+          "sofa-nddd7s33732lpfc7",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-rxvstx26aiyerqeg",
+          "sofa-voc5btisxq2fp2p4"
+        ]
+      },
+      "duplicate_of": "sofa-jeaoljkzikwy2jba"
+    }
+  },
+  "master_sha256": "a38c51fa98574d684c984e05e3cce401f1c7af08342c750441ed48c24159f06e"
+}

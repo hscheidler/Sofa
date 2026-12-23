@@ -491,8 +491,9 @@ def build_parser():
                                                "controller and ledger status")
     _add_project_argument(dashboard, documented=True)
     dashboard.add_argument("--json", action="store_true", help="print the dashboard as JSON")
-    dashboard.add_argument("--port", type=int, default=0,
-                           help="port for the dashboard server (default: an ephemeral port)")
+    from .dashboard_runtime import DEFAULT_PORT as _DASHBOARD_PORT
+    dashboard.add_argument("--port", type=int, default=_DASHBOARD_PORT,
+                           help=f"loopback port for the dashboard server (default: {_DASHBOARD_PORT})")
     gateway = actions.add_parser("gateway",
                                  help="run the machine-level LiteLLM gateway shared by every Sofa instance")
     gateway.add_argument("gate_action", choices=["up", "status", "down"])
@@ -520,6 +521,12 @@ def build_parser():
     # metavar task added `list` without it, so `sofa list` crashed (the dispatch reads args.project) and
     # `sofa list .` was an argparse error - a guard that only checked the usage metavar passed.
     _add_project_argument(listing, documented=True)
+    # The table can be capped without a second global flag: --count only shortens the rows the
+    # controller's own ordering produced, so the scheduler and the listing still agree on which
+    # task comes first. Default zero keeps `sofa list` printing every claimable task, and the
+    # subparser help text and the parent usage metavar stay exactly what the guards pin.
+    listing.add_argument("--count", type=int, default=0, metavar="N",
+                         help="cap the listed rows (default: every claimable task)")
     # No help= on purpose: see the subparsers comment above, where listing a new name in the usage
     # metavar would break the pinned help contract. description= still reaches `reconcile-prs --help`.
     reconciling = actions.add_parser("reconcile-prs",
@@ -637,33 +644,67 @@ def main():
             from . import dashboard as dashboard_module
             from . import dashboard_agent as agent_module
             from . import dashboard_control as control_module
+            from . import dashboard_runtime
             project_view, ledger, logs = dashboard_context(repo)
-            project_name = dashboard_module._project_name(project_view)
 
             def snapshot_provider():
                 with serving(repo, env) as store:
                     return dashboard_module.build(store, ledger, logs, project_view, repo=repo)
 
             control = control_module.ControlSurface(repo, env, ledger)
-            agent = agent_module.DashboardAgent(control=control, repo=repo).start()
-            dashboard_module.serve(
-                dashboard_module.SnapshotProvider(
-                    snapshot_provider,
-                    {"project": project_name, "ledger_path": str(ledger),
-                     "logs": str(logs), "repo": str(repo)},
-                ),
-                logs,
-                port=args.port,
-                control=control,
-                agent=agent,
-            )
+            agent = agent_module.DashboardAgent(control=control, repo=repo,
+                                                ledger_path=ledger).start()
+
+            def restart_dashboard():
+                argv = list(getattr(sys, "orig_argv", [sys.executable, *sys.argv]))
+                os.execv(sys.executable, [sys.executable, *argv[1:]])
+
+            try:
+                with dashboard_runtime.claim(repo, args.port) as state_file:
+                    from .provider_budget import refresh as refresh_provider_budget
+                    refresh_provider_budget(repo)
+                    dashboard_module.serve(
+                        dashboard_module.SnapshotProvider(
+                            snapshot_provider,
+                            snapshot_provider,
+                        ),
+                        logs,
+                        port=args.port,
+                        control=control,
+                        agent=agent,
+                        state_path=state_file,
+                        restart=restart_dashboard,
+                    )
+            finally:
+                agent.stop()
             return 0
         if args.action == "list":
             # Read-only listing: initialize=False refuses a missing store instead of creating one,
             # so `sofa list` cannot mutate a project it only reports on.
             project_store(repo, env, initialize=False)
-            for path in sorted((repo/".sofa"/"issues").glob("*.md")):
-                print(path.stem)
+            # Lazy imports: a repo with no workflow must fall back to the bare stem listing without
+            # dragging the controller and the table renderer in, and a workflow that cannot be
+            # resolved degrades to that listing instead of refusing a read-only command.
+            try:
+                from . import controller, project_config, tasklist
+                try:
+                    # selection resolves the whole project configuration, so a checkout that carries only
+                    # .sofa/project.json refuses there - that refusal is not a missing workflow. The
+                    # declared name still reaches controller.workflow, and that call alone decides
+                    # between the claimable table and the bare-id fallback.
+                    name = str(project_config.selection(repo)[1])
+                except (ValueError, OSError, IndexError, KeyError, AttributeError):
+                    declared = json.loads((repo/".sofa"/"project.json").read_text(encoding="utf-8"))
+                    name = str(declared.get("workflow") or "") if isinstance(declared, dict) else ""
+                steps = controller.workflow(name, repo)
+            except (ValueError, OSError):
+                print("no workflow configured; listing issue ids", file=sys.stderr)
+                for path in sorted((repo/".sofa"/"issues").glob("*.md")):
+                    print(path.stem)
+                return 0
+            # The rows come from tasklist.build_queue, the controller's own claim order, so the
+            # listing and the scheduler cannot disagree about what would run next.
+            print(tasklist.render_table(tasklist.build_queue(Store(repo), steps, args.count)), end="")
             return 0
         if args.action == "reconcile-prs":
             result = reconcile_prs(repo, env)

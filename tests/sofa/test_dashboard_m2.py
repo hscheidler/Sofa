@@ -109,6 +109,9 @@ class FakeControl:
     def retrospective(self, item, reason, human, actor):
         return self._call("retrospective", item, reason, human, actor)
 
+    def create_issue(self, title, description, actor="operator"):
+        return self._call("create_issue", title, description, actor)
+
 
 class ControlRouteTests(unittest.TestCase):
     def test_method_and_security_contract(self):
@@ -146,6 +149,8 @@ class ControlRouteTests(unittest.TestCase):
                 {"reason": "missing action"},
                 {"action": "unknown", "reason": "no such action"},
                 {"action": "pause"},
+                {"action": "create-issue", "title": "Missing body"},
+                {"action": "create-issue", "description": "Missing title"},
             ):
                 status, _headers, body = _post_json(port, payload, "test-token", origin=origin)
                 self.assertEqual(status, 400, payload)
@@ -180,6 +185,8 @@ class ControlRouteTests(unittest.TestCase):
                  "actor": "alice"},
                 {"action": "retrospective", "item": "sofa-1", "reason": "review the run",
                  "human": "we learned this", "actor": "alice"},
+                {"action": "create-issue", "title": "New issue", "description": "Details",
+                 "actor": "alice"},
             ]
             for payload in payloads:
                 status, _headers, body = _post_json(port, payload, "test-token", origin=origin)
@@ -187,11 +194,13 @@ class ControlRouteTests(unittest.TestCase):
                 self.assertTrue(json.loads(body)["ok"])
             self.assertEqual(
                 [call[0] for call in control.calls],
-                ["pause", "resume", "stop", "restart", "decide", "guidance", "retrospective"],
+                ["pause", "resume", "stop", "restart", "decide", "guidance", "retrospective",
+                 "create_issue"],
             )
             self.assertEqual(control.calls[4][1], ("gate-1", "approved", "owner", "go"))
             self.assertEqual(control.calls[5][1], ("sofa-1", "keep scope tight", "alice"))
             self.assertEqual(control.calls[6][1], ("sofa-1", "review the run", "we learned this", "alice"))
+            self.assertEqual(control.calls[7][1], ("New issue", "Details", "alice"))
 
             form = urlencode({"action": "pause", "reason": "form pause", "token": "test-token"})
             status, headers, _body = _request(
@@ -201,6 +210,16 @@ class ControlRouteTests(unittest.TestCase):
             self.assertEqual(status, 303)
             self.assertEqual(headers.get("Location"), "/status")
             self.assertEqual(control.calls[-1], ("pause", ("form pause",)))
+
+            issue_form = urlencode({"action": "create-issue", "title": " Form issue ",
+                                    "description": " Form body\n", "token": "test-token"})
+            status, headers, _body = _request(
+                port, "POST", "/api/control", body=issue_form.encode(),
+                headers={"Content-Type": "application/x-www-form-urlencoded", "Origin": origin,
+                         "Referer": f"{origin}/in-progress"})
+            self.assertEqual(status, 303)
+            self.assertEqual(headers.get("Location"), "/in-progress")
+            self.assertEqual(control.calls[-1], ("create_issue", ("Form issue", "Form body", "operator")))
 
             bad_form = urlencode({"action": "pause", "reason": "x", "token": "wrong"})
             status, _headers, _body = _request(
@@ -311,6 +330,27 @@ class ControlSurfaceTests(unittest.TestCase):
         self.assertEqual(seen[2][0], "retro")
         self.assertEqual(seen[2][1][1:], ("sofa-1", "why", "human", "alice"))
 
+    def test_create_issue_delegates_to_file_issue_with_trimmed_fields(self):
+        calls = []
+
+        def file_issue(repo, env, title, description):
+            calls.append((repo, env, title, description))
+            return {"id": "sofa-new", "title": title, "reused": False}
+
+        surface = ControlSurface("/repo", {"PATH": "/bin"}, file_issue=file_issue)
+        self.assertEqual(surface.create_issue(" New title ", " Body\n", "alice"),
+                         {"id": "sofa-new", "title": "New title", "reused": False})
+        self.assertEqual(calls, [(Path("/repo"), {"PATH": "/bin"}, "New title", "Body")])
+        with self.assertRaisesRegex(Refused, "missing text: title"):
+            surface.create_issue(" ", "body")
+        with self.assertRaisesRegex(Refused, "missing text: description"):
+            surface.create_issue("title", "\n")
+        self.assertEqual(len(calls), 1)
+        with mock.patch("sofa.project.file_issue", return_value={"id": "sofa-default"}) as filed:
+            self.assertEqual(ControlSurface("/repo").create_issue("Title", "Body"),
+                             {"id": "sofa-default"})
+            filed.assert_called_once_with(Path("/repo"), {}, "Title", "Body")
+
 
 class FakeNoteStore:
     def __init__(self, workspace, item):
@@ -388,9 +428,10 @@ class FormattingAndTableTests(unittest.TestCase):
         self.assertNotIn("run-hidden", html)
         self.assertNotIn("sofa-hidden-id", html)
 
-        items_html = dashboard._html(
-            snapshot, "inputs", {"status": ["in_progress"]}, csrf_token="tok").decode("utf-8")
-        self.assertIn("<th>title</th>", items_html)
+        open_snapshot = _snapshot(items=[dict(snapshot["items"][0], status="open")])
+        items_html = dashboard._html(open_snapshot, "inputs", {}, csrf_token="tok").decode("utf-8")
+        self.assertIn(">title", items_html)
+        self.assertIn("sort-link", items_html)
         self.assertNotIn("<th>id</th>", items_html)
         self.assertNotIn("sofa-hidden-id", items_html)
 
@@ -425,6 +466,7 @@ class CliWiringTests(unittest.TestCase):
             self.assertEqual(project.main(), 0)
             control = serve.call_args.kwargs.get("control")
             self.assertIsInstance(control, ControlSurface)
+            self.assertTrue(callable(serve.call_args.kwargs.get("restart")))
 
 
 if __name__ == "__main__":

@@ -377,6 +377,7 @@ def ledger_dashboard(path, *, days=14):
             from datetime import timedelta
             now = datetime.now(timezone.utc)
             cutoff = (now - timedelta(days=max(1, days))).strftime("%Y-%m-%d %H:%M:%S")
+            month_start = now.replace(day=1).strftime("%Y-%m-%d")
 
             run_rows: list[tuple[Any, Any, Any, Any]] = []
             if {"id", "item", "step", "state"} <= run_cols:
@@ -418,6 +419,15 @@ def ledger_dashboard(path, *, days=14):
                     rid_s = str(rid)
                     run_cost[rid_s] = int(cost or 0)
                     run_tokens[rid_s] = int(tokens or 0)
+            run_model_cost: dict[str, list[tuple[str, int]]] = {}
+            if {"state", "cost", "route", "run"} <= req_cols:
+                for rid, model, cost in db.execute(
+                        "SELECT run, COALESCE(json_extract(route,'$.model'),'unknown'),"
+                        " COALESCE(SUM(cost),0) FROM requests"
+                        " WHERE state='settled' AND run IS NOT NULL GROUP BY 1,2"):
+                    if rid is None:
+                        continue
+                    run_model_cost.setdefault(str(rid), []).append((str(model), int(cost or 0)))
             for rid, cost in run_cost.items():
                 meta = meta_by_id.get(rid)
                 if meta is None:
@@ -446,7 +456,8 @@ def ledger_dashboard(path, *, days=14):
                     rid_s = str(rid)
                     id_day[rid_s] = day
                     rec = by_day.setdefault(day, {"done": 0, "failed": 0, "runs": 0,
-                                                  "requests": 0, "tokens": 0, "pico_usd": 0})
+                                                  "requests": 0, "tokens": 0, "pico_usd": 0,
+                                                  "models": {}, "steps": {}})
                     rec["runs"] += 1
                     state = state_by_id.get(rid_s, "")
                     if state == "done":
@@ -461,14 +472,33 @@ def ledger_dashboard(path, *, days=14):
                     rec["requests"] += 1
                     rec["pico_usd"] += cost
                     rec["tokens"] += run_tokens.get(rid, 0)
+                for rid, models in run_model_cost.items():
+                    day = id_day.get(rid)
+                    if day is None:
+                        continue
+                    rec = by_day[day]
+                    meta = meta_by_id.get(rid)
+                    step_name = meta[1] if meta else None
+                    for model, model_cost in models:
+                        rec["models"][model] = rec["models"].get(model, 0) + model_cost
+                        if step_name:
+                            step_models = rec["steps"].setdefault(step_name, {})
+                            step_models[model] = step_models.get(model, 0) + model_cost
             days_out = []
             for offset in range(max(1, days)):
                 day = (now - timedelta(days=max(1, days) - 1 - offset)).strftime("%Y-%m-%d")
                 rec = by_day.get(day, {})
-                days_out.append({"day": day, "done": rec.get("done", 0),
-                                 "failed": rec.get("failed", 0), "runs": rec.get("runs", 0),
-                                 "requests": rec.get("requests", 0), "tokens": rec.get("tokens", 0),
-                                 "cost_usd": rec.get("pico_usd", 0) / 1e12})
+                days_out.append({
+                    "day": day, "done": rec.get("done", 0),
+                    "failed": rec.get("failed", 0), "runs": rec.get("runs", 0),
+                    "requests": rec.get("requests", 0), "tokens": rec.get("tokens", 0),
+                    "cost_usd": rec.get("pico_usd", 0) / 1e12,
+                    "models": {str(model): pico / 1e12
+                               for model, pico in (rec.get("models") or {}).items()},
+                    "steps": {str(step): {str(model): pico / 1e12
+                                          for model, pico in (models or {}).items()}
+                              for step, models in (rec.get("steps") or {}).items()},
+                })
             recent_days = [d for d in days_out if d["cost_usd"] or d["runs"]]
             burn = (sum(d["cost_usd"] for d in recent_days[-7:]) / len(recent_days[-7:])
                     if recent_days else 0.0)
@@ -476,12 +506,32 @@ def ledger_dashboard(path, *, days=14):
             items = sorted(item_stats.values(), key=lambda row: (-row["pico_usd"], -row["runs"]))[:25]
             providers = []
             if {"state", "route", "input", "output", "cost"} <= req_cols:
-                for provider, model, count, tokens, cost in db.execute(
+                if {"run"} <= req_cols and {"id", "timestamp"} <= run_cols:
+                    cost_expr = ("COALESCE(SUM(COALESCE(q.reported_cost,q.cost)),0)"
+                                 if "reported_cost" in req_cols else "COALESCE(SUM(q.cost),0)")
+                    provider_rows = db.execute(
+                        "SELECT COALESCE(json_extract(q.route,'$.provider'),'unknown'),"
+                        " COALESCE(json_extract(q.route,'$.model'),'unknown'),"
+                        " json_extract(q.route,'$.input_usd_per_token'),"
+                        " json_extract(q.route,'$.output_usd_per_token'), COUNT(*),"
+                        " COALESCE(SUM(q.input+q.output),0), " + cost_expr +
+                        " FROM requests q JOIN runs r ON r.id=q.run"
+                        " WHERE q.state='settled' AND substr(r.timestamp,1,10)>=?"
+                        " GROUP BY 1,2,3,4 ORDER BY 7 DESC", (month_start,))
+                else:
+                    cost_expr = ("COALESCE(SUM(COALESCE(reported_cost,cost)),0)"
+                                 if "reported_cost" in req_cols else "COALESCE(SUM(cost),0)")
+                    provider_rows = db.execute(
                         "SELECT COALESCE(json_extract(route,'$.provider'),'unknown'),"
-                        " COALESCE(json_extract(route,'$.model'),'unknown'), COUNT(*),"
-                        " COALESCE(SUM(input+output),0), COALESCE(SUM(cost),0) FROM requests"
-                        " WHERE state='settled' GROUP BY 1,2 ORDER BY 5 DESC LIMIT 20"):
+                        " COALESCE(json_extract(route,'$.model'),'unknown'),"
+                        " json_extract(route,'$.input_usd_per_token'),"
+                        " json_extract(route,'$.output_usd_per_token'), COUNT(*),"
+                        " COALESCE(SUM(input+output),0), " + cost_expr + " FROM requests"
+                        " WHERE state='settled' GROUP BY 1,2,3,4 ORDER BY 7 DESC")
+                for provider, model, input_rate, output_rate, count, tokens, cost in provider_rows:
                     providers.append({"provider": str(provider), "model": str(model),
+                                      "input_usd_per_token": input_rate,
+                                      "output_usd_per_token": output_rate,
                                       "requests": int(count or 0), "tokens": int(tokens or 0),
                                       "pico_usd": int(cost or 0)})
             events = []

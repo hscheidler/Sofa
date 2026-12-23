@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-v5cdt476u6l6dyqd",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T11:01:09Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "edf9c4c6fa56ceb3b7a730e698845b1d06ff83930eb11244285d3847ca915905"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:_pid_alive, active_scan_status",
+        "finding_key": "quality-pid-liveness-reuse"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:_pid_alive, active_scan_status",
+        "finding_key": "quality-pid-liveness-reuse",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A recycled PID makes a stale record look live; liveness is a platform-dependent bool that cannot represent alive/dead/unknown.",
+        "expected": "Liveness is tied to the recorded scan's identity (process start time/boot id or held lock) and dead/unknown are distinguishable; invalid pid types are rejected consistently.",
+        "evidence": "_pid_alive starts with `if type(pid) is not int or pid <= 0 or os.name != \"posix\": return False`, then `os.kill(pid, 0)`, mapping ProcessLookupError to False, PermissionError to True and other OSError to False. active_scan_status returns None both when _read_json raises QualityError and when _pid_alive(value.get(\"pid\")) is false.",
+        "sensor": "Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes.",
+        "suggested_change": "Record a scan owner token (e.g., Linux /proc/<pid>/stat start time or a lockfile held by the scanner) and compare it in active_scan_status; make _pid_alive return an enum/optional and use isinstance(pid, int); optionally hold flock on the status file while scanning.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_pid_alive, active_scan_status",
+        "expected": "Liveness is tied to the recorded scan's identity (process start time/boot id or held lock) and dead/unknown are distinguishable; invalid pid types are rejected consistently.",
+        "observed": "A recycled PID makes a stale record look live; liveness is a platform-dependent bool that cannot represent alive/dead/unknown.",
+        "command": "Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_pid_alive(pid) uses os.kill(pid, 0) alone. A stale scan-status record from a crashed scan becomes 'active' again if the OS recycles its PID. The API also returns False for non-POSIX and int subclasses, and treats PermissionError as alive while other OSError as dead; active_scan_status conflates unreadable JSON with no live scan. This is a TOCTOU/liveness false-positive and a misuse-prone interface."
+      }
+    }
+  },
+  "master_sha256": "f6f454c0439a2da1e848040ef3167370ad21f6f60d92abe03da779eb049db966"
+}

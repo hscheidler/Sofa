@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-35usaxo75a7h6xtq",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:33:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2a415f6cbe1b02572448d67a435462b2da9f0aeea62026d0d26b90f1516684dd"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_scan_slices/_score_snapshot",
+        "finding_key": "quality-coverage-state-contract"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_scan_slices/_score_snapshot",
+        "finding_key": "quality-coverage-state-contract",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.",
+        "expected": "A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals.",
+        "evidence": "Observed smell evidence: coverage cells created and mutated in place inside _scan_slices (keys files_total, files_inspected, lines_total, lines_inspected, status, truncated) are consumed directly by _score_snapshot, which re-declares the same literal dict as a fallback and re-derives status/ratios from the raw keys; both functions must be edited together when coverage bookkeeping changes. Coverage status is a bare string ('complete'/'partial'/'unscored'/'not_applicable') dispatched by string comparison.",
+        "sensor": "Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.",
+        "suggested_change": "Extract coverage helpers (new_coverage, finalize_coverage, coverage_ratio) or a small dataclass used by both _scan_slices and _score_snapshot; replace duplicated default dicts and string-status branches with that single API.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_scan_slices/_score_snapshot",
+        "expected": "A single coverage record or helper owns fields, status transitions and ratio derivation; _scan_slices finalizes it and _score_snapshot consumes it without redeclaring fallback literals.",
+        "observed": "Coverage state is an untyped mutable dict shared across two distant phases, with duplicated defaults and duplicated status/ratio derivation.",
+        "command": "Unit test invoking _score_snapshot with missing/partial/complete coverage through the shared constructor, plus existing tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean covering partial failure.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Coverage cells are mutable dicts created and mutated inside _scan_slices and later interpreted directly by _score_snapshot, which re-declares the same literal default and re-derives status/ratios from raw keys. Status strings are bare values dispatched at several sites. This implicit shared schema can drift when coverage bookkeeping changes. Introduce one coverage record/constructor with finalization and ratio helpers used by both phases."
+      }
+    }
+  },
+  "master_sha256": "6d1a6b4fdae2fdbf3441a07b5476a8255d9fa74e637ada1e96cb2d6a51062070"
+}

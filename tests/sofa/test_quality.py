@@ -630,6 +630,37 @@ class QualitySchedulingTests(unittest.TestCase):
         self.assertTrue(str(spec["command"][-2]).endswith("quality_scan.py"))
         self.assertEqual(spec["command"][-1], "--scan")
 
+    def test_smell_skills_cover_metrics_loops_seams_and_coverage(self):
+        root = Path(__file__).resolve().parents[2]
+        smell_dir = root / "config" / "skills" / "smell"
+
+        def normalized(path):
+            return " ".join(path.read_text(encoding="utf-8").split()).lower()
+
+        implementation = normalized(smell_dir / "map-implementation-smells" / "SKILL.md")
+        coordinator = normalized(smell_dir / "map-code-smells" / "SKILL.md")
+        reliability = normalized(smell_dir / "map-test-reliability-smells" / "SKILL.md")
+        catalog = normalized(root / "docs" / "reference" / "code-smells.md")
+        for needle in ("cyclomatic complexity", "ccn", "function length", "parameter count", "nesting depth",
+                       "raw loop", "extract-function", "static-analysis warning", "comments should explain why"):
+            self.assertIn(needle, implementation)
+        for needle in ("test coverage", "compiler", "cyclomatic complexity", "function length",
+                       "blast radius", "measured", "unknown"):
+            self.assertIn(needle, coordinator)
+        for needle in ("behavior coverage", "coverage", "characterization", "unknown"):
+            self.assertIn(needle, reliability)
+        for needle in ("high cyclomatic complexity", "loops / raw loops", "comment as deodorant",
+                       "unverified behavior", "small behavior-preserving"):
+            self.assertIn(needle, catalog)
+        prompt = quality._smell_prompt(
+            "implementation", "map-implementation-smells", implementation, coordinator,
+            "component alpha", [{"path": "alpha.py", "lines": 1, "text": "def a():\n    return 1\n"}])
+        self.assertIn("cyclomatic complexity/ccn", prompt.lower())
+        refactor = normalized(root / "config" / "skills" / "process" / "generate-refactoring" / "SKILL.md")
+        for needle in ("behavior-preserving", "blast radius", "migration path", "characterization",
+                       "prevent the old pattern"):
+            self.assertIn(needle, refactor)
+
     def test_default_workflow_enables_heatmap_for_init(self):
         resolved = resolve_workflow(Path(__file__).resolve().parents[2] / "config" / "workflows" /
                                     "default.json")

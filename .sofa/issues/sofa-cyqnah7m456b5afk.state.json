@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "sofa-cyqnah7m456b5afk",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T02:20:10Z",
+  "closed": {
+    "at": "2026-12-23T02:20:10Z",
+    "reason": "Duplicate of sofa-b6xwfwfvwrzsy6vt: sofa-b6xwfwfvwrzsy6vt: same component gateway, same methods LiteLLM.health/LiteLLM.infer, same raw SQL literals at src/sofa/gateway.py:130 (SELECT ... FROM \"LiteLLM_SpendLogs\" LIMIT 0) and src/sofa/gateway.py:197 (SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s); both ask to inject a spend-log adapter/port into LiteLLM. Current item adds provider string switches at gateway.py:125 route[\"provider\"]==\"copilot\", :195 copilot, :555 route[\"provider\"]!=\"strata\"; no SpendStore/ProviderPolicy/spend adapter exists in src/sofa. Same fix (SpendStore port injected into LiteLLM) resolves both; provider-policy detail is extra content to merge into original. Rejected: sofa-fs7qpeyakk7all3t (whole-module split, broader effort xl), sofa-prx5lx6ij4vgjirt (reported_costs durability, different root problem)."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "8888ed582572db9afbdc45995afd3eca81f16eb444143d17dc5e382343a41f96"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:LiteLLM.health and LiteLLM.infer",
+        "finding_key": "gateway-spend-db-coupling"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:LiteLLM.health and LiteLLM.infer",
+        "finding_key": "gateway-spend-db-coupling",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "The HTTP client encodes another component's storage schema and provider-specific identity rules, and a new provider requires editing multiple conditional sites.",
+        "expected": "A SpendStore port owns the spend-table contract and provider-specific requirements live on route data or small policy objects, not scattered string switches in the transport client.",
+        "evidence": "health executes SELECT request_id, model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" LIMIT 0. infer executes SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s. health and infer branch on route['provider'] == 'copilot'; _completion branches on route['provider'] != 'strata'.",
+        "sensor": "Add a fake SpendStore contract test and a new-provider route test; existing python -m unittest discover -s tests/sofa -p 'test_gateway_optimizer.py' must stay green.",
+        "suggested_change": "Introduce a SpendStore interface for schema/receipt checks and a provider-policy object or route fields for copilot/strata-specific requirements; inject them into LiteLLM instead of embedding SQL and string switches.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_optimizer.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:LiteLLM.health and LiteLLM.infer",
+        "expected": "A SpendStore port owns the spend-table contract and provider-specific requirements live on route data or small policy objects, not scattered string switches in the transport client.",
+        "observed": "The HTTP client encodes another component's storage schema and provider-specific identity rules, and a new provider requires editing multiple conditional sites.",
+        "command": "Add a fake SpendStore contract test and a new-provider route test; existing python -m unittest discover -s tests/sofa -p 'test_gateway_optimizer.py' must stay green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Gateway transport currently knows the ledger/provider spend table schema and provider identities. It validates readiness by probing LiteLLM_SpendLogs directly, reconciles receipts with another raw SELECT, and branches on provider string literals in several methods. A spend-schema or provider-policy change therefore edits transport code in multiple places."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/gateway.py: LiteLLM.health runs raw SELECT request_id, model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" LIMIT 0 behind `if route[\"provider\"] == \"copilot\":`; LiteLLM.infer branches `if route[\"provider\"] == \"copilot\" or actual[\"provider\"] == \"copilot\":` and runs raw SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s; _completion branches `route[\"provider\"] != \"strata\" and not classifier_pin(pin)`. Grep for SpendStore/provider_policy/ProviderPolicy in src/sofa/*.py finds no such classes; only unrelated Store in storage.py and _StoreChannel in inbox.py. Provider literals \"copilot\"/\"strata\" also appear in runner.py, chufu.py, operator.py, experiment.py, delivery.py, profile.py, so provider identity is scattered. Tests: tests/sofa/test_gateway_optimizer.py named by item does NOT exist in tests/sofa/ at revision f80fa52; existing tests use LiteLLM with a raw DB or None (tests/sofa/test_runner.py:1283, tests/sofa/test_recovery.py:20, tests/sofa/test_experiment.py:54) and a SQLite FixtureDB emulating LiteLLM_SpendLogs in tests/sofa/step_conformance.py (CREATE TABLE LiteLLM_SpendLogs..., INSERT INTO LiteLLM_SpendLogs, cursor().execute with %s replacement). The behavior is covered and works; requested change is internal structure only (port/policy objects, no behavior change), matching `refactoring`. Intent is clear and checkable from source; no human scope decision needed. The sensor's command needs the test path corrected to existing gateway tests (e.g. test_gateway_local_json.py, test_runner.py, step_conformance.py).",
+      "step_runs": [
+        "e414f78c43ed4d57b8f46803c4027a9c",
+        "1a0c8cfc9e554ac196149f7095ea2b26"
+      ],
+      "last_step_run": "75d9ffcc58714731b235065ccd00813b",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "sofa-b6xwfwfvwrzsy6vt: same component gateway, same methods LiteLLM.health/LiteLLM.infer, same raw SQL literals at src/sofa/gateway.py:130 (SELECT ... FROM \"LiteLLM_SpendLogs\" LIMIT 0) and src/sofa/gateway.py:197 (SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s); both ask to inject a spend-log adapter/port into LiteLLM. Current item adds provider string switches at gateway.py:125 route[\"provider\"]==\"copilot\", :195 copilot, :555 route[\"provider\"]!=\"strata\"; no SpendStore/ProviderPolicy/spend adapter exists in src/sofa. Same fix (SpendStore port injected into LiteLLM) resolves both; provider-policy detail is extra content to merge into original. Rejected: sofa-fs7qpeyakk7all3t (whole-module split, broader effort xl), sofa-prx5lx6ij4vgjirt (reported_costs durability, different root problem).",
+        "compared": [
+          "sofa-325q3k45dnc37cr4",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-7wparv3c72jipg6b",
+          "sofa-b6xwfwfvwrzsy6vt",
+          "sofa-bgrfygpl5niikui3",
+          "sofa-bmky7n5zdanf7bzm",
+          "sofa-czjwej6zrpkemxvz",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-kypzox7u2qlxkyvz",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-peainksblysky62d",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-qr4wly2ib2sjzw63",
+          "sofa-tkmhdwu56bclvz4a"
+        ]
+      },
+      "duplicate_of": "sofa-b6xwfwfvwrzsy6vt"
+    }
+  },
+  "master_sha256": "f86e8b904720d0118c18349a612948ff066fe1dd14483d6149f9851f75657cea"
+}
