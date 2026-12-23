@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "id": "sofa-0bba1be18dd56db08bff43f3a82b8bf0",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ff66a1bd5d224b9be0fab460",
+    "expires": 1798001897.9617968
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-0bba1be18dd56db08bff43f3a82b8bf0",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T03:58:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "38180e8fc8cb47a5ae520dc142d9fea0",
+      "parent": "sofa-nar4kawcwipppmue",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Item: sofa-nar4kawcwipppmue, work_class refactoring, finding_key delivery-source-memory-bound, daily review-security-memory-concurrency, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Supplied observation: full bodies for touched source paths decoded without size limit; expected per-file and total limits, binary skip, clear marker. Verified in /source at HEAD=f80fa52: src/sofa/delivery.py:148 SOURCE_CHAR_LIMIT=200_000; delivery.py:151-170 source_bodies decodes full blob before len(body) <= limit; docstring says skipped, never truncated; no aggregate cap, no binary handling, no marker. delivery.py:841 context['sources'] uses git(tree,'cat-file','blob',...) uncapped; delivery.py:845 context['base_sources'] = source_bodies(tree, d['base'], touched_src). delivery.py:878 protect-tests and delivery.py:944 head_lines also use uncapped git blob reads. tests/sofa/test_delivery_sources.py:44-77 has only pinned-revision retrieval and inspect.getsource assertions. Comparison constants: src/sofa/promote.py:78 CONFLICT_SOURCE_CHAR_LIMIT=24000; src/sofa/diff.py:15 DIFF_CHAR_LIMIT=200_000. Severity minor: indirect criteria evidence shows localized component issue with workaround (small text src files), rare occurrence; no repeated defects or blocked changes evidenced for major. Likelihood rare because touched src blobs are normally small UTF-8 text; large/binary touched src files are exceptional. Rejected higher priority high because no primary workflow broken or repeated defect evidence; rejected low/backlog because latent unbounded reads affect core packet assembly and are not speculative. Rejected not-worth-it because benefit is real hardening of a supported workflow at m cost; runner value_threshold median_cost_usd=0.043806 is an overhead-floor reference, not evidence the change is below it. Missing check: tests not run; sandbox lacks pytest and `git init -q` via test harness returned exit 1. No numeric statistical threshold named this item; quality review named it by code inspection.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of changes to src/sofa/delivery.py and tests/sofa/test_delivery_sources.py; no persisted format or migration.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: src/sofa/delivery.py:source_bodies applies per-file SOURCE_CHAR_LIMIT=200_000 (delivery.py:148) only after subprocess.check_output(['git','-C',tree,'cat-file','blob',entry[1]]).decode() loads and decodes whole blob; no aggregate cap, no binary guard, no marker. _advance context['sources'] (delivery.py:841), protect-tests source load (delivery.py:878) and head_lines (delivery.py:944) use unbounded git tree/blob reads. A reader must inspect all five sites to know bounds differ.\n\nmakes later work cheaper: one shared bounded helper would replace 5 blob-read sites in src/sofa/delivery.py (source_bodies, commit_edits, _advance context['sources'], protect-tests loop, head_lines) and add tests in tests/sofa/test_delivery_sources.py. Later edits to review/implement packet assembly avoid re-finding every uncapped path; fewer build-verify and review rounds on future changes.\n\nhow much development this carries: component delivery, packet assembly path Delivery._advance at src/sofa/delivery.py:832-879. source_bodies called at delivery.py:845 for all diff-touched src paths; tests import source_bodies in tests/sofa/test_delivery_sources.py:16. Number of external callers not measured in this attempt: unknown.\n\nconfusion cost: moderate to high. Repeated blob-read recipe with inconsistent limits (promote.py:78 CONFLICT_SOURCE_CHAR_LIMIT=24000, delivery.py:148 SOURCE_CHAR_LIMIT=200_000, diff.py:15 DIFF_CHAR_LIMIT=200_000) lets a future edit assume all source reads are bounded; head-side reads are not. No defect count measured for this component.\n\nspread: smell already spread to 5 sites in one file; future packet code may copy the unbounded pattern. Central helper lowers copy probability. Exact copy count outside delivery.py unknown.\n\nfix risk: behavior change for large/binary blobs and head-side source keys, with thin tests. tests/sofa/test_delivery_sources.py covers base/head retrieval, absent path, nested path, and inspect.getsource check for context['base_sources']; no large-file, binary, aggregate cap, marker or head-side cap test. Risk is high mainly because existing tests do not pin new bounds."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped.",
+          "expected": "Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker. (observed: Full file bodies for all touched source paths are decoded without a size limit.)",
+          "artifact": "tests/sofa/test_delivery_sources.py:"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-nar4kawcwipppmue",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py",
+        "tests/sofa/test_delivery_sources.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "38180e8fc8cb47a5ae520dc142d9fea0",
+      "approval_required": false,
+      "decisions": [
+        {
+          "id": "sofa-rmz5enq6vavlojic",
+          "run": "38180e8fc8cb47a5ae520dc142d9fea0",
+          "owner": "vscode",
+          "question": "Approve high risk for Bound review-packet source bodies before loading them into memory? Rollback: Action: git revert of changes to src/sofa/delivery.py and tests/sofa/test_delivery_sources.py; no persisted format or migration.",
+          "deadline": "2026-12-30T02:23:34+00:00",
+          "state": "superseded",
+          "queue": "ready-for-implementation",
+          "resume": "worktree",
+          "actor": "sofa-close",
+          "at": "2026-12-23T03:31:53.337992+00:00",
+          "answer": "routed to referee risk review"
+        }
+      ],
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for bound review-packet source bodies before loading them into memory? rollback: action: git revert of changes to src/sofa/delivery.py and tests/sofa/test_delivery_sources.py; no persisted format or migration."
+        ],
+        "base": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+        "branch": "sofa/task-sofa-0bba1be18dd56db08bff43f3a82b8bf0",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-0bba1be18dd56db08bff43f3a82b8bf0",
+        "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "risk_approval",
+            "decision": "allow_exception",
+            "root_cause": "High-risk approval requested for concrete, single-component refactoring. Evidence pins src/sofa/delivery.py source_bodies and four other blob-read sites: full blobs decoded without aggregate cap, binary guard or marker; SOURCE_CHAR_LIMIT=200_000 applies only after load; existing tests in tests/sofa/test_delivery_sources.py do not pin bounds. Scope, rollback (git revert, no persisted format) and review coverage are concrete.",
+            "instruction": "Proceed to implementation: add bounded shared blob/source loading with per-file and aggregate limits, binary skip and explicit truncation markers, apply it to source_bodies and the other packet/head blob-read sites in src/sofa/delivery.py, and add guard tests in tests/sofa/test_delivery_sources.py without weakening existing assertions.",
+            "allowed_paths": [
+              "src/sofa/delivery.py",
+              "tests/sofa/test_delivery_sources.py"
+            ],
+            "criteria_changed": false,
+            "request": "Approve high risk for Bound review-packet source bodies before loading them into memory? Rollback: Action: git revert of changes to src/sofa/delivery.py and tests/sofa/test_delivery_sources.py; no persisted format or migration.",
+            "at": "2026-12-23T03:56:48Z"
+          }
+        ],
+        "scope_expansions": [
+          {
+            "path": "src/sofa/delivery.py",
+            "reason": "referee exception: High-risk approval requested for concrete, single-component refactoring. Evidence pins src/sofa/delivery.py source_bodies and four other blob-read sites: full blobs decoded without aggregate cap, binary guard or marker; SOURCE_CHAR_LIMIT=200_000 applies only after load; existing tests in tests/sofa/test_delivery_sources.py do not pin bounds. Scope, rollback (git revert, no persisted format) and review coverage are concrete.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:56:48Z"
+          },
+          {
+            "path": "tests/sofa/test_delivery_sources.py",
+            "reason": "referee exception: High-risk approval requested for concrete, single-component refactoring. Evidence pins src/sofa/delivery.py source_bodies and four other blob-read sites: full blobs decoded without aggregate cap, binary guard or marker; SOURCE_CHAR_LIMIT=200_000 applies only after load; existing tests in tests/sofa/test_delivery_sources.py do not pin bounds. Scope, rollback (git revert, no persisted format) and review coverage are concrete.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:56:48Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "High-risk approval requested for concrete, single-component refactoring. Evidence pins src/sofa/delivery.py source_bodies and four other blob-read sites: full blobs decoded without aggregate cap, binary guard or marker; SOURCE_CHAR_LIMIT=200_000 applies only after load; existing tests in tests/sofa/test_delivery_sources.py do not pin bounds. Scope, rollback (git revert, no persisted format) and review coverage are concrete.",
+          "instruction": "Proceed to implementation: add bounded shared blob/source loading with per-file and aggregate limits, binary skip and explicit truncation markers, apply it to source_bodies and the other packet/head blob-read sites in src/sofa/delivery.py, and add guard tests in tests/sofa/test_delivery_sources.py without weakening existing assertions.",
+          "decision": "allow_exception",
+          "paths": [
+            "src/sofa/delivery.py",
+            "tests/sofa/test_delivery_sources.py"
+          ]
+        }
+      },
+      "risk_approval": {
+        "decision": "allow_exception",
+        "root_cause": "High-risk approval requested for concrete, single-component refactoring. Evidence pins src/sofa/delivery.py source_bodies and four other blob-read sites: full blobs decoded without aggregate cap, binary guard or marker; SOURCE_CHAR_LIMIT=200_000 applies only after load; existing tests in tests/sofa/test_delivery_sources.py do not pin bounds. Scope, rollback (git revert, no persisted format) and review coverage are concrete.",
+        "instruction": "Proceed to implementation: add bounded shared blob/source loading with per-file and aggregate limits, binary skip and explicit truncation markers, apply it to source_bodies and the other packet/head blob-read sites in src/sofa/delivery.py, and add guard tests in tests/sofa/test_delivery_sources.py without weakening existing assertions.",
+        "risk": "high",
+        "at": "2026-12-23T03:56:48Z"
+      }
+    }
+  },
+  "acceptance_criteria": "tests/sofa/test_delivery_sources.py: create a repository with a multi-MB touched file, call source_bodies and Delivery._advance packet assembly, and assert the returned/context body length is capped. -> Per-file and total byte/char limits; truncate or skip binary/large files and leave a clear marker. (observed: Full file bodies for all touched source paths are decoded without a size limit.)",
+  "master_sha256": "e4e79ec69b96945a509d5374a5b8f08d908dc4245fb9132e304fd2b38c790966"
+}

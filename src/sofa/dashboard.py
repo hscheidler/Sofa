@@ -78,7 +78,7 @@ LIST_TABS: dict[str, dict[str, Any]] = {
 FILTER_KEYS = ("status", "queue", "step", "type", "priority")
 CONTROL_PATH = "/api/control"
 CONTROL_ACTIONS = ("start", "stop", "update", "pause", "resume", "restart", "decide",
-                   "guidance", "retrospective", "set-budget")
+                   "guidance", "retrospective", "set-budget", "set-gateway-optimizer")
 CONTROL_TOKEN_HEADER = "X-Sofa-Control-Token"
 
 
@@ -2207,6 +2207,24 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
                          f'target="_blank" rel="noopener noreferrer">{_esc(text)}</a></td></tr>')
         else:
             lines.append(f"<tr><td>{_esc(key)}</td><td class=\"path\">{_esc(_text(value))}</td></tr>")
+    from . import gateway_optimizer
+    optimizer = gateway_optimizer.DEFAULT_OPTIMIZER
+    raw_optimizer = settings.get("gateway_optimizer")
+    if isinstance(raw_optimizer, str):
+        try:
+            optimizer = gateway_optimizer.normalize(raw_optimizer)
+        except ValueError:
+            optimizer = gateway_optimizer.DEFAULT_OPTIMIZER
+    options = "".join(
+        f'<option value="{_esc(value)}"{" selected" if value == optimizer else ""}>{_esc(value)}</option>'
+        for value in gateway_optimizer.OPTIMIZERS)
+    lines.append(
+        '<tr><td>gateway optimizer</td><td>'
+        '<form class="gateway-optimizer-form" method="post" action="/api/control">'
+        '<input type="hidden" name="action" value="set-gateway-optimizer">'
+        + _token_input(token) +
+        f'<select name="gateway_optimizer" aria-label="Gateway optimizer">{options}</select>'
+        '<button type="submit" class="small">Save</button></form></td></tr>')
     lines.append("</tbody></table></section>")
 
     provider_spend: dict[str, float] = {}
@@ -2563,11 +2581,13 @@ def _render_agent_panel() -> list[str]:
         '<aside id="agent-panel" class="agent-panel" aria-label="Sofa Assistant sidebar">',
         '<div class="agent-head"><div class="brand-mark">AI</div>'
         '<div><h2>Sofa Assistant</h2><div class="card-sub">OpenCode sidebar bridge</div></div>'
-        '<span class="agent-status" id="agent-status"></span></div>',
+        '<span class="agent-status" id="agent-status"></span>'
+        '<button id="agent-reset" type="button" class="small ghost agent-reset" '
+        'title="Clear this conversation and start a fresh OpenCode session">New session</button></div>',
         '<div id="agent-context" class="agent-context">Syncing page context…</div>',
         '<div id="agent-messages" class="agent-messages">'
         '<div class="agent-empty">Ask about the current page, findings, budgets or next steps. '
-        'Proposed writes need your confirmation.</div></div>',
+        'Sofa Assistant has full project access; control proposals need your confirmation.</div></div>',
         '<form id="agent-form" class="agent-form">'
         '<textarea id="agent-input" rows="2" placeholder="Ask Sofa Assistant…"></textarea>'
         '<button type="submit" class="primary">Send</button></form>',
@@ -2707,7 +2727,8 @@ ASSET_FILES = {
     "dashboard.js": "application/javascript; charset=utf-8",
     "dashboard.css": "text/css; charset=utf-8",
 }
-AGENT_PATHS = frozenset({"/api/agent/context", "/api/agent/message", "/api/agent/confirm"})
+AGENT_PATHS = frozenset({"/api/agent/context", "/api/agent/message", "/api/agent/confirm",
+                         "/api/agent/reset"})
 
 
 def _asset_path(name: str) -> Path | None:
@@ -2926,6 +2947,7 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         actor_raw = payload.get("actor")
         actor = actor_raw.strip() if isinstance(actor_raw, str) and actor_raw.strip() else "operator"
         gate = decision = item = guidance_text = human = ""
+        optimizer = ""
         answer = ""
         if action == "decide":
             # Local console without users/auth: omit actor and the delegate resolves the gate owner.
@@ -2947,10 +2969,16 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 raw_answer = reason
             gate, decision, answer = raw_gate.strip(), raw_decision.strip(), raw_answer.strip()
         else:
-            if action not in ("start", "stop", "update", "set-budget"):
+            if action not in ("start", "stop", "update", "set-budget", "set-gateway-optimizer"):
                 if not isinstance(reason, str) or not reason.strip():
                     self._json(400, {"ok": False, "error": "missing reason"})
                     return
+        if action == "set-gateway-optimizer":
+            raw_optimizer = payload.get("gateway_optimizer")
+            if not isinstance(raw_optimizer, str) or not raw_optimizer.strip():
+                self._json(400, {"ok": False, "error": "missing gateway_optimizer"})
+                return
+            optimizer = raw_optimizer.strip()
         reason_text = reason.strip() if isinstance(reason, str) else ""
 
         if action in ("guidance", "retrospective"):
@@ -2990,6 +3018,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 state = control.guidance(item, guidance_text, actor)
             elif action == "set-budget":
                 state = control.set_budget(payload.get("budget"), actor)
+            elif action == "set-gateway-optimizer":
+                state = control.set_gateway_optimizer(optimizer, actor)
             else:
                 state = control.retrospective(item, reason_text, human, actor)
         except (Refused, ValueError, KeyError) as exc:
@@ -3044,6 +3074,9 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
             elif path == "/api/agent/message":
                 data = agent.send(payload.get("text"))
                 self._json(200, data)
+            elif path == "/api/agent/reset":
+                data = agent.reset()
+                self._json(200, {"ok": True, "state": data})
             else:
                 confirm_raw = payload.get("confirm", True)
                 data = agent.confirm(str(payload.get("id") or ""), confirm_raw is not False)

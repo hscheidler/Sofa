@@ -1,17 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-092d677e0863e4e60e662261e6efcd9f",
-  "rev": 7,
+  "rev": 18,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-092d677e0863e4e60e662261e6efcd9f",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:16Z",
+  "updated": "2026-12-23T03:26:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,7 +22,7 @@
       "base": "e76264a4797bb1cda2fab3e4cccd97db2688d92c",
       "work_class": "operations",
       "assessment": {
-        "basis": "reproduction.diagnostic_gaps names missing prompt count; grep shows only refusal text at src/sofa/project_config.py:517; src/sofa/project.py:293-299 prints nothing on error.",
+        "basis": "Operations diagnostic task: product is factory's own error reporting, not customer feature. Code confirmed at HEAD e76264a: src/sofa/project_config.py:515-517 raises plain ValueError(\"operator binding exists but ledger is missing; restore it before running\") inside initialize_config after the interview (prompt loop and limit() sit above; write_json at :523/:525). Only one refusal site exists at this revision; the ledger-without-binding mirror named by the item is not present at e76264a (pair guard test tests/sofa/test_project_config_pair_guard.py is also absent from this tree \u2014 dedupe note says it was added in a sibling change/PR). src/sofa/project.py:305-306 catches ValueError and prints only f\"sofa {args.action}: {exc}\", dropping any attributes. grep for pair_state/prompts_asked in src and tests returns nothing. No existing test references initialize_config refusal attributes: tests/sofa/test_profile.py calls initialize_config; tests/sofa/project_conformance.py and tests/sofa/project_planner_conformance.py run bin/sofa init via subprocess. Severity trivial: diagnostic gap with no wrong results; impact indirect, frequency rare (only already-mismatched pair state); operation restores on rerun. Risk low: two files, one component, local change; refusal message and exit code unchanged; rollback is deleting the subclass/attributes and stderr line. Cost band s: \u22643 touchpoints (project_config.py raise, project.py except block) plus a small new test module, no API contract rewrite (additive attribute-carrying subclass of ValueError), no test rewrite. Priority low: diagnostic improves refusal message only on a rare misconfigured path; cost is small but no blocked workflow or current beneficiary; below normal because the failure mode is recovery-command simple. Rejected alternative: priority normal by operations default; rejected because impact is localized to one rare refusal path and the current tree lacks the second mirror site, limiting immediate diagnostic reach. Disposition assessed: no measurement needed; this is not a performance enhancement so backlog/not-worth-it measured-value rule does not apply. value_threshold baseline median_cost_usd 0.043973 is far below expected benefit for a small diagnostic field change.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -29,17 +30,18 @@
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Drop the error fields and CLI line; refusal text and exit code unchanged.",
+        "rollback": "Delete the ValueError subclass (or attributes) and the stderr extra print; src/sofa/project_config.py refusal text and exit code 1 unchanged. No persisted data or migration.",
         "scope_changes_cost": false,
         "severity": "trivial",
         "source_trust": "confirmed-in-code",
-        "value": "A refused init names its state and discarded answer count in the CLI output."
+        "value": "A refused init names its pair state and discarded-answer count in CLI stderr instead of a bare refusal line.",
+        "measurement": "none"
       },
       "pool": "chufu",
-      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_project_config_pair_order.py",
@@ -61,6 +63,27 @@
           "expected": "Both pass; pinned refusal texts and budget-failure wording unchanged.",
           "id": "c3-guard-intact",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_order.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_order -v",
+          "expected": "Both cases pass: ValueError raised, patched prompt call count 0, project.json absent or byte-identical.",
+          "id": "ec34c93a-c1-order-test-green",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_order.py",
+          "check": "Run the two constructed states (binding-without-ledger from src/sofa/project_config.py:517; ledger-without-binding mirror)",
+          "expected": "Each refusal text asserted verbatim; prompt counter asserted 0 per state.",
+          "id": "ec34c93a-c2-fault-per-state",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_pair_order.py",
+          "check": "Temporarily move the pair check below the prompt loop, rerun the test module, then restore",
+          "expected": "Test fails reporting prompts_asked > 0; restored tree passes.",
+          "id": "ec34c93a-c3-mutation-triggers",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -69,17 +92,207 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "dedupe",
+      "touchpoints": [
+        "src/sofa/project_config.py",
+        "src/sofa/project.py",
+        "tests/sofa/test_project_config_pair_order.py"
+      ],
+      "next_step": "define-done",
       "released_by": "449fec0d160c4e0cb8915da57ced47d2",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "e76264a4797bb1cda2fab3e4cccd97db2688d92c",
         "entry_sha256": "0196251fa0dfece1cddca7f7383e2a4c4fcaceb738269743e9276042157fabd2"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched pool twice (window 2592000s): query 'refused init pair_state prompts_asked error fields' -> 8 candidates; query 'count interview answers consumed before refusal self-describing init' -> 8 candidates; broad 'refusal error exposes fields CLI stderr init' -> 156 (truncated, word-matched). Nearest wording matches, all checked:\n- sofa-b0d00c60be326c493e148a99ec34c93a (open): test-only pin of refusal-before-prompt in tests/sofa/test_project_config_pair_order.py, patches input to count attempts. Root problem: order regression. Fix: new test file. No typed error, no CLI line. Complement, not duplicate: current item needs b0d's order to keep prompts_asked==0.\n- sofa-e524306954749bea791d98c02b34497e (open): adds mirror refusal when ledger exists, operator.json absent. Fix: new raise + message. Current item adds fields to both refusals and a CLI formatter. Different code change; each mergeable without the other.\n- sofa-5dea24fa05036a4cba304ab250df6f88 (closed 08:11Z, grouped-into e524306954749bea791d98c02b34497e): detection of non-file operator binding. Different fault.\n- sofa-7c9fe09bcd372e56bfda086183204d14 (closed 08:09Z, grouped-into sofa-de057d82c7bb64d8bc7a4e4935411fcd): first-init seed diagnostic. Different subject (seed values, launch).\n- sofa-de057d82c7bb64d8bc7a4e4935411fcd (open): launch-time pool vs binding divergence. Different site (controller.py).\nSource checks: src/sofa/project_config.py initialize_config raises plain ValueError \"operator binding exists but ledger is missing; restore it before running\" (~:479-480 in item, asked pair block near \"if not db.exists()\"); src/sofa/project.py main handler `except (ValueError, OSError, ...)` prints `f\"sofa {args.action}: {exc}\"` only, so no attributes reach stderr. grep -rn 'prompts_asked|pair_state' src tests -> no hits at revision e76264a; no tests/sofa/test_project_config_pair_order.py present. No candidate proposes an error subclass or attribute-carrying refusal with pair_state/prompts_asked, nor a stderr line for them. Same-entry candidates differ in component (test pin vs refusal raise vs launch log) and each fix stands alone, so none is the same work.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-042375b80dea2ad05d77a32c55e87805",
+          "sofa-046be80a15a655c0f199e1cf2b883f9b",
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6",
+          "sofa-12ee750d886af8a02f8bca93bac68731",
+          "sofa-136c044651e362d6ea2623dcc766278d",
+          "sofa-13d7112a327f919406b70531dba1f935",
+          "sofa-145358fcffe99b8717327000df037784",
+          "sofa-16d8480ed5d117eb5ebd629d21f4dd6e",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-336ee81f1454016ba1357cb50b264e48",
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-3a46e8baff50c0e026e714a0ac35c562",
+          "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-403feeab436146e51b7c75c47e0b1919",
+          "sofa-426564732db1cf22deb8b86ebfd98109",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-4873ce25c0308bb7d3b09e946218e029",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-81cf9100cd55488a00b828226d4f4886",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-894c05f1bd26df0a872c59446b1fafdb",
+          "sofa-8a403ebaff7674b18a546c689d172cf7",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-9dcf500104da06fd47bd7e3b3942d55f",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-9f71c8613904352f0823c37448d3d706",
+          "sofa-a023c8d86a09e394a0ea3523b7c01062",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-de057d82c7bb64d8bc7a4e4935411fcd",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-ec9818824346d4ea82d7ccd915669a78",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90"
+        ]
+      },
+      "step_runs": [
+        "d3b8f506952f41a89015726980b67152",
+        "33e0c042132c47a19b33580d070f88b5",
+        "7747aaa673b94ac3859261a6c283c82c"
+      ],
+      "last_step_run": "36c4dccbca474392a728bc0daca6a47b",
+      "grouped_tasks": [
+        {
+          "id": "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "title": "Pin refusal-before-prompt order for both pair states",
+          "description": "Add tests/sofa/test_project_config_pair_order.py: construct both mismatched states in a temp repo (operator.json + .sofa/ present, no ledger; ledger present, no operator.json binding), patch builtins.input/getpass/sys.stdin to count attempts, call initialize_config, assert ValueError refusal and zero prompt attempts. Also assert no write_json ran (project.json unchanged/absent). Test lives beside the guard that pins refusal text; texts stay exactly as pinned.\n\nMechanism: executable regression pin at earliest checkable point.\nLocation: src/sofa/project_config.py initialize_config, prompts :405-500, refusal :517, Ledger.create :520, writes :523/:525.\nShows: any reordering of prompts above preconditions; failure names which pair state.\nCost: test-only, init path only, no runtime cost.",
+          "parent": "sofa-k5f3cecz7tnmlgzh",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_project_config_pair_order.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_order -v",
+              "expected": "Both cases pass: ValueError raised, patched prompt call count 0, project.json absent or byte-identical.",
+              "id": "c1-order-test-green",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_config_pair_order.py",
+              "check": "Run the two constructed states (binding-without-ledger from src/sofa/project_config.py:517; ledger-without-binding mirror)",
+              "expected": "Each refusal text asserted verbatim; prompt counter asserted 0 per state.",
+              "id": "c2-fault-per-state",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_config_pair_order.py",
+              "check": "Temporarily move the pair check below the prompt loop, rerun the test module, then restore",
+              "expected": "Test fails reporting prompts_asked > 0; restored tree passes.",
+              "id": "c3-mutation-triggers",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "reproduction.observation: prompts run before refusal, added module fails; sed src/sofa/project_config.py:475-517 shows operator.json read, prompts :500, refusal :517, writes :523/:525; guard test absent from HEAD tree.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Delete tests/sofa/test_project_config_pair_order.py; no runtime path touched.",
+            "scope_changes_cost": false,
+            "severity": "trivial",
+            "source_trust": "confirmed-in-code",
+            "value": "Reordering prompts back above preconditions fails a test instead of costing an answered interview."
+          },
+          "base": "e76264a4797bb1cda2fab3e4cccd97db2688d92c"
+        }
+      ],
+      "grouping": {
+        "evidence": "Both tasks change initialize_config refusal path in src/sofa/project_config.py:517 and share test file tests/sofa/test_project_config_pair_order.py (current c1 artifact equals candidate artifact). Current adds pair_state/prompts_asked error fields + src/sofa/project.py stderr line; candidate adds the test asserting refusal before prompts and zero prompt attempts on both pair states. One implementation satisfies both: hoist precondition, expose prompts_asked==0, test it. Other candidates touch unrelated areas (write_json durability, gateway_rows, help parser metavar, launch divergence in controller.py).",
+        "members": [
+          "sofa-b0d00c60be326c493e148a99ec34c93a"
+        ],
+        "run": "31aef6787d0f4a6d8a442be483e6ec34"
+      },
+      "research_carry": "- `cd /source && git rev-parse HEAD && sed -n '470,540p' src/sofa/project_config.py && echo '--- project.py ---' && sed -n '270,310p' src/sofa/project.py && echo '--- grep ---' && grep -rn 'pair_state\\|prompts_asked' src tests || true && ls tests/sofa | grep -i pair` -> e76264a4797bb1cda2fab3e4cccd97db2688d92c announced = f\"{model} at {base}\" project_models(repo, declaration) base, model = binding[\"base\"], binding[\"model\"] owner = prompt(\"Human decision owner\", getpass.getuser()) timing = read_json(local_file(MODELS, \"planner-timing.json\")).get(model, {}) previous = read_json(local_file(private, \"operator.json\")) if (private/\"operator.json\").exists() else {} carr\n- `cd /source && ls tests/sofa | grep -i -E 'pair|init|config' ; echo '--- grep refusal ---'; grep -rn 'operator binding exists\\|operator.json.*missing\\|ledger is missing' src tests || true; echo '--- project_config prompt funcs ---'; grep -n 'def \\|raise ValueError' src/sofa/project_config.py | sed -n '1,80p'; echo '--- project.py handler ---'; grep -n 'except (ValueError\\|sofa {args.action}' src/sofa/project.py` -> __init__.py test_chufu_init_budget_guard.py test_mypy_config_guard.py --- grep refusal --- src/sofa/project_config.py:517: raise ValueError(\"operator binding exists but ledger is missing; restore it before running\") --- project_config prompt funcs --- 37:def state_dir(repo): 44: raise ValueError(\"operator state must be outside the project at an absolute path\") 48:def ledger_path(repo): 53:def loca\n- `cd /source && ls tests/sofa && echo '--- guard? ---' && find tests -name '*pair*' -o -name '*project_config*' && echo '--- init head ---' && sed -n '385,470p' src/sofa/project_config.py && echo '--- prompt ---' && sed -n '330,340p' src/sofa/project_config.py && echo '--- conformance ---' && grep -n 'init' tests/sofa/project_conformance.py | head -20` -> __init__.py controller_conformance.py delivery_conformance.py experiment_conformance.py m12_sandbox.py m13_sandbox.py m14_real_probe.py m14_sandbox.py m15_sandbox.py m16_sandbox.py opencode_conformance.py planning_conformance.py project_conformance.py project_planner_conformance.py recovery_conformance.py step_conformance.py store_conformance.py test_alarm.py test_candidate_checks.py test_checks.p",
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Construct binding-without-ledger, call initialize_config, catch raised error -> Error exposes pair_state=='binding-without-ledger' and prompts_asked==0; str(error) equals prior pinned text.\nRun bin/sofa init against a mismatched temp repo (HOME/XDG_STATE_HOME isolated) -> Nonzero exit; stderr names pair state and prompts_asked; .sofa/project.json not written.\nPYTHONPATH=src python -m unittest tests.sofa.test_chufu_init_budget_guard tests.sofa.test_project_config_pair_order -> Both pass; pinned refusal texts and budget-failure wording unchanged.",
-  "master_sha256": "0943ab815ae27079f14c49eebae47ba135f222b14eca68736811bee721348a92"
+  "master_sha256": "0943ab815ae27079f14c49eebae47ba135f222b14eca68736811bee721348a92",
+  "notes": "Sofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

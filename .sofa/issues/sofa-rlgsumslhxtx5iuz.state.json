@@ -1,15 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-rlgsumslhxtx5iuz",
-  "rev": 1,
+  "rev": 22,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "358542a5f1941ac1477fc616",
+    "expires": 1798003066.8674114
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-21T06:56:57Z",
+  "updated": "2026-12-23T04:22:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,8 +62,109 @@
         "command": "Drive the existing CompiledDelivery workflow with `mock.patch` counting `digest` and `source_bodies` calls and assert one call per advance (rather than per step) while tests/sofa/delivery_conformance.py stays green.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`_advance` runs once per workflow step (~10 per task) and each call re-computes work that is invariant across the transition: the input-clump digest, the normalisation of the same finding rows (three times), and the head/base blob bodies for the whole packet. On a medium diff this is repeated hashing, repeated dict re-shaping and repeated I/O per step, not per round. Extract per-step handlers so invariant context is built once per advance (or per delivery round and stored) and handed to the handler."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52 (item revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933). src/sofa/delivery.py:Delivery._advance spans lines 787-1087 (301 nonblank lines, measured with grep -c .) and carries the 5-line input-clump digest `digest([m[\"done_criteria\"], m[\"assessment\"], m[\"parent\"], m[\"touchpoints\"]])` inline at line 812; the identical expression recurs in Delivery._claim (line 568, digest assigned to `m[\"delivery\"][\"inputs\"]`) and module function apply_scope_expansion (line 216, `if \"inputs\" in d: d[\"inputs\"] = digest(...)`). `labelled()` (defined line 461) is applied to `d[\"open_findings\"]` (line 802), to `d[\"review\"][\"findings\"]` (line 806), to `context[\"findings\"]` (line 930, implement branch), and to `context[\"previous_findings\"]` (line 1019, adversarial-review branch); the implement branch labels `d.get(\"open_findings\", {})` which line 802 already labelled, i.e. a second pass over the same rows. Context building sits at lines 839-845: `context[\"sources\"]` is rebuilt by per-path `git cat-file blob` and `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)` (source_bodies defined line 151, calling files_at + git cat-file per path), both rebuilt on every `_advance` regardless of step. Dispatch is a flat `if step == \"related-tasks\"` / `elif` chain from line 859 to the `else: raise ValueError(\"unknown delivery step: ...\")` near line 1076, with early returns interleaved. tests/sofa/delivery_conformance.py exists (557 lines) and pins head-labelling behaviour (comments at lines 177-181), and other tests grep-reference it (test_review_delta_guards.py, test_c4_acceptance_needles_pin.py, test_suite_integrity.py). Not verified: I did not run the conformance suite or any call-count sensor; the item's sensor (mock.patch counting digest and source_bodies calls) is a proposed check, not an executed measurement. The behaviour-preservation goal is internal restructuring with no requested behaviour change, so the item is a refactoring, not a defect or enhancement.",
+      "step_runs": [
+        "cf72b5c65cd84833a4cf050b9e1350b1",
+        "289d09a101414786acdf6abe911382dc",
+        "3da8b68157e5465b90310d1c1a95794b"
+      ],
+      "last_step_run": "f8c700c8cece4d1aa1906244c4bad407",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work.\nClosest sofa-hwd4pfkibapwh32r: readability split, per-step named functions.\nRoot problem differs: framing/readability vs recomputation cost.\nIts expected outcome has no call-count target for digest/labelled/source_bodies.\nPer-step split alone leaves line 807 digest per call and double labelled passes unchanged.\nThis item requires one StepContext build per advance plus handler split; broader scope.\nSource confirmed at revision f80fa52:\nsrc/sofa/delivery.py:807 digest inputs once per _advance call (repeated ~10 advances/task).\nsrc/sofa/delivery.py:802 labelled open_findings; :930 labelled same rows again.\nsrc/sofa/delivery.py:839-845 sources/base_sources built per _advance call.\nsrc/sofa/delivery.py:859-1069 flat if/elif step ladder.\nsrc/sofa/delivery.py:151 source_bodies already bounded by SOURCE_CHAR_LIMIT=200_000.\nRejected sofa-nddd7s33732lpfc7: git cat-file batching/memoization in source_bodies, different fix (single helper/process).\nRejected sofa-hkqxxfwutvpd6ehc: extract blob_text helper, readability of four cat-file copies.\nRejected sofa-pkrwpljkvhy2r5u3: public typed accessor/step table for consumers, API concern.\nRejected sofa-rf4omlr6enbovo6f: base_sources test coverage, not recomputation.\nSearched dedupe pool: 4 queries (title, StepContext terms, 'delivery advance invariant context', 'advance-recontextualize'); 8 matches each query.",
+        "compared": [
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-6nq4cbb25jovs4ic",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-cxfboigl2je6facg",
+          "sofa-fprj3wd5b2grnt4b",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-iv3hglajp7mxylfj",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-klrwp3yjxbluhv6j",
+          "sofa-nar4kawcwipppmue",
+          "sofa-nddd7s33732lpfc7",
+          "sofa-nhnzsa3tucem5fgt",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-rf4omlr6enbovo6f",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-uh6rkjyzgdpjawaa",
+          "sofa-w7fny54otsw4vghv",
+          "sofa-wplk5wfhevr746dg",
+          "sofa-xcfidnlzjjbhckxy",
+          "sofa-yljerone4evmuwba"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery._advance",
+          "sensor": "Drive the existing CompiledDelivery workflow with `mock.patch` counting `digest` and `source_bodies` calls and assert one call per advance (rather than per step) while tests/sofa/delivery_conformance.py stays green.",
+          "expected": "One build of the step context per advance (digest computed once, findings labelled once, packet bodies read once), with each step's handling in its own unit that receives that context; later steps reuse the carried values.",
+          "observed": "Invariant inputs and finding state are recomputed from scratch per transition, and the per-step dispatch lives in one long body, so both the repeated work and any optimisation of it are buried in a single function.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`_advance` runs once per workflow step (~10 per task) and each call re-computes work that is invariant across the transition: the input-clump digest, the normalisation of the same finding rows (three times), and the head/base blob bodies for the whole packet. On a medium diff this is repeated hashing, repeated dict re-shaping and repeated I/O per step, not per round. Extract per-step handlers so invariant context is built once per advance (or per delivery round and stored) and handed to the handler."
+        }
+      },
+      "research_carry": "- `cd /source && git rev-parse HEAD && grep -n \"def _advance\\|def _claim\\|def apply_scope_expansion\\|def source_bodies\\|def labelled\\|def model\\|def advance\" src/sofa/delivery.py && echo ==== && awk 'NR>=787 && NR<=1087 { if ($0 ~ /[^[:space:]]/) n++ } END {print \"nonblank_787_1087=\" n}' src/sofa/delivery.py && echo ==== && sed -n '795,850p' src/sofa/delivery.py` -> f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 151:def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT): 216:def apply_scope_expansion(task, m, d, expansions, step): 461:def labelled(rows): 568: def _claim(self): 596: def model(self, step, task, context, *, perspective=None, reviewer=0): 781: def advance(self, item, *, open_review=None): 787: def _advance(self, iid, open_review): ==== no\n- `cd /source && grep -rn \"inspect.getsource(Delivery._advance)\\|_ADVANCE = inspect\\|getsource(Delivery._advance)\\|context\\[\\\"base_sources\\\"\\]\" tests/sofa | head -40 && echo ==== && grep -rn \"advance-recontextualize\\|StepContext\" src/ tests/ docs/ 2>/dev/null | head -20` -> tests/sofa/test_delivery_sources.py:76: packet = inspect.getsource(Delivery._advance) tests/sofa/test_delivery_sources.py:77: self.assertIn('context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)', packet) tests/sofa/test_review_delta_guards.py:34: source = inspect.getsource(Delivery._advance) tests/sofa/test_review_delta_guards.py:38: source = inspect.getsource(Delivery._advance) t\n- `cd /source && grep -n \"digest(\\[m\\[\\|labelled(\\|source_bodies\\|base_sources\\|sources\\|step ==\" src/sofa/delivery.py | sed -n '1,120p'` -> 129: else \"internal-defect\" if step == \"reproduce\" else \"implement\"), 151:def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT): 236: d[\"inputs\"] = digest([m[\"done_criteria\"], m[\"assessment\"], m[\"parent\"], m[\"touchpoints\"]]) 461:def labelled(rows): 591: inputs=digest([m[\"done_criteria\"], m[\"assessment\"], m[\"parent\"], m[\"touchpoints\"]])) 802: d[\"open_findings\"] = labelled(d[\"open_fin\n- `cd /source && grep -rn \"Delivery._advance\\|Delivery\\.advance\\|Recovery.execute\\|\\.advance(\" src/sofa tests/sofa | head -40` -> src/sofa/implement.py:3380: Worker(repo, private, store, ledger, op, p, files, versions, stamp, path, log).advance(task) src/sofa/controller.py:1816: self.advance(force) tests/sofa/test_runner.py:1630: controller.advance() tests/sofa/test_runner.py:1635: controller.advance() tests/sofa/test_runner.py:1676: controller.advance() tests/sofa/test_reliability_redesign.py:390: self.assertEqual(w.advance",
+      "assessment": {
+        "basis": "Static reading of /source at HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (item revision). Measured:\n- src/sofa/delivery.py is 1087 lines (wc -l); Delivery._advance spans 787-1087 (~300 lines), a flat `if step == ...`/`elif` ladder with interleaved early returns from `step == \"related-tasks\"` to `raise ValueError(\"unknown delivery step: \" + step)`.\n- Input digest expression `digest([m[\"done_criteria\"], m[\"assessment\"], m[\"parent\"], m[\"touchpoints\"]])` appears three times: apply_scope_expansion line 236, Delivery._claim line 591, Delivery._advance line 807.\n- labelled() (defined line 461) applied to `d[\"open_findings\"]` at line 802, `d[\"review\"][\"findings\"]` at line 806, `context[\"findings\"]` at line 930 (same rows as open_findings), and `context[\"previous_findings\"]` at line 1019.\n- Context rebuilt on every _advance: diff at lines 836-837, `context[\"sources\"]` via per-path `git cat-file blob` at lines 841-842, `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)` at line 845 (source_bodies defined line 151, calling files_at plus per-path `git cat-file blob`). protect-tests also mutates `context[\"sources\"][path]` at line 878.\n- Development weight: `git log --since=2026-10-01 -- src/sofa/delivery.py` gives 42 commits; sole constructor call found is src/sofa/chufu.py:231 (`Delivery(state, ledger, store, ...)`). Five test files inspect Delivery._advance source text: tests/sofa/test_delivery_sources.py:76-77, tests/sofa/test_review_delta_guards.py:34-45, tests/sofa/test_review_delta_execution.py:84-90, tests/sofa/test_delivery_records.py:44,73, tests/sofa/test_delivery_records_guards.py:25-31; tests/sofa/test_delivery_records.py:73 and test_delivery_records_guards.py:29-31 slice branches by `step == \"check-build\"` ... `step == \"verify-done\"` string markers. tests/sofa/delivery_conformance.py is 557 lines.\n- apply_scope_expansion line 236 and _claim line 591 recompute the same digest clump after touchpoint changes; _advance line 807 checks it once, and each scope expansion (protect-tests, implement) rewrites it.\n- Naming statistic: heatmap component score 27.21 (provisional, coverage 0.7575), revision f80fa52, perspective review-performance; the work item supplies no explicit numeric threshold, only the review observations above. Runtime cost per advance was not measured.\nSeverity: matched minor indirect criteria 'recurring extra work confined to one component with a known workaround' - repeated per-transition recomputation confined to delivery, no reported defect or blocked change. Trivial rejected because the change has real maintainability/duplication effect beyond typo cleanup. Likelihood always: recomputation at lines 802/806/841-845 runs unconditionally on each _advance call. Change risk medium: one component, behavior-preserving internal restructuring, existing delivery tests pin behavior, but source-inspection tests must be rewritten to follow handlers. Cost band L rejected M because rewrite of several source-pin test files is likely. Priority normal rejected backlog: although the call-count sensor was not run, non-performance maintenance need is independently evidenced by the 300-line method, duplicate labelling/digest sites and 42 commits since 2026-10-01; refactoring class default is normal.",
+        "change_risk": "medium",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "always",
+        "measurement": "value_threshold from runner evidence: basis ledger-median-completed-item, median_cost_usd 0.039907, median_requests 19, median_runs 9, sample_items 1071, window_seconds 2592000. Static code observation only otherwise.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Should Delivery._advance build one StepContext per advance and dispatch per-step handlers instead of recomputing digest, labelled findings and source bodies inline? Best-supported judgement: yes, refactoring with indirect development value, severity minor, priority normal; maintainability/performance benefit is not only performance because handler extraction reduces local reasoning surface.",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: `git revert <refactor commit>` restoring src/sofa/delivery.py and the rewritten source-pin tests together; no persisted schema or task metadata migration is introduced (delivery state is task metadata dict values and d[\"inputs\"] digest checked at src/sofa/delivery.py:806-807, unchanged by behavior-preserving restructuring). Affected consumers: Delivery loop constructed at src/sofa/chufu.py:231 and test files pinning Delivery._advance source text (test_delivery_sources.py, test_review_delta_guards.py, test_review_delta_execution.py, test_delivery_records.py, test_delivery_records_guards.py). Recovery evidence: revert plus rerun delivery test suite; no data restore needed. Residual effects: none expected if behavior preserved; source-pin tests must be reverted in the same commit or they fail.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Confusion cost and local reasoning improve clearly; later-change cost and carried development are real but the fix itself is large and source-pin tests must be rewritten. Measured statically only; no runtime timing or call-count sensor was executed."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One build of the step context per advance (digest computed once, findings labelled once, packet bodies read once), with each step's handling in its own unit that receives that context; later steps reuse the carried values.\",\"location\":\"src/sofa/delivery.py:Delivery._advance\",\"observed\":\"Invariant inputs and finding state are recomputed from scratch per transition, and the per-step dispatch lives in one long body, so both the repeated work and any optimisation of it are buried in a single function.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`_advance` runs once per workflow step (~10 per task) and each call re-computes work that is invariant across the transition: the input-clump digest, the normalisation of the same finding rows (three times), and the head/base blob bodies for the whole packet. On a medium diff this is repeated hashing, repeated dict re-shaping and repeated I/O per step, not per round. Extract per-step handlers so invariant context is built once per advance (or per delivery round and stored) and handed to the handler.\",\"sensor\":\"Drive the existing CompiledDelivery workflow with `mock.patch` counting `digest` and `source_bodies` calls and assert one call per advance (rather than per step) while tests/sofa/delivery_conformance.py stays green.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Drive the existing CompiledDelivery workflow with `mock.patch` counting `digest` and `source_bodies` calls and assert one call per advance (rather than per step) while tests/sofa/delivery_conformance.py stays green.",
+          "expected": "One build of the step context per advance (digest computed once, findings labelled once, packet bodies read once), with each step's handling in its own unit that receives that context; later steps reuse the carried values. (observed: Invariant inputs and finding state are recomputed from scratch per transition, and the per-step dispatch lives in one long body, so both the repeated work and any optimisation of it are buried in a single function.)",
+          "artifact": "Drive"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Stop re-deriving the whole step context on every advance",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-performance \u00b7 component delivery \u00b7 function level\nLocation: src/sofa/delivery.py:Delivery._advance\nObserved: Invariant inputs and finding state are recomputed from scratch per transition, and the per-step dispatch lives in one long body, so both the repeated work and any optimisation of it are buried in a single function.\nExpected: One build of the step context per advance (digest computed once, findings labelled once, packet bodies read once), with each step's handling in its own unit that receives that context; later steps reuse the carried values.\nEvidence: Static observations: `digest([m['done_criteria'], m['assessment'], m['parent'], m['touchpoints']])` recurs in `_claim`, `apply_scope_expansion` and `_advance`; `labelled()` is applied to `d[\"open_findings\"]`, to `d[\"review\"][\"findings\"]` in two consecutive guarded blocks, and again to `context[\"findings\"]` in the implement branch; `context[\"sources\"]` / `context[\"base_sources\"]` are rebuilt each advance from `source_bodies`; the method itself runs past 300 nonblank lines with a string-equality dispatch chain.\nSuggested change: Introduce a `StepContext` built once at the top of `_advance` (inputs digest, labelled findings, sources/base_sources) and split the `if step == ...` ladder into one handler per step taking that context; delete the duplicated `labelled()` passes and the second digest of the same clump.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Drive the existing CompiledDelivery workflow with `mock.patch` counting `digest` and `source_bodies` calls and assert one call per advance (rather than per step) while tests/sofa/delivery_conformance.py stays green.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`_advance` runs once per workflow step (~10 per task) and each call re-computes work that is invariant across the transition: the input-clump digest, the normalisation of the same finding rows (three times), and the head/base blob bodies for the whole packet. On a medium diff this is repeated hashing, repeated dict re-shaping and repeated I/O per step, not per round. Extract per-step handlers so invariant context is built once per advance (or per delivery round and stored) and handed to the handler.\nFinding key: advance-recontextualize\n\nPinned intake evidence: {\"expected\":\"One build of the step context per advance (digest computed once, findings labelled once, packet bodies read once), with each step's handling in its own unit that receives that context; later steps reuse the carried values.\",\"location\":\"src/sofa/delivery.py:Delivery._advance\",\"observed\":\"Invariant inputs and finding state are recomputed from scratch per transition, and the per-step dispatch lives in one long body, so both the repeated work and any optimisation of it are buried in a single function.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`_advance` runs once per workflow step (~10 per task) and each call re-computes work that is invariant across the transition: the input-clump digest, the normalisation of the same finding rows (three times), and the head/base blob bodies for the whole packet. On a medium diff this is repeated hashing, repeated dict re-shaping and repeated I/O per step, not per round. Extract per-step handlers so invariant context is built once per advance (or per delivery round and stored) and handed to the handler.\",\"sensor\":\"Drive the existing CompiledDelivery workflow with `mock.patch` counting `digest` and `source_bodies` calls and assert one call per advance (rather than per step) while tests/sofa/delivery_conformance.py stays green.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-e1a546204a418a35ebf1d9b76636251c"
+      ]
     }
   },
-  "master_sha256": "d698e30bdee8c67b89be2828c5d86c8af8df4d1786f3a65435e76afbebccaf7a"
+  "master_sha256": "d698e30bdee8c67b89be2828c5d86c8af8df4d1786f3a65435e76afbebccaf7a",
+  "notes": "Sofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: ValueError: cited path absent at base revision: fixture.json; deferred 1; no retry charged\nSofa step imported-refactoring.classify-indirect exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step imported-refactoring.classify-indirect exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
 }

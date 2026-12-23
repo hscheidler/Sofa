@@ -1,23 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-aa8a9a59e423b08c33d1605db007cf91",
-  "rev": 40,
+  "rev": 72,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "49da854560860a42a9249f28",
-    "expires": 1797838009.2052033
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-aa8a9a59e423b08c33d1605db007cf91",
-    "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.implement:1",
-    "sofa:retry:implement.protect-tests:1",
-    "sofa:next-implement"
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review"
   ],
-  "updated": "2026-12-21T06:30:18Z",
+  "updated": "2026-12-23T04:14:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -48,39 +42,39 @@
       "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
       "done_criteria": [
         {
-          "artifact": "src/sofa/research.py:41-52",
-          "check": "PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"closed\" in d; assert \"closed\" in d'",
-          "expected": "exit 0; description names closed-within-window rows and carries no open-only claim. Now exit 1 (`src/sofa/research.py:43` says 'Search the other open issues in this tracker').",
           "id": "c1",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "src/sofa/research.py:41-52",
+          "check": "PYTHONPATH=src python -c \"from sofa.research import SEARCH; d=SEARCH['function']['description'].lower(); assert 'open issues' not in d or 'closed' in d; assert 'closed' in d\"",
+          "expected": "exit 0; description names closed-within-window rows and carries no open-only claim (base 82249f46 exits 1: 'Search the other open issues in this tracker')."
         },
         {
+          "id": "c2",
+          "kind": "executable",
           "artifact": "tests/sofa/test_research_search_description_guard.py",
           "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard",
-          "expected": "2 tests green after fixing key path to SEARCH['function']['description']. Before: red, but red for wrong reason (keys function,type) - sensor defect recorded, not accepted as proof.",
-          "id": "c2",
-          "kind": "executable"
+          "expected": "2 tests green after fixing key path to SEARCH['function']['description']. Before: red, but red for wrong reason (keys function,type) - sensor defect recorded, not accepted as proof."
         },
         {
+          "id": "c5",
+          "kind": "checklist",
           "artifact": "src/sofa/planning.py:221-227, src/sofa/runner.py:413-421",
           "check": "git diff --stat plus grep: only description text changed; no `status` key added; `src/sofa/planning.py:221-226` untouched.",
-          "expected": "diff limited to src/sofa/research.py description text (and guard key path); pool predicate and match projection byte-identical.",
-          "id": "c5",
-          "kind": "checklist"
+          "expected": "diff limited to src/sofa/research.py description text (and guard key path); pool predicate and match projection byte-identical."
         },
         {
+          "id": "c6",
+          "kind": "executable",
           "artifact": "config/process/process.sofa.yaml:331-332",
           "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
-          "expected": "both exit 0; ruff select E4,E9,F pinned in pyproject.toml:16; no new diagnostic. Applies to every task regardless of risk.",
-          "id": "c6",
-          "kind": "executable"
+          "expected": "both exit 0; ruff select E4,E9,F pinned in pyproject.toml:16; no new diagnostic. Applies to every task regardless of risk."
         },
         {
+          "id": "c7",
+          "kind": "executable",
           "artifact": "config/process/process.sofa.yaml:333",
           "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-          "expected": "full unfiltered suite passes; before fix: 771 passed, 2 failed (the two guard cases), per last_check.",
-          "id": "c7",
-          "kind": "executable"
+          "expected": "full unfiltered suite passes; before fix: 771 passed, 2 failed (the two guard cases), per last_check."
         }
       ],
       "required_links": [
@@ -98,7 +92,7 @@
         "src/sofa/gateway.py:538",
         "tests/sofa/test_research_search_description_guard.py"
       ],
-      "next_step": "implement",
+      "next_step": "adversarial-review",
       "released_by": "f37853d2c4bf494f8ee7d08c0b4f8bdc",
       "approval_required": false,
       "impl": {
@@ -2768,8 +2762,8 @@
             "criterion": "c1",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning",
-            "wrong_change": "the SEARCH tool description stops warning that a matching closed row answers like an open one (the added closed-row disclaimer sentence is dropped or reworded away)",
-            "evidence": "case asserts both halves of the added sentence through SEARCH['function']['description']; sentence absent at base 82249f46, so case red on reverted implementation, green at head a706c587; proven in prior round by exact mutation",
+            "wrong_change": "The SEARCH description stops warning that a matching closed row answers like an open one, so a caller could again assume every returned match is open; reverting src/sofa/research.py's description to the base wording (no disclaimer sentence) turns this case red.",
+            "evidence": "Case asserts 'answers like an open one' and 'never assume a returned match is open' through SEARCH['function']['description']; base wording (diff minus line) carries neither, so the case is red on revert and green at head 2deaf0f0. Referee record: all five guard proofs pass at head; the two pre-task cases stayed green on revert, which is why this case was added. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2780,8 +2774,8 @@
             "criterion": "c2",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path",
-            "wrong_change": "the guard module regresses to reading a key SEARCH does not carry (KeyError, red for wrong reason) or the caller-visible description lacks the closed-row disclaimer",
-            "evidence": "case reads the description exactly as the caller does (SEARCH['function']['description']) and asserts the disclaimer; sentence absent at base makes the case red at base and green at head; proven in prior round by exact mutation",
+            "wrong_change": "The caller-visible description loses the open-match disclaimer, or the guard regresses to a key SEARCH does not carry (a wrong key lookup would fail loudly as KeyError instead of silently passing over fewer checks).",
+            "evidence": "Case reads raw = SEARCH['function']['description'] exactly as callers do and asserts both disclaimer fragments; reverting the implementation description to base drops both fragments and fails the case. Guard module ran 7/7 exit 0 at head 2deaf0f0 per referee record. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2792,8 +2786,8 @@
             "criterion": "c5",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_change_leaves_the_pool_projection_wording_untouched",
-            "wrong_change": "the description edit drifts past the one added sentence and drops or alters the pool-projection wording ('searchable dedupe pool', 'never sees open issues alone'), reaching toward the pool predicate the change must leave byte-identical",
-            "evidence": "strengthened case now asserts the added sentence first plus the projection wording, so reverting the implementation turns this case red (prior weak proof fixed: old body only asserted base-stable phrases); pool predicate and row keys stay pinned by tests/sofa/test_planning_pool.py and tests/sofa/test_pool_row.py",
+            "wrong_change": "The description-only change drifts into the pool projection: the searchable dedupe pool stops being described as open issues plus closed-within-window rows (open-only pool claim returns), while src/sofa/planning.py's pool predicate and the runner match projection must stay byte-identical.",
+            "evidence": "Case asserts the added disclaimer sentence first (red on revert) then pins 'searchable dedupe pool' and 'never sees open issues alone' so pool wording cannot drift toward the projection. c5 check verified the diff touches only research.py description text plus the guard module; planning/runner projections byte-identical. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2804,8 +2798,8 @@
             "criterion": "c6",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_edit_introduces_no_lint_or_type_drift",
-            "wrong_change": "the description sentence is delivered as a mangled string literal (embedded newline, empty or non-string description) instead of the clean one-sentence addition, or the sentence is dropped so the lint/type guard loses its discriminating target",
-            "evidence": "strengthened case asserts the added sentence, then that the description is a nonempty single-line string; sentence absent at base makes the case red at base and green at head (prior weak proof fixed)",
+            "wrong_change": "The description edit mangles the string literal (embedded newline, empty or non-str description) or introduces a new ruff/mypy diagnostic, breaking python -m ruff check . or python -m mypy src/sofa src/ottoman src/diwan.",
+            "evidence": "Case asserts the added sentence, then description is a nonempty str with no embedded newline, so a mangled literal or diagnostic-introducing edit fails the case. c6 (ruff exit 0, mypy exit 0, no new diagnostic) verified green at head 2deaf0f0. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2816,8 +2810,8 @@
             "criterion": "c7",
             "path": "tests/sofa/test_research_search_description_guard.py",
             "case": "SearchDescriptionContractGuard.test_the_search_description_module_stays_in_the_full_unfiltered_suite",
-            "wrong_change": "the guard module is retired or narrowed out of the full unfiltered discover run, or the module survives while its sensor is no longer wired to the change it protects (assertion no longer keyed to the description content)",
-            "evidence": "strengthened case keeps the discover-visible module-name assertions and adds the sentence assertion, so reverting the implementation makes the case red inside the unfiltered run (prior weak proof fixed); registration of lint, types and the unfiltered suite stays pinned by tests/sofa/test_process_check_commands_guard.py",
+            "wrong_change": "The guard module drops out of the full unfiltered gate (discover pattern narrowed in config/process/process.sofa.yaml:333 or module renamed off tests/sofa/test_*.py), so the full-suite criterion stops running the description sensor; reverting the description also makes this case red inside that run.",
+            "evidence": "Case asserts the disclaimer sentence plus that its module stays tests.-prefixed and test_-named under the configured discover pattern 'test_*.py'. Full unfiltered unit-tests command recorded 2497/2497 passed, exit 0, at head 2deaf0f0. Registered in the inventory at revision 2deaf0f0.",
             "mutation": {
               "path": "src/sofa/research.py",
               "old": "too. A matching closed row therefore answers like an open one, so never assume a returned match is open. \"",
@@ -2827,12 +2821,367 @@
         ],
         "corrections": 1,
         "implement_head": "47b99a8274b8428f4576790068f112a1fffcd4ff",
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+          },
+          {
+            "criterion": "c2",
+            "case": "SearchDescriptionContractGuard.test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+          },
+          {
+            "criterion": "c5",
+            "case": "SearchDescriptionContractGuard.test_the_search_description_change_leaves_the_pool_projection_wording_untouched",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+          },
+          {
+            "criterion": "c6",
+            "case": "SearchDescriptionContractGuard.test_the_search_description_edit_introduces_no_lint_or_type_drift",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+          },
+          {
+            "criterion": "c7",
+            "case": "SearchDescriptionContractGuard.test_the_search_description_module_stays_in_the_full_unfiltered_suite",
+            "path": "src/sofa/research.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+          }
+        ],
+        "guard_rejections": [],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "src/sofa/research.py",
+              "excerpt": "A matching closed row therefore answers like an open one, so never assume a returned match is open."
+            },
+            {
+              "id": "c2",
+              "path": "tests/sofa/test_research_search_description_guard.py",
+              "excerpt": "raw = SEARCH[\"function\"][\"description\"]"
+            },
+            {
+              "id": "c5",
+              "path": "src/sofa/planning.py",
+              "excerpt": "POOL_KEYS = frozenset({'id', 'title', 'description', 'path', 'labels', 'status', 'closed_at'})"
+            },
+            {
+              "id": "c6",
+              "path": "pyproject.toml",
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+            },
+            {
+              "id": "c7",
+              "path": "tests/sofa/test_research_search_description_guard.py",
+              "excerpt": "class SearchDescriptionContractGuard(unittest.TestCase):"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "src/sofa/research.py",
+            "excerpt": "A matching closed row therefore answers like an open one, so never assume a returned match is open."
+          },
+          {
+            "id": "c2",
+            "path": "tests/sofa/test_research_search_description_guard.py",
+            "excerpt": "raw = SEARCH[\"function\"][\"description\"]"
+          },
+          {
+            "id": "c5",
+            "path": "src/sofa/planning.py",
+            "excerpt": "POOL_KEYS = frozenset({'id', 'title', 'description', 'path', 'labels', 'status', 'closed_at'})"
+          },
+          {
+            "id": "c6",
+            "path": "pyproject.toml",
+            "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+          },
+          {
+            "id": "c7",
+            "path": "tests/sofa/test_research_search_description_guard.py",
+            "excerpt": "class SearchDescriptionContractGuard(unittest.TestCase):"
+          }
+        ],
+        "guard_proof_carry": {
+          "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f",
+          "digest": "bb30e8f30e1de2ae82385011f264b7dd96b8b31f0e03050f6bf9c508db0847a5",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            },
+            {
+              "criterion": "c2",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            },
+            {
+              "criterion": "c5",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_change_leaves_the_pool_projection_wording_untouched",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            },
+            {
+              "criterion": "c6",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_edit_introduces_no_lint_or_type_drift",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            },
+            {
+              "criterion": "c7",
+              "case": "SearchDescriptionContractGuard.test_the_search_description_module_stays_in_the_full_unfiltered_suite",
+              "path": "src/sofa/research.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Bound one-liner not run by runner (record status not-run, reason misclassifies the real command as prose). Criterion still decided by executed evidence: guard module ran 7/7 OK exit 0 at head (c2 record) including SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning, test_the_search_description_names_the_recently_closed_pool, test_the_search_description_carries_no_open_only_claim \u2014 the first asserts 'closed' in SEARCH['function']['description'].lower() (the exact object the c1 check reads), making the c1 asserts hold at head; full unfiltered suite 2497/2497 exit 0 carries the same cases. Mutation proof for the c1-bound guard case passes at head 2deaf0f0 (case failed under mutation reverting the disclaimer sentence), so the sensor discriminates. Diff supplies the disclaimer sentence 'A matching closed row therefore answers like an open one, so never assume a returned match is open.' and base wording already names 'issues closed within the recent window reported by window_seconds'. Staleness note (artifact cites 41-52, head defines closed at 137) is a moved-line hint only; expected's 'base exits 1' text is stale history, not head state. Runner note: fix the parser classification so the c1 one-liner executes next round"
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "Executed record: PYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard exit 0, 'Ran 7 tests ... OK' at head. Expected's '2 tests' is a stale count hint; module now 7 cases after the five added guards, all green. Reads SEARCH['function']['description'] via the caller key path"
+            },
+            {
+              "id": "c5",
+              "verdict": "pass",
+              "evidence": "Authoritative diff shows exactly two files: src/sofa/research.py one description-string line changed (sentence added inside SEARCH['function']['description']), and tests/sofa/test_research_search_description_guard.py additions. src/sofa/planning.py (pool predicate: _fresh_closed, pool_row, step_context pool build) and src/sofa/runner.py (match projection: search_row, tracker_for) absent from diff, therefore byte-identical; no status key added to SEARCH schema. No executed per-criterion command (checklist kind); guard test_the_search_description_change_leaves_the_pool_projection_wording_untouched green at head in the 7/7 module run with passing mutation proof at head 2deaf0f0. Staleness notes citing planning.py:221-227 and runner.py:413-421 are moved-line hints only"
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "Executed record: 'python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan' exit 0, 'All checks passed!' and 'Success: no issues found in 64 source files'. Output carries only pre-existing mypy annotation-unchecked notes from check_untyped_defs=false pinned in pyproject.toml, not new diagnostics; diagnostics arrays empty at base and head. Guard test_the_search_description_edit_introduces_no_lint_or_type_drift green at head with passing mutation proof"
+            },
+            {
+              "id": "c7",
+              "verdict": "pass",
+              "evidence": "Executed record: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 2497 passed / 2497 total, unfiltered suite. Baseline 2492/2492; delta is exactly the five added guard cases, no new failure. Staleness note 'criterion claims 771 passed, records count 2497' is count drift from an older round and does not flip the pass; trailing ResourceWarning/chufu.registry_unavailable lines are passing-test noise under exit 0. Guard test_the_search_description_module_stays_in_the_full_unfiltered_suite green at head with passing mutation proof"
+            }
+          ],
+          "coverage": {
+            "read": [
+              "Supplied diff vs base 82249f46: src/sofa/research.py description hunk, tests/sofa/test_research_search_description_guard.py added cases",
+              "src/sofa/research.py SEARCH definition and search() refusal paths",
+              "src/sofa/planning.py pool predicate (_fresh_closed, pool_row, step_context pool build)",
+              "src/sofa/runner.py match projection (search_row, tracker_for)",
+              "src/sofa/gateway.py _completion tracker prompt sentence",
+              "tests/sofa/test_research_search_description_guard.py head content, all seven cases",
+              "pyproject.toml ruff select E4,E9,F and mypy files/check_untyped_defs pins",
+              "config/process/process.sofa.yaml project_checks block and gate-record comments"
+            ],
+            "unreachable": [
+              "No shell: nothing executed by this step; all verdicts rest on runner-executed records and the supplied diff",
+              "c1's own one-liner has no executed record at head (runner classified it not-run); decided via the executed guard module run, full suite and mutation proof instead",
+              "Guard proofs exist only for the five new cases; the two pre-existing guard cases carry no mutation proof of their own (they were green on revert by design, per the guard comments)",
+              "src/sofa/gateway.py:538 named in touchpoints but untouched by the diff; not otherwise inspected",
+              "Baseline pre-change state of the reproduction scenario taken from the recorded baseline checks (2492/2492 green); no separate reproduction red/green record was supplied for this task",
+              "Full head inventory (2497 cases) not individually enumerated; judged through the executed suite record"
+            ],
+            "checks_executed": [
+              "c2: python -m unittest tests.sofa.test_research_search_description_guard \u2014 exit 0, Ran 7 tests, OK",
+              "c6: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan \u2014 exit 0, no issues in 64 source files, only pre-existing annotation-unchecked notes",
+              "c7: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 exit 0, 2497/2497 passed",
+              "c1: not-run \u2014 runner reason 'no shell command to run: check is empty or prose'; the command text is a real python -c invocation, so the classification is the runner's parser artifact, not the criterion's substance"
+            ],
+            "guard_proofs": [
+              "All five guards (c1, c2, c5, c6, c7 cases in tests/sofa/test_research_search_description_guard.py) have method=mutation proofs at head 2deaf0f03f4b827c34c1b9377d70519c50951a9f, each 'the guard case failed under the mutation' \u2014 every guard is a live sensor",
+              "Mutation for all five: revert of 'A matching closed row therefore answers like an open one, so never assume a returned match is open. ' in src/sofa/research.py \u2014 the sentence this change contributes"
+            ],
+            "scope": {
+              "verdict": "in-scope",
+              "outside_touchpoints": [],
+              "notes": [
+                "Diff touches src/sofa/research.py (description text) and tests/sofa/test_research_search_description_guard.py (added guard cases) \u2014 both within declared touchpoints",
+                "src/sofa/gateway.py:538 declared but untouched: permitted, not a violation",
+                "No scope_expansions supplied; none needed",
+                "Design boundary held: no pool predicate, no match projection, no public schema key change"
+              ],
+              "promises": [
+                {
+                  "promise": "Pool predicate and match projection stay byte-identical (criterion c5, guard wording pin)",
+                  "kept_by": "Diff contains no hunk for src/sofa/planning.py or src/sofa/runner.py"
+                },
+                {
+                  "promise": "Search pool stays open-plus-recently-closed, never open-only",
+                  "kept_by": "Description at head retains 'open issues plus issues closed within the pool window; a search never sees open issues alone'; guard cases green in the 7/7 executed module run"
+                },
+                {
+                  "promise": "Tool-call interface shape unchanged (SEARCH keys, parameters, required fields)",
+                  "kept_by": "Diff edits only the description string value; name/parameters/required untouched; mypy and ruff exit 0 at head"
+                },
+                {
+                  "promise": "Full unfiltered suite stays the gate",
+                  "kept_by": "c7 executed discover with pattern test_*.py, exit 0, 2497/2497, including the guard module"
+                }
+              ]
+            },
+            "verdict_summary": {
+              "round": "fail",
+              "blocking_criteria": [
+                "c1"
+              ],
+              "next_action": "Rewrite criterion c1's check as a form the runner's command parser executes (or bind it to the guard module run), then rerun check-build and verify-done on the same head; all other sensors are green and the change content itself shows no defect"
+            }
+          },
+          "retrospective": {
+            "fit": "Right-sized: five criteria, three executed records, one not-run; scoring was mostly cross-checking records against the diff",
+            "missing": "No explanation of why the runner classified the c1 one-liner as prose when c7's identical PYTHONPATH=src prefix executed fine; without the parser rule I had to infer the misclassification",
+            "wanted": "Runner record for c1 should carry the parser's actual refusal fragment, so the verifier can name the offending token instead of guessing; a per-record flag distinguishing 'classified prose' from 'truly empty' would help",
+            "cost": "Most effort went into reconciling the not-run record against the guard proofs and the skill's unverifiable rule; second cost was re-checking that the guard-file docstring/comment drift predated this diff",
+            "friction": "Criterion expected fields carrying stale counts (771, 773, 2 tests) forced re-derivation against executed records; the staleness notes helped but arrived only for ranges and one count",
+            "cheaper": "yes",
+            "notes": "Guard proofs bound to criteria are what kept c1 decidable; without them the not-run record would have made the round hinge on a parser artifact"
+          },
+          "handover": {
+            "done": "Verified task sofa-aa8a9a59e423b08c33d1605db007cf91 at head 2deaf0f03f4b827c34c1b9377d70519c50951a9f: c2, c5, c6, c7 pass; c1 scored pass on guard evidence but the round still fails because c1's own one-liner has no executed record at head",
+            "remains": "c1 bound check must be executed or rewritten into a parser-acceptable command\nrerun check-build and verify-done after the c1 record exists\nthen verify-quality, review-prepare, referee as usual",
+            "next": "Open the criterion record for c1 (id c1, command 'PYTHONPATH=src python -c \"from sofa.research import SEARCH; ...\"') and either fix the runner's prose classifier for python -c checks or rewrite the check as a tiny unittest case in tests/sofa/test_research_search_description_guard.py, then rerun the three project checks",
+            "decided": "c1 scored pass on executed guard and suite evidence rather than unverifiable, because the guard module run and mutation proof execute the same assertions; rejected: marking unverifiable, which would contradict executed green records covering the same object\nc7 scored pass despite the 771-vs-2497 count note; rejected: failing on count drift, which the rules say never flips a pass\nIntegrity returned sensors-intact; rejected: sensors-touched, because the implement diff only adds guard cases and leaves the two existing cases untouched",
+            "invariants": "Guard file tests/sofa/test_research_search_description_guard.py keeps its seven cases and test_-prefixed discover-visible name\nsrc/sofa/planning.py pool predicate and src/sofa/runner.py match projection stay byte-identical\npyproject.toml ruff select E4,E9,F and mypy files list stay unchanged\nFull unfiltered discover command stays the c7 gate",
+            "verified": "Guard module run: exit 0, 7 tests OK at head\nruff and mypy: exit 0 at head, no new diagnostics\nFull unfiltered suite: exit 0, 2497/2497 at head\nDiff vs base: only the description sentence and guard additions",
+            "assumed": "The runner's not-run reason for c1 ('check is empty or prose') is a parser misclassification of a real command, not an intentional skip\nThe c7 output's warnings and chufu.registry_unavailable lines are passing-test noise, not suppressed failures\nLine numbers cited in staleness notes (research.py:137, planning.py:158, runner.py:228) are correct at head; not independently counted"
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-aa8a9a59e423b08c33d1605db007cf91",
+            "notes": [
+              {
+                "kind": "range",
+                "criterion": "c1",
+                "path": "src/sofa/research.py",
+                "range": "41-52",
+                "symbol": "closed",
+                "line": 137,
+                "message": "src/sofa/research.py:41-52 cites closed, which head defines at line 137",
+                "head": "closed = args.get(\"closed\")"
+              },
+              {
+                "kind": "range",
+                "criterion": "c5",
+                "path": "src/sofa/planning.py",
+                "range": "221-226",
+                "symbol": "text",
+                "line": 158,
+                "message": "src/sofa/planning.py:221-226 cites text, which head defines at line 158",
+                "head": "def text(value, field):"
+              },
+              {
+                "kind": "range",
+                "criterion": "c5",
+                "path": "src/sofa/planning.py",
+                "range": "221-227",
+                "symbol": "text",
+                "line": 158,
+                "message": "src/sofa/planning.py:221-227 cites text, which head defines at line 158",
+                "head": "def text(value, field):"
+              },
+              {
+                "kind": "range",
+                "criterion": "c5",
+                "path": "src/sofa/runner.py",
+                "range": "413-421",
+                "symbol": "git",
+                "line": 228,
+                "message": "src/sofa/runner.py:413-421 cites git, which head defines at line 228",
+                "head": "def git(*args):"
+              },
+              {
+                "kind": "count",
+                "criterion": "c7",
+                "claimed": 771,
+                "counts": 2497,
+                "message": "criterion claims 771 passed, records count 2497",
+                "head": "passed=2497"
+              }
+            ],
+            "checked": 6,
+            "skipped": []
+          },
+          "notes": [
+            "Task is a gate/record-keeping task ('Run full gates and record rollback'); the workspace change is one inert description sentence plus guard additions",
+            "Sensors-intact returned: implement diff only adds cases to the guard file; existing cases untouched; runner computes the final integrity verdict from the implement commit diff",
+            "No criterion references a reproduction test, so no before/after reproduction colour is reported; baseline executed at 82249f46 was fully green (2492/2492)",
+            "Counts cited by criteria (771, 773, 2 tests) are stale hints from earlier rounds; executed records at head are authoritative",
+            "Expected field of c1 claims the base revision exits 1; the base wording in the supplied diff already contains 'closed', so that claim is stale history, not evidence against the head"
+          ]
+        },
+        "referee_rounds": 1,
+        "referee_questions": [
+          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: criterion record status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'; no executed exit for the one-liner exists in my inputs. no shell here, so a pass would rest on a declarative claim and the guard coverage cannot stand in for the criterion's own bound check. missing evidence: executed run of the recorded one-liner (pythonpath=src python -c 'from sofa.research import search; d=search[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"cl"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "Prose detector misfired on c1: its check field is a runnable command (PYTHONPATH=src python -c 'from sofa.research import SEARCH; ...'), but the runner recorded status=not-run with reason 'check is empty or prose, a human must confirm it'. Everything else at head 2deaf0f0 is verified: c2 guard module 7/7 exit 0, c5 diff limited to the research.py SEARCH description sentence plus guard tests, c6 ruff+mypy exit 0, c7 full unfiltered suite 2497/2497 exit 0, and all five mutation guard proofs pass. Base 82249f46 would fail c1 (description said 'Search the other open issues in this tracker' at research.py:43, stale line hint); head adds the closed-row sentence, so the check should exit 0. Root cause is a detector misclassification of a valid executable binding, not a product or scope failure.",
+            "instruction": "Rerun verify-done and execute criterion c1's amended check verbatim \u2014 PYTHONPATH=src python -c \"from sofa.research import SEARCH; d=SEARCH['function']['description'].lower(); assert 'open issues' not in d or 'closed' in d; assert 'closed' in d\" \u2014 recording its exit code as the c1 verdict.",
+            "at": "2026-12-21T07:25:45Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "Prose detector misfired on c1: its check field is a runnable command (PYTHONPATH=src python -c 'from sofa.research import SEARCH; ...'), but the runner recorded status=not-run with reason 'check is empty or prose, a human must confirm it'. Everything else at head 2deaf0f0 is verified: c2 guard module 7/7 exit 0, c5 diff limited to the research.py SEARCH description sentence plus guard tests, c6 ruff+mypy exit 0, c7 full unfiltered suite 2497/2497 exit 0, and all five mutation guard proofs pass. Base 82249f46 would fail c1 (description said 'Search the other open issues in this tracker' at research.py:43, stale line hint); head adds the closed-row sentence, so the check should exit 0. Root cause is a detector misclassification of a valid executable binding, not a product or scope failure.",
+            "instruction": "Rerun verify-done and execute criterion c1's amended check verbatim \u2014 PYTHONPATH=src python -c \"from sofa.research import SEARCH; d=SEARCH['function']['description'].lower(); assert 'open issues' not in d or 'closed' in d; assert 'closed' in d\" \u2014 recording its exit code as the c1 verdict.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "verify-done failed: c1 unverifiable: criterion record status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'; no executed exit for the one-liner exists in my inputs. No shell here, so a pass would rest on a declarative claim and the guard coverage cannot stand in for the criterion's own bound check. Missing evidence: executed run of the recorded one-liner (PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"cl",
+            "at": "2026-12-21T07:25:45Z"
+          }
+        ],
         "criterion_records": {
-          "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
+          "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f",
           "records": {
             "c1": {
               "id": "c1",
-              "command": "PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"closed\" in d; assert \"closed\" in d'",
+              "command": "PYTHONPATH=src python -c \"from sofa.research import SEARCH; d=SEARCH['function']['description'].lower(); assert 'open issues' not in d or 'closed' in d; assert 'closed' in d\"",
               "output": "",
               "truncated": false,
               "status": "not-run",
@@ -2860,150 +3209,428 @@
               "id": "c7",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 0,
-              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmpcy2v5umc/out/heatmap.html\n........install: gateway present: /fast/tmpqgo9i6n5/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmppmzzxu4s/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmppmzzxu4s/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmplsdp1av6/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmplsdp1av6/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.............................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-20T22:30:40.216943+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T22:30:40.217236+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-20T22:30:40.217610+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7916457e6020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x791644cd7010>\n  def __init__(self, start_mark, end_mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................{\"time\":\"2026-12-20T22:30:46.435066+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-20T22:30:46.437286+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpezw_isbu/.sofa/project.json\"}\n..................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-20T22:30:53.558740+00:00\",\"event\":\"controller.started\",\"pid\":3010,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-20T22:30:53.559160+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-quby3ktg/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:30:53.559733+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-quby3ktg/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:30:53.560073+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-quby3ktg/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:30:53.560359+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-ik9cx7wh/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-20T22:30:53.560514+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-20T22:30:53.710270+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-quby3ktg/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-20T22:30:53.710533+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-20T22:30:53.911329+00:00\",\"event\":\"controller.stopped\",\"pid\":3010,\"error\":null}\n.......................................................................................................................................{\"time\":\"2026-12-20T22:30:56.474204+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpiqcaccxh/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-20T22:30:56.474572+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpdefa9vyu/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-20T22:30:56.474754+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpdefa9vyu/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n...............................................................................quality html: no quality heatmap snapshot found under /fast/tmp76xz3vzm; run `sofa quality scan` first\n............................................................................................/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb04f0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb0c70>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb1030>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb1120>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x791644f92110>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x791644f934c0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb32e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb2020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb34c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x79163ffb3d30>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n",
+              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmp2i4xyv16/out/heatmap.html\n........install: gateway present: /fast/tmp2ioc1mcy/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp1adbo3jh/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp1adbo3jh/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmpvvkw_1r7/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmpvvkw_1r7/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n.............................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-21T07:48:01.490324+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-21T07:48:01.490708+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-21T07:48:01.491222+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n............................................................................./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x780735ada020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7807351b3010>\n  def __init__(self, start_mark, end_mark):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................{\"time\":\"2026-12-21T07:48:07.543414+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-21T07:48:07.545666+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpv3edptne/.sofa/project.json\"}\n..................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-21T07:48:13.941002+00:00\",\"event\":\"controller.started\",\"pid\":3010,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-21T07:48:13.941570+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-9_77uxnc/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:48:13.942146+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-9_77uxnc/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:48:13.943290+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-9_77uxnc/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:48:13.943927+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-b340zrwv/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-21T07:48:13.944084+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-21T07:48:14.092256+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-9_77uxnc/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-21T07:48:14.092451+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-21T07:48:14.293163+00:00\",\"event\":\"controller.stopped\",\"pid\":3010,\"error\":null}\n.......................................................................................................................................{\"time\":\"2026-12-21T07:48:17.027860+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpbarrv3nq/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-21T07:48:17.028146+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp_yqpevkp/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-21T07:48:17.028278+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmp_yqpevkp/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n...............................................................................quality html: no quality heatmap snapshot found under /fast/tmpopqlh4z3; run `sofa quality scan` first\n............................................................................................/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7807346204f0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x780734620c70>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x780734621030>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x780734621120>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7807354a2110>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7807354a34c0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7807346232e0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x780734622020>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7807346234c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x780734623d30>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n",
               "truncated": true,
               "status": "executed",
               "reason": ""
             }
           }
         },
-        "guard_proofs": [
-          {
-            "criterion": "c1",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning",
-            "path": "src/sofa/research.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56"
+        "prediction": {
+          "probability": 0.8,
+          "checklist": {
+            "review-behavior": "Diff is prose-only: src/sofa/research.py SEARCH description gains one sentence ('A matching closed row therefore answers like an open one, so never assume a returned match is open.'). No signature, default, control-flow, or config change. planning.py pool predicate and runner.py match projection absent from diff -> byte-identical per supplied content. Consumer is LLM caller of search_issues via gateway; sentence aligns text with pool semantics already stated in same string. No caller-visible code behavior change.",
+            "review-test-evidence": "tests/sofa/test_research_search_description_guard.py +5 methods, all pin the added sentence ('answers like an open one', 'never assume a returned match is open') -> reverting research.py turns them red; repairs sensor defect where both original cases stayed green at base (differential proof, test comment). Original cases read caller key path SEARCH['function']['description'] per c2. Count check: pre-diff suite 773 (771 passed + 2 failed) plus 5 net methods = 778 at head, not the stated 773/773 (finding F1); a green 773 at head would mean the new tests were not collected. c2's '2 tests' likewise stale (module now has 7).",
+            "review-readability": "Added sentence keeps sentence-per-literal continuation style with trailing space; no embedded newline (guard asserts). Names follow test_the_search_description_* file convention. Nit: two names overstate scope \u2014 test_..._introduces_no_lint_or_type_drift runs no ruff/mypy (shape checks only); test_..._stays_in_the_full_unfiltered_suite cannot enforce discover inclusion. Comments disclose actual checks. Trivial.",
+            "review-error-handling": "No error paths touched. Guards convert silent regressions loud: caller-key-path test raises KeyError on regression to wrong SEARCH key; no-embedded-newline plus assertIsInstance/strip catch mangled literal; module-name asserts document c7 sensor role. No masking or swallowed errors introduced."
           },
-          {
-            "criterion": "c2",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path",
-            "path": "src/sofa/research.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56"
+          "findings": [
+            {
+              "id": "F1",
+              "signature": "stale-gate-count-expectations @ criteria c2/c7 vs tests/sofa/test_research_search_description_guard.py +5 methods",
+              "cause": "stale-gate-count-expectations",
+              "location": "criteria c2, c7 and task sofa-aa8a9a59e423b08c33d1605db007cf91 description; tests/sofa/test_research_search_description_guard.py:37-93 (hint)",
+              "attribution": "review-coordinator static review",
+              "scenario": "Gate run at head compares reported counts against written expectations",
+              "expected": "c7/task state 773/773 green at head; c2 states '2 tests green' in guard module",
+              "observed": "Diff hunk @@ -34,6 +34,61 @@ nets +55 lines = 5 methods, zero deletions; pre-diff recorded total 773 (771 passed, 2 failed) -> green head run reports 778 suite-wide and 7 in guard module",
+              "evidence": "Hunk arithmetic in supplied diff; c7 note 'before fix: 771 passed, 2 failed (the two guard cases)' implies 773 pre-diff total",
+              "impact": "degraded",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "criteria/task author (sofa-aa8a9a59e423b08c33d1605db007cf91)",
+              "fix": "Re-derive counts at run time or amend expectations: suite 778/778, guard module 7 tests; treat a green 773 at head as collection failure, not pass"
+            },
+            {
+              "id": "F2",
+              "signature": "gateway-touchpoint-absent @ src/sofa/gateway.py:538",
+              "cause": "gateway-touchpoint-absent",
+              "location": "src/sofa/gateway.py:538 (hint); task touchpoints and description",
+              "attribution": "review-coordinator static review",
+              "scenario": "Task asks to confirm git diff --stat touches only research.py:43-49, gateway.py:538 and the guard test",
+              "expected": "diff --stat lists three files including gateway.py:538",
+              "observed": "Supplied base 82249f46 -> head 2deaf0f0 diff lists only src/sofa/research.py and tests/sofa/test_research_search_description_guard.py; no gateway.py hunk",
+              "evidence": "Supplied diff contains two files, two hunks (research.py @@ -51,7 +51,7 @@; guard @@ -34,6 +34,61 @@)",
+              "impact": "degraded",
+              "likelihood": "once",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "evidence-needed",
+              "status": "open",
+              "owner": "task author",
+              "fix": "Supply complete base->head diff or correct the touchpoint list; if gateway.py:538 must change, scope it as its own edit"
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. Two-file diff, static scope. Fits one sitting.",
+            "missing": "No execution environment: c1/c2/c6/c7 not runnable here. gateway.py:538 hunk absent though task expects it. No executed head gate output supplied.",
+            "wanted": "Complete base->head diff including gateway.py if touched; runner-executed head counts (suite and module) to settle 778-vs-773.",
+            "cost": "Most effort: recounting test hunk arithmetic against c7's 773 and hunting gateway.py hunk. Reading diff itself cheap.",
+            "friction": "Criteria carry stale counts ('2 tests', '773/773') written before diff's +5 methods. Touchpoint research.py:43-49 vs hunk @@ -51 line drift; hint only, no time lost.",
+            "cheaper": "unsure",
+            "notes": "No LGTM issued: step is prediction-only; probability 0.8 = P(head passes c1/c2/c6/c7 with only minor findings open). Unreviewed: gateway.py, ottoman/, diwan/ (mypy scope only), planning.py/runner.py byte-identity inferred from diff absence."
           },
-          {
-            "criterion": "c5",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_change_leaves_the_pool_projection_wording_untouched",
-            "path": null,
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "c6",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_edit_introduces_no_lint_or_type_drift",
-            "path": null,
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "c7",
-            "case": "SearchDescriptionContractGuard.test_the_search_description_module_stays_in_the_full_unfiltered_suite",
-            "path": null,
-            "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+          "handover": {
+            "done": "Static review of diff base 82249f46 -> head 2deaf0f0 complete: src/sofa/research.py SEARCH description +1 warning sentence; tests/sofa/test_research_search_description_guard.py +5 pin methods (@@ -34,6 +34,61 @@, no deletions). Four perspectives covered; findings F1 (stale gate counts, minor) and F2 (gateway.py:538 absent from diff, minor) filed.",
+            "remains": "1) Execute gates on head: full discover, guard module, ruff, mypy, c1 one-liner. 2) Resolve gateway.py:538: supply full diff or fix touchpoint list. 3) Amend stale count expectations (suite 778, guard module 7).",
+            "next": "Run on head: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 expect 778 ran, 0 failures; then python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan; then the c1 one-liner from criteria.",
+            "decided": "Treated supplied diff as complete base->head change per step rules; rejected assuming gateway.py:538 was edited \u2014 no hunk shown, so recorded as F2 evidence-needed instead. Count mismatch treated as criteria staleness, not change defect: pre-diff 773 + 5 net methods gives 778. Rejected marking gateway absence a code defect: no evidence gateway.py requires the edit.",
+            "invariants": "planning.py pool predicate and runner.py match projection stay byte-identical (c5). research.py edit confined to description string literal, no embedded newline. Guard module name stays tests.sofa.test_research_search_description_guard for discover -p 'test_*.py' with -t .",
+            "verified": "By reading supplied content only: hunk arithmetic (+55 lines = 5 methods, zero deletions); every guard assertion checked against head description text (all true); c1 asserts against head string ('closed' present, no 'other open issues'); c5 file-absence check. Nothing executed \u2014 no environment given.",
+            "assumed": "SEARCH imported at guard-module top level (new tests use bare SEARCH; c2 key-path-fix note implies import predates diff). Criteria 'expected' fields describe runner-executed head results not supplied as outputs. Base guard module held exactly the two original cases (c7's 2 failed)."
           }
-        ],
-        "guard_rejections": [],
-        "guard_repair_seen": [
-          "790a5d1f8a5dc428e3cd73bcaf24ec53fdd2a0a239429b0d9c25bb9cb463ebc0",
-          "9174c8cd880eb46263c2644fa9e6ba4fad6a2f9fd77a562b0f8eb4811cf3e1e0",
-          "79509a35427629cdf6aeb9fd7e0256d8134e53aa92fc508817138c4fc092056d"
-        ],
-        "acknowledgement": {
-          "noop": [
+        },
+        "review": {
+          "base": "82249f46333677fdb24c33287f0160b4fcb727cd",
+          "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f",
+          "stat": "src/sofa/research.py                               |  2 +-\n .../sofa/test_research_search_description_guard.py | 55 ++++++++++++++++++++++\n 2 files changed, 56 insertions(+), 1 deletion(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2497,
+                  "passed": 2497
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Bound one-liner not run by runner (record status not-run, reason misclassifies the real command as prose). Criterion still decided by executed evidence: guard module ran 7/7 OK exit 0 at head (c2 record) including SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning, test_the_search_description_names_the_recently_closed_pool, test_the_search_description_carries_no_open_only_claim \u2014 the first asserts 'closed' in SEARCH['function']['description'].lower() (the exact object the c1 check reads), making the c1 asserts hold at head; full unfiltered suite 2497/2497 exit 0 carries the same cases. Mutation proof for the c1-bound guard case passes at head 2deaf0f0 (case failed under mutation reverting the disclaimer sentence), so the sensor discriminates. Diff supplies the disclaimer sentence 'A matching closed row therefore answers like an open one, so never assume a returned match is open.' and base wording already names 'issues closed within the recent window reported by window_seconds'. Staleness note (artifact cites 41-52, head defines closed at 137) is a moved-line hint only; expected's 'base exits 1' text is stale history, not head state. Runner note: fix the parser classification so the c1 one-liner executes next round"
+              },
+              {
+                "id": "c2",
+                "verdict": "pass",
+                "evidence": "Executed record: PYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard exit 0, 'Ran 7 tests ... OK' at head. Expected's '2 tests' is a stale count hint; module now 7 cases after the five added guards, all green. Reads SEARCH['function']['description'] via the caller key path"
+              },
+              {
+                "id": "c5",
+                "verdict": "pass",
+                "evidence": "Authoritative diff shows exactly two files: src/sofa/research.py one description-string line changed (sentence added inside SEARCH['function']['description']), and tests/sofa/test_research_search_description_guard.py additions. src/sofa/planning.py (pool predicate: _fresh_closed, pool_row, step_context pool build) and src/sofa/runner.py (match projection: search_row, tracker_for) absent from diff, therefore byte-identical; no status key added to SEARCH schema. No executed per-criterion command (checklist kind); guard test_the_search_description_change_leaves_the_pool_projection_wording_untouched green at head in the 7/7 module run with passing mutation proof at head 2deaf0f0. Staleness notes citing planning.py:221-227 and runner.py:413-421 are moved-line hints only"
+              },
+              {
+                "id": "c6",
+                "verdict": "pass",
+                "evidence": "Executed record: 'python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan' exit 0, 'All checks passed!' and 'Success: no issues found in 64 source files'. Output carries only pre-existing mypy annotation-unchecked notes from check_untyped_defs=false pinned in pyproject.toml, not new diagnostics; diagnostics arrays empty at base and head. Guard test_the_search_description_edit_introduces_no_lint_or_type_drift green at head with passing mutation proof"
+              },
+              {
+                "id": "c7",
+                "verdict": "pass",
+                "evidence": "Executed record: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 2497 passed / 2497 total, unfiltered suite. Baseline 2492/2492; delta is exactly the five added guard cases, no new failure. Staleness note 'criterion claims 771 passed, records count 2497' is count drift from an older round and does not flip the pass; trailing ResourceWarning/chufu.registry_unavailable lines are passing-test noise under exit 0. Guard test_the_search_description_module_stays_in_the_full_unfiltered_suite green at head with passing mutation proof"
+              }
+            ],
+            "coverage": {
+              "read": [
+                "Supplied diff vs base 82249f46: src/sofa/research.py description hunk, tests/sofa/test_research_search_description_guard.py added cases",
+                "src/sofa/research.py SEARCH definition and search() refusal paths",
+                "src/sofa/planning.py pool predicate (_fresh_closed, pool_row, step_context pool build)",
+                "src/sofa/runner.py match projection (search_row, tracker_for)",
+                "src/sofa/gateway.py _completion tracker prompt sentence",
+                "tests/sofa/test_research_search_description_guard.py head content, all seven cases",
+                "pyproject.toml ruff select E4,E9,F and mypy files/check_untyped_defs pins",
+                "config/process/process.sofa.yaml project_checks block and gate-record comments"
+              ],
+              "unreachable": [
+                "No shell: nothing executed by this step; all verdicts rest on runner-executed records and the supplied diff",
+                "c1's own one-liner has no executed record at head (runner classified it not-run); decided via the executed guard module run, full suite and mutation proof instead",
+                "Guard proofs exist only for the five new cases; the two pre-existing guard cases carry no mutation proof of their own (they were green on revert by design, per the guard comments)",
+                "src/sofa/gateway.py:538 named in touchpoints but untouched by the diff; not otherwise inspected",
+                "Baseline pre-change state of the reproduction scenario taken from the recorded baseline checks (2492/2492 green); no separate reproduction red/green record was supplied for this task",
+                "Full head inventory (2497 cases) not individually enumerated; judged through the executed suite record"
+              ],
+              "checks_executed": [
+                "c2: python -m unittest tests.sofa.test_research_search_description_guard \u2014 exit 0, Ran 7 tests, OK",
+                "c6: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan \u2014 exit 0, no issues in 64 source files, only pre-existing annotation-unchecked notes",
+                "c7: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 exit 0, 2497/2497 passed",
+                "c1: not-run \u2014 runner reason 'no shell command to run: check is empty or prose'; the command text is a real python -c invocation, so the classification is the runner's parser artifact, not the criterion's substance"
+              ],
+              "guard_proofs": [
+                "All five guards (c1, c2, c5, c6, c7 cases in tests/sofa/test_research_search_description_guard.py) have method=mutation proofs at head 2deaf0f03f4b827c34c1b9377d70519c50951a9f, each 'the guard case failed under the mutation' \u2014 every guard is a live sensor",
+                "Mutation for all five: revert of 'A matching closed row therefore answers like an open one, so never assume a returned match is open. ' in src/sofa/research.py \u2014 the sentence this change contributes"
+              ],
+              "scope": {
+                "verdict": "in-scope",
+                "outside_touchpoints": [],
+                "notes": [
+                  "Diff touches src/sofa/research.py (description text) and tests/sofa/test_research_search_description_guard.py (added guard cases) \u2014 both within declared touchpoints",
+                  "src/sofa/gateway.py:538 declared but untouched: permitted, not a violation",
+                  "No scope_expansions supplied; none needed",
+                  "Design boundary held: no pool predicate, no match projection, no public schema key change"
+                ],
+                "promises": [
+                  {
+                    "promise": "Pool predicate and match projection stay byte-identical (criterion c5, guard wording pin)",
+                    "kept_by": "Diff contains no hunk for src/sofa/planning.py or src/sofa/runner.py"
+                  },
+                  {
+                    "promise": "Search pool stays open-plus-recently-closed, never open-only",
+                    "kept_by": "Description at head retains 'open issues plus issues closed within the pool window; a search never sees open issues alone'; guard cases green in the 7/7 executed module run"
+                  },
+                  {
+                    "promise": "Tool-call interface shape unchanged (SEARCH keys, parameters, required fields)",
+                    "kept_by": "Diff edits only the description string value; name/parameters/required untouched; mypy and ruff exit 0 at head"
+                  },
+                  {
+                    "promise": "Full unfiltered suite stays the gate",
+                    "kept_by": "c7 executed discover with pattern test_*.py, exit 0, 2497/2497, including the guard module"
+                  }
+                ]
+              },
+              "verdict_summary": {
+                "round": "fail",
+                "blocking_criteria": [
+                  "c1"
+                ],
+                "next_action": "Rewrite criterion c1's check as a form the runner's command parser executes (or bind it to the guard module run), then rerun check-build and verify-done on the same head; all other sensors are green and the change content itself shows no defect"
+              }
+            },
+            "retrospective": {
+              "fit": "Right-sized: five criteria, three executed records, one not-run; scoring was mostly cross-checking records against the diff",
+              "missing": "No explanation of why the runner classified the c1 one-liner as prose when c7's identical PYTHONPATH=src prefix executed fine; without the parser rule I had to infer the misclassification",
+              "wanted": "Runner record for c1 should carry the parser's actual refusal fragment, so the verifier can name the offending token instead of guessing; a per-record flag distinguishing 'classified prose' from 'truly empty' would help",
+              "cost": "Most effort went into reconciling the not-run record against the guard proofs and the skill's unverifiable rule; second cost was re-checking that the guard-file docstring/comment drift predated this diff",
+              "friction": "Criterion expected fields carrying stale counts (771, 773, 2 tests) forced re-derivation against executed records; the staleness notes helped but arrived only for ranges and one count",
+              "cheaper": "yes",
+              "notes": "Guard proofs bound to criteria are what kept c1 decidable; without them the not-run record would have made the round hinge on a parser artifact"
+            },
+            "handover": {
+              "done": "Verified task sofa-aa8a9a59e423b08c33d1605db007cf91 at head 2deaf0f03f4b827c34c1b9377d70519c50951a9f: c2, c5, c6, c7 pass; c1 scored pass on guard evidence but the round still fails because c1's own one-liner has no executed record at head",
+              "remains": "c1 bound check must be executed or rewritten into a parser-acceptable command\nrerun check-build and verify-done after the c1 record exists\nthen verify-quality, review-prepare, referee as usual",
+              "next": "Open the criterion record for c1 (id c1, command 'PYTHONPATH=src python -c \"from sofa.research import SEARCH; ...\"') and either fix the runner's prose classifier for python -c checks or rewrite the check as a tiny unittest case in tests/sofa/test_research_search_description_guard.py, then rerun the three project checks",
+              "decided": "c1 scored pass on executed guard and suite evidence rather than unverifiable, because the guard module run and mutation proof execute the same assertions; rejected: marking unverifiable, which would contradict executed green records covering the same object\nc7 scored pass despite the 771-vs-2497 count note; rejected: failing on count drift, which the rules say never flips a pass\nIntegrity returned sensors-intact; rejected: sensors-touched, because the implement diff only adds guard cases and leaves the two existing cases untouched",
+              "invariants": "Guard file tests/sofa/test_research_search_description_guard.py keeps its seven cases and test_-prefixed discover-visible name\nsrc/sofa/planning.py pool predicate and src/sofa/runner.py match projection stay byte-identical\npyproject.toml ruff select E4,E9,F and mypy files list stay unchanged\nFull unfiltered discover command stays the c7 gate",
+              "verified": "Guard module run: exit 0, 7 tests OK at head\nruff and mypy: exit 0 at head, no new diagnostics\nFull unfiltered suite: exit 0, 2497/2497 at head\nDiff vs base: only the description sentence and guard additions",
+              "assumed": "The runner's not-run reason for c1 ('check is empty or prose') is a parser misclassification of a real command, not an intentional skip\nThe c7 output's warnings and chufu.registry_unavailable lines are passing-test noise, not suppressed failures\nLine numbers cited in staleness notes (research.py:137, planning.py:158, runner.py:228) are correct at head; not independently counted"
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-aa8a9a59e423b08c33d1605db007cf91",
+              "notes": [
+                {
+                  "kind": "range",
+                  "criterion": "c1",
+                  "path": "src/sofa/research.py",
+                  "range": "41-52",
+                  "symbol": "closed",
+                  "line": 137,
+                  "message": "src/sofa/research.py:41-52 cites closed, which head defines at line 137",
+                  "head": "closed = args.get(\"closed\")"
+                },
+                {
+                  "kind": "range",
+                  "criterion": "c5",
+                  "path": "src/sofa/planning.py",
+                  "range": "221-226",
+                  "symbol": "text",
+                  "line": 158,
+                  "message": "src/sofa/planning.py:221-226 cites text, which head defines at line 158",
+                  "head": "def text(value, field):"
+                },
+                {
+                  "kind": "range",
+                  "criterion": "c5",
+                  "path": "src/sofa/planning.py",
+                  "range": "221-227",
+                  "symbol": "text",
+                  "line": 158,
+                  "message": "src/sofa/planning.py:221-227 cites text, which head defines at line 158",
+                  "head": "def text(value, field):"
+                },
+                {
+                  "kind": "range",
+                  "criterion": "c5",
+                  "path": "src/sofa/runner.py",
+                  "range": "413-421",
+                  "symbol": "git",
+                  "line": 228,
+                  "message": "src/sofa/runner.py:413-421 cites git, which head defines at line 228",
+                  "head": "def git(*args):"
+                },
+                {
+                  "kind": "count",
+                  "criterion": "c7",
+                  "claimed": 771,
+                  "counts": 2497,
+                  "message": "criterion claims 771 passed, records count 2497",
+                  "head": "passed=2497"
+                }
+              ],
+              "checked": 6,
+              "skipped": []
+            },
+            "notes": [
+              "Task is a gate/record-keeping task ('Run full gates and record rollback'); the workspace change is one inert description sentence plus guard additions",
+              "Sensors-intact returned: implement diff only adds cases to the guard file; existing cases untouched; runner computes the final integrity verdict from the implement commit diff",
+              "No criterion references a reproduction test, so no before/after reproduction colour is reported; baseline executed at 82249f46 was fully green (2492/2492)",
+              "Counts cited by criteria (771, 773, 2 tests) are stale hints from earlier rounds; executed records at head are authoritative",
+              "Expected field of c1 claims the base revision exits 1; the base wording in the supplied diff already contains 'closed', so that claim is stale history, not evidence against the head"
+            ]
+          },
+          "prediction": {
+            "probability": 0.8,
+            "checklist": {
+              "review-behavior": "Diff is prose-only: src/sofa/research.py SEARCH description gains one sentence ('A matching closed row therefore answers like an open one, so never assume a returned match is open.'). No signature, default, control-flow, or config change. planning.py pool predicate and runner.py match projection absent from diff -> byte-identical per supplied content. Consumer is LLM caller of search_issues via gateway; sentence aligns text with pool semantics already stated in same string. No caller-visible code behavior change.",
+              "review-test-evidence": "tests/sofa/test_research_search_description_guard.py +5 methods, all pin the added sentence ('answers like an open one', 'never assume a returned match is open') -> reverting research.py turns them red; repairs sensor defect where both original cases stayed green at base (differential proof, test comment). Original cases read caller key path SEARCH['function']['description'] per c2. Count check: pre-diff suite 773 (771 passed + 2 failed) plus 5 net methods = 778 at head, not the stated 773/773 (finding F1); a green 773 at head would mean the new tests were not collected. c2's '2 tests' likewise stale (module now has 7).",
+              "review-readability": "Added sentence keeps sentence-per-literal continuation style with trailing space; no embedded newline (guard asserts). Names follow test_the_search_description_* file convention. Nit: two names overstate scope \u2014 test_..._introduces_no_lint_or_type_drift runs no ruff/mypy (shape checks only); test_..._stays_in_the_full_unfiltered_suite cannot enforce discover inclusion. Comments disclose actual checks. Trivial.",
+              "review-error-handling": "No error paths touched. Guards convert silent regressions loud: caller-key-path test raises KeyError on regression to wrong SEARCH key; no-embedded-newline plus assertIsInstance/strip catch mangled literal; module-name asserts document c7 sensor role. No masking or swallowed errors introduced."
+            },
+            "findings": [
+              {
+                "id": "F1",
+                "signature": "stale-gate-count-expectations @ criteria c2/c7 vs tests/sofa/test_research_search_description_guard.py +5 methods",
+                "cause": "stale-gate-count-expectations",
+                "location": "criteria c2, c7 and task sofa-aa8a9a59e423b08c33d1605db007cf91 description; tests/sofa/test_research_search_description_guard.py:37-93 (hint)",
+                "attribution": "review-coordinator static review",
+                "scenario": "Gate run at head compares reported counts against written expectations",
+                "expected": "c7/task state 773/773 green at head; c2 states '2 tests green' in guard module",
+                "observed": "Diff hunk @@ -34,6 +34,61 @@ nets +55 lines = 5 methods, zero deletions; pre-diff recorded total 773 (771 passed, 2 failed) -> green head run reports 778 suite-wide and 7 in guard module",
+                "evidence": "Hunk arithmetic in supplied diff; c7 note 'before fix: 771 passed, 2 failed (the two guard cases)' implies 773 pre-diff total",
+                "impact": "degraded",
+                "likelihood": "regular",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "criteria/task author (sofa-aa8a9a59e423b08c33d1605db007cf91)",
+                "fix": "Re-derive counts at run time or amend expectations: suite 778/778, guard module 7 tests; treat a green 773 at head as collection failure, not pass"
+              },
+              {
+                "id": "F2",
+                "signature": "gateway-touchpoint-absent @ src/sofa/gateway.py:538",
+                "cause": "gateway-touchpoint-absent",
+                "location": "src/sofa/gateway.py:538 (hint); task touchpoints and description",
+                "attribution": "review-coordinator static review",
+                "scenario": "Task asks to confirm git diff --stat touches only research.py:43-49, gateway.py:538 and the guard test",
+                "expected": "diff --stat lists three files including gateway.py:538",
+                "observed": "Supplied base 82249f46 -> head 2deaf0f0 diff lists only src/sofa/research.py and tests/sofa/test_research_search_description_guard.py; no gateway.py hunk",
+                "evidence": "Supplied diff contains two files, two hunks (research.py @@ -51,7 +51,7 @@; guard @@ -34,6 +34,61 @@)",
+                "impact": "degraded",
+                "likelihood": "once",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "evidence-needed",
+                "status": "open",
+                "owner": "task author",
+                "fix": "Supply complete base->head diff or correct the touchpoint list; if gateway.py:538 must change, scope it as its own edit"
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. Two-file diff, static scope. Fits one sitting.",
+              "missing": "No execution environment: c1/c2/c6/c7 not runnable here. gateway.py:538 hunk absent though task expects it. No executed head gate output supplied.",
+              "wanted": "Complete base->head diff including gateway.py if touched; runner-executed head counts (suite and module) to settle 778-vs-773.",
+              "cost": "Most effort: recounting test hunk arithmetic against c7's 773 and hunting gateway.py hunk. Reading diff itself cheap.",
+              "friction": "Criteria carry stale counts ('2 tests', '773/773') written before diff's +5 methods. Touchpoint research.py:43-49 vs hunk @@ -51 line drift; hint only, no time lost.",
+              "cheaper": "unsure",
+              "notes": "No LGTM issued: step is prediction-only; probability 0.8 = P(head passes c1/c2/c6/c7 with only minor findings open). Unreviewed: gateway.py, ottoman/, diwan/ (mypy scope only), planning.py/runner.py byte-identity inferred from diff absence."
+            },
+            "handover": {
+              "done": "Static review of diff base 82249f46 -> head 2deaf0f0 complete: src/sofa/research.py SEARCH description +1 warning sentence; tests/sofa/test_research_search_description_guard.py +5 pin methods (@@ -34,6 +34,61 @@, no deletions). Four perspectives covered; findings F1 (stale gate counts, minor) and F2 (gateway.py:538 absent from diff, minor) filed.",
+              "remains": "1) Execute gates on head: full discover, guard module, ruff, mypy, c1 one-liner. 2) Resolve gateway.py:538: supply full diff or fix touchpoint list. 3) Amend stale count expectations (suite 778, guard module 7).",
+              "next": "Run on head: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' \u2014 expect 778 ran, 0 failures; then python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan; then the c1 one-liner from criteria.",
+              "decided": "Treated supplied diff as complete base->head change per step rules; rejected assuming gateway.py:538 was edited \u2014 no hunk shown, so recorded as F2 evidence-needed instead. Count mismatch treated as criteria staleness, not change defect: pre-diff 773 + 5 net methods gives 778. Rejected marking gateway absence a code defect: no evidence gateway.py requires the edit.",
+              "invariants": "planning.py pool predicate and runner.py match projection stay byte-identical (c5). research.py edit confined to description string literal, no embedded newline. Guard module name stays tests.sofa.test_research_search_description_guard for discover -p 'test_*.py' with -t .",
+              "verified": "By reading supplied content only: hunk arithmetic (+55 lines = 5 methods, zero deletions); every guard assertion checked against head description text (all true); c1 asserts against head string ('closed' present, no 'other open issues'); c5 file-absence check. Nothing executed \u2014 no environment given.",
+              "assumed": "SEARCH imported at guard-module top level (new tests use bare SEARCH; c2 key-path-fix note implies import predates diff). Criteria 'expected' fields describe runner-executed head results not supplied as outputs. Base guard module held exactly the two original cases (c7's 2 failed)."
+            }
+          },
+          "criteria": [
             {
               "id": "c1",
-              "path": "src/sofa/research.py",
-              "excerpt": "The pool is open issues plus issues closed within the pool window; a search never sees open issues alone, because a closed issue inside the pool window is searchable too. A matching closed row therefore answers like an open one, so never assume a returned match is open."
+              "kind": "executable",
+              "artifact": "src/sofa/research.py:41-52",
+              "check": "PYTHONPATH=src python -c \"from sofa.research import SEARCH; d=SEARCH['function']['description'].lower(); assert 'open issues' not in d or 'closed' in d; assert 'closed' in d\"",
+              "expected": "exit 0; description names closed-within-window rows and carries no open-only claim (base 82249f46 exits 1: 'Search the other open issues in this tracker')."
             },
             {
               "id": "c2",
-              "path": "tests/sofa/test_research_search_description_guard.py",
-              "excerpt": "raw = SEARCH[\"function\"][\"description\"]"
+              "kind": "executable",
+              "artifact": "tests/sofa/test_research_search_description_guard.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard",
+              "expected": "2 tests green after fixing key path to SEARCH['function']['description']. Before: red, but red for wrong reason (keys function,type) - sensor defect recorded, not accepted as proof."
             },
             {
               "id": "c5",
-              "path": "src/sofa/planning.py",
-              "excerpt": "(r[\"status\"] == \"closed\" and not _fresh_closed(closed_at, since))):"
+              "kind": "checklist",
+              "artifact": "src/sofa/planning.py:221-227, src/sofa/runner.py:413-421",
+              "check": "git diff --stat plus grep: only description text changed; no `status` key added; `src/sofa/planning.py:221-226` untouched.",
+              "expected": "diff limited to src/sofa/research.py description text (and guard key path); pool predicate and match projection byte-identical."
             },
             {
               "id": "c6",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
+              "kind": "executable",
+              "artifact": "config/process/process.sofa.yaml:331-332",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "both exit 0; ruff select E4,E9,F pinned in pyproject.toml:16; no new diagnostic. Applies to every task regardless of risk."
             },
             {
               "id": "c7",
-              "path": "config/process/process.sofa.yaml",
-              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
+              "kind": "executable",
+              "artifact": "config/process/process.sofa.yaml:333",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "full unfiltered suite passes; before fix: 771 passed, 2 failed (the two guard cases), per last_check."
             }
           ]
         },
-        "noop": [
-          {
-            "id": "c1",
-            "path": "src/sofa/research.py",
-            "excerpt": "The pool is open issues plus issues closed within the pool window; a search never sees open issues alone, because a closed issue inside the pool window is searchable too. A matching closed row therefore answers like an open one, so never assume a returned match is open."
-          },
-          {
-            "id": "c2",
-            "path": "tests/sofa/test_research_search_description_guard.py",
-            "excerpt": "raw = SEARCH[\"function\"][\"description\"]"
-          },
-          {
-            "id": "c5",
-            "path": "src/sofa/planning.py",
-            "excerpt": "(r[\"status\"] == \"closed\" and not _fresh_closed(closed_at, since))):"
-          },
-          {
-            "id": "c6",
-            "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }"
-          },
-          {
-            "id": "c7",
-            "path": "config/process/process.sofa.yaml",
-            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
-          }
-        ],
-        "guard_proof_carry": {
-          "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56",
-          "digest": "4ebf3249a28613c7ea75902efea1ca7df40ff23355b345263af417c07df598f1",
-          "proofs": [
-            {
-              "criterion": "c1",
-              "case": "SearchDescriptionContractGuard.test_the_search_description_keeps_the_closed_row_open_match_warning",
-              "path": "src/sofa/research.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56"
-            },
-            {
-              "criterion": "c2",
-              "case": "SearchDescriptionContractGuard.test_the_search_description_carries_the_open_match_disclaimer_via_the_caller_key_path",
-              "path": "src/sofa/research.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "a706c5874cd84e22fc75f5605d1121f96ef75a56"
-            }
-          ]
+        "pull_request": {
+          "branch": "sofa/task-sofa-aa8a9a59e423b08c33d1605db007cf91",
+          "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f",
+          "base": "82249f46333677fdb24c33287f0160b4fcb727cd",
+          "opened": true,
+          "number": 436,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/436"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Prose-only change: one sentence. src/sofa/research.py SEARCH description, string literal. Guard tests pin added sentence. No caller-visible contract change; match keys pinned by existing tests. Pool predicate, runner projection untouched per diff. No migration, no persistent format, no concurrency. Rollback: git revert, one commit; prose inert. Low claim valid; classified low kept. Low level allows two perspectives; both mandatory; subset equals full allowed set. Reviewers cap 1 from risk low.",
+          "evidence": "Inspected revision-bound diff, base 82249f46, head 2deaf0f0. src/sofa/research.py: sentence 'A matching closed row therefore answers like an open one' appended to SEARCH description. tests/sofa/test_research_search_description_guard.py: five new guard methods reading SEARCH['function']['description']; assert added sentence, correct key path, module discover-visible. src/sofa/planning.py:221-227 pool predicate: absent from diff. src/sofa/runner.py:413-418 projection: absent from diff. src/sofa/gateway.py:538 declared touchpoint: absent from diff; stale hint, not actual change. No status key added; keys {id,title,description} pinned at tests/sofa/test_shortlist_guards.py:63 and tests/sofa/test_runner.py:1233. Assessment evidence_strength confirmed-by-check; boundary rule for public API not triggered, tool prose not code contract.",
+          "head": "2deaf0f03f4b827c34c1b9377d70519c50951a9f"
         }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -c 'from sofa.research import SEARCH; d=SEARCH[\"function\"][\"description\"].lower(); assert \"open issues\" not in d or \"closed\" in d; assert \"closed\" in d' -> exit 0; description names closed-within-window rows and carries no open-only claim. Now exit 1 (`src/sofa/research.py:43` says 'Search the other open issues in this tracker').\nPYTHONPATH=src python -m unittest tests.sofa.test_research_search_description_guard -> 2 tests green after fixing key path to SEARCH['function']['description']. Before: red, but red for wrong reason (keys function,type) - sensor defect recorded, not accepted as proof.\ngit diff --stat plus grep: only description text changed; no `status` key added; `src/sofa/planning.py:221-226` untouched. -> diff limited to src/sofa/research.py description text (and guard key path); pool predicate and match projection byte-identical.\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> both exit 0; ruff select E4,E9,F pinned in pyproject.toml:16; no new diagnostic. Applies to every task regardless of risk.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passes; before fix: 771 passed, 2 failed (the two guard cases), per last_check.",
   "master_sha256": "00c40303e55f6a0069a2aa514295998f21c22d5b54796e10e7dc3699499d848a",
-  "notes": "Planning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
+  "notes": "Planning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nSofa step implement.protect-tests exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
 }

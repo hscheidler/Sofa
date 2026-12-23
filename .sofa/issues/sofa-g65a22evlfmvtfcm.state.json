@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "sofa-g65a22evlfmvtfcm",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6e07efe9b0e1a0a570cea715",
+    "expires": 1798000615.645973
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T03:40:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2cef33672ef2ca165adfa48f825a5e6d68d9bd5bc9eaed788c8be42ff7356220"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:NotDispatched / CredentialsExpired",
+        "finding_key": "credentials-fallback-taxonomy"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:NotDispatched / CredentialsExpired",
+        "finding_key": "credentials-fallback-taxonomy",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "The exception hierarchy conflates 'safe to retry/fallback' with 'must stop for operator repair' and forces callers to use isinstance side checks.",
+        "expected": "CredentialsExpired should not be a NotDispatched subtype, or NotDispatched should expose an explicit fallbackability policy so fatal auth is handled separately.",
+        "evidence": "src/sofa/gateway.py defines CredentialsExpired(NotDispatched) and NotDispatched's docstring says only it permits fallback; _completion's except NotDispatched block special-cases only BudgetExceeded before calling ledger.not_sent.",
+        "sensor": "Add a test that makes the stub infer raise CredentialsExpired and asserts the completion/fallback path does not treat it as a retryable NotDispatched; also guard issubclass(CredentialsExpired, NotDispatched).",
+        "suggested_change": "Make CredentialsExpired a sibling fatal error (or add an explicit retryable/fallback flag) and handle it distinctly from NotDispatched in _completion and higher-level callers.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:NotDispatched / CredentialsExpired",
+        "expected": "CredentialsExpired should not be a NotDispatched subtype, or NotDispatched should expose an explicit fallbackability policy so fatal auth is handled separately.",
+        "observed": "The exception hierarchy conflates 'safe to retry/fallback' with 'must stop for operator repair' and forces callers to use isinstance side checks.",
+        "command": "Add a test that makes the stub infer raise CredentialsExpired and asserts the completion/fallback path does not treat it as a retryable NotDispatched; also guard issubclass(CredentialsExpired, NotDispatched).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "CredentialsExpired subclasses NotDispatched, whose documented contract says only that error permits fallback, but credentials expiry is an operator-repair condition. The catch site only distinguishes BudgetExceeded, so an expired credential can be handled as a generic no-inference fallback."
+      },
+      "duplicate_sources": {
+        "sofa-lptk24a2dn47zlsu": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:NotDispatched/CredentialsExpired/_completion\nObserved: A CredentialsExpired exception is a NotDispatched and therefore takes the fallback-permitting path with no operator-repair-specific handling.\nExpected: Refusal categories that explicitly distinguish retryable non-dispatch, operator repair, and ledger pause; call sites handle each policy rather than relying on one fallback-permitting base class.\nEvidence: NotDispatched docstring: 'Only this permits fallback.' CredentialsExpired subclasses NotDispatched but its docstring says 'Operator repair required.' BudgetExceeded subclasses NotDispatched to pause the ledger. In _completion's except NotDispatched block, only BudgetExceeded is singled out: ledger.not_sent(request); if isinstance(exc, BudgetExceeded): ledger.pause(...).\nSuggested change: Give each refusal type an explicit fallback/repair policy, or make CredentialsExpired and BudgetExceeded siblings of NotDispatched rather than subclasses; handle each class explicitly in _completion.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: New unit test where gateway.infer raises CredentialsExpired and _completion asserts no fallback and correct operator-repair reporting; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe refusal hierarchy conflates transient non-dispatch with operator repair and ledger pause. NotDispatched is documented as the only type that permits fallback, yet CredentialsExpired subclasses it while requiring operator repair, and the completion loop only single-cases BudgetExceeded. This allows a credentials-expiry condition to follow the generic fallback path without distinct handling.\nFinding key: gateway-credential-refusal-policy"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source/src/sofa/gateway.py at revision f80fa52: `class NotDispatched(RuntimeError)` has docstring \"A trusted adapter proved no inference took place. Only this permits fallback.\" (gateway.py:30-31); `class CredentialsExpired(NotDispatched)` says \"The deployment refused authentication before inference. Operator repair required.\" (gateway.py:34-35); `class BudgetExceeded(NotDispatched)` is at gateway.py:208. `LiteLLM.infer` raises CredentialsExpired for HTTP 401/403 (gateway.py:168-173), BudgetExceeded for budget_exceeded/402, and plain NotDispatched for 404/5xx/408 and connection-refused pre-inference refusals (gateway.py:182-188). `_completion` catches `except NotDispatched as exc:` (gateway.py:643), always calls `ledger.not_sent(request)`, and only adds `ledger.pause(\"gateway budget-exhausted\")` inside `if isinstance(exc, BudgetExceeded):` (gateway.py:644-646); it has no CredentialsExpired branch. Higher-level behavior confirms the hierarchy leaks into control flow: `dispatch` in src/sofa/runner.py:1073 loops routes, catches `BudgetExceeded` separately at runner.py:1133, and catches `NotDispatched` at runner.py:1138 to continue to the next route while `index + 1 < len(routes)`, deferring via `ledger.defer_local_attempt(run, exc)` only on the last route; therefore a CredentialsExpired on a non-final route follows the NotDispatched fallback path. `Delivery` in src/sofa/implement.py catches `NotDispatched` at implement.py:1304 and calls `_defer(run, exc)` (implement.py:1318-1320). `Operation` in src/sofa/recovery.py explicitly side-checks `credentials = isinstance(exc, CredentialsExpired)` inside `except NotDispatched` (recovery.py:421-430), demonstrating the isinstance workaround. `Operation.provider_health` raises CredentialsExpired for 401/403 and NotDispatched for 429/5xx/URL errors (recovery.py:80-89). Existing tests: tests/sofa/test_recovery.py::test_gateway_forbidden_budget_is_not_a_credential_repair asserts gateway 403 budget_exceeded -> BudgetExceeded and 401 -> CredentialsExpired; tests/sofa/recovery_conformance.py patches model.health to raise CredentialsExpired and expects \"parked\" plus a credentials hold. No test asserts `not issubclass(CredentialsExpired, NotDispatched)` nor that `_completion` avoids generic NotDispatched handling for CredentialsExpired (grep over tests/sofa found only import/use in test_recovery.py, recovery_conformance.py, and no gateway test assertion). The factory requirement in docs/design/requirements.md:478 says expired credentials require operator attention, not unlimited retries; controller.provider_fault (controller.py:1327-1355) classifies \"deployment authorization\" as PROVIDER_CONFIGURATION and pauses with an alarm. Verified: source definitions, raise sites, catch sites, and existing tests by reading; no test was executed in this classification step. Unknown: whether any production route list has >1 route where credential fallback would be observed; normal delivery pins `bundle[\"routes\"] = [route]` (implement.py:1100).",
+      "step_runs": [
+        "4626cde4d5914a6698e81cd17e2ce8d1"
+      ],
+      "last_step_run": "0434ef8639204a4fbf5d8e92e4d3d418",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "ad6b5cd1e6cc3d5d56008a11c15ebbe15d4b539fc19cc2c6dcada18a2af2d20f"
+}

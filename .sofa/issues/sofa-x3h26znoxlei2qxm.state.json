@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-x3h26znoxlei2qxm",
-  "rev": 1,
-  "status": "open",
+  "rev": 7,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-21T06:37:28Z",
-  "closed": null,
+  "updated": "2026-12-21T08:17:18Z",
+  "closed": {
+    "at": "2026-12-21T08:17:18Z",
+    "reason": "Duplicate of sofa-j6zxo2bet7hwtr4b: Same root problem. Candidate sofa-j6zxo2bet7hwtr4b: src/sofa/delivery.py:Delivery.correct keeps one cap decision in two durable stores (task metadata d[\"cap\"]/d[\"round\"] and ledger.correction). Item sofa-x3h26znoxlei2qxm: same two counters, cap decision chosen by CorrectionLimit/TypeError branch, cap_source recorded.\nConfirmed in source at HEAD f80fa52. src/sofa/delivery.py:Delivery.correct: `exceeded, source = n > d[\"cap\"], \"delivery\"`, then ledger.correction, `except CorrectionLimit: exceeded, source = True, \"ledger\"`, `except TypeError as exc:` keeps delivery deciding plus ledger_error, `else: source = \"ledger\" if not exceeded else \"delivery\"`, then `d[\"history\"][-1][\"cap_source\"] = source`. src/diwan/__init__.py:Ledger.correction counts `SELECT COUNT(*) FROM corrections WHERE item=?` and never orders round label, so dual counting is real.\ntests/sofa/test_delivery.py:CountingLedger (raises CorrectionLimit), OrderingLedger (`if round_ > cap:` str-vs-int TypeError fallback), PermissiveLedger (no counter; delivery decides) all pin the same split the item cites; cap_source assertions at test_delivery.py near CorrectionBranches and DeliveryCorrectionPolicy.\nOne fix resolves both: make one store authoritative (ledger counter, reconciled/repaird at recovery) and delete local fallback plus cap_source. Candidate adds durability framing (crash between metadata write and ledger write, idempotent intent, max(ledger_round, metadata_round) on restart) and impact high/confidence medium; item adds the proven dual-evaluation branch and the tests. Same component, same function, same root.\nChecked and rejected: sofa-uh3vxtyyq5xnbsax (missing CorrectionLimit/success test cases, different root, closed); other delivery SQL/owner candidates (sofa-7bdkhyyvupuynoh2, sofa-qkknji6lah4vxph3, sofa-2w7akzmcnxojl6va) unrelated to the cap counter.\nSearch coverage: search_issues query \"correction round cap counted by delivery and diwan ledger cap_source\" returned 8 matches (open + closed window 2592000s); read_issue on sofa-j6zxo2bet7hwtr4b (open, unlinked); source grep for cap_source/CorrectionLimit/def correction; read tests/sofa/test_delivery.py ledger doubles and cap_source assertions. Unknown: candidate creation timestamp (no duplicate-age ordering available)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -60,8 +63,41 @@
         "command": "tests/sofa/test_delivery.py:DeliveryCorrectionPolicy and CorrectionBranches currently pin both branches; extend them so one ledger is authoritative and assert the non-owner path is unreachable (or that cap_source is always the owner) once the split is removed.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.correct keeps round/cap in the task metadata and also consults ledger.correction(item, round, cap); the outcome is decided by whichever side fails first, and the history records cap_source to say who decided. The tests exist because the two counters can disagree: CountingLedger raises CorrectionLimit past the cap, OrderingLedger cannot compare the string round label with the int cap so every call raises TypeError and delivery's local comparison takes over, and PermissiveLedger accepts a round delivery considers past the cap because its counters lag after a recovery. Two owners of one bound means the cap is enforced differently depending on call order and recovery state, and a bug in either counter is masked by the other. Expected: exactly one component owns the correction counter and the other is told the verdict; the local fallback is removed or made an explicit, documented authority split."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52: src/sofa/delivery.py Delivery.correct computes local `exceeded, source = n > d[\"cap\"], \"delivery\"`, then calls self.ledger.correction(task[\"id\"], str(n), d[\"cap\"]) and picks the decider from exception type \u2014 `except CorrectionLimit: exceeded, source = True, \"ledger\"`, `except TypeError as exc:` records history[\"ledger_error\"] and keeps delivery deciding, `else:` sets source=\"ledger\" if not exceeded \u2014 then writes `d[\"history\"][-1][\"cap_source\"] = source`. Second counter confirmed in src/diwan/__init__.py Ledger.correction: it SELECTs cap FROM corrections, raises Refused on policy change, returns early on repeat round_id, and raises CorrectionLimit when COUNT(*) >= limit; it counts rows and never orders the round label, so the str-vs-int cap comparison is delivery's own invention. Tests confirm reporter's claim: tests/sofa/test_delivery.py CountingLedger (\"a round past the cap raises CorrectionLimit, as its contract says\"), OrderingLedger (`if round_ > cap:  # str vs int: always TypeError` driving \"Delivery.correct's own cap fallback\"), PermissiveLedger (docstring: \"its counters are behind after a recovery ... delivery's local comparison decides\"); CorrectionBranches and DeliveryCorrectionPolicy assert cap_source == \"ledger\" (test_delivery.py near \"cap_source\" assertions) and == \"delivery\" for OrderingLedger/PermissiveLedger. So the item describes internal structure only: the externally visible outcomes (park at cap, rework route) stay the same, and no incorrect observed behavior is claimed \u2014 class refactoring, not defect. Not run: tests/sofa/test_delivery.py was read, never executed; no check whether a real Ledger can lag after recovery (only the PermissiveLedger test double models that), which is the fact the implementer must settle to choose \"repair counters at recovery\" vs \"document the split\".",
+      "step_runs": [
+        "a685044deff34e5d967759f5678c430d",
+        "96b5e1d5caa14cbca6e5beba3e86d684"
+      ],
+      "last_step_run": "7687a8d642984adf8231705f2aea10fd",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem. Candidate sofa-j6zxo2bet7hwtr4b: src/sofa/delivery.py:Delivery.correct keeps one cap decision in two durable stores (task metadata d[\"cap\"]/d[\"round\"] and ledger.correction). Item sofa-x3h26znoxlei2qxm: same two counters, cap decision chosen by CorrectionLimit/TypeError branch, cap_source recorded.\nConfirmed in source at HEAD f80fa52. src/sofa/delivery.py:Delivery.correct: `exceeded, source = n > d[\"cap\"], \"delivery\"`, then ledger.correction, `except CorrectionLimit: exceeded, source = True, \"ledger\"`, `except TypeError as exc:` keeps delivery deciding plus ledger_error, `else: source = \"ledger\" if not exceeded else \"delivery\"`, then `d[\"history\"][-1][\"cap_source\"] = source`. src/diwan/__init__.py:Ledger.correction counts `SELECT COUNT(*) FROM corrections WHERE item=?` and never orders round label, so dual counting is real.\ntests/sofa/test_delivery.py:CountingLedger (raises CorrectionLimit), OrderingLedger (`if round_ > cap:` str-vs-int TypeError fallback), PermissiveLedger (no counter; delivery decides) all pin the same split the item cites; cap_source assertions at test_delivery.py near CorrectionBranches and DeliveryCorrectionPolicy.\nOne fix resolves both: make one store authoritative (ledger counter, reconciled/repaird at recovery) and delete local fallback plus cap_source. Candidate adds durability framing (crash between metadata write and ledger write, idempotent intent, max(ledger_round, metadata_round) on restart) and impact high/confidence medium; item adds the proven dual-evaluation branch and the tests. Same component, same function, same root.\nChecked and rejected: sofa-uh3vxtyyq5xnbsax (missing CorrectionLimit/success test cases, different root, closed); other delivery SQL/owner candidates (sofa-7bdkhyyvupuynoh2, sofa-qkknji6lah4vxph3, sofa-2w7akzmcnxojl6va) unrelated to the cap counter.\nSearch coverage: search_issues query \"correction round cap counted by delivery and diwan ledger cap_source\" returned 8 matches (open + closed window 2592000s); read_issue on sofa-j6zxo2bet7hwtr4b (open, unlinked); source grep for cap_source/CorrectionLimit/def correction; read tests/sofa/test_delivery.py ledger doubles and cap_source assertions. Unknown: candidate creation timestamp (no duplicate-age ordering available).",
+        "compared": [
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-2anmvpmxlwralm43",
+          "sofa-2w7akzmcnxojl6va",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-7bdkhyyvupuynoh2",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-eb4lsa4hcst535vl",
+          "sofa-fri7g577ueklmhox",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-ppx5ps5bf56pjmkp",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-xb2in3rchjnu6t42"
+        ]
+      },
+      "duplicate_of": "sofa-j6zxo2bet7hwtr4b"
     }
   },
-  "master_sha256": "8c8e22aaa528e2d10b8d33cac6fa7a786746e4469b9daba59163d5eb6692bfd7"
+  "master_sha256": "e8a8334ef651ba4002074845ec688e43161dcc8f64e01f3050c2cda34ba0c547"
 }

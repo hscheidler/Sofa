@@ -130,13 +130,15 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
 - **Sidebar agent (shipped in M3 as Assistant):** the sidebar is a browser frontend for an
   OpenCode session managed by the server-side bridge in `src/sofa/dashboard_agent.py`, outside the
   read-only handler. `OpenCodeRunner` tracks the managed OpenCode CLI child, reuses one session
-  id, and takes its default model route from the registry's `assistant` pool
+  id until the operator resets it, enables OpenCode's automatic compaction
+  (`compaction: {"auto": True}`), and takes its default model route from the registry's `assistant` pool
   (`openrouter/deepseek/deepseek-v4.1-flash-1214`, declared by `assistant_pool` in
   `config/models/models.yaml` and resolved through `model_pools.resolve`); the provider is injected
-  into OpenCode from the operator gateway env file or environment key, with read-only project
-  tools (`read`, `glob`, `grep`, `list`) allowed so the assistant can inspect the checkout's source,
-  configuration and documentation while edits and shell commands stay denied, and
-  `SOFA_DASHBOARD_AGENT_MODEL` overrides the route. It passes the model name to the UI; its header
+  into OpenCode from the operator gateway env file or environment key. The assistant has full
+  project access (`permission: {"*": "allow"}`, launched with `--auto`) so it can read, edit, write
+  and run shell commands, tests and git operations in the checkout like an operator coding session;
+  `SOFA_DASHBOARD_AGENT_MODEL` overrides the route and `SOFA_DASHBOARD_AGENT_TIMEOUT` overrides the
+  default 3600-second turn timeout. It passes the model name to the UI; its header
   shows that model name (the green status dot alone signals live connection) and bubbles carry
   only message text without user name or date. OpenCode error events (for example a provider
   free-usage limit) surface their message instead of a generic exit-status error. The bridge
@@ -146,8 +148,11 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   secret-like keys are dropped), assistant messages stream over Server-Sent Events at
   `/api/agent/events`, and the agent may propose a control action only as a pending card. A
   delegated write runs only through `/api/agent/confirm` after explicit operator confirmation.
-  The bridge keeps model credentials and session state server-side and sends no credentials to
-  the browser. The panel is always present in the layout (no top-bar toggle button).
+  `POST /api/agent/reset` (the panel's New session button) stops any in-flight turn, clears the
+  conversation/proposals/context, and starts a fresh OpenCode session id; `reset` SSE updates
+  other open panels. The bridge keeps model credentials and session state server-side and sends
+  no credentials to the browser. The panel is always present in the layout (no top-bar toggle
+  button).
 - **Data storage:** the existing work-item store and read-only SQLite ledger. No new database,
   queue, search index or table is added; settlement records the provider-reported request cost in
   an additive nullable `requests.reported_cost` column (older ledgers are migrated with an
@@ -211,7 +216,7 @@ routes remain read-only; control actions delegate to existing entry points.
 | `/assets/<name>` | `GET` local static asset from the fixed allow-list (`dashboard.css`, `dashboard.js`, `chart.umd.min.js`) | `src/sofa/assets/` via confined lookup in `src/sofa/dashboard.py` | shipped M3 |
 | `/api/agent/state` | `GET` JSON: sidebar messages, proposals, context and busy/closed state | `DashboardAgent` in `src/sofa/dashboard_agent.py` | shipped M3 |
 | `/api/agent/events` | `GET` Server-Sent Events: sidebar state, message, proposal, context and status events | `DashboardAgent` SSE stream in `src/sofa/dashboard_agent.py` | shipped M3 |
-| `/api/agent/context`, `/api/agent/message`, `/api/agent/confirm` | `POST` JSON with the control token: allow-listed page context update, operator message, or explicit proposal confirmation/rejection | `DashboardAgent` in `src/sofa/dashboard_agent.py`; confirmed proposals delegate through `ControlSurface` | shipped M3 |
+| `/api/agent/context`, `/api/agent/message`, `/api/agent/confirm`, `/api/agent/reset` | `POST` JSON with the control token: allow-listed page context update, operator message, explicit proposal confirmation/rejection, or fresh-session reset that clears the conversation | `DashboardAgent` in `src/sofa/dashboard_agent.py`; confirmed proposals delegate through `ControlSurface` | shipped M3 |
 
 **Freshness rule (implemented for M1):** each page and API request rebuilds the snapshot from the
 store, controller and ledger instead of serving one captured launch-time mapping. `serve` and
@@ -331,7 +336,8 @@ and redirect `303` to the local previous page on success. A foreign or cross-sit
 | `decide` | `decide` in `src/sofa/decisions.py` — the operator `decide` entry point; the answer is the operator's own text |
 | `guidance` | `record_operator_guidance` in `src/sofa/decisions.py` — records steering guidance on the work item for delivery at the next step boundary |
 | `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
-| `set-budget` | `set_budget` in `src/diwan/__init__.py` — sets the project pool soft/hard budget from a positive USD amount, records a budget event, and clears a stale ledger `budget-exhausted` pause when the new hard limit covers settled spend; provider, unreconciled-request and operator pauses stay intact |
+| `set-budget` | `set_budget` in `src/diwan/__init__.py` - sets the project pool soft/hard budget from a positive USD amount, records a budget event, and clears a stale ledger `budget-exhausted` pause when the new hard limit covers settled spend; provider, unreconciled-request and operator pauses stay intact |
+| `set-gateway-optimizer` | `set_optimizer` in `src/sofa/gateway_optimizer.py` - persists `gateway_optimizer` (`speed` or `cost`) in the project's `.sofa/project.json` |
 
 The System Status controls expose only the lifecycle choices an operator needs: the Controller
 controls card lays two matching Start/Stop and Update sub-cards horizontally side by side with
@@ -425,7 +431,7 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
 - **Experiments (shipped read path):** checkpoint summaries over `experiment_report.summarize`
   showing measures, accepted merges, spend, unfinished/parked counts, quality cohorts and
   sample-size/run detail, with damaged checkpoints reported as error cards.
-- **Settings (shipped read-only):** paths/project table including the normalized git remote URL;
+- **Settings (shipped; ledger budget and gateway optimizer editable):** paths/project table including the normalized git remote URL; a `gateway optimizer` dropdown in Paths and project with `speed` (default) and `cost`, submitting `/api/control` `set-gateway-optimizer` to persist the project setting used for OpenRouter request routing;
   a dedicated Provider and pool budgets card with provider/pool, budget, current spend, remaining
   budget, remaining time and state columns for each registered provider and the Sofa ledger pool:
   the local `strata` provider is shown with an unlimited/unmetered budget, unlimited remaining
@@ -452,8 +458,11 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   green connection dot, renders bubbles without user names or dates, and puts proposed control
   actions in confirmation cards; only an explicit confirmation delegates a write through
   `ControlSurface`. Proposal actions are allow-listed and rejected proposals make no call. The
-  assistant can read the project's source, configuration and documentation through the read-only
-  OpenCode tools (`read`/`glob`/`grep`/`list`), while edits and shell commands remain denied.
+  assistant has full workspace access through the OpenCode tools (`read`/`write`/`edit`/`bash`/
+  `glob`/`grep`/`list` and the rest), so it can inspect the repository and carry out coding,
+  testing and git work directly, while dashboard control actions still use confirmation cards.
+  OpenCode automatic compaction bounds a long-running session using OpenCode's own mechanism;
+  the New session button resets the conversation and starts a fresh OpenCode session id.
   OpenCode error events surface their actual message. It is named Assistant rather than Copilot to
   avoid trademark confusion.
 

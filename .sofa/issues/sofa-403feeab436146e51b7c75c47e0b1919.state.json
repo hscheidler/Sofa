@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-403feeab436146e51b7c75c47e0b1919",
-  "rev": 7,
+  "rev": 23,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-403feeab436146e51b7c75c47e0b1919",
+    "sofa:step-pending",
+    "sofa:deferred:operations-planning.classify:1",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:17Z",
+  "updated": "2026-12-23T00:04:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,25 +23,26 @@
       "base": "a99ac90309ef4badfa50510ed6a09c9f5cd126bc",
       "work_class": "operations",
       "assessment": {
-        "basis": "reproduction.diagnostic_gaps[1] (no single loopback-contract pin); operator answer sofa-qpvln67pogwp4pwv; dedupe decision 'unique'; seen tests/sofa/test_dashboard.py test_http_routes and tests/sofa/test_dashboard.py:203-207 in branch failure text; design literal tests/sofa/test_dashboard_design_guard.py:18. Not run: make_server absent from /source a99ac90.",
+        "basis": "- Operator answer sofa-qwrkdsnqngb7tepq binding: test-only; do not implement serving. Scope settled; no open question remains.\n- Scope: tests/sofa/test_dashboard.py only. Asserts inspect.signature(make_server/serve) excludes 'host' and server_address[0] == '127.0.0.1'. One file, new cases, no API change -> cost_band s, change_risk low.\n- Runner reproduction gap 2: no single test pins full loopback contract; only scattered literal pins. Contract source: docs/design/dashboard-design.md 'Serving' (binds 127.0.0.1, no host flag, no 0.0.0.0) confirmed by grep.\n- Check discrepancy: HEAD a99ac903 src/sofa/dashboard.py has no make_server/serve and tests/sofa/test_dashboard.py has no test_http_routes/server_address; operator states serving code is present. Operator answer binding; implementation targets the merged post-PR-#76 tree. Record, do not re-ask.\n- Rejected clarification-needed: scope question answered; re-raising it is forbidden. Rejected cost_band m: change adds cases to one file, no test rewrite, no cross-component scope after operator cut.\n- Priority low: failure is a missing guard, not an observed break; narrow diagnostic; cheap to do. Operations class default normal not applied: gap is narrow and rare, matching 'low' guidance.\n- Rejected not-worth-it: guard protects a security-relevant documented invariant at negligible cost over threshold overhead; benefit not clearly below floor.\n- source_trust reported-only: reporter's claimed existing test_http_routes pin and operator's present-serving claim both unconfirmed at a99ac903 checkout.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "git revert test-only commit; no runtime or data effect; prior scattered pins unchanged.",
+        "rollback": "- Test-only change in tests/sofa/test_dashboard.py. git revert restores prior state. - No runtime, data or caller effect. - Prior scattered pins untouched; design guard tests/sofa/test_dashboard_design_guard.py '127.0.0.1' needle not edited.",
         "scope_changes_cost": false,
         "severity": "minor",
-        "source_trust": "confirmed-in-code",
-        "value": "A wildcard bind or host option fails one test instead of needing reader cross-checks."
+        "source_trust": "reported-only",
+        "value": "One test pins loopback contract: bind ('127.0.0.1', 0) plus absent host/addr option. Wildcard bind or added host kwarg fails one named sensor instead of needing reader cross-checks of scattered literal pins.",
+        "measurement": "null"
       },
       "pool": "chufu",
-      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_dashboard.py",
@@ -61,6 +64,27 @@
           "expected": "Full suite green; no stale-claim failure.",
           "id": "B3",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard.py",
+          "check": "Run the new AST checker on synthetic source 'from http import server as http_server' and assert it reports a violation; run the old regex on the same text and assert it reports none.",
+          "expected": "Checker flags the aliased http.server import; old regex misses it, proving the gap and the fix.",
+          "id": "b1bea7ed-A1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard.py",
+          "check": "Grep tests/ for 'test_dashboard_module_has_no_network_code' and run the dashboard test module.",
+          "expected": "No test claims 'no network code'; suite green at head.",
+          "id": "b1bea7ed-A2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_dashboard_design_guard.py",
+          "check": "Run tests.sofa.test_dashboard and tests.sofa.test_dashboard_design_guard together.",
+          "expected": "Both green; '127.0.0.1' design needle retained; one consistent loopback story.",
+          "id": "b1bea7ed-A3",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -69,17 +93,147 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "dedupe",
+      "touchpoints": [
+        "tests/sofa/test_dashboard.py",
+        "src/sofa/dashboard.py"
+      ],
+      "next_step": "define-done",
       "released_by": "28121da7ea4f4024a1c0c3d19c499fac",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "a99ac90309ef4badfa50510ed6a09c9f5cd126bc",
         "entry_sha256": "e56a526664aa37c327537935db3630226a2b1b1833d41b1230a3abe73d37e164"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Pool search 3 queries over 8+8+2 hits (window 30d). Rejected sofa-7a9bd398d15b8b2358edd7e1b1bea7ed: root is alias-blind _NETWORK regex (tests/sofa/test_dashboard.py:19) plus stale 'module has no network code' case (:203-207); work is AST network scan, retire/rewrite that case. Its 'Keep loopback-only contract: bind (127.0.0.1, 0), no host option' is a constraint, not its fix; it edits the network sensor, this item adds inspect.signature + server_address case. Same file, different required fix -> related, not duplicate. Rejected sofa-959ffe4f34d6a0404f693cefddc0de9c (prose guard-edit sensor, docs/design/dashboard-design.md Contract-tests), sofa-e7908585e7239ef1ab51cbc942399e17 (worktree counts), sofa-ba78087b038ff9d18f42d60736aa36de (artifact pointer) on different components. No other hit names make_server/serve host option. Contract source: docs/design/dashboard-design.md 'Serving' states binds 127.0.0.1, no host flag, no 0.0.0.0. Caveat: make_server/serve absent from src/sofa/dashboard.py at a99ac90 (grep), matching item note 'make_server absent from /source'.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-1343b18a05285d15229b9c05f083d232",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "sofa-7a9bd398d15b8b2358edd7e1b1bea7ed",
+          "sofa-81cf9100cd55488a00b828226d4f4886",
+          "sofa-894c05f1bd26df0a872c59446b1fafdb",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-9dcf500104da06fd47bd7e3b3942d55f",
+          "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-f966d386ad3c4d17e894dff8f2377e90"
+        ]
+      },
+      "step_runs": [
+        "e73f9fdc18f24cd482bcc748ac5a28a5",
+        "1a17e94518d043bb8c7aa988f2806962",
+        "d2ac6450bf7f4dabb32f4001d174309a",
+        "ec40dd0545d1462ea3eedca9b9408b7e"
+      ],
+      "last_step_run": "37bfb05c87fa45a386ef958aa8df738f",
+      "grouped_tasks": [
+        {
+          "id": "sofa-7a9bd398d15b8b2358edd7e1b1bea7ed",
+          "title": "Replace alias-blind no-network grep with an AST network check",
+          "description": "tests/sofa/test_dashboard.py:19 `_NETWORK` greps literal tokens only.\nMisses aliases: `from http import server as http_server` (reproduction gap 1).\nSensor at tests/sofa/test_dashboard.py:203-207 passes against a module that serves HTTP by design.\nRetarget: AST scan for socket/http/urllib imports and bind/urlopen/requests use.\nKeep loopback-only contract: bind ('127.0.0.1', 0), no host option.\nReconcile with tests/sofa/test_dashboard_design_guard.py:18 literal '127.0.0.1' pin.\nRetire or rewrite the stale 'module has no network code' case.\nDo not edit protected design guards.",
+          "parent": "sofa-wvejdyd2uev5jfye",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_dashboard.py",
+              "check": "Run the new AST checker on synthetic source 'from http import server as http_server' and assert it reports a violation; run the old regex on the same text and assert it reports none.",
+              "expected": "Checker flags the aliased http.server import; old regex misses it, proving the gap and the fix.",
+              "id": "A1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_dashboard.py",
+              "check": "Grep tests/ for 'test_dashboard_module_has_no_network_code' and run the dashboard test module.",
+              "expected": "No test claims 'no network code'; suite green at head.",
+              "id": "A2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_dashboard_design_guard.py",
+              "check": "Run tests.sofa.test_dashboard and tests.sofa.test_dashboard_design_guard together.",
+              "expected": "Both green; '127.0.0.1' design needle retained; one consistent loopback story.",
+              "id": "A3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "reproduction.diagnostic_gaps[0] (alias blind, never validated against behavior); operator answer sofa-qpvln67pogwp4pwv (retarget sensor to dashboard contract); dedupe decision 'unique'; seen tests/sofa/test_dashboard.py:19 and :203-207; design pin tests/sofa/test_dashboard_design_guard.py:18; post-PR-#76 source not obtainable in /source, so grep re-run unverified.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "git revert test-only commit; no runtime, data or caller effect; previous sensor text restored exactly.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next alias-introduced network use fails a sensor instead of passing silently."
+          },
+          "base": "a99ac90309ef4badfa50510ed6a09c9f5cd126bc"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: loopback-contract sensors in tests/sofa/test_dashboard.py. Current task adds inspect.signature host-option absence + server_address pin. sofa-7a9bd398 retargets _NETWORK alias-blind grep (test_dashboard.py:19) and retires BacklogTests.test_dashboard_module_has_no_network_code (:203-207). 7a9bd's description names same constraint: \"bind ('127.0.0.1', 0), no host option\"; same file, same contract fix. Excluded sofa-81cf9100 (usage metavar, src/sofa/project.py, different symbol), sofa-32c830a32c (src/sofa/delivery.py), sofa-d3ad2fa3b9b035ed207f7f028689f190 (src/sofa/decisions.py). Caveat: grep shows make_server/serve only in src/sofa/controller.py (serve_clients, serve); src/sofa/dashboard.py has neither, so B1/B2 pin target is absent at a99ac90.",
+        "members": [
+          "sofa-7a9bd398d15b8b2358edd7e1b1bea7ed"
+        ],
+        "run": "75b851d517024b0b9a533071193e4e5a"
+      },
+      "research_carry": "- `cd /source && ls tests/sofa/ | head -30 && echo --- && grep -n \"test_http_routes\\|server_address\\|127.0.0.1\\|make_server\\|def serve\" tests/sofa/test_dashboard.py | head -20 && echo --- && grep -n \"make_server\\|def serve\\|host\" src/sofa/dashboard.py | head -20 && echo --- && grep -n \"127.0.0.1\\|host\" docs/design/dashboard-design.md | head -10 && echo --- && sed -n '10,25p' tests/sofa/test_dashboard_design_guard.py` -> __init__.py controller_conformance.py delivery_conformance.py experiment_conformance.py m12_sandbox.py m13_sandbox.py m14_real_probe.py m14_sandbox.py m15_sandbox.py m16_sandbox.py opencode_conformance.py planning_conformance.py project_conformance.py project_planner_conformance.py recovery_conformance.py step_conformance.py store_conformance.py test_candidate_checks.py test_checks.py test_chufu_i\n- `cd /source && wc -l tests/sofa/test_dashboard.py src/sofa/dashboard.py && grep -c \"def test\" tests/sofa/test_dashboard.py; grep -n \"class\\|127.0.0.1\\|http\" tests/sofa/test_dashboard.py | head; echo ---; grep -n \"class \\|http\\|bind\" src/sofa/dashboard.py | head` -> 623 tests/sofa/test_dashboard.py 329 src/sofa/dashboard.py 952 total 25 19:_NETWORK = re.compile(r\"socket|http\\.server|bind\\(|urlopen|requests\\.\") 27:class DashboardTests(unittest.TestCase): 46: # error and error_class; the ledger is opened mode=ro; no table changes. 52: \" timestamp TEXT, error TEXT, error_class TEXT)\") 77: \"timestamp\", \"error\", \"error_class\"}) 80: self.assertEqual(rows[1][\"error_\n- `cd /source && grep -rn \"server_address\\|make_server\" tests/ src/ | head; echo ---; grep -n \"loopback\\|host\" docs/design/dashboard-design.md | head -5` -> --- 48:The server binds `127.0.0.1` and nothing else. There is no host flag, no 49:`0.0.0.0` fallback and no TLS: the listener is loopback-only by construction, 81:- serving: the loopback-only binding stated under \"Serving\" 87:(loopback-only makes one unnecessary for the stated threat model). Anything 106: two JSON routes, the loopback binding, and two of the threat limits.",
+      "disposition": "assessed",
+      "decision": {
+        "id": "sofa-qwrkdsnqngb7tepq",
+        "run": "f3ffd1d9ef384c788f2b84420bfb7633",
+        "owner": "vscode",
+        "question": "Pin targets sofa.dashboard.make_server/serve and tests/sofa/test_dashboard.py test_http_routes are absent at base a99ac903. Should this item stay test-only (blocked until serving code lands, e.g. post PR #76), or expand to implement the loopback server? Scope choice changes cost_band (s vs m/l) and change_risk (low vs medium). Related to sofa-7a9bd398d15b8b2358edd7e1b1bea7ed (same file, grouped); discovered-from sofa-wvejdyd2uev5jfye. Priority low under both readings: no live bind at base to protect, narrow guard, cheap change. Withheld cost_band and change_risk as scope-dependent.",
+        "deadline": "2026-12-28T07:52:14+00:00",
+        "state": "approved",
+        "queue": "operations",
+        "resume": "classify",
+        "actor": "vscode",
+        "answer": "Keep this test-only. The loopback serving code is already present in src/sofa/dashboard.py (make_server/serve); add the contract test pinning make_server/serve have no host/addr option and the bound server_address is 127.0.0.1. Do not expand to implement serving.",
+        "at": "2026-12-22T06:35:45.199177+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-qwrkdsnqngb7tepq",
+          "run": "f3ffd1d9ef384c788f2b84420bfb7633",
+          "owner": "vscode",
+          "question": "Pin targets sofa.dashboard.make_server/serve and tests/sofa/test_dashboard.py test_http_routes are absent at base a99ac903. Should this item stay test-only (blocked until serving code lands, e.g. post PR #76), or expand to implement the loopback server? Scope choice changes cost_band (s vs m/l) and change_risk (low vs medium). Related to sofa-7a9bd398d15b8b2358edd7e1b1bea7ed (same file, grouped); discovered-from sofa-wvejdyd2uev5jfye. Priority low under both readings: no live bind at base to protect, narrow guard, cheap change. Withheld cost_band and change_risk as scope-dependent.",
+          "deadline": "2026-12-28T07:52:14+00:00",
+          "state": "approved",
+          "queue": "operations",
+          "resume": "classify",
+          "actor": "vscode",
+          "answer": "Keep this test-only. The loopback serving code is already present in src/sofa/dashboard.py (make_server/serve); add the contract test pinning make_server/serve have no host/addr option and the bound server_address is 127.0.0.1. Do not expand to implement serving.",
+          "at": "2026-12-22T06:35:45.199177+00:00"
+        }
+      ],
+      "operator_answer": "Keep this test-only. The loopback serving code is already present in src/sofa/dashboard.py (make_server/serve); add the contract test pinning make_server/serve have no host/addr option and the bound server_address is 127.0.0.1. Do not expand to implement serving."
     }
   },
   "acceptance_criteria": "Assert 'host' absent from inspect.signature(dashboard.make_server).parameters and dashboard.serve parameters; then patch make_server with a host kwarg and run the case. -> Head passes; added host option fails with the explicit contract message.\nStart make_server(snapshot) and assert server.server_address[0] == '127.0.0.1'; mock bind to '0.0.0.0' and rerun. -> Head binds loopback; wildcard mock fails the case.\nRun PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. -> Full suite green; no stale-claim failure.",
-  "master_sha256": "a8f7122f496e1220674a8679ff3525e31a40c2d90f49678485ead6a24413a8e9"
+  "master_sha256": "2ba97800a7eb7d3fc685de27678f7bea4d3a9f7fc7be25f400e6877812b3e255",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
 }

@@ -1099,6 +1099,15 @@ they are catalog entries, not fallbacks and not a claim that the gateway is runn
 `internal-intake.separate-defects` uses the additional slots. An unavailable pool member is shown
 under `unavailable_models` and checked again after a minute; it does not take down a healthy peer.
 
+A project's `.sofa/project.json` may set `gateway_optimizer` to `speed` (the default when absent)
+or `cost`. Sofa attaches OpenRouter provider preferences to each gateway request while preserving
+the catalog row's `allow_fallbacks` and `max_price` constraints. `cost` sorts by `price` so the
+cheapest offer is chosen even when slower; `speed` sorts by `latency` for ordinary prompts and by
+`throughput` when the estimated input context reaches 32,768 tokens. The dashboard Settings
+Paths and project dropdown updates the setting through `/api/control`
+`set-gateway-optimizer`. The setting is per request, so the shared machine-level gateway honours
+each project independently; it currently assumes one selected model per pool.
+
 OpenRouter limits `:free` models per UTC day (50 requests, or 1000 once at least 9 credits have
 been purchased) across every key on the account. Set the limit for a pool member beside
 `classifiers`:

@@ -135,6 +135,7 @@ RETROSPECTIVE_STATE_DIR = "retrospectives"
 RETROSPECTIVE_STATE_FILE = "scan-state.json"
 MEMORY_PLACEHOLDERS = frozenset(PLACEHOLDERS | {"unsure"})
 MAX_REVIEW_ISSUES = 10
+REVIEW_MEMORY_LIMIT = 200
 
 
 class SelfImprovementError(ValueError):
@@ -142,7 +143,7 @@ class SelfImprovementError(ValueError):
 
 
 def _store(repo):
-    from .storage import Store
+    from sofa.storage import Store
     return Store(Path(repo))
 
 
@@ -150,7 +151,7 @@ def _log_dirs(repo):
     repo = Path(repo)
     dirs = [repo / ".sofa" / "logs" / "steps"]
     try:
-        from .project_config import state_dir
+        from sofa.project_config import state_dir
         state = state_dir(repo)
         dirs.append(state / "steps")
         last = state / "last-logs.json"
@@ -218,14 +219,46 @@ def _load_state(repo):
 
 
 def _save_state(repo, seen):
-    from .project_config import write_json
+    from sofa.project_config import write_json
     path = _state_path(repo)
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_json(path, {"schema": 1, "seen": sorted(seen)}, mode=0o600)
 
 
+def _memory_group_key(step, field):
+    payload = json.dumps(["2a-memory", KIND, step, field], ensure_ascii=False)
+    return RETROSPECTIVE_MEMORY_PREFIX + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _memory_group_payload(step, field, entries):
+    ordered = [entries[key] for key in sorted(entries)]
+    return json.dumps({"step": step, "field": field, "entries": ordered},
+                      ensure_ascii=False, sort_keys=True)
+
+
+def _entry_from_record(entry, memory_key, *, default_step="unknown", default_field="unknown"):
+    if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+        return None
+    count = entry.get("count")
+    if not isinstance(count, int) or isinstance(count, bool) or count < 1:
+        count = 1
+    return {
+        "id": entry["id"],
+        "memory_key": memory_key,
+        "step": str(entry.get("step") or default_step),
+        "field": str(entry.get("field") or default_field),
+        "text": str(entry.get("text") or ""),
+        "count": count,
+    }
+
+
 def retrospective_learnings(store):
-    """All retrospective learning memories, sorted by descending observed count."""
+    """All retrospective learning memories, sorted by descending observed count.
+
+    Memory notes are grouped by ``(step, field)`` so a long history stays a small set of files,
+    while each distinct friction keeps its own stable id and occurrence count. The legacy
+    single-entry note shape is still parsed.
+    """
     if not hasattr(store, "memory_keys"):
         return []
     keys = store.memory_keys()
@@ -238,25 +271,24 @@ def retrospective_learnings(store):
         if not isinstance(note, dict):
             continue
         try:
-            entry = json.loads(note.get("text") or "")
+            data = json.loads(note.get("text") or "")
         except ValueError:
             continue
-        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str):
+        if not isinstance(data, dict):
             continue
-        step = str(entry.get("step") or "unknown")
-        field = str(entry.get("field") or "unknown")
-        text = str(entry.get("text") or "")
-        count = entry.get("count")
-        if not isinstance(count, int) or isinstance(count, bool) or count < 1:
-            count = 1
-        entries.append({
-            "id": entry["id"],
-            "memory_key": name,
-            "step": step,
-            "field": field,
-            "text": text,
-            "count": count,
-        })
+        grouped = data.get("entries")
+        if isinstance(grouped, list):
+            default_step = str(data.get("step") or "unknown")
+            default_field = str(data.get("field") or "unknown")
+            for item in grouped:
+                entry = _entry_from_record(item, name, default_step=default_step,
+                                           default_field=default_field)
+                if entry is not None:
+                    entries.append(entry)
+        else:
+            entry = _entry_from_record(data, name)
+            if entry is not None:
+                entries.append(entry)
     return sorted(entries, key=lambda item: (-item["count"], item["step"], item["field"],
                                              item["text"], item["id"]))
 
@@ -266,7 +298,9 @@ def scan_retrospectives(repo, *, now=None):
 
     A processed record is remembered by its content/file/line digest in a project state
     file, so step logs can be deleted when convenient without losing the accumulated
-    memories and without recounting old retrospectives on every hourly scan.
+    memories and without recounting old retrospectives on every hourly scan. Learnings are
+    stored in one memory note per (step, field) holding the distinct friction ids/counts, so
+    history does not create one memory file per unique sentence.
     """
     repo = Path(repo)
     if not repo.is_dir():
@@ -276,7 +310,17 @@ def scan_retrospectives(repo, *, now=None):
     records = _retro_records(repo)
     fresh = [(ident, path, record) for ident, path, record in records if ident not in seen]
     store = _store(repo)
-    existing = {entry["id"]: entry for entry in retrospective_learnings(store)}
+    existing_entries = retrospective_learnings(store)
+    existing = {entry["id"]: entry for entry in existing_entries}
+    groups: dict[str, dict] = {}
+    for entry in existing_entries:
+        group_key = entry["memory_key"]
+        group = groups.setdefault(group_key, {
+            "step": entry["step"], "field": entry["field"], "entries": {},
+        })
+        group["entries"][entry["id"]] = {
+            "id": entry["id"], "text": entry["text"], "count": entry["count"],
+        }
     counts: dict[str, int] = {}
     detail: dict[str, tuple[str, str, str]] = {}
     for _ident, _path, retro in fresh:
@@ -290,18 +334,25 @@ def scan_retrospectives(repo, *, now=None):
             detail.setdefault(key, (step, field, text))
     updated = 0
     created = 0
+    touched: set[str] = set()
     for key in sorted(counts):
         step, field, text = detail[key]
-        old = existing.get(key)
+        group_key = _memory_group_key(step, field)
+        group = groups.setdefault(group_key, {"step": step, "field": field, "entries": {}})
+        old = group["entries"].get(key) or existing.get(key)
         total = (int(old.get("count") or 0) if old else 0) + counts[key]
-        payload = {"id": key, "step": step, "field": field, "text": text, "count": total}
-        store.memory_put(RETROSPECTIVE_MEMORY_PREFIX + key,
-                         json.dumps(payload, ensure_ascii=False, sort_keys=True),
-                         source=["retrospective-scan"], links=())
+        group["entries"][key] = {"id": key, "text": text, "count": total}
+        groups[group_key] = group
+        touched.add(group_key)
         if old:
             updated += 1
         else:
             created += 1
+    for group_key in sorted(touched):
+        group = groups[group_key]
+        store.memory_put(group_key, _memory_group_payload(group["step"], group["field"],
+                                                          group["entries"]),
+                         source=["retrospective-scan"], links=("process",))
     if fresh:
         seen.update(ident for ident, _path, _record in fresh)
         _save_state(repo, seen)
@@ -311,29 +362,49 @@ def scan_retrospectives(repo, *, now=None):
         "learnings": len(counts),
         "created": created,
         "updated": updated,
-        "memories": len(existing) + created,
+        "memories": len(existing_entries) + created,
     }
 
 
 def remove_retrospective_learnings(store, identities):
-    """Remove retrospective learning memories by finding id or memory key."""
+    """Remove retrospective learning entries by finding id or memory note key."""
     wanted = {str(item) for item in identities if isinstance(item, str) and item}
     if not wanted:
         return 0
+    entries = retrospective_learnings(store)
+    touched = {entry["memory_key"] for entry in entries
+               if entry["id"] in wanted or entry["memory_key"] in wanted}
+    if not touched:
+        return 0
+    remaining: dict[str, dict] = {}
+    meta: dict[str, tuple[str, str]] = {}
     removed = 0
-    for entry in retrospective_learnings(store):
-        if entry["id"] in wanted or entry["memory_key"] in wanted:
-            if hasattr(store, "forget_memory"):
-                if store.forget_memory(entry["memory_key"]):
-                    removed += 1
-            else:
-                store.memory_delete(entry["memory_key"])
-                removed += 1
+    for entry in entries:
+        note_key = entry["memory_key"]
+        if note_key not in touched:
+            continue
+        if entry["id"] in wanted or note_key in wanted:
+            removed += 1
+            continue
+        meta.setdefault(note_key, (entry["step"], entry["field"]))
+        remaining.setdefault(note_key, {})[entry["id"]] = {
+            "id": entry["id"], "text": entry["text"], "count": entry["count"],
+        }
+    for note_key in sorted(touched):
+        entries_left = remaining.get(note_key) or {}
+        if entries_left:
+            step, field = meta[note_key]
+            store.memory_put(note_key, _memory_group_payload(step, field, entries_left),
+                             source=["retrospective-scan"], links=("process",))
+        elif hasattr(store, "forget_memory"):
+            store.forget_memory(note_key)
+        else:
+            store.memory_delete(note_key)
     return removed
 
 
 def _skill_text():
-    from .profile import ROOT, resource
+    from sofa.profile import ROOT, resource
     path = resource(ROOT, "Process Skill Drafts/review-retrospectives/SKILL.md")
     return path.read_text(encoding="utf-8-sig")
 
@@ -359,8 +430,8 @@ def _parse_model_json(raw, what="model response"):
 def _default_model_call(repo):
     """Build a completion callable from the project's approved operator binding."""
     from urllib.error import HTTPError
-    from .gateway import local_json
-    from .project_config import bound_models, load_workflow, local_file, project_models, read_json, state_dir
+    from sofa.gateway import local_json
+    from sofa.project_config import bound_models, load_workflow, local_file, project_models, read_json, state_dir
 
     repo = Path(repo)
 
@@ -375,12 +446,18 @@ def _default_model_call(repo):
         base = op.get("base")
         if not isinstance(alias, str) or not alias or not isinstance(base, str) or not base:
             raise SelfImprovementError("operator model binding names no usable model or gateway base")
+        messages = [{"role": "user", "content": prompt}]
         payload = {
             "model": alias,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages,
             "stream": False,
             "max_tokens": int(op.get("output") or 16384),
         }
+        from sofa import gateway_optimizer
+        extra_body = gateway_optimizer.request_extra_body(
+            alias, gateway_optimizer.current(repo), messages)
+        if extra_body is not None:
+            payload["extra_body"] = extra_body
         if op.get("json_mode"):
             payload["response_format"] = {"type": "json_object"}
         url = base.rstrip("/") + "/chat/completions"
@@ -404,7 +481,7 @@ def _default_model_call(repo):
 
 def _repo_revision(repo):
     try:
-        from .quality import revision_of
+        from sofa.quality import revision_of
         return revision_of(Path(repo))
     except Exception:  # noqa: BLE001 - optional revision metadata
         return ""
@@ -457,7 +534,7 @@ def _review_prompt(memories, open_issues):
 
 
 def _find_existing_issue(store, title, description):
-    from .planning import _similar
+    from sofa.planning import _similar
     try:
         rows = store.list(status="open")
     except Exception:  # noqa: BLE001
@@ -493,13 +570,14 @@ def _issue_labels_and_meta(work_class, body, revision, memory_ids, evidence):
 
 def review_retrospectives(repo, *, model_call=None, store=None, now=None):
     """Weekly model review of retrospective memories: file/update issues and remove addressed memories."""
-    from .model_values import canonical_enum, WORK_CLASSES
-    from .planning import add_occurrence
+    from sofa.model_values import canonical_enum, WORK_CLASSES
+    from sofa.planning import add_occurrence
     repo = Path(repo)
     if not repo.is_dir():
         raise SelfImprovementError(f"not a directory: {repo}")
     store = store if store is not None else _store(repo)
-    memories = retrospective_learnings(store)
+    all_memories = retrospective_learnings(store)
+    memories = all_memories[:REVIEW_MEMORY_LIMIT]
     if not memories:
         return {"memories": 0, "issues": [], "removed": 0, "evidence": ""}
     open_issues = _open_issue_digest(store)
@@ -604,9 +682,9 @@ def fire_due_retrospective_items(store, repo, profile, revision, *, processes=No
     Schedules are declared in the profile's ``scheduling.retrospectives`` list (kept
     outside the legacy trigger block so existing schedule guards remain untouched).
     """
-    from .storage import StoreError
-    from .triggers import TRIGGER_KINDS, TriggersState, fire_key, parse_triggers
-    from .improvements import utcnow
+    from sofa.storage import StoreError
+    from sofa.triggers import TRIGGER_KINDS, TriggersState, fire_key, parse_triggers
+    from sofa.improvements import utcnow
 
     repo = Path(repo)
     time_now = float(now if now is not None else utcnow().timestamp())

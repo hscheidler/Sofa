@@ -116,9 +116,12 @@ class LiteLLM:
     db is a read-only DB-API PostgreSQL connection to THIS proxy's spend database.
     deployments maps provider deployment IDs to (proxy alias, validated rate/identity row).
     """
-    def __init__(self, origin, key, db, deployments, timeout):
+    def __init__(self, origin, key, db, deployments, timeout, *, optimizer=None):
         self.origin, self.auth = local_origin(origin), {"Authorization": "Bearer " + key}
         self.db, self.deployments, self.timeout = db, deployments, timeout
+        from . import gateway_optimizer
+        self.optimizer = (gateway_optimizer.normalize(optimizer) if optimizer is not None
+                          else gateway_optimizer.DEFAULT_OPTIMIZER)
         # Provider-reported request cost keyed by request id: concurrent completions on one gateway
         # cannot overwrite each other's figure before settlement reads it.
         self.reported_costs: dict[str, float] = {}
@@ -154,11 +157,16 @@ class LiteLLM:
     def infer(self, request, route, messages, max_output):
         self.health(route)
         alias = next(a for a, r in self.deployments.values() if r == route)
+        payload = {"model": alias, "messages": messages, "stream": False,
+                   "max_tokens": max_output}
+        from . import gateway_optimizer
+        extra_body = gateway_optimizer.request_extra_body(alias, self.optimizer, messages)
+        if extra_body is not None:
+            payload["extra_body"] = extra_body
         try:
             data, headers = local_json(self.origin + "/v1/chat/completions",
                                        {**self.auth, "x-litellm-call-id": request},
-                                       {"model": alias, "messages": messages, "stream": False,
-                                        "max_tokens": max_output}, self.timeout)
+                                       payload, self.timeout)
         except HTTPError as exc:
             with exc:
                 try:

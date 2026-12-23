@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-1f2e060872bb73db5732509954614d5a",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "84a5464866a9a7570ed42422",
+    "expires": 1798002122.00358
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-1f2e060872bb73db5732509954614d5a",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T04:02:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "f94e035c828e489d9815ba8d379fe709",
+      "parent": "sofa-z7z5av7dmzaciwet",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Item is daily quality review, perspective review-state-resources, component gateway, level component, finding_key bridge-state-lifecycle; heatmap score 30.4 (status provisional, coverage 1.0), heatmap revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z). Verified directly in /source src/sofa/gateway.py: `@contextmanager def bridge(...)` defines `state = {\"used\": False, \"charged\": False, \"error\": None}`; `class Handler(BaseHTTPRequestHandler)` with `start_response` setting `self.response_started = True`, `do_POST` setting `self.response_started = False`, checking `if state[\"used\"]: ... self.deliver(self.send_error, 403)`, setting `state[\"used\"] = True`, `except Exception as exc: state[\"error\"] = exc`, heartbeat closure `def heartbeat(): while not quiet.wait(HEARTBEAT_SECONDS): ...`, `class Server(HTTPServer)`, and finally `server.shutdown(); thread.join(); if state[\"error\"] is not None: raise state[\"error\"]`. `_completion(... state ...)` sets `state[\"charged\"] = True` after `ledger.settle`. Earlier attempt verified callers src/sofa/runner.py and src/sofa/delivery.py, tests in tests/sofa/test_runner.py (e.g. test_stream_headers_do_not_wait_for_the_provider, test_local_bridge_preserves_harness_length_and_meters_actual_reply, test_transcript_keeps_tool_call_even_when_bridge_refuses_it) and tests/sofa/test_research_issue_detail.py (ReadIssueBridgePassThroughTests); no tests/sofa/test_gateway_bridge_state.py exists. Severity: highest evidenced indirect criterion is minor (recurring extra work confined to one component with a known workaround); major/critical require repeated defects or blocked changes, which are not evidenced. Likelihood regular: multiple open items target same structure; component changed 36 times in ~7 weeks. Priority: normal, refactoring class default; real maintenance benefit, active component, no blocked workflow or defect; cost m and medium fix risk argue against high. Threshold named item: quality review heatmap score 30.4 with coverage 1.0 (exact naming threshold not disclosed); runner value_threshold median_cost_usd 0.041642 (basis ledger-median-completed-item, median_requests 20.0, median_runs 10.0, sample_items 1050, window_seconds 2592000); expected benefit clearly exceeds that overhead, so not not-worth-it. Missing check: test execution failed before test bodies due to sandbox SQLite `sqlite3.OperationalError: disk I/O error` at `PRAGMA synchronous=NORMAL`; existing tests could not be confirmed green here. Rejected alternative: severity major/priority high rejected because no defect or blocked change is evidenced; severity trivial rejected because structure carries real state-machine risk.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "value_threshold: median_cost_usd 0.041642, median_requests 20.0, median_runs 10.0, sample_items 1050, basis ledger-median-completed-item, window_seconds 2592000; measured value: quality review heatmap component score 30.4 (status provisional, coverage 1.0) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Single-file internal refactor in src/sofa/gateway.py plus new test file tests/sofa/test_gateway_bridge_state.py. Rollback action: git revert the change; no schema, on-disk format, ledger writes or wire format change. Affected consumers: src/sofa/runner.py and src/sofa/delivery.py, which unpack `(url, turn)` from bridge and read turn[\"charged\"]; if the returned turn changes from dict to BridgeTurn object, both callers and tests accessing turn[\"charged\"] must remain compatible in the same change. No persistent data affected; no migration or restore needed. Recovery evidence: existing bridge tests in tests/sofa/test_runner.py and tests/sofa/test_research_issue_detail.py pin behavior, but could not be executed in this sandbox due to SQLite disk I/O error. Residual effect: running processes need restart to pick up a revert; no data effects.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect maintenance value: explicit BridgeTurn ownership of single-use, charging and error state, with one try/finally lifecycle path for heartbeat/server cleanup. Per factor: local reasoning (high): bridge in src/sofa/gateway.py spans one ~124-line contextmanager holding `state = {\"used\": False, \"charged\": False, \"error\": None}` (written by bridge, Handler.do_POST and _completion at `state[\"charged\"] = True`), nested Handler, heartbeat thread closure, Server subclass and server lifecycle; `self.response_started` is set in start_response/do_POST and read in the except block without class declaration. Later work cheaper (high): git log shows 36 commits touching src/sofa/gateway.py since 2026-11-01 (last 2026-12-17 21:07:33); search_issues found 8 open gateway refactoring items, 3 naming this same state/Handler area (sofa-iockeiwhhaw2vn4n, sofa-qdgk5exry2smkibx, sofa-jic4zlwglirz53im) plus sofa-5h3rycazlflewkrh. Development carried (high): exactly 2 production callers, src/sofa/runner.py and src/sofa/delivery.py, both unpack `(url, turn)` from bridge and read turn[\"charged\"]; every OpenCode model turn passes through bridge. Confusion cost (high): one dict carries single-use, charging and error; no writer invariant; bridge finally re-raises whatever `state[\"error\"]` holds (`if state[\"error\"] is not None: raise state[\"error\"]`). Spread (moderate): smell localized to bridge; sibling findings exist in gateway_admin (sofa-nocwe7xr65ottj3l). Fix risk (medium): single-file behavior-preserving refactor, existing bridge tests exist, but dedicated state tests do not and existing tests could not be run in sandbox."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add tests/sofa/test_gateway_bridge_state.py covering second-request refusal, single error propagation, and heartbeat thread join after success/failure; run python -m unittest tests.sofa.test_gateway_bridge_state.",
+          "expected": "A BridgeTurn object with explicit states (open/used/charged/failed) and methods; heartbeat/server cleanup guaranteed in one contextmanager path. (observed: Mutable state has three writers and no invariant; lifecycle and cleanup are implicit in closures.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-z7z5av7dmzaciwet",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/gateway.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "f94e035c828e489d9815ba8d379fe709",
+      "approval_required": false,
+      "impl": {
+        "base": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+        "branch": "sofa/task-sofa-1f2e060872bb73db5732509954614d5a",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-1f2e060872bb73db5732509954614d5a",
+        "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a"
+      }
+    }
+  },
+  "acceptance_criteria": "Add tests/sofa/test_gateway_bridge_state.py covering second-request refusal, single error propagation, and heartbeat thread join after success/failure; run python -m unittest tests.sofa.test_gateway_bridge_state. -> A BridgeTurn object with explicit states (open/used/charged/failed) and methods; heartbeat/server cleanup guaranteed in one contextmanager path. (observed: Mutable state has three writers and no invariant; lifecycle and cleanup are implicit in closures.)",
+  "master_sha256": "054af0e93c62cd0c3b5bf57595566da5fac894e2108b2596f9295668b730ba5c"
+}

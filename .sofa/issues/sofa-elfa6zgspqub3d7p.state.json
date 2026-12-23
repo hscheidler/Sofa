@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-elfa6zgspqub3d7p",
-  "rev": 1,
-  "status": "open",
+  "rev": 10,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-21T06:32:43Z",
-  "closed": null,
+  "updated": "2026-12-21T09:10:57Z",
+  "closed": {
+    "at": "2026-12-21T07:42:02Z",
+    "reason": "Duplicate of sofa-p3pfcexwfr32si7w: Queries: search_issues(\"freeze_delivery unknown step defaults implement Refused dispatch\") -> 8 matches, pool window 2592000s; search_issues(\"step-to-process mapping registry unknown step refused delivery.py\") -> 8 matches. Inspect: src/sofa/delivery.py freeze_delivery (lines ~126-129), DELIVERY_CONTRACTS (line 25+), Delivery._advance (line 787+, branches 809/859/865/925/1005/1069), tests/sofa/test_improvements.py:262. Same root problem, same component, one fix resolves both: src/sofa/delivery.py:freeze_delivery ternary `process=(\"validate-and-merge\" if step in (...) else \"internal-defect\" if step == \"reproduce\" else \"implement\")` plus _advance string branches plus DELIVERY_CONTRACTS restating the vocabulary; original Expected is \"One declared step table that owns each step's contract, mechanism and behaviour, with a single validated entry point so an unknown step is refused by name everywhere\" and its Location already names the same three symbols at src/sofa/delivery.py. Only distinct content this item adds: the concrete sensor (freeze_delivery(\"not-a-step\") should raise Refused, currently yields implement) and the fact that DELIVERY_CONTRACTS keys referee/verify-done/verify-quality/adversarial-review all currently freeze as process=implement (verified in source). Rejected candidates: sofa-oj75btufkanii5zp and sofa-cpzmcmozfre2wsbj describe the same consolidation and are equally duplicates of the same family (link related, not chosen original); sofa-pkrwpljkvhy2r5u3 is consumer-accessor API, different expected; sofa-rwm34zwuek236dfm and sofa-hwd4pfkibapwh32r are _advance size/split, different fix; sofa-z2srvacy4ffd4lol central registry is component runner, different files; sofa-ecoucr4vma7avl7l is runner.bundle_for_step settings/KeyError refusal, different module."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,8 +61,44 @@
         "command": "Call freeze_delivery with an unknown step like \"not-a-step\" and assert Refused; currently it returns \"implement\". Run after adding the map.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "freeze_delivery maps a step to a process with nested conditionals and falls back to \"implement\" for any step not in the two explicit sets. _advance separately branches on step names, and DELIVERY_CONTRACTS is another copy of the vocabulary. A new or misspelled step is silently mis-routed instead of refused."
-      }
+      },
+      "disposition": "evidence-needed",
+      "evidence": "- Class: shape-only change. Reporter's stated fix (src/sofa/delivery.py, freeze_delivery + Delivery._advance + DELIVERY_CONTRACTS) is a mapping/dispatch-table consolidation with no requested behavior change.\n- Verified freeze_delivery: `for step in DELIVERY_CONTRACTS:` then `process=(\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\")` (src/sofa/delivery.py, freeze_delivery). Fallback default is a code fact, not just a claim.\n- Verified DELIVERY_CONTRACTS keys: related-tasks, risk-audit, reproduce, protect-tests, implement, referee, merge-conflict, verify-done, verify-quality, adversarial-review (src/sofa/delivery.py). So \"referee\"/\"verify-done\"/\"verify-quality\"/\"adversarial-review\" bundles are all frozen as process=\"implement\".\n- Reporter says _advance branches with `if step == \"related-tasks\"` / `elif step == \"protect-tests\"` / `elif step == \"implement\"`: confirmed those branches exist in Delivery._advance (src/sofa/delivery.py); it also branches on review-prepare and merge, which the item does not mention.\n- Test check exists and is passing-shaped, not run here: tests/sofa/test_improvements.py::test_freeze_delivery_binds_risk_audit_to_the_validation_process asserts processes[\"risk-audit\"]==\"validate-and-merge\", [\"adversarial-review\"]==\"validate-and-merge\", [\"implement\"]==\"implement\", [\"reproduce\"]==\"internal-defect\", and set(bundles)==set(DELIVERY_CONTRACTS). It pins today's mapping but says nothing about an unknown step.\n- No test anywhere asserts refusal on an unmapped step (grep for \"not-a-step\" hits only tests/sofa/test_spec_workflow.py, about approval_gates, not delivery).\n- Memory note `component-delivery` names the step sequence only; no note declares which process each delivery step belongs to.\n- Decisive missing check: does raising Refused on an unmapped step preserve observable behavior? The default currently swallows non-work steps, and whether each key should bind to implement or another process is a mapping decision, not a code fact. Run tests/sofa/test_improvements.py plus a freeze_delivery(\"not-a-step\") case to settle it before rating.",
+      "step_runs": [
+        "820fa457b13f4d80a4da882697f2f81b",
+        "53f4c876329542c3b4301bf865cb6091"
+      ],
+      "last_step_run": "fb80ffb041194b10aa410cf85238821c",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Queries: search_issues(\"freeze_delivery unknown step defaults implement Refused dispatch\") -> 8 matches, pool window 2592000s; search_issues(\"step-to-process mapping registry unknown step refused delivery.py\") -> 8 matches. Inspect: src/sofa/delivery.py freeze_delivery (lines ~126-129), DELIVERY_CONTRACTS (line 25+), Delivery._advance (line 787+, branches 809/859/865/925/1005/1069), tests/sofa/test_improvements.py:262. Same root problem, same component, one fix resolves both: src/sofa/delivery.py:freeze_delivery ternary `process=(\"validate-and-merge\" if step in (...) else \"internal-defect\" if step == \"reproduce\" else \"implement\")` plus _advance string branches plus DELIVERY_CONTRACTS restating the vocabulary; original Expected is \"One declared step table that owns each step's contract, mechanism and behaviour, with a single validated entry point so an unknown step is refused by name everywhere\" and its Location already names the same three symbols at src/sofa/delivery.py. Only distinct content this item adds: the concrete sensor (freeze_delivery(\"not-a-step\") should raise Refused, currently yields implement) and the fact that DELIVERY_CONTRACTS keys referee/verify-done/verify-quality/adversarial-review all currently freeze as process=implement (verified in source). Rejected candidates: sofa-oj75btufkanii5zp and sofa-cpzmcmozfre2wsbj describe the same consolidation and are equally duplicates of the same family (link related, not chosen original); sofa-pkrwpljkvhy2r5u3 is consumer-accessor API, different expected; sofa-rwm34zwuek236dfm and sofa-hwd4pfkibapwh32r are _advance size/split, different fix; sofa-z2srvacy4ffd4lol central registry is component runner, different files; sofa-ecoucr4vma7avl7l is runner.bundle_for_step settings/KeyError refusal, different module.",
+        "compared": [
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-5o6ddcfgquns6fn5",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-cpzmcmozfre2wsbj",
+          "sofa-ecoucr4vma7avl7l",
+          "sofa-fprj3wd5b2grnt4b",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-lhh4dlwjftggnpmp",
+          "sofa-oj75btufkanii5zp",
+          "sofa-p3pfcexwfr32si7w",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-rwm34zwuek236dfm",
+          "sofa-rx4pykxm3rbxxcwo",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-x3m5rklnnsix2ohe",
+          "sofa-z2srvacy4ffd4lol"
+        ]
+      },
+      "duplicate_of": "sofa-cpzmcmozfre2wsbj"
     }
   },
-  "master_sha256": "c9290331c842747842bc987cd60f053c93edf61dfbbfeaaf7ec90133ec0a7a4f"
+  "master_sha256": "103a6f57065c6381d5a84a8cd2c0da0c631ce722b80a926ebba054fd711aaaee"
 }

@@ -4,6 +4,8 @@ import contextlib
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -80,8 +82,31 @@ class RetrospectiveScanMemoryTests(unittest.TestCase):
                 code = self_improvement.main(["--scan"])
             self.assertEqual(code, 0)
             self.assertIn("retrospective scan:", output.getvalue())
-            self.assertEqual(_memory_entries(repo)[next(iter(_memory_entries(repo)))]["text"],
-                             "repeated rebase")
+            self.assertEqual(next(iter(_memory_entries(repo).values()))["text"], "repeated rebase")
+
+    def test_isolated_script_entrypoint_writes_memory_files(self):
+        # The controller launches compute workers with ``python -I self_improvement.py --scan``:
+        # relative imports inside the script used to fail with "attempted relative import with no
+        # known parent package" and leave no retrospective memory files.
+        script = Path(__file__).resolve().parents[2] / "src" / "sofa" / "self_improvement.py"
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            _retro(repo / ".sofa" / "logs" / "steps" / "step-script.retro.jsonl",
+                   [{"step": "implement", "friction": "Full suite runs too often"}])
+            env = {**os.environ, "SOFA_PROJECT_ROOT": str(repo)}
+            scan = subprocess.run([sys.executable, "-I", str(script), "--scan"], env=env,
+                                  capture_output=True, text=True)
+            self.assertEqual(scan.returncode, 0, scan.stderr)
+            self.assertIn("retrospective scan:", scan.stdout)
+            self.assertTrue(list((repo / ".sofa" / "memory").glob("retrospective-learning--*.md")))
+            empty = Path(tmp) / "empty"
+            empty.mkdir()
+            review = subprocess.run([sys.executable, "-I", str(script), "--review"],
+                                    env={**os.environ, "SOFA_PROJECT_ROOT": str(empty)},
+                                    capture_output=True, text=True)
+            self.assertEqual(review.returncode, 0, review.stderr)
+            self.assertIn("retrospective review:", review.stdout)
 
 
 def patch_env(**values):

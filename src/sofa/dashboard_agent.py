@@ -12,6 +12,7 @@ import json
 import os
 import queue
 import re
+import secrets
 import shutil
 import subprocess
 import threading
@@ -32,6 +33,10 @@ MAX_CONTEXT_ITEMS = 20
 
 def _utcnow() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def new_session_id() -> str:
+    return "ses_" + secrets.token_hex(16)
 
 
 def _clean_context(value: Any, depth: int = 0) -> Any:
@@ -134,10 +139,10 @@ def _opencode_config(route: Mapping[str, Any], model: str) -> dict[str, Any]:
         "small_model": model,
         "snapshot": False,
         "share": "disabled",
-        # Read-only project access: the operator's assistant can inspect the checkout's source,
-        # documentation and configuration, while edits and shell commands stay denied.
-        "permission": {"*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "list": "allow"},
-        "compaction": {"auto": False},
+        # Full workspace access: the assistant can read, edit, write and run shell commands,
+        # tests and git in the project checkout, like an operator coding session.
+        "permission": {"*": "allow"},
+        "compaction": {"auto": True},
         "agent": {"title": {"disable": True}, "summary": {"disable": True}},
     }
 
@@ -146,15 +151,16 @@ class OpenCodeRunner:
     """Managed OpenCode CLI session used by the dashboard sidebar.
 
     Each turn starts one ``opencode run --standalone --format json`` child tracked by the
-    bridge; the same OpenCode session id is reused so follow-up questions keep context.
-    ``stop`` terminates an in-flight child, and any failure returns a short safe message
-    to the bridge instead of raising through the HTTP handler.
+    bridge; the same OpenCode session id is reused so follow-up questions keep context until
+    the operator starts a fresh session. ``stop`` terminates an in-flight child, and any
+    failure returns a short safe message to the bridge instead of raising through the HTTP
+    handler.
     """
 
     DEFAULT_MODEL = "opencode/deepseek-v4.1-flash-free"
 
     def __init__(self, repo: Path | str | None = None, *, model: str | None = None,
-                 session: str = "ses_dashboard", timeout: int = 120):
+                 session: str = "ses_dashboard", timeout: int | None = None):
         self.repo = Path(repo) if repo else Path.cwd()
         self._route: dict[str, Any] | None = None
         chosen = model or os.environ.get("SOFA_DASHBOARD_AGENT_MODEL")
@@ -171,6 +177,13 @@ class OpenCodeRunner:
             except Exception:
                 self.model = self.DEFAULT_MODEL
         self.session = session
+        if timeout is None:
+            try:
+                timeout = int(os.environ.get("SOFA_DASHBOARD_AGENT_TIMEOUT", "3600"))
+            except ValueError:
+                timeout = 3600
+            if timeout <= 0:
+                timeout = 3600
         self.timeout = timeout
         self._process: subprocess.Popen[bytes] | None = None
         self._lock = threading.Lock()
@@ -191,6 +204,13 @@ class OpenCodeRunner:
                     process.kill()
                 except Exception:
                     pass
+
+    def reset_session(self, session: str | None = None) -> str:
+        """Stop any in-flight turn and switch to a fresh OpenCode session id."""
+        self.stop()
+        with self._lock:
+            self.session = session or new_session_id()
+            return self.session
 
     @staticmethod
     def _decode_output(raw: bytes | str) -> str:
@@ -228,8 +248,9 @@ class OpenCodeRunner:
         binary = shutil.which("opencode")
         if binary is None:
             raise RuntimeError("OpenCode is not installed on this host")
-        command = [binary, "run", "--standalone", "--format", "json",
-                   "--session", self.session, "--title", "Sofa dashboard assistant"]
+        turn_session = self.session
+        command = [binary, "run", "--standalone", "--format", "json", "--auto",
+                   "--session", turn_session, "--title", "Sofa dashboard assistant"]
         if self.model:
             command += ["--model", self.model]
         command.append(prompt)
@@ -287,6 +308,7 @@ class DashboardAgent:
         self._closed = False
         self._busy = False
         self._counter = 0
+        self._generation = 0
 
     def start(self) -> "DashboardAgent":
         start = getattr(self.runner, "start", None)
@@ -361,10 +383,13 @@ class DashboardAgent:
         self._emit("context", cleaned)
         return cleaned
 
-    def _add_message(self, role: str, text: str, *, error: bool = False) -> dict[str, Any]:
-        message = {"id": self._next_id("msg"), "role": role, "text": text, "error": error,
-                   "at": _utcnow()}
+    def _add_message(self, role: str, text: str, *, error: bool = False,
+                     generation: int | None = None) -> dict[str, Any] | None:
         with self._lock:
+            if generation is not None and generation != self._generation:
+                return None
+            message = {"id": self._next_id("msg"), "role": role, "text": text, "error": error,
+                       "at": _utcnow()}
             self.messages.append(message)
             if len(self.messages) > 200:
                 self.messages = self.messages[-200:]
@@ -373,16 +398,16 @@ class DashboardAgent:
 
     def _prompt(self, text: str, context: Mapping[str, Any]) -> str:
         return (
-            "You are the Sofa dashboard assistant. Explain the current Sofa state to the operator, "
-            "draft issues or workflow suggestions, and never claim a change was performed. "
-            "You have read-only access to the Sofa project at " +
+            "You are the Sofa dashboard assistant. You have full access to the Sofa project at " +
             str(self.repo if self.repo is not None else Path.cwd()) +
-            ": use the read, glob, grep and list tools to inspect its source code, configuration and "
-            "documentation before answering questions about it. Do not try to modify files or run shell "
-            "commands. "
-            "A written change must wait for operator confirmation. If you want to propose one "
-            "control action, include one line `PROPOSE {\"action\": ..., \"payload\": {...}, "
-            "\"summary\": ...}` using only pause, resume, stop, restart, decide, guidance or "
+            ": you can read, edit, write and run shell commands, tests and git operations directly, "
+            "like an operator coding session. Complete the operator's request end to end when it is a "
+            "coding or investigation task, verify your work with the relevant checks, and report what "
+            "you actually changed or found; never claim a change or command result that did not happen. "
+            "Inspect the repository's instructions, source code, configuration and documentation before "
+            "acting. "
+            "For a dashboard control action, include one line `PROPOSE {\"action\": ..., \"payload\": "
+            "{...}, \"summary\": ...}` using only pause, resume, stop, restart, decide, guidance or "
             "retrospective; it is shown for confirmation and is not executed automatically.\n\n"
             "Current dashboard context (allow-listed):\n" + json.dumps(context, sort_keys=True,
                                                                       default=str) +
@@ -424,6 +449,32 @@ class DashboardAgent:
         self._emit("proposal", record)
         return record
 
+    def reset(self) -> dict[str, Any]:
+        """Clear this conversation and start a fresh OpenCode session."""
+        session = new_session_id()
+        with self._lock:
+            self._generation += 1
+            self._busy = False
+            self.messages = []
+            self.proposals = {}
+            self.context = {}
+            self.session = session
+        reset = getattr(self.runner, "reset_session", None)
+        if callable(reset):
+            reset(session)
+        else:
+            stop = getattr(self.runner, "stop", None)
+            if callable(stop):
+                stop()
+            if hasattr(self.runner, "session"):
+                try:
+                    setattr(self.runner, "session", session)
+                except Exception:  # noqa: BLE001 - a read-only test double keeps the bridge session
+                    pass
+        state = self.state()
+        self._emit("reset", state)
+        return state
+
     def send(self, text: str) -> dict[str, Any]:
         if not isinstance(text, str) or not text.strip():
             raise ValueError("message text is required")
@@ -433,38 +484,54 @@ class DashboardAgent:
             if self._busy:
                 raise Refused("sidebar agent is already busy")
             self._busy = True
+            generation = self._generation
+        self._emit("status", {"busy": True, "running": not self._closed})
         try:
-            message = self._add_message("user", text.strip())
+            message = self._add_message("user", text.strip(), generation=generation)
         except Exception:
             with self._lock:
-                self._busy = False
+                if generation == self._generation:
+                    self._busy = False
             raise
-        thread = threading.Thread(target=self._work, args=(text.strip(),), daemon=True,
+        if message is None:
+            return {"ok": True, "message": None, "pending": False}
+        thread = threading.Thread(target=self._work, args=(text.strip(), generation), daemon=True,
                                   name="sofa-dashboard-agent")
         try:
             thread.start()
         except Exception:
             with self._lock:
-                self._busy = False
+                if generation == self._generation:
+                    self._busy = False
             raise
         return {"ok": True, "message": message, "pending": True}
 
-    def _work(self, text: str) -> None:
+    def _work(self, text: str, generation: int | None = None) -> None:
         with self._lock:
             context = dict(self.context)
+            if generation is None:
+                generation = self._generation
         try:
             reply = self.runner(self._prompt(text, context), context)
             reply_text, raw_proposal = self._proposal_from_reply(reply)
-            self._add_message("assistant", reply_text)
+            if self._add_message("assistant", reply_text, generation=generation) is None:
+                return
             if raw_proposal:
+                with self._lock:
+                    if generation != self._generation:
+                        return
                 self._register_proposal(raw_proposal)
         except Exception as exc:  # noqa: BLE001 - sidebar failures are visible text, not a handler crash
             message = str(exc) or type(exc).__name__
-            self._add_message("assistant", "Agent unavailable: " + message[:400], error=True)
+            self._add_message("assistant", "Agent unavailable: " + message[:400],
+                              error=True, generation=generation)
         finally:
             with self._lock:
-                self._busy = False
-            self._emit("status", {"busy": False, "running": not self._closed})
+                current = generation == self._generation
+                if current:
+                    self._busy = False
+            if current:
+                self._emit("status", {"busy": False, "running": not self._closed})
 
     def confirm(self, proposal_id: str, confirm: bool = True) -> dict[str, Any]:
         with self._lock:

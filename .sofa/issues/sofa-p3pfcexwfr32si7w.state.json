@@ -1,16 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-p3pfcexwfr32si7w",
-  "rev": 1,
-  "status": "open",
+  "rev": 15,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:3",
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-21T06:41:51Z",
-  "closed": null,
+  "updated": "2026-12-21T09:10:57Z",
+  "closed": {
+    "at": "2026-12-21T09:10:57Z",
+    "reason": "Duplicate of sofa-cpzmcmozfre2wsbj: Same work, same component, same files. - Original sofa-cpzmcmozfre2wsbj: \"Consolidate the string-keyed step vocabulary and its scattered dispatch ladders\"; refactoring; component delivery; paths delivery.py _advance/freeze_delivery, implement.py validate_model_output/Worker.route, promote.py Promoter.validate. - This item: same class, same component, same three modules (delivery.py _advance/DELIVERY_CONTRACTS/freeze_delivery, implement.py STEP_KEYS/MODEL/VERIFY, promote.py Promoter.validate). - Same observed: step names re-spelled, dispatch by `step ==` literals. Verified in /source: delivery.py DELIVERY_CONTRACTS literal-keyed dict; freeze_delivery nested `if` mapping falling back to \"implement\"; _advance chain `if step == \"closed-successful\"` ... `else: raise ValueError(\"unknown delivery step: \" + step)`; implement.py VERIFY frozenset, STEP_KEYS literal dict, MODEL/ORDER/CURSORS from _graph_steps/_model_steps. - Same expected: one declared step table consumed by schema/contracts/validation/dispatch; unknown step refused by name; adding a step is one edit. - One registry fix resolves both; no second root problem. Original is the broader statement of that fix. - Reporter correction carried here (_advance does refuse unknown by name; freeze_delivery silently defaults) narrows scope to freeze_delivery plus registry, does not split it from the original."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -60,8 +64,44 @@
         "command": "New test iterating src/sofa/implement.py's ORDER/CURSORS and asserting every step has a DELIVERY_CONTRACTS entry and a dispatch target, plus a case asserting an unknown step raises a named refusal (not a silent fall-through): python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "A step name is the primary API key for delivery, implement and promote, but there is no single registry: prompt contracts live in DELIVERY_CONTRACTS, expected reply keys in implement.STEP_KEYS, model steps in implement.MODEL, verification steps in implement.VERIFY, review dispatch in Promoter.validate and behaviour in Delivery._advance. A new or renamed step must be threaded through every site, and the failure mode for an unknown step differs: promote.validate refuses by name, while the delivery branch chain has no visible default handler. Expected: one step registry (name -> contract keys, mechanism, dispatch callable) validated at claim time and consumed by all three modules."
-      }
+      },
+      "duplicate_sources": {
+        "sofa-elfa6zgspqub3d7p": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:freeze_delivery, Delivery._advance, DELIVERY_CONTRACTS\nObserved: Behavior is selected by repeated string equality and unknown steps default to implement.\nExpected: One explicit step-to-process/dispatch mapping, with an unknown step refused by name.\nEvidence: Recorded observation: freeze_delivery uses `process=(\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\")`; _advance has `if step == \"related-tasks\"`, `elif step == \"protect-tests\"`, `elif step == \"implement\"`; the same vocabulary is in DELIVERY_CONTRACTS.\nSuggested change: Replace the scattered conditionals with one step-to-process mapping and one dispatch table, and raise Refused on an unmapped step.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Call freeze_delivery with an unknown step like \"not-a-step\" and assert Refused; currently it returns \"implement\". Run after adding the map.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nfreeze_delivery maps a step to a process with nested conditionals and falls back to \"implement\" for any step not in the two explicit sets. _advance separately branches on step names, and DELIVERY_CONTRACTS is another copy of the vocabulary. A new or misspelled step is silently mis-routed instead of refused.\nFinding key: step-dispatch-default"
+      },
+      "research_carry": "- `cd /source && grep -n \"DELIVERY_CONTRACTS\" src/sofa/delivery.py | head; echo ---; grep -n \"step ==\" src/sofa/delivery.py | head -30; echo ---; grep -n \"freeze_delivery\" src/sofa/delivery.py | head` -> 25:DELIVERY_CONTRACTS = { 126: for step in DELIVERY_CONTRACTS: --- 129: else \"internal-defect\" if step == \"reproduce\" else \"implement\"), 809: if step == \"closed-successful\": 859: if step == \"related-tasks\": 865: elif step == \"protect-tests\": 925: elif step == \"implement\": 951: elif step == \"check-build\": 972: elif step == \"verify-done\": 996: elif step == \"verify-quality\": 1005: elif step == \"revie\n- `cd /source && grep -n \"STEP_KEYS\\|MODEL =\\|VERIFY =\\|_model_steps\\|_graph_steps\\|ORDER\\|CURSORS\" src/sofa/implement.py | head -20; echo ---; grep -n \"Refused\\|validate\" src/sofa/promote.py | head -20; echo ---; ls tests/sofa/ | grep -i \"deliver\\|promote\"` -> 44:VERIFY = frozenset({\"reproduce\", \"protect-tests\", \"verify-done\", \"verify-quality\", \"adversarial-review\", 58:def _graph_steps(process_name: str) -> tuple[str, ...]: 71:def _model_steps(process_name: str) -> frozenset[str]: 84: graph = _graph_steps(process_name) 92:_IMPLEMENT_STEPS = _graph_steps(\"implement\") 93:ORDER = _IMPLEMENT_STEPS[:-1] 94:CURSORS = _IMPLEMENT_STEPS 95:MODEL = _model_steps(\"\n- `cd /source && sed -n '120,135p' src/sofa/delivery.py; echo ---; sed -n '800,815p' src/sofa/delivery.py; echo ---; sed -n '1069,1120p' src/sofa/delivery.py | grep -n \"else\\|Refused\\|raise\\|return\" | head -20` -> def freeze_delivery(settings, capacity, *, owner, local_models=()): \"\"\"Additional operator-owned local deployments, never hosted aliases or paid fallback.\"\"\" from .runner import freeze bundles = {} for step in DELIVERY_CONTRACTS: b = freeze(settings, capacity, process=(\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduc\n- `cd /source && grep -n \"unknown delivery step\" src/sofa/delivery.py; grep -c \"step ==\" src/sofa/delivery.py; sed -n '25,45p' src/sofa/delivery.py` -> 1079: raise ValueError(\"unknown delivery step: \" + step) 11 DELIVERY_CONTRACTS = { \"related-tasks\": \"Return related (task IDs from supplied relationships) and evidence.\", \"risk-audit\": \"Audit the actual revision-bound change against the classified risk and select the review \" \"perspective subset that suffices to approve it. Return change_risk (low/medium/high/extreme; \" \"never below the classified",
+      "disposition": "assessed",
+      "evidence": "Duplication confirmed by direct inspection at /source. - delivery.py DELIVERY_CONTRACTS dict starts step-name keys, contract text (\"related-tasks\", \"risk-audit\", ...). - delivery.py _advance is a long string chain: `if step == \"closed-successful\"` ... 11 `step ==` comparisons through `raise ValueError(\"unknown delivery step: \" + step)`. - freeze_delivery re-encodes vocabulary: `process=(\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") else \"internal-defect\" if step == \"reproduce\" else \"implement\")`. - implement.py repeats it: VERIFY frozenset, _graph_steps/_model_steps building ORDER/CURSORS/MODEL, STEP_KEYS dict. - promote.py Promoter.validate: `raise Refused(\"not a validate-and-merge cursor: \" + repr(step))`. Reporter correction: _advance DOES have named refusal at `raise ValueError(\"unknown delivery step: \" + step)`; item's \"no visible named refusal in delivery branch chain\" is wrong. freeze_delivery still silently defaults unknown steps to \"implement\" \u2014 inconsistency real, one site. Core request = one registry consumed by all three modules, behavior-preserving: refactoring. Tests exist: tests/sofa/test_delivery.py, test_delivery_records.py; proposed sensor test not yet written.",
+      "step_runs": [
+        "be851d4a7f4e44e19ea3c953f081cf2f",
+        "5dd1ba4b09b5427fbe35a392c418dca8"
+      ],
+      "last_step_run": "ed2a9e5e003d4c30ada34fe05b568cf1",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same work, same component, same files. - Original sofa-cpzmcmozfre2wsbj: \"Consolidate the string-keyed step vocabulary and its scattered dispatch ladders\"; refactoring; component delivery; paths delivery.py _advance/freeze_delivery, implement.py validate_model_output/Worker.route, promote.py Promoter.validate. - This item: same class, same component, same three modules (delivery.py _advance/DELIVERY_CONTRACTS/freeze_delivery, implement.py STEP_KEYS/MODEL/VERIFY, promote.py Promoter.validate). - Same observed: step names re-spelled, dispatch by `step ==` literals. Verified in /source: delivery.py DELIVERY_CONTRACTS literal-keyed dict; freeze_delivery nested `if` mapping falling back to \"implement\"; _advance chain `if step == \"closed-successful\"` ... `else: raise ValueError(\"unknown delivery step: \" + step)`; implement.py VERIFY frozenset, STEP_KEYS literal dict, MODEL/ORDER/CURSORS from _graph_steps/_model_steps. - Same expected: one declared step table consumed by schema/contracts/validation/dispatch; unknown step refused by name; adding a step is one edit. - One registry fix resolves both; no second root problem. Original is the broader statement of that fix. - Reporter correction carried here (_advance does refuse unknown by name; freeze_delivery silently defaults) narrows scope to freeze_delivery plus registry, does not split it from the original.",
+        "compared": [
+          "sofa-046be80a15a655c0f199e1cf2b883f9b",
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-5o6ddcfgquns6fn5",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-cpzmcmozfre2wsbj",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-lhh4dlwjftggnpmp",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-rx4pykxm3rbxxcwo",
+          "sofa-wm2zgsqcbjkvye3j",
+          "sofa-xcfidnlzjjbhckxy",
+          "sofa-yd7ouzvlbo5dnazx",
+          "sofa-z2srvacy4ffd4lol"
+        ]
+      },
+      "duplicate_of": "sofa-cpzmcmozfre2wsbj"
     }
   },
-  "master_sha256": "bf94bd320fd73ad676ac021683dfa60204c10e92b19caaab86f025ff77384027"
+  "master_sha256": "d5812ecfa5c6327f8baeeccf6545006aff4aca66aee3fcba853bb27aa4428e4a",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 3; no retry charged"
 }

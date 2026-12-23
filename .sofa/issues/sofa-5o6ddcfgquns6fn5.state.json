@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-5o6ddcfgquns6fn5",
-  "rev": 1,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-21T06:47:48Z",
-  "closed": null,
+  "updated": "2026-12-23T00:23:30Z",
+  "closed": {
+    "at": "2026-12-23T00:23:30Z",
+    "reason": "Duplicate of sofa-cpzmcmozfre2wsbj: Searched dedupe pool with queries for step vocabulary ownership, dispatch consolidation and the finding key; closest match sofa-cpzmcmozfre2wsbj, same component delivery and same tables. Both describe duplicated step strings across DELIVERY_CONTRACTS, STEP_KEYS/MODEL/VERIFY and promote cursors with no single owner. Candidate asks one declarative step table owning vocabulary and per-step hooks; this item asks the same single source, documented as authoritative plus drift checks. One registry fix resolves both ownership documentation and scattered literals. Distinct detail to merge: current item's documentation ask and drift-check evidence; grep found existing tests check DELIVERY_CONTRACTS vs STEP_KEYS and model-step contracts, but no test ties promote REVIEW/MERGE/CONFLICT to graph. Rejected: sofa-yd7ouzvlbo5dnazx (specific stale promote conflict doc), sofa-lhh4dlwjftggnpmp (import-time cost), sofa-pkrwpljkvhy2r5u3 (public state accessor), sofa-z2srvacy4ffd4lol (runner taxonomy)."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -60,8 +63,44 @@
         "command": "grep -n 'DELIVERY_CONTRACTS\\|STEP_KEYS\\|^REVIEW\\|^MERGE\\|^CONFLICT\\|^VERIFY' src/sofa/*.py; a test asserting set(DELIVERY_CONTRACTS) / set(STEP_KEYS) cover the profile graph steps would then detect drift.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Step identity is the component's core shared vocabulary, yet it is declared independently in three modules with no docstring or comment stating which declaration is authoritative or how they must stay in sync: DELIVERY_CONTRACTS in delivery.py, STEP_KEYS/MODEL/VERIFY in implement.py (the last two derived from the on-disk profile graph at import), and REVIEW/MERGE/CONFLICT in promote.py, while promote imports QUEUE from implement. freeze_delivery and _advance branch on the same strings. A maintainer adding or renaming a step cannot tell from the code or docs where the contract lives. Document the derivation (profile graph -> implement.MODEL/VERIFY -> delivery.DELIVERY_CONTRACTS prompt text -> promote cursors) and ideally derive the local tables from one source."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source (HEAD f80fa52, item revision match). src/sofa/implement.py: module docstring describes one-transition-per-worker only; MODEL=_model_steps(\"implement\"), VALIDATE_MODEL=_model_steps(\"validate-and-merge\"), ORDER/CURSORS from _graph_steps(\"implement\"), VALIDATE_STEPS=frozenset(_graph_steps(\"validate-and-merge\")) are profile-derived, while STEP_KEYS and VERIFY=frozenset({reproduce,protect-tests,verify-done,verify-quality,adversarial-review,referee,risk-audit}) are literals. src/sofa/delivery.py DELIVERY_CONTRACTS literal dict (keys related-tasks/risk-audit/reproduce/protect-tests/implement/referee/merge-conflict/adversarial-review), consumed by freeze_delivery loop and PERSON_ONLY_GATES. src/sofa/promote.py: REVIEW/MERGE/CONFLICT literals plus `from .implement import QUEUE, Worker, ...`; promote.py module docstring names the steps but never the derivation chain. Confirmed: no docstring in the three files states which table is authoritative. Reporter's drift-check ask is partly already covered: tests/sofa/test_merge_conflict_contract_guard.py asserts set(DELIVERY_CONTRACTS)==set(STEP_KEYS) and merge-conflict in graph/VALIDATE_MODEL; tests/sofa/test_planning.py::test_every_model_step_has_a_contract asserts every model step in CONTRACTS or DELIVERY_CONTRACTS. Not verified by me: any coverage test tying promote cursors REVIEW/MERGE/CONFLICT to the graph (I found none by grep, did not run tests). Profiles confirm graph sources: config/process/process.sofa.yaml implement graph `worktree -> related-tasks -> protect-tests -> implement -> check-build`, validate-and-merge `merge-conflict -> risk-audit -> adversarial-review -> merge` \u2014 note memory note architecture lists validate-and-merge as `adversarial-review -> merge`, i.e. the note is stale relative to the yaml. Behavior unchanged by the requested change, so refactoring.",
+      "step_runs": [
+        "fb618013e57847a2a9597a6bd5479d8d",
+        "6dddd01b7a9643d08a5e1d8e03613989"
+      ],
+      "last_step_run": "530774415c4341358b8d2ba0effca5f6",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Searched dedupe pool with queries for step vocabulary ownership, dispatch consolidation and the finding key; closest match sofa-cpzmcmozfre2wsbj, same component delivery and same tables. Both describe duplicated step strings across DELIVERY_CONTRACTS, STEP_KEYS/MODEL/VERIFY and promote cursors with no single owner. Candidate asks one declarative step table owning vocabulary and per-step hooks; this item asks the same single source, documented as authoritative plus drift checks. One registry fix resolves both ownership documentation and scattered literals. Distinct detail to merge: current item's documentation ask and drift-check evidence; grep found existing tests check DELIVERY_CONTRACTS vs STEP_KEYS and model-step contracts, but no test ties promote REVIEW/MERGE/CONFLICT to graph. Rejected: sofa-yd7ouzvlbo5dnazx (specific stale promote conflict doc), sofa-lhh4dlwjftggnpmp (import-time cost), sofa-pkrwpljkvhy2r5u3 (public state accessor), sofa-z2srvacy4ffd4lol (runner taxonomy).",
+        "compared": [
+          "sofa-046be80a15a655c0f199e1cf2b883f9b",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-7z2igerxz53cautg",
+          "sofa-cpzmcmozfre2wsbj",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2",
+          "sofa-hacvhit4wxkt6wne",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-lhh4dlwjftggnpmp",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-sz4z5mwfe63olx7l",
+          "sofa-xb2in3rchjnu6t42",
+          "sofa-yd7ouzvlbo5dnazx",
+          "sofa-yq6iprrd77agmloc",
+          "sofa-z2srvacy4ffd4lol",
+          "sofa-zwo6kpyzqvujxvtg"
+        ]
+      },
+      "duplicate_of": "sofa-cpzmcmozfre2wsbj"
     }
   },
-  "master_sha256": "7c09530b841902da971c9d0299f6aef6df51e30f6084658069093e6dd9c7f1e1"
+  "master_sha256": "bce12e12d3dad0b75a51c8a71b1fac6dc9a927342d7542822d0789e4d96e4415"
 }

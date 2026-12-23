@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-7bdkhyyvupuynoh2",
-  "rev": 1,
-  "status": "open",
+  "rev": 10,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-21T06:39:59Z",
-  "closed": null,
+  "updated": "2026-12-21T08:53:16Z",
+  "closed": {
+    "at": "2026-12-21T08:46:53Z",
+    "reason": "Duplicate of sofa-2w7akzmcnxojl6va: Candidates closest by wording; checked each against source at HEAD f80fa52.\n- sofa-2w7akzmcnxojl6va (open, delivery, component level): same root problem. Expected 'One component owns each table... delivery consumes a declared, testable operation and never embeds column names'. Evidence same quotes: src/sofa/delivery.py:544 'CREATE TABLE IF NOT EXISTS deliveries', :560 'SELECT paused FROM pool', :562 'SELECT 1 FROM runs WHERE state NOT IN (...)'. Suggested change moves deliveries DDL + runs/pool reads into diwan and deletes inline SQL. One fix (diwan methods own deliveries table + runs/pool reads) resolves both. Candidate adds ref/update-ref angle; that extra detail moves into original, not a separate root problem. Chosen.\n- sofa-qkknji6lah4vxph3 (open, readability, file level): same SQL quotes, same fix shape (ledger methods ensure_delivery_table/pool_paused/active_run_exists). Rejected as original: lower impact (medium), readability framing; linked as related/duplicate candidate, information identical.\n- sofa-kg6l5hs62e2o5ilo (open): 'Delivery issues its own DDL per instance' overlaps, but root problem is replay lookup scan via json_extract; performance fix differs (delivery_key column + index). Related, not duplicate.\n- sofa-iyazfzbio5iuwmzd (open): pause/in-flight read non-atomic; fix is transaction ordering. Related, not duplicate.\n- sofa-eqefqhu7wnbfg27r (open): concurrent claim admission race; fix is conditional insert/lock. Related, not duplicate.\n- sofa-nexezlhdk75wqi7f (closed 2026-12-20): raw SQL in runner.py:_prior_model_session, different component. Not duplicate.\nOnly the original's extra requirement is new: schema version/migration hook for deliveries, and a migration test. Verified at /source: src/diwan/__init__.py Ledger.__init__ migrates only runs columns (ALTER TABLE runs ADD COLUMN error/error_class/progress, :133); Ledger.create defines pool/runs/requests/corrections/events (:92-102) and never deliveries; grep over src+tests finds no ALTER TABLE deliveries and no ledger schema_version. tests/sofa/test_project_gc.py:20 hand-creates the deliveries table in fixtures, confirming no ledger-owned migration path is tested. Memory note schema-diwan lists deliveries as delivery.py bookkeeping and experiment/followup/raw_copies as component-owned tables, so 'all ledger tables owned by diwan' overstates an established pattern; keep that correction with the item, not as a separate defect."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -59,8 +62,42 @@
         "command": "grep -R \"CREATE TABLE\\|SELECT paused FROM pool\\|FROM deliveries\" src/sofa src/diwan; add a migration test that opens a ledger database created before the deliveries table and asserts delivery fails cleanly or the ledger migrates it.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.__init__ runs CREATE TABLE IF NOT EXISTS deliveries(...), claim reads pool/runs tables with raw SQL, and accept reads SELECT * FROM deliveries. The delivery component therefore owns schema fragments and migration behavior for the spend ledger. CREATE TABLE IF NOT EXISTS does not add columns to an existing table, so any future schema change in delivery either silently fails on old databases or requires a manual migration that the ledger component does not know about. Runs/pool ownership is also split between delivery and ledger with no interface."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "- src/sofa/delivery.py:544 Delivery.__init__ runs CREATE TABLE IF NOT EXISTS deliveries(item,base,head,repo,state,evidence) inside ledger.transaction() \u2014 confirmed at HEAD f80fa52.\n- src/sofa/delivery.py:560 claim reads SELECT paused FROM pool; :562 SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled'); :766 accept reads SELECT * FROM deliveries WHERE item=?; :774/:779 INSERT/UPDATE deliveries. All raw SQL against ledger.db.\n- src/diwan/__init__.py:92-102 Ledger.create owns pool/runs/requests/corrections/events; Ledger.__init__ :122-139 owns holds plus the only migration path (ALTER TABLE runs ADD COLUMN error/error_class/progress, duplicate-column tolerance). No schema_version, no migration for deliveries. Confirmed.\n- Reporter's durability risk is forward-looking, not observed: no failure path. git log -S \"CREATE TABLE IF NOT EXISTS deliveries\" shows one commit (src-layout reorg d8e90a7/d6e754e) touching that DDL; columns never changed, so CREATE TABLE IF NOT EXISTS has never had to migrate.\n- Expected contract in item (\"all ledger tables owned by diwan\") does not match the codebase: src/sofa/backup.py:315 creates raw_copies, src/sofa/experiment.py:205-207 creates experiment/followup, src/sofa/recovery.py:193 creates its own tables, project_gc.py:69 and controller.py:752 use ledger.transaction() raw. Memory note schema-diwan already documents experiment/followup/raw_copies as component bookkeeping. Component-owned ledger tables are the established pattern; delivery is not an exception.\n- No migration test exists for the deliveries table: tests/sofa/test_project_gc.py:20 recreates the table by hand in fixtures; no test asserts clean failure on a pre-deliveries ledger.\n- Missing check named: grep for ALTER TABLE deliveries (none found) and any ledger schema_version pragma; neither exists, so today there is nothing to migrate.",
+      "step_runs": [
+        "e59f5e31d8234d368ef1aad10076105e",
+        "2e7f44bf22f1477c8f086673a788cfb2"
+      ],
+      "last_step_run": "112d6fa16af24d7b916f8f0c14dbfe67",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidates closest by wording; checked each against source at HEAD f80fa52.\n- sofa-2w7akzmcnxojl6va (open, delivery, component level): same root problem. Expected 'One component owns each table... delivery consumes a declared, testable operation and never embeds column names'. Evidence same quotes: src/sofa/delivery.py:544 'CREATE TABLE IF NOT EXISTS deliveries', :560 'SELECT paused FROM pool', :562 'SELECT 1 FROM runs WHERE state NOT IN (...)'. Suggested change moves deliveries DDL + runs/pool reads into diwan and deletes inline SQL. One fix (diwan methods own deliveries table + runs/pool reads) resolves both. Candidate adds ref/update-ref angle; that extra detail moves into original, not a separate root problem. Chosen.\n- sofa-qkknji6lah4vxph3 (open, readability, file level): same SQL quotes, same fix shape (ledger methods ensure_delivery_table/pool_paused/active_run_exists). Rejected as original: lower impact (medium), readability framing; linked as related/duplicate candidate, information identical.\n- sofa-kg6l5hs62e2o5ilo (open): 'Delivery issues its own DDL per instance' overlaps, but root problem is replay lookup scan via json_extract; performance fix differs (delivery_key column + index). Related, not duplicate.\n- sofa-iyazfzbio5iuwmzd (open): pause/in-flight read non-atomic; fix is transaction ordering. Related, not duplicate.\n- sofa-eqefqhu7wnbfg27r (open): concurrent claim admission race; fix is conditional insert/lock. Related, not duplicate.\n- sofa-nexezlhdk75wqi7f (closed 2026-12-20): raw SQL in runner.py:_prior_model_session, different component. Not duplicate.\nOnly the original's extra requirement is new: schema version/migration hook for deliveries, and a migration test. Verified at /source: src/diwan/__init__.py Ledger.__init__ migrates only runs columns (ALTER TABLE runs ADD COLUMN error/error_class/progress, :133); Ledger.create defines pool/runs/requests/corrections/events (:92-102) and never deliveries; grep over src+tests finds no ALTER TABLE deliveries and no ledger schema_version. tests/sofa/test_project_gc.py:20 hand-creates the deliveries table in fixtures, confirming no ledger-owned migration path is tested. Memory note schema-diwan lists deliveries as delivery.py bookkeeping and experiment/followup/raw_copies as component-owned tables, so 'all ledger tables owned by diwan' overstates an established pattern; keep that correction with the item, not as a separate defect.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-2w7akzmcnxojl6va",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-62a4wmnu46lbpkt7",
+          "sofa-auonacxh7ajveprx",
+          "sofa-c2syapaalam3r53s",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-qkknji6lah4vxph3"
+        ]
+      },
+      "duplicate_of": "sofa-qkknji6lah4vxph3"
     }
   },
-  "master_sha256": "d202857e6155798dc9c2acf6564a93f85ca78d49f8e70499c566d45e0d579eb3"
+  "master_sha256": "a20754a402c11f85df5a61405be821d2d96af372e9274d6f2ec5d54f09e47602"
 }

@@ -1,15 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-oe2qy5fwxkry27a4",
-  "rev": 1,
+  "rev": 21,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-21T06:44:32Z",
+  "updated": "2026-12-23T01:04:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,8 +64,103 @@
         "command": "grep -rn \"Delivery.__new__\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.__init__ takes ten parameters, and four of them (gateway, traces, transport, select_route) are collaborators a consumer must assemble before it can exercise any transition. Consumers that only need one behaviour cannot construct a valid instance cheaply, so they bypass the constructor entirely and mutate attributes on an object created by __new__, duplicating knowledge of which fields each method reads. A consumer-facing factory/default seam would let a caller build a delivery for one task without recreating the whole runtime. The conformance consumer also shows the bundling is artificial: it passes the same StepResults object as gateway, traces and transport, i.e. three parameters for one collaborator."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source. src/sofa/delivery.py Delivery.__init__ signature matches item: (state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096); body assigns self.gateway/traces/transport/select_route and self.version=digest([...]), opens ledger transaction, creates deliveries table \u2014 so bypassing __init__ also skips schema setup. tests/sofa/delivery_conformance.py passes the same object into three slots at 4 call sites (e.g. line 111: gateway=model, traces=model, transport=model). __new__ bootstraps confirmed at tests/sofa/test_delivery.py:121 and :214, tests/sofa/test_delivery_pin_actor.py:59 (DeliveryPinAdmission sets version, gateway, select_route, bundles, ledger by hand), plus tests/sofa/test_review_delta_execution.py:169 and tests/sofa/test_review_resume_guards.py:57 \u2014 five sites in four files, wider than the item's cited two. Reporter's reading confirmed; request is a construction seam (ports/defaults object or factory), no runtime behavior change asked, so refactoring rather than defect or enhancement. Not run: the sensor grep and any test execution; test imports and Delivery internals beyond __init__ unread. Scope question for assessment: whether the two extra __new__ sites stay in scope.",
+      "step_runs": [
+        "219d6660431d45b68837cdb0e0b3913e",
+        "5013e1a1b2504512b293f7759ef605c7",
+        "3d2aa30443fd4fffbb1693b109c0c263"
+      ],
+      "last_step_run": "fa12deb6cfaa495283cd92f1df22d10a",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidate sofa-ncrtzgwqx2fgyk5e rejected: same src/sofa/delivery.py Delivery.__init__, but asks fail-fast protocol validation, keyword-only order, named policy values; no factory or defaults seam, no __new__ conversion. Candidate sofa-odrflvzxpu6y3ddk rejected: asks splitting Delivery facets into collaborators; no construction entry point. Candidate sofa-4hrtfc3qvvpcuri6 rejected: asks exposing pin-digest function; touches Delivery.model, not construction. Item confirmed: src/sofa/delivery.py Delivery.__init__ accepts state/ledger/store/bundles plus keyword collaborators. tests/sofa/delivery_conformance.py passes same model as gateway/traces/transport. grep found Delivery.__new__ in tests/sofa/test_delivery.py, tests/sofa/test_delivery_pin_actor.py, tests/sofa/test_review_delta_execution.py, tests/sofa/test_review_resume_guards.py. Search run: 2 search_issues queries, 8 candidates each, 30-day pool; not exhaustive. Not run: tests, sensor.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-325q3k45dnc37cr4",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-f5sdz4jbmvrazj6b",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-k5f3cecz7tnmlgzh",
+          "sofa-lnrevn3caygpa3on",
+          "sofa-ncrtzgwqx2fgyk5e",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-taacsu5w444lndkw",
+          "sofa-tkmhdwu56bclvz4a"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery.__init__",
+          "sensor": "grep -rn \"Delivery.__new__\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes.",
+          "expected": "A consumer can build a Delivery for one task through a small documented entry point (constructor with a defaults object, or a factory taking state/ledger/store/bundles plus an optional ports bundle), and unit-level consumers never need __new__ or attribute poking.",
+          "observed": "Consumers either pass the same object three times through keyword slots or skip __init__ and set five attributes themselves; there is no documented way to construct a delivery for a single call.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Delivery.__init__ takes ten parameters, and four of them (gateway, traces, transport, select_route) are collaborators a consumer must assemble before it can exercise any transition. Consumers that only need one behaviour cannot construct a valid instance cheaply, so they bypass the constructor entirely and mutate attributes on an object created by __new__, duplicating knowledge of which fields each method reads. A consumer-facing factory/default seam would let a caller build a delivery for one task without recreating the whole runtime. The conformance consumer also shows the bundling is artificial: it passes the same StepResults object as gateway, traces and transport, i.e. three parameters for one collaborator."
+        }
+      },
+      "research_carry": "- `cd /source && sed -n '520,600p' src/sofa/delivery.py && echo ---- && grep -n \"class Delivery\\|^    def \" src/sofa/delivery.py | head -50 && echo ---- && wc -l src/sofa/delivery.py` -> from .promote import finding_status findings = {} for key, items in occurrences.items(): open_items = [f for f in items if finding_status(f) == \"open\"] pool = open_items or items findings[key] = max(pool, key=lambda f: sev_rank(f[\"severity\"])) return (\"blocked\" if blocked else \"reject\" if findings else \"LGTM\"), findings class Delivery: \"\"\"Trusted coordinator API. Never expose this object, Git refs\n- `cd /source && grep -rn \"Delivery.__new__\" tests/sofa; echo ----; grep -rn \"Delivery(\" --include=*.py . | grep -v \"/tests/\" | head -20; echo ----; grep -c \"Delivery(\" tests/sofa/delivery_conformance.py tests/sofa/test_delivery.py tests/sofa/test_delivery_pin_actor.py tests/sofa/test_review_delta_execution.py tests/sofa/test_review_resume_guards.py tests/sofa/experiment_conformance.py tests/sofa/recovery_conformance.py tests/sofa/test_recovery.py 2>/dev/null` -> tests/sofa/test_review_delta_execution.py:169: worker = delivery_module.Delivery.__new__(delivery_module.Delivery) tests/sofa/test_delivery_pin_actor.py:59: instance = Delivery.__new__(Delivery) tests/sofa/test_review_resume_guards.py:57: worker = Delivery.__new__(Delivery) tests/sofa/test_delivery.py:121: instance = Delivery.__new__(Delivery) tests/sofa/test_delivery.py:214: instance = Delivery._\n- `search_issues` -> \n- `read_memory` -> \n- `cd /source && sed -n '105,135p;205,230p' tests/sofa/test_delivery.py && echo ==== && sed -n '45,80p' tests/sofa/test_delivery_pin_actor.py && echo ==== && sed -n '155,190p' tests/sofa/test_review_delta_execution.py && echo ==== && sed -n '45,80p' tests/sofa/test_review_resume_guards.py` -> def __init__(self): self.calls = [] def correction(self, item, round_, cap): self.calls.append((item, round_, cap)) class CorrectionBranches(unittest.TestCase): \"\"\"c5 regression guard: the accepted non-urgent correction branch of Delivery.correct. Pins delivery.py:359-367 (round, route, history, plain persist) and the accepted path of diwan's Ledger.correction, which stores one round label in the \n- `cd /source && sed -n '215,250p' src/sofa/chufu.py && echo ==== && grep -n \"Delivery(\" tests/sofa/delivery_conformance.py tests/sofa/experiment_conformance.py tests/sofa/recovery_conformance.py tests/sofa/test_recovery.py && echo ==== && grep -rn \"Delivery\\.__new__\\|Delivery(\" tests/sofa/*.py | wc -l && echo ==== && git -C /source log --oneline -5 -- tests/sofa/test_delivery.py src/sofa/delivery.py && echo ==== && grep -rn \"delivery\" tests/sofa/test_delivery.py | grep -n \"def test\" | head -30` -> served, _ = local_json(gateway.origin + \"/v1/model/info\", gateway.auth, None, 10) def advertised(r): params = r[\"litellm_params\"] return r[\"model_info\"][\"id\"], r[\"model_name\"], params[\"model\"], params[\"api_base\"] need(Counter(map(advertised, proxy[\"model_list\"])) == Counter(map(advertised, served[\"data\"])), \"private proxy does not serve the frozen local endpoints, models and deployment IDs\") need(\n- `read_memory` -> \n- `cd /source && grep -rn \"Delivery(\" tests/sofa/*.py && echo ==== && grep -rn \"SELECT .* FROM deliveries\\|deliveries\" src/sofa/*.py | head -20 && echo ==== && grep -n \"def test\" tests/sofa/test_delivery.py | wc -l && grep -n \"def test\" tests/sofa/test_delivery_pin_actor.py tests/sofa/test_review_delta_execution.py tests/sofa/test_review_resume_guards.py | wc -l` -> tests/sofa/delivery_conformance.py:77:class CompiledDelivery(unittest.TestCase): tests/sofa/delivery_conformance.py:111: worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model, tests/sofa/delivery_conformance.py:341: worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model, tests/sofa/delivery_conformance.py:413: worker = Delivery(state, ledger, store, bun\n- `cd /source && PYTHONPATH=src timeout 60 python3 -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_pin_actor tests.sofa.test_review_resume_guards tests.sofa.test_review_delta_execution 2>&1 | tail -25` -> ^^^^^^^^^ File \"/usr/lib/python3.13/subprocess.py\", line 577, in run raise CalledProcessError(retcode, process.args, output=stdout, stderr=stderr) subprocess.CalledProcessError: Command '['git', '-C', '/tmp/tmpoo6fxbpl/repo', 'init', '-q']' returned non-zero exit status 1. ====================================================================== FAIL: test_the_existing_delivery_unit_module_still_pass\n- `cd /source && sed -n '80,95p' src/diwan/__init__.py && echo ==== && sed -n '100,125p' tests/sofa/delivery_conformance.py && echo ==== && grep -n \"class \\|def test\" tests/sofa/delivery_conformance.py | head -30 && echo ==== && grep -rn \"output_cap\\|approval_lines\" src/sofa/delivery.py | head` -> class Ledger: @classmethod def create(cls, path, soft, hard): soft, hard = units(soft), units(hard) if not 0 < soft <= hard: raise ValueError(\"invalid Chufu pool limits\") Path(path).touch(mode=0o600, exist_ok=False) ledger = cls(path) with ledger.transaction() as db: for statement in ( \"CREATE TABLE pool(soft INTEGER,hard INTEGER,period INTEGER,paused TEXT,reset_at INTEGER)\", \"CREATE TABLE runs(id",
+      "assessment": {
+        "basis": "Evidence verified in /source: Delivery.__init__ signature takes 10 parameters including keyword-only collaborators; Delivery.__new__ found at tests/sofa/test_delivery.py:121,214, tests/sofa/test_delivery_pin_actor.py:59, tests/sofa/test_review_delta_execution.py:169, tests/sofa/test_review_resume_guards.py:57; delivery_conformance passes same model as gateway/traces/transport at 5 sites; production call at src/sofa/chufu.py:231. No public API or behavior change required: pure internal construction seam. Rejected alternative: marking not-worth-it \u2014 rejected because evidence shows repeated hand-wiring across multiple tests and production hot component (heatmap 27.21), with efficient small fix scope. Rejected alternative: severity trivial/priority low \u2014 rejected because 5+ bootstrap sites and 9 constructor call sites indicate recurring extra work. Test execution blocked by read-only scratch path (environmental), not code failure.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": ":git revert restores prior code; no persistent data or migrations; tests and callers under /source only",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Factor: local reasoning (useful). Delivery.__init__ (src/sofa/delivery.py) requires 4 collaborators (gateway, traces, transport, select_route) before any transition can run; 5 __new__ bootstraps in 4 tests set 4-5 attributes by hand, so each test reader must know which fields each method reads. A single construction entry point shrinks that surface.\nFactor: later work cheaper (useful, moderate). Production has exactly 1 constructor call (src/sofa/chufu.py:231). Tests have 5 Delivery( call sites in tests/sofa/delivery_conformance.py, 2 in tests/sofa/recovery_conformance.py, 1 each in tests/sofa/experiment_conformance.py and tests/sofa/test_recovery.py. tests/sofa/delivery_conformance.py passes the same model object as gateway/traces/transport. src/sofa/delivery.py is 42 commits since 2026-10-01; affected tests 47 commits; future changes in this component keep re-deriving the wiring until the seam exists.\nFactor: development weight (moderate). Delivery is trusted coordinator API used by chufu.py and all delivery/recovery/experiment tests; component heatmap score 27.21, coverage 0.7575 (work item metadata, provisional). No open-items touchpoint measurement run.\nFactor: confusion cost (moderate). Bypassing __init__ skips its body (self.version = digest([...]), ledger transaction, deliveries table creation), so hand-built instances silently diverge from real construction; a future test edit can omit a field and mislead.\nFactor: spread (moderate). 5 or more test bootstraps already copy this pattern across 4 files; 9 Delivery( call sites repeat the keyword wiring.\nFactor: fix risk (moderate). Refactoring is behavior-preserving but touches a 1087-line module and its test harness; existing tests pin behavior, though targeted run could not execute in this sandbox.\nMissing measurements: test kill rate, defects per change for delivery, open items naming component, exact test pass status. Test run attempt gave sqlite3.OperationalError: disk I/O error (environment scratch dir not writable: mkdir /home/vscode/devtools/state: Read-only file system), so not an evaluation of the code.\nNaming statistic: work item quality_review (review-api-consumer-fit, component level, daily) named this item; no numeric threshold fired. Component heatmap score 27.21, coverage 0.7575, status provisional; value_threshold (ledger median completed item) median_cost_usd 0.051613, median_requests 22, median_runs 10, sample_items 917, window 2592000s. Estimated work cost clearly exceeds this floor, so not not-worth-it."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A consumer can build a Delivery for one task through a small documented entry point (constructor with a defaults object, or a factory taking state/ledger/store/bundles plus an optional ports bundle), and unit-level consumers never need __new__ or attribute poking.\",\"location\":\"src/sofa/delivery.py:Delivery.__init__\",\"observed\":\"Consumers either pass the same object three times through keyword slots or skip __init__ and set five attributes themselves; there is no documented way to construct a delivery for a single call.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Delivery.__init__ takes ten parameters, and four of them (gateway, traces, transport, select_route) are collaborators a consumer must assemble before it can exercise any transition. Consumers that only need one behaviour cannot construct a valid instance cheaply, so they bypass the constructor entirely and mutate attributes on an object created by __new__, duplicating knowledge of which fields each method reads. A consumer-facing factory/default seam would let a caller build a delivery for one task without recreating the whole runtime. The conformance consumer also shows the bundling is artificial: it passes the same StepResults object as gateway, traces and transport, i.e. three parameters for one collaborator.\",\"sensor\":\"grep -rn \\\"Delivery.__new__\\\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "grep -rn \"Delivery.__new__\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes.",
+          "expected": "A consumer can build a Delivery for one task through a small documented entry point (constructor with a defaults object, or a factory taking state/ledger/store/bundles plus an optional ports bundle), and unit-level consumers never need __new__ or attribute poking. (observed: Consumers either pass the same object three times through keyword slots or skip __init__ and set five attributes themselves; there is no documented way to construct a delivery for a single call.)",
+          "artifact": "grep"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Delivery cannot be constructed by a consumer without hand-wiring its collaborators, so tests bootstrap it with __new__",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.__init__\nObserved: Consumers either pass the same object three times through keyword slots or skip __init__ and set five attributes themselves; there is no documented way to construct a delivery for a single call.\nExpected: A consumer can build a Delivery for one task through a small documented entry point (constructor with a defaults object, or a factory taking state/ledger/store/bundles plus an optional ports bundle), and unit-level consumers never need __new__ or attribute poking.\nEvidence: Signature: (state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096). tests/sofa/delivery_conformance.py: worker = Delivery(state, ledger, store, bundles, gateway=model, traces=model, transport=model, select_route=route, approval_paths=[\"value.h\"]). tests/sofa/test_delivery.py:CorrectionBranches._delivery: instance = Delivery.__new__(Delivery); instance.state/actor/store/ledger set by hand. tests/sofa/test_delivery_pin_actor.py:DeliveryPinAdmission sets instance.version, gateway, select_route, bundles, ledger on Delivery.__new__(Delivery) before calling instance.model(...).\nSuggested change: Group the keyword-only collaborators into a ports/defaults object (gateway, traces, transport, select_route, output_cap, approval paths) with sensible defaults, and have Delivery.__init__ accept that object alongside (state, ledger, store, bundles). Provide a small factory the tests can call, then convert the two __new__ bootstraps to it.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: grep -rn \"Delivery.__new__\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery.py, tests/sofa/test_delivery_pin_actor.py, tests/sofa/delivery_conformance.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery.__init__ takes ten parameters, and four of them (gateway, traces, transport, select_route) are collaborators a consumer must assemble before it can exercise any transition. Consumers that only need one behaviour cannot construct a valid instance cheaply, so they bypass the constructor entirely and mutate attributes on an object created by __new__, duplicating knowledge of which fields each method reads. A consumer-facing factory/default seam would let a caller build a delivery for one task without recreating the whole runtime. The conformance consumer also shows the bundling is artificial: it passes the same StepResults object as gateway, traces and transport, i.e. three parameters for one collaborator.\nFinding key: delivery-ctor-ports\n\nPinned intake evidence: {\"expected\":\"A consumer can build a Delivery for one task through a small documented entry point (constructor with a defaults object, or a factory taking state/ledger/store/bundles plus an optional ports bundle), and unit-level consumers never need __new__ or attribute poking.\",\"location\":\"src/sofa/delivery.py:Delivery.__init__\",\"observed\":\"Consumers either pass the same object three times through keyword slots or skip __init__ and set five attributes themselves; there is no documented way to construct a delivery for a single call.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Delivery.__init__ takes ten parameters, and four of them (gateway, traces, transport, select_route) are collaborators a consumer must assemble before it can exercise any transition. Consumers that only need one behaviour cannot construct a valid instance cheaply, so they bypass the constructor entirely and mutate attributes on an object created by __new__, duplicating knowledge of which fields each method reads. A consumer-facing factory/default seam would let a caller build a delivery for one task without recreating the whole runtime. The conformance consumer also shows the bundling is artificial: it passes the same StepResults object as gateway, traces and transport, i.e. three parameters for one collaborator.\",\"sensor\":\"grep -rn \\\"Delivery.__new__\\\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-e0e7ea9f444f442485ba45d3e975207e"
+      ]
     }
   },
-  "master_sha256": "b9383f8957baa01dd67f09c8900d6a0ff2f43d941278ccc25c792eb6ee86bb29"
+  "master_sha256": "b9383f8957baa01dd67f09c8900d6a0ff2f43d941278ccc25c792eb6ee86bb29",
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 2; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged\nSofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }
