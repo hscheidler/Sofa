@@ -1,15 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-uoat5ymsf5tzvqe5",
-  "rev": 1,
+  "rev": 7,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T00:00:07Z",
+  "updated": "2026-12-23T12:02:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,8 +62,18 @@
         "command": "Add a test to tests/sofa/test_gateway_local_json.py using a local server returning 302 to a second server; assert local_json raises HTTPError or Refused and the second server receives no Authorization header. Also assert the module no longer imports _NoRedirect. Run python -m unittest tests.sofa.test_gateway_local_json.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "gateway.local_json prevents redirects on credential-bearing calls by importing _NoRedirect from the sibling ottoman package, a private symbol. A security control on Authorization-bearing traffic should not depend on another package's private name, and there is no regression test asserting that a 302 is refused. Expose a public no-redirect handler or implement one locally and test redirect behavior."
-      }
+      },
+      "research_carry": "- `sed -n '1,80p' src/sofa/gateway.py; echo ---; grep -n \"_NoRedirect\\|build_opener\\|ProxyHandler\\|def local_json\" src/sofa/gateway.py; echo ---; grep -n \"_NoRedirect\\|NoRedirect\" src/ottoman/__init__.py; echo ---; sed -n '1,120p' tests/sofa/test_gateway_local_json.py` -> \"\"\"Trusted side of a one-turn OpenCode bridge; agents never receive upstream credentials.\"\"\" import base64 import ipaddress import json import re import secrets import threading import time import uuid from contextlib import contextmanager from datetime import datetime, timezone from http.server import BaseHTTPRequestHandler, HTTPServer from urllib.error import HTTPError, URLError from urllib.pars\n- `sed -n '80,130p' src/sofa/gateway.py; echo ---; sed -n '1,45p' src/ottoman/__init__.py; echo ---; grep -rn \"_NoRedirect\\|NoRedirect\" --include=*.py . ; echo ---; git -C /source log --oneline -3` -> and u.path in (\"\", \"/\") and not (u.username or u.password or u.query or u.fragment)): raise ValueError(\"expected a numeric loopback HTTP origin with explicit port\") return url.rstrip(\"/\") def local_json(url, headers, data, timeout, *, on_response=None, allow_empty=False, method=None): request = Request(url, headers={\"Content-Type\": \"application/json\", **headers}, data=json.dumps(data).encode() if \n- `grep -rn \"local_json(\" src/sofa | head -30; echo ---; grep -rn \"NoRedirect\\|redirect\" tests/sofa/test_gateway_local_json.py tests/sofa/ | head -20; echo ---; python -m unittest tests.sofa.test_gateway_local_json 2>&1 | tail -5` -> src/sofa/project_config.py:439: data, _ = local_json(_local_v1_models_url(base), headers or {}, None, 10) src/sofa/project_config.py:462: local_json(_local_v1_models_url(base), headers or {}, None, timeout) src/sofa/quality.py:848: data, _ = local_json(url, headers, payload, timeout) src/sofa/quality.py:853: data, _ = local_json(url, headers, payload, timeout) src/sofa/gateway_admin.py:262: data, ",
+      "disposition": "assessed",
+      "evidence": "Reporter's claims verified at revision f80fa52. src/sofa/gateway.py:18 has `from ottoman import _NoRedirect`; src/sofa/gateway.py:89 builds `build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout)` in `local_json`. src/ottoman/__init__.py defines `class _NoRedirect(HTTPRedirectHandler)` whose `redirect_request` returns None, and exports it only as the private name `_NoRedirect` in `__all__`. Grep over all *.py finds `_NoRedirect` only in those two files. tests/sofa/test_gateway_local_json.py covers HTTPError reraise, empty 200 opt-in, non-JSON refusal, and valid JSON only; it mocks `gateway.build_opener` via `Recording`/`Raising`, so no test exercises redirect refusal or non-forwarding of Authorization. `local_json` is used by many Authorization-bearing callers (e.g. gateway.py `LiteLLM.health`, `forge.py`, `implement.py`, `promote.py`). The behavior (refuse redirects) exists; the requested work is internal exposure/relocation of the handler plus missing test coverage, i.e. structure and quality without changing behavior. No genuine scope question: suggested change offers two acceptable implementation options (public ottoman.NoRedirect or local handler in gateway.py), an internal design choice.",
+      "step_runs": [
+        "8a72fc9968d44cc6b4dfcc735e02595a"
+      ],
+      "last_step_run": "2a171adb0a9645e8884e08d3884585ad",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "f7cab3243f05b6a42b2c4fef485bdb13babbea6f49d6e4f6e24359c52423bea6"
+  "master_sha256": "f7cab3243f05b6a42b2c4fef485bdb13babbea6f49d6e4f6e24359c52423bea6",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

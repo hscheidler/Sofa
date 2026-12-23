@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-k5bsqnj6tcns6ufn",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T11:00:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "43bdffb112ae9b81764f91a53f87e188bd96346faccba11720bfd8c7dd1fd61d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:scan_project/active_scan_status/SCAN_STATUS_FILE",
+        "finding_key": "quality-scan-status-race"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:scan_project/active_scan_status/SCAN_STATUS_FILE",
+        "finding_key": "quality-scan-status-race",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Concurrent scans overwrite each other's singleton status file and any scan can appear to own the record.",
+        "expected": "A scan status record identifies one owner (scan id/pid/start time) and writes/clears are serialized or ownership-checked so concurrent scans cannot clobber or clear each other.",
+        "evidence": "SCAN_STATUS_FILE = \"scan-status.json\"; scan_project writes pid/message on every progress tick via _write_json; active_scan_status reads _quality_root(repo)/SCAN_STATUS_FILE from another process and returns the record based only on _pid_alive(value.get(\"pid\")). No lock, scan id, or owner token is present in the path or write.",
+        "sensor": "Add a test in tests/sofa/test_quality.py that runs two scan_project calls (or two processes) with interleaved progress and asserts the active status remains attributable and is only removed by its owner; e.g. python -m unittest tests.sofa.test_quality.QualityScanTests.",
+        "suggested_change": "Use an advisory file lock (fcntl.flock on POSIX) or a per-scan status file plus an atomic pointer; include a random scan id and process start identity in the record; have active_scan_status accept only a live owner record and have cleanup conditional on the scan id. Add a concurrency test.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:scan_project/active_scan_status/SCAN_STATUS_FILE",
+        "expected": "A scan status record identifies one owner (scan id/pid/start time) and writes/clears are serialized or ownership-checked so concurrent scans cannot clobber or clear each other.",
+        "observed": "Concurrent scans overwrite each other's singleton status file and any scan can appear to own the record.",
+        "command": "Add a test in tests/sofa/test_quality.py that runs two scan_project calls (or two processes) with interleaved progress and asserts the active status remains attributable and is only removed by its owner; e.g. python -m unittest tests.sofa.test_quality.QualityScanTests.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "scan_project and active_scan_status coordinate through .sofa/quality/scan-status.json without a lock or owner token. A scheduled compute worker and an on-demand CLI scan can run concurrently; each progress tick rewrites pid/message, so the later writer silently replaces the other's record and one scan can clear or misreport the other's active status. This is a shared-state race across processes."
+      }
+    }
+  },
+  "master_sha256": "4acfa914bc21655aadb048a2920b86c22964e1dfa6504f50d3c8f2aadbee1d3a"
+}

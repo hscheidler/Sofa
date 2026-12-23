@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-b3guhaq7vbb6em5v",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:35:54Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "da5466c46e57183767a381f2277be95effbac893354df9a68decfd5c24999b9d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:_load_or_discover_map / scan_project",
+        "finding_key": "quality-concurrent-scan-lost-updates"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:_load_or_discover_map / scan_project",
+        "finding_key": "quality-concurrent-scan-lost-updates",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Two overlapping scans can both read an old component map and write different maps/snapshots/status; the last writer wins, losing the other scan's map/status and potentially leaving components.json inconsistent with latest.json or history naming. Per-file atomic replacement prevents torn reads but not lost updates across the state set.",
+        "expected": "One scan per repo holds a lock/lease across the read-modify-write sequence, or writes carry a generation/hash so stale writers fail cleanly; multi-file quality state remains coherent after concurrent attempts.",
+        "evidence": "`_load_or_discover_map` loads/validates and can rewrite `components.json`; `scan_project` persists `latest.json`, heatmaps, reports and status through `_atomic_write`. No lock file, lease or compare-and-swap is visible, while the module docstring and smell evidence explicitly note that both the on-demand CLI and scheduled compute worker can write scan state for the same repo.",
+        "sensor": "Integration-style test that starts two `scan_project` calls on the same temporary repo behind a barrier and asserts one waits/fails cleanly, components.json parses and matches latest.json, and no losing scan's status remains.",
+        "suggested_change": "Add a repo-level lock/lease around `scan_project` that fails or waits cleanly on conflict, and write an explicit scan generation into snapshots/status so stale writers can be detected rather than silently overwriting newer state.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_load_or_discover_map / scan_project",
+        "expected": "One scan per repo holds a lock/lease across the read-modify-write sequence, or writes carry a generation/hash so stale writers fail cleanly; multi-file quality state remains coherent after concurrent attempts.",
+        "observed": "Two overlapping scans can both read an old component map and write different maps/snapshots/status; the last writer wins, losing the other scan's map/status and potentially leaving components.json inconsistent with latest.json or history naming. Per-file atomic replacement prevents torn reads but not lost updates across the state set.",
+        "command": "Integration-style test that starts two `scan_project` calls on the same temporary repo behind a barrier and asserts one waits/fails cleanly, components.json parses and matches latest.json, and no losing scan's status remains.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Per-file atomic replacement is not enough for a multi-file scan: components.json, latest.json, heatmap snapshots, reports and status are read-modify-written without a repo-level lock or version check, so overlapping CLI and scheduled scans can lose each other's updates."
+      }
+    }
+  },
+  "master_sha256": "bc958804d3a9e3efb3d6386ed614472e4a294a4936f474c0dddf705ccc244730"
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-qxczhli3oii6hjzl",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:47:56Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "1b26cb32f4d43460ce18de25ef2a4709bcd18cf902745bf1c7a9f8100b8b909e"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "quality",
+        "level": "component",
+        "location": "tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first",
+        "finding_key": "daily-review-conditional-component-assert"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first",
+        "finding_key": "daily-review-conditional-component-assert",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The guarantee that daily review selects the lowest-quality component is conditionally asserted and can be silently skipped.",
+        "expected": "Every execution path of the test asserts the selected component, independently of whether the review completed successfully.",
+        "evidence": "The final check is `if done[\"status\"] == \"completed\": self.assertEqual(done[\"task\"][\"component\"], \"beta\")`. When the status is not `completed`, the beta assertion is not executed and the test still passes.",
+        "sensor": "Run `python -m unittest tests.sofa.test_quality`; verify a mutation that changes daily selection from beta to alpha still fails when the completion status is not completed.",
+        "suggested_change": "Move `self.assertEqual(done[\"task\"][\"component\"], \"beta\")` outside the status conditional, or assert status and routing as two separate unconditional checks.",
+        "affected_paths": [
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_quality.py:test_daily_review_distributes_lowest_quality_component_first",
+        "expected": "Every execution path of the test asserts the selected component, independently of whether the review completed successfully.",
+        "observed": "The guarantee that daily review selects the lowest-quality component is conditionally asserted and can be silently skipped.",
+        "command": "Run `python -m unittest tests.sofa.test_quality`; verify a mutation that changes daily selection from beta to alpha still fails when the completion status is not completed.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The daily-review test only checks that the lowest-quality component was selected inside an `if done[\"status\"] == \"completed\"` branch. If the review returns another status, the routing assertion is skipped and the test can pass even if the wrong component was served. Split completion-status checking from routing checking so the selected component is always asserted."
+      }
+    }
+  },
+  "master_sha256": "5db375f7110c537c5057d8efdfc77998eefddd0bfe14401e6b693862619e43e1"
+}

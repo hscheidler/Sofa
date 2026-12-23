@@ -1,18 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-6e0f097a2a3b8f578bf2a75075ba235b",
-  "rev": 64,
-  "status": "open",
+  "rev": 73,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-6e0f097a2a3b8f578bf2a75075ba235b",
-    "sofa:q-pull-request",
-    "sofa:next-adversarial-review"
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-23T04:14:29Z",
-  "closed": null,
+  "updated": "2026-12-23T08:43:31Z",
+  "closed": {
+    "at": "2026-12-23T08:43:31Z",
+    "reason": "Merged pull request #439: Guard non-list rows in route_parallel_caps"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -73,13 +75,12 @@
       "touchpoints": [
         "src/sofa/project_config.py:76-130 (route_parallel_caps)"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "closed-successful",
       "released_by": "2e4802985e6b4dc1a182e9ecc95b167f",
       "approval_required": false,
       "impl": {
         "base": "ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c",
         "branch": "sofa/task-sofa-6e0f097a2a3b8f578bf2a75075ba235b",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6e0f097a2a3b8f578bf2a75075ba235b",
         "head": "1ba7862f50c4145066e53232d24f6609246adcb9",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
@@ -2440,6 +2441,67 @@
           "rationale": "Classified low. Actual matches low. Functional change one function: route_parallel_caps, src/sofa/project_config.py. Raise ValueError replaced by return {}. Operator: main ff0a1121 already degrades non-list rows to {}. Return value identical both ways. No caller-visible contract change. No API or signature change. gateway_rows untouched. New tests add protection, not remove it. Rollback: revert one file, delete two new test files. Readily reversible. No migration, no persistent format, no concurrency, no security surface. Local pinned change: low criteria hold.",
           "evidence": "Diff ff0a1121..1ba7862 read fully.\n- src/sofa/project_config.py route_parallel_caps: hunk @@ -97,10 context shows try, rows = gateway_rows(), isinstance(rows, list) guard kept; only raise->return {} plus comment rewrite. Context comment: iteration stays inside read boundary.\n- gateway_rows absent from all hunks.\n- tests/sofa/test_route_parallel_caps_guard.py new: gateway_rows mocked None and 5, asserts {} (criterion C1).\n- tests/sofa/test_route_parallel_caps_boundary_pin.py new: ast pin of guard-or-loop-in-try disjunction plus gateway_rows zero-arg signature (criterion C5 structural half).\n- Declared touchpoint src/sofa/project_config.py:76-130; only production file in diff.\n- Existing coverage tests/sofa/test_project_config_route_caps.py untouched, per operator answer.\n- Except clause body below hunk unseen: raise-to-return difference at most log-side, return value same; left for review-behavior to confirm.",
           "head": "1ba7862f50c4145066e53232d24f6609246adcb9"
+        },
+        "criterion_staleness": {
+          "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-6e0f097a2a3b8f578bf2a75075ba235b",
+          "notes": [],
+          "checked": 4,
+          "skipped": []
+        },
+        "adversarial_review": {
+          "head": "1ba7862f50c4145066e53232d24f6609246adcb9",
+          "base": "ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "31c9873635ee1c3fb2a277a157bb60d8247ca398fb1d2ebe1c32039cf2b774b9",
+        "review_posted_key": "31c9873635ee1c3fb2a277a157bb60d8247ca398fb1d2ebe1c32039cf2b774b9",
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2773,
+                "passed": 2773
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       },
       "remediation": {
@@ -2449,10 +2511,20 @@
         ],
         "last": "referee"
       },
-      "operator_answer": "Operator update 2026-12-17: rebound to main commit ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c which contains PR #208 route_parallel_caps at src/sofa/project_config.py:76 (and equivalent non-list-row coverage in tests/sofa/test_project_config_route_caps.py). The function already degrades non-list rows to {}; verify/add the criterion guard tests without recreating route_parallel_caps."
+      "operator_answer": "Operator update 2026-12-17: rebound to main commit ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c which contains PR #208 route_parallel_caps at src/sofa/project_config.py:76 (and equivalent non-list-row coverage in tests/sofa/test_project_config_route_caps.py). The function already degrades non-list rows to {}; verify/add the criterion guard tests without recreating route_parallel_caps.",
+      "step_carry": {
+        "adversarial-review": {
+          "key": "31c9873635ee1c3fb2a277a157bb60d8247ca398fb1d2ebe1c32039cf2b774b9",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round 1 (previous_findings is empty, so there is no prior open set to re-check); perspective: review-behavior; task sofa-6e0f097a2a3b8f578bf2a75075ba235b; base ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c -> head 1ba7862f50c4145066e53232d24f6609246adcb9.\\n\\nScope of the diff: one hunk in src/sofa/project_config.py inside route_parallel_caps replacing `if not isinstance(rows, list): raise ValueError(\\\"catalog model_list is not a list of rows\\\")` with `if not isinstance(rows, list): return {}` (plus comment rewording), and two new test files: tests/sofa/test_route_parallel_caps_guard.py (2 cases) and tests/sofa/test_route_parallel_caps_boundary_pin.py (2 cases). gateway_rows() is untouched; route_parallel_caps keeps its zero-argument signature.\\n\\nBehavior: the `except Exception: return {}` clause at the end of route_parallel_caps is unchanged by the diff and already caught the removed ValueError, so head returns exactly what base returned for every input: list rows -> caps map; empty list -> {}; list rows that are non-dict or lack params/alias -> skipped; absent/non-numeric/zero/negative/infinite caps -> per-row floor of 1; non-list payloads (None, int, dict, str) -> {}; gateway_rows() raising (ValueError, OSError or parser-specific type) -> {}; a row shape raising while being unwrapped -> {} because the loop is still inside the try. No TypeError can escape and no caller-visible behavior changes.\\n\\nCriteria: C1 (None and scalar -> {}) is executed by NonListRowsDegradeToEmptyMap.test_a_null_catalog_degrades_to_an_empty_map and test_a_scalar_catalog_degrades_to_an_empty_map; runner guard proofs at head 1ba7862f pass because both fail under the boundary-retraction preimage (isinstance guard dropped, loop moved outside the try). C2 (list-rows and raising-catalog cases stay green) is covered by the full suite and by the existing RouteParallelCapsTest cases in tests/sofa/test_project_config_route_caps.py (list rows, raising side effect, non-list payload, non-positive/non-numeric/overflow cap, rows without mapping/params, parser error, alias absent), with cap-source and except-narrowing mutation preimages proven to fail their cases. C5 (guard before loop or loop inside try; gateway_rows unchanged; no signature change) holds literally in the diff and is additionally pinned by the two new RouteCapsBoundaryPin cases, whose mutation proof passes.\\n\\nChecks run by the runner at head 1ba7862f: lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 1602/1602 passed; bound command `PYTHONPATH=src python -m unittest tests.sofa.test_route_parallel_caps_guard -v` exit 0 (Ran 2 tests ... OK). At baseline ff0a1121 the same three commands exit 0 with 1598/1598; the delta of 4 equals exactly the four new cases, so no existing test was removed or weakened.\\n\\nScenarios checked: empty catalog list, ordinary list rows, non-dict rows, missing/paramless rows, non-numeric/zero/negative/overflow caps, non-list payloads (None, scalar, dict), unreadable catalog (raising gateway_rows), parser-specific exception, raising row shape, alias absent from catalog. Unreviewed or unavailable: the implement-commit-vs-protection-commit diff is not supplied, so the statement that the protected tests/sofa/test_route_parallel_caps_guard.py was not edited by the implement commit rests on the supplied branch diff and the runner's integrity report; caller source beyond the documented caps.get(alias, 1) fallback was not read here, but callers are unaffected because the return value is identical to base. No missing evidence affects the verdict. Round 1 closes with no open set; nothing diverges.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one function body in src/sofa/project_config.py plus two small new test files, all decidable from the supplied diff and runner-executed results.\", \"missing\": \"A separate diff for the implement commit against the protection commit; the supplied diff is base->head, so verifying that the protected tests/sofa/test_route_parallel_caps_guard.py was not edited by the implement commit relies on the runner integrity statement rather than a diff readable here.\", \"wanted\": \"Include the implement-commit diff beside the base->head diff so protected-file integrity is directly checkable in review.\", \"cost\": \"Most effort went to confirming that base already returns {} for non-list rows (the removed raise ValueError was caught by the unchanged `except Exception: return {}`), and matching C1/C2/C5 against the 1602-case suite and five mutation guard proofs.\", \"friction\": \"The task description frames None/scalar as escaping with TypeError today, but pinned base ff0a1121 already degrades them through the broad except; reconciling that stale premise with the actual diff took extra reading.\", \"cheaper\": \"unsure\", \"notes\": \"No system files were edited during this review. The change is behavior-preserving; the new tests pin existing behavior plus the structural guard.\"}, \"handover\": {\"done\": \"Reviewed task sofa-6e0f097a2a3b8f578bf2a75075ba235b at head 1ba7862f50c4145066e53232d24f6609246adcb9 against base ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c under perspective review-behavior: verdict LGTM, change_risk low, findings [].\", \"remains\": \"No reviewer action remains; the runner may route the change to merge without another review.\", \"next\": \"Runner consumes this JSON and continues the delivery flow; no code edit or re-run is required from a reviewer.\", \"decided\": \"Treated the change as behavior-preserving because base's unchanged `except Exception: return {}` already catches the removed `raise ValueError`; rejected taking the task description's 'TypeError escapes' premise as current behavior because the supplied base diff contradicts it.\", \"invariants\": \"tests/sofa/test_route_parallel_caps_guard.py stays unedited; gateway_rows() in src/sofa/project_config.py stays zero-argument; route_parallel_caps() stays zero-argument and returns {} for every unusable catalog state; check commands stay `python -m ruff check .`, `python -m mypy src/sofa src/ottoman src/diwan`, `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.\", \"verified\": \"Runner-executed at head 1ba7862f: ruff exit 0; mypy exit 0; full unfiltered unittest suite exit 0 with 1602/1602; bound C1 module tests.sofa.test_route_parallel_caps_guard exit 0 with 2/2; five mutation guard proofs pass. Baseline ff0a1121: same three checks exit 0 with 1598/1598.\", \"assumed\": \"The implement commit matches the supplied base->head diff for the two new test files because no protection-commit diff was supplied; callers of route_parallel_caps consume only the returned caps mapping, which is unchanged from base.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-test-evidence, round 1 (no previous findings, so convergence is N/A). Scope: task sofa-6e0f097a2a3b8f578bf2a75075ba235b, base ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c to head 1ba7862f50c4145066e53232d24f6609246adcb9. The only production hunk changes route_parallel_caps in src/sofa/project_config.py from raising ValueError on a non-list gateway_rows result to returning {}; the catalog loop remains inside the same try/except Exception boundary and no signature or API changes. C1 passes (bound command exit 0, 2/2 OK). C2 passes: the full unfiltered suite exits 0 with 1602/1602, including the existing RouteParallelCapsTest list-rows and raising-catalog cases. C5 passes: the isinstance guard is before the loop, gateway_rows is untouched, and the zero-argument signature pin is green. Lint and types exit 0. Five runner mutation guard proofs pass with guard_rejections empty, showing the new and existing cases fail under boundary retraction, hardcoded-cap and narrowed-exception mutations. No tests were removed or weakened: the suite grew 1598 -> 1602, exactly the four added cases in tests/sofa/test_route_parallel_caps_guard.py and tests/sofa/test_route_parallel_caps_boundary_pin.py. Important qualification: base ff0a1121 already returns {} for non-list rows because its ValueError was caught by except Exception, so this is a behavior-preserving simplification and the new guard tests act as contract pins rather than red-at-base regression tests; the supplied mutation proofs cover the pre-PR-208 unguarded layout. No findings. Unreviewed/unavailable: no shell was available to re-run cases independently, and C2's own check string was prose recorded as not-run; those gaps are covered by the runner-executed full suite and mutation proofs.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one function body in one production file plus two small new test modules; all three criteria were checkable from the supplied runner records.\", \"missing\": \"No shell access in this review step to independently re-run named cases or inspect commit history, and C2's own check string was prose and recorded as not-run.\", \"wanted\": \"Runner-supplied per-case results for C2's named existing cases, and explicit confirmation that the protected guard test file was created before the implement commit, rather than only aggregate full-suite counts.\", \"cost\": \"Effort went to reconciling the stale red-now premise with the supplied base diff (which already degrades non-list rows) and checking whether the AST pin test could pass falsely; the diff and guard proofs were quick to read.\", \"friction\": \"The task says only None/scalar change from TypeError to {}, but the supplied base diff already catches the ValueError; this contradiction required relying on the verification note that the operator rebound to ff0a1121.\", \"cheaper\": \"unsure\", \"notes\": \"Round 1; no previous findings to converge.\"}, \"handover\": {\"done\": \"Review-test-evidence complete for task sofa-6e0f097a2a3b8f578bf2a75075ba235b at head 1ba7862f50c4145066e53232d24f6609246adcb9: verdict LGTM, change_risk low, findings [].\", \"remains\": \"Runner consumes the verdict; no further work for this perspective.\", \"next\": \"No reviewer action. If the stale premise needs cleanup, inspect src/sofa/project_config.py symbol route_parallel_caps and tests/sofa/test_route_parallel_caps_guard.py plus tests/sofa/test_route_parallel_caps_boundary_pin.py.\", \"decided\": \"LGTM because C1, C2 and C5 pass on runner-executed evidence, the added tests execute the new branch, and the five mutation proofs show they are live sensors. Rejected rejecting over the base already satisfying the contract: the code at head is correct and every stated criterion holds.\", \"invariants\": \"No existing test edited or removed; suite 1598 -> 1602; route_parallel_caps and gateway_rows remain zero-argument; the full unfiltered suite passes at head.\", \"verified\": \"Runner-executed: lint exit 0; types exit 0; unit-tests exit 0 with 1602/1602; C1 command exit 0 with 2/2 OK; five mutation guard proofs pass at head; criterion staleness checked 4 with no notes.\", \"assumed\": \"Assumed the supplied base-to-head diff reflects the implement commit versus the protection commit for the two new test files; the diff shows only one production hunk and no edits to existing test files.\"}}"
+          },
+          "complete": false
+        }
+      }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_route_parallel_caps_guard -v -> both cases pass: gateway_rows -> None and gateway_rows -> 5 make route_parallel_caps() return {}, no TypeError\nsame module now; after fix the four existing route_parallel_caps cases (list rows, raising side_effect) stay green -> list-rows and raising-catalog cases keep returning their prior values; only None/scalar change from TypeError to {}\nreview diff: non-list rows guarded (isinstance(rows, list)) or the for-loop moved inside the try at :83-86 -> guard present before loop or loop covered by try; gateway_rows() at :66-69 unchanged; no signature change",
   "master_sha256": "81ee81e5ba85a9ce8055cfd70fa512f249763975029b48ca4d38850c8427b8b5",
-  "notes": "Operator remediation 2026-12-17: rebound to main commit ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c which contains PR #208 route_parallel_caps at src/sofa/project_config.py:76 (and equivalent non-list-row coverage in tests/sofa/test_project_config_route_caps.py). The function already degrades non-list rows to {}; verify/add the criterion guard tests without recreating route_parallel_caps.\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
+  "notes": "Operator remediation 2026-12-17: rebound to main commit ff0a1121f8f2d4a3f05696fc44bec971fcd95d3c which contains PR #208 route_parallel_caps at src/sofa/project_config.py:76 (and equivalent non-list-row coverage in tests/sofa/test_project_config_route_caps.py). The function already degrades non-list rows to {}; verify/add the criterion guard tests without recreating route_parallel_caps.\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }
