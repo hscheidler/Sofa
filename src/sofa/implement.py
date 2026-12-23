@@ -979,12 +979,21 @@ class Worker:
         env["SOFA_TREE_ROOT"] = root
         src = os.path.join(root, "src")
         env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        import shutil
+        python = shutil.which("python") or sys.executable
         try:
-            p = subprocess.run([sys.executable, "-c", snippet], cwd=root, capture_output=True, text=True,
+            p = subprocess.run([python, "-c", snippet], cwd=root, capture_output=True, text=True,
                                errors="replace", timeout=120, env=env)
             return [line.strip() for line in p.stdout.splitlines() if line.strip()] if p.returncode == 0 else []
         except (OSError, subprocess.SubprocessError):
             return []
+
+    def test_inventory_revision(self, tree):
+        """The revision the collected case ids were collected at, so a stale snapshot stays visible."""
+        try:
+            return self.git(tree, "rev-parse", "HEAD")
+        except Refused:
+            return ""
 
     # --- context for the model -----------------------------------------------------------
     def normalize_touchpoint(self, raw):

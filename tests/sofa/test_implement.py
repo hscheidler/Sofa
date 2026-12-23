@@ -199,6 +199,39 @@ class TestInventoryTests(unittest.TestCase):
             self.assertFalse([i for i in inventory if "FailedTest" in i])
 
 
+    def test_inventory_revision_stamps_the_tree_head_and_keeps_the_ids(self):
+        # C1: the collector records the revision it collected at. The stamp must equal the tree's own
+        # `git rev-parse HEAD`, a directory outside any git repo must yield the empty string without
+        # raising, and test_inventory keeps returning the case ids unchanged (a list, not a folded pair).
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            tree = base / "tree"
+            (tree / "src" / "sofa").mkdir(parents=True)
+            (tree / "tests").mkdir()
+            for d in ("src/sofa", "tests"):
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            for args in (["init", "-q", str(tree)],
+                         ["-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t", "add", "-A"],
+                         ["-C", str(tree), "-c", "user.email=t@t", "-c", "user.name=t",
+                          "commit", "-q", "-m", "init"]):
+                subprocess.run(["git", *args], check=True, capture_output=True)
+            head = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD"], check=True,
+                                  capture_output=True, text=True).stdout.strip()
+            w = worker()
+            self.assertEqual(w.test_inventory_revision(tree), head)
+            inventory = w.test_inventory(tree)
+            self.assertIsInstance(inventory, list)
+            self.assertIn("tests.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
+            (base / "plain").mkdir()
+            self.assertEqual(w.test_inventory_revision(base / "plain"), "")
+
+
 class CancelTests(unittest.TestCase):
     def test_cancel_swallows_the_ledger_pause_and_keeps_the_original_failure(self):
         # When the request was sent but unreconciled the ledger pauses and raises; that must not replace the
