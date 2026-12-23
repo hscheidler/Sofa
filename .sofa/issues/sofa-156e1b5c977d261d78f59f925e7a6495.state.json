@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-156e1b5c977d261d78f59f925e7a6495",
-  "rev": 65,
+  "rev": 67,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f99e431dfc1861e3ecdb47d2",
-    "expires": 1798005241.102013
+    "token": "6497b5b70f06da5265e66ab8",
+    "expires": 1798007624.0757546
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-156e1b5c977d261d78f59f925e7a6495",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-referee"
   ],
-  "updated": "2026-12-23T04:54:32Z",
+  "updated": "2026-12-23T05:36:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -132,7 +132,7 @@
         "tests/install/test_install_pip_bootstrap_error.py",
         "tests/install/test_gateway_probe_degrade.py:31"
       ],
-      "next_step": "verify-done",
+      "next_step": "referee",
       "released_by": "7b591dfbf22143cbb3f0592db310cb8f",
       "approval_required": false,
       "impl": {
@@ -1733,7 +1733,7 @@
           }
         ],
         "implement_head": "f3f561c561d13b8c20c5783173b5af3b36c05412",
-        "corrections": 2,
+        "corrections": 3,
         "guard_proof_carry": {
           "head": "be6deb32481866937d317c77fe703b131b1c5d23",
           "digest": "1e8eb2f152f53253a0f8649eb5fc486202b5da1acf3e46c3ff6d26b7f00efca5",
@@ -1923,7 +1923,7 @@
           }
         ],
         "guard_rejections": [],
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -2130,71 +2130,71 @@
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "C1 command not run (prose check). Same case executed in C6: `PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v` exit 0, output `test_pip_bootstrap_failure_is_logged_and_returns_none ... ok`. Case is in test_inventory; full suite 1192/1192 exit 0. Guard proof for C1: pass."
+              "evidence": "C6 executed `PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v`, exit 0: `InstallGatewayPipBootstrapFailureTest.test_pip_bootstrap_failure_is_logged_and_returns_none ... ok` (Ran 7 tests, OK). Case present in test_inventory; full suite 1192/1192 exit 0. Guard proof C1 mutation pass: reverting create catch to `except OSError as exc:` fails this case. C1's own record was not-run only because its check field is prose, but the named unittest case was executed green."
             },
             {
               "id": "C2",
               "verdict": "pass",
-              "evidence": "C2 grep command not run (prose check). Supplied diff/source shows `except (OSError, subprocess.SubprocessError) as exc:` with `_log(f\"gateway venv could not be created ({exc})\")` and `return None`. Guard proof CreateCatchContractPins: pass. Full suite 1192/1192 exit 0 includes its source pins."
+              "evidence": "src/install/install.py install_gateway create branch contains `venv.EnvBuilder(with_pip=True).create(target)` followed by `except (OSError, subprocess.SubprocessError) as exc:`, `_log(f\"gateway venv could not be created ({exc})\")`, `shutil.rmtree(target, ignore_errors=True)`, `return None`. C6 executed `CreateCatchContractPins.test_create_catch_widening_and_log_line_are_pinned ... ok` (exit 0). Guard proof C2 mutation pass on the log-line rename. Own record not-run because check field is prose."
             },
             {
               "id": "C3",
               "verdict": "pass",
-              "evidence": "C3 command executed exit 0: `python -c 'import subprocess;assert issubclass(subprocess.CalledProcessError, subprocess.SubprocessError)'`. Guard proof CalledProcessErrorIsSubprocessError: pass. Full suite 1192/1192 exit 0."
+              "evidence": "C3 executed `python -c 'import subprocess;assert issubclass(subprocess.CalledProcessError, subprocess.SubprocessError)'`, exit 0, no output. C6 executed `CalledProcessErrorIsSubprocessError.test_calledprocesserror_from_create_is_caught_and_degrades ... ok`. Guard proof C3 mutation pass."
             },
             {
               "id": "C4",
               "verdict": "pass",
-              "evidence": "C4 custom command not run (prose check). Same case executed in C6: `test_calledprocesserror_from_create_is_logged_and_not_raised ... ok` exit 0. Guard proof for CalledProcessErrorIsLoggedAndDoesNotEscape: pass. Full suite 1192/1192 exit 0."
+              "evidence": "C6 executed `CalledProcessErrorIsLoggedAndDoesNotEscape.test_calledprocesserror_from_create_is_logged_and_not_raised ... ok` (exit 0): fake EnvBuilder.create raises `CalledProcessError(1, ['python','-m','ensurepip'])`, asserts no escape, result is None, stderr contains `install: gateway venv could not be created`. Guard proof C4 mutation pass. Own record not-run because check field is prose."
             },
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "C5 custom command not run (prose check). Equivalent guard `tests.install.test_install_partial_venv.PartialVenvCreateFailure.test_failed_venv_create_removes_partial_target` is in test_inventory; guard proof pass; full suite 1192/1192 exit 0. Diff only adds a comment on the OSError path."
+              "evidence": "src/install/install.py keeps OSError in the create catch `(OSError, subprocess.SubprocessError)`, keeps the same log line, `shutil.rmtree(target, ignore_errors=True)` and `return None`; only a comment was added, no new runtime output. `tests.install.test_install_partial_venv.PartialVenvCreateFailure.test_failed_venv_create_removes_partial_target` is in test_inventory and covered by full suite 1192/1192 exit 0. Guard proof C5 mutation pass (dropping rmtree fails the guard). Own record not-run because check field is prose."
             },
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "C6 executed exit 0: `PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v`, `Ran 7 tests ... OK`, including `test_pip_bootstrap_failure_is_logged_and_returns_none ... ok`. Staleness note on line 131-135 vs head 141 is a hint only; docstring contract unchanged."
+              "evidence": "C6 executed `PYTHONPATH=src python -m unittest tests.install.test_install_pip_bootstrap_error -v`, exit 0, Ran 7 tests OK, including `test_pip_bootstrap_failure_is_logged_and_returns_none` and `test_pip_bootstrap_failure_matches_the_documented_contract ... ok`. Guard proof C6 mutation pass. Staleness note reported: C6 cites docstring lines 131-135 while head defines `python, binary = target / \"bin/python\", target / \"bin/litellm\"` at line 141; line hint is stale but the criterion is met."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "C7 executed exit 0: `PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v`, `Ran 5 tests ... OK`; all probe-degrade guards green. Guard proof for GatewayProbeOSErrorDegrades: pass. Full suite 1192/1192 exit 0."
+              "evidence": "C7 executed `PYTHONPATH=src python -m unittest tests.install.test_gateway_probe_degrade -v`, exit 0, Ran 5 tests OK. All 5 module cases are in test_inventory and the probe clause remains `except OSError as exc:` unchanged in the diff. Guard proof C7 mutation pass (re-raising in the probe catch fails the guard). The criterion text says '9+' guards but the module inventory contains 5, all green; probe path is untouched."
             },
             {
               "id": "C8",
               "verdict": "fail",
-              "evidence": "C8 command executed exit 2: `/bin/sh: 1: Syntax error: \"(\" unexpected`; check string `grep -n 'except' src/install/install.py (:152 probe, :164 pip)` is not valid shell. Pass is refused against this executed nonzero record. Source at head does show probe `except OSError as exc:` and pip `except (OSError, subprocess.SubprocessError) as exc:`, and guard proofs passed. Fix: rewrite C8 check to a valid command such as `grep -n 'except' src/install/install.py` (or bind existing test cases) and re-run to exit 0."
+              "evidence": "Executed record C8 exited 2 with `/bin/sh: 1: Syntax error: \"(\" unexpected` because the check field embeds prose: `grep -n 'except' src/install/install.py (:152 probe, :164 pip)`. Per the rule, a pass contradicting an executed nonzero exit is refused. Substantively the source has probe `except OSError as exc:` and pip `except (OSError, subprocess.SubprocessError) as exc:`, and C6 executed `PipInstallSubprocessFailureDegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none ... ok`; guard proof C8 mutation pass. Exact change to make C8 pass: rewrite its check as a literal command without prose, e.g. `grep -n 'except' src/install/install.py`, then assert the probe clause is `except OSError as exc:` and the pip clause is `except (OSError, subprocess.SubprocessError) as exc:`; no source change is needed."
             },
             {
               "id": "C9",
               "verdict": "pass",
-              "evidence": "C9 executed exit 0: `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan`; output `All checks passed!` and `Success: no issues found in 53 source files`. Baseline also exit 0 with same diagnostics; suite count rose 1185 to 1192, no new diagnostic."
+              "evidence": "C9 executed `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan`, exit 0: `All checks passed!` and `Success: no issues found in 53 source files` (only pre-existing annotation-unchecked notes). Baseline records the same two commands exit 0 with no diagnostics. Guard proof C9 mutation pass; pyproject.toml unchanged."
             },
             {
               "id": "C10",
               "verdict": "pass",
-              "evidence": "C10 checklist not run. Equivalent case executed in C6: `test_calledprocesserror_is_subprocesserror_and_create_catch_admits_it ... ok` exit 0. Guard proof CreateCatchAdmitsSubprocessError: pass. Full suite 1192/1192 exit 0."
+              "evidence": "C6 executed `CreateCatchAdmitsSubprocessError.test_calledprocesserror_is_subprocesserror_and_create_catch_admits_it ... ok` (exit 0), asserting the stdlib subclass relation and the exact widened catch text after `venv.EnvBuilder(with_pip=True).create(target)` in src/install/install.py. Guard proof C10 mutation pass. No separate criterion_record was supplied; evidence is the executed C6 run and supplied source."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized for verify: one source hunk in src/install/install.py plus one new test file.",
-            "missing": "No shell, so greps could not be run directly; relied on runner criterion_records, guard_proofs and full-suite counts.",
-            "wanted": "Runner executing prose/parenthesised criterion checks through a valid shell command, or binding them directly to test case ids.",
-            "cost": "Mostly reading the supplied diff, source and criterion records; checking C8's nonzero record and the not-run prose checks.",
-            "friction": "C2 and C8 check strings contain prose/parentheses; C8 executed exit 2 despite correct source, forcing a fail under the executed-record rule.",
+            "fit": "Right-sized: one catch widening plus one new guard module; all evidence fit in one pass.",
+            "missing": "Runner-executable criterion checks for C1/C2/C4/C5; their check fields are prose, so criterion_records marked them not-run.",
+            "wanted": "Literal shell or unittest commands in every criterion check field, so criterion_records execute directly instead of falling back to guard proofs.",
+            "cost": "Most effort went to mapping prose-only criterion records and the malformed C8 command to executed evidence from C6, C7, full suite and guard proofs.",
+            "friction": "C8's check text embeds parenthesised prose, so the runner executed it literally and got a shell syntax error; several line hints are stale after the added comment.",
             "cheaper": "unsure",
-            "notes": "No existing acceptance test was edited or deleted; only a new test file was added."
+            "notes": "Baseline: lint exit 0, types exit 0, unit-tests 1185/1185 exit 0. Head: lint exit 0, types exit 0, unit-tests 1192/1192 exit 0 (+7 new tests in tests/install/test_install_pip_bootstrap_error.py). New test file only; no existing acceptance test edited or deleted."
           },
           "handover": {
-            "done": "Verify-done for task sofa-156e1b5c977d261d78f59f925e7a6495 at head be6deb32481866937d317c77fe703b131b1c5d23 (base 84256381e2dbab85788ea025f9efd9d72ea61dc6): integrity sensors-intact; C1-C7, C9, C10 pass; C8 fail because its executed command exited 2 with `/bin/sh: 1: Syntax error: \"(\" unexpected`.",
-            "remains": "C8 criterion check is malformed and must be rewritten to a valid command (for example `grep -n 'except' src/install/install.py`) or bound to an existing test case, then verify-done re-run.",
-            "next": "Rewrite C8's check text in the task metadata and re-run the verify-done step so C8 gets a valid executed exit-0 record.",
-            "decided": "C8 scored fail instead of pass because the contract refuses a pass contradicting an executed nonzero exit; source correctness from diff and guard proofs does not override that. C1/C2/C4/C5/C10 scored pass on equivalent executed evidence (C6 module run, guard proofs, full suite) instead of unverifiable because the evidence exists and prose checks were not executable.",
-            "invariants": "No existing acceptance test was modified or deleted; the implement diff only adds tests/install/test_install_pip_bootstrap_error.py. src/install/install.py probe clause remains `except OSError as exc:` and pip clause remains `except (OSError, subprocess.SubprocessError) as exc:`; create catch is widened to `except (OSError, subprocess.SubprocessError) as exc:`.",
-            "verified": "Integrity from supplied implement diff; C3/C6/C7/C9 from executed criterion_records; full suite 1192/1192 exit 0 vs baseline 1185/1185 exit 0; all ten guard_proofs marked pass.",
-            "assumed": "C8's source behavior is correct from the supplied workspace source and guard proofs, but its criterion command itself remains malformed and failed under execution."
+            "done": "Verified task sofa-156e1b5c977d261d78f59f925e7a6495: src/install/install.py install_gateway create catch widened to `except (OSError, subprocess.SubprocessError) as exc:`; tests/install/test_install_pip_bootstrap_error.py added; criteria C1-C7, C9, C10 pass; C8 fails only because its runner-executed check command is malformed (exit 2).",
+            "remains": "Rewrite C8's check field as a literal command without prose, then re-run verification; implementation code already satisfies the intended C8 check.",
+            "next": "Edit C8 check to `grep -n 'except' src/install/install.py` (or bind it to the two executed unittest cases) and re-run verify-done on task sofa-156e1b5c977d261d78f59f925e7a6495.",
+            "decided": "Marked integrity sensors-intact: the diff adds a new test file and edits only src/install/install.py; no existing acceptance test was edited or deleted. Scored C2/C4/C5 pass from executed C6/full-suite runs and guard proofs instead of unverifiable, because executed evidence exists and unverifiable stops the task for a person. Scored C8 fail, not pass/unverifiable, because its executed record is nonzero exit 2.",
+            "invariants": "Do not edit, skip or delete tests/install/test_install_pip_bootstrap_error.py. Keep create catch `except (OSError, subprocess.SubprocessError) as exc:`, log line `gateway venv could not be created`, `return None`, probe clause `except OSError as exc:`, pip clause `except (OSError, subprocess.SubprocessError) as exc:`.",
+            "verified": "Runner executed: lint exit 0; types exit 0; full unittest 1192/1192 exit 0 (baseline 1185/1185 exit 0); C3 exit 0; C6 module exit 0 Ran 7 tests OK; C7 module exit 0 Ran 5 tests OK; all 10 guard mutation proofs pass; C8 executed exit 2 with `/bin/sh: 1: Syntax error: \"(\" unexpected`.",
+            "assumed": "C5 OSError-path runtime behaviour inferred from source plus full-suite green, since C5's own record was not-run. C7's '9+' guard count treated as a descriptive miscount because the module inventory holds 5 tests, all green."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-156e1b5c977d261d78f59f925e7a6495",
@@ -2213,6 +2213,16 @@
             "checked": 6,
             "skipped": []
           }
+        },
+        "last_correction": "verify-done failed: C8 fail: Executed record C8 exited 2 with `/bin/sh: 1: Syntax error: \"(\" unexpected` because the check field embeds prose: `grep -n 'except' src/install/install.py (:152 probe, :164 pip)`. Per the rule, a pass contradicting an executed nonzero exit is refused. Substantively the source has probe `except OSError as exc:` and pip `except (OSError, subprocess.SubprocessError) as exc:`, and C6 executed `PipInstallSubprocessFailureDegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none ... ok`;",
+        "referee_questions": [
+          "correction_limit | implement | correction limit 2 reached: verify-done failed: c8 fail: executed record c8 exited 2 with `/bin/sh: 1: syntax error: \"(\" unexpected` because the check field embeds prose: `grep -n 'except' src/install/install.py (:152 probe, :164 pip)`. per the rule, a pass contradicting an executed nonzero exit is refused. substantively the source has probe `except oserror as exc:` and pip `except (oserror, subprocess.subprocesserror) as exc:`, and c6 executed `pipinstallsubprocessfailuredegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none ... ok`;"
+        ],
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 2 reached: verify-done failed: C8 fail: Executed record C8 exited 2 with `/bin/sh: 1: Syntax error: \"(\" unexpected` because the check field embeds prose: `grep -n 'except' src/install/install.py (:152 probe, :164 pip)`. Per the rule, a pass contradicting an executed nonzero exit is refused. Substantively the source has probe `except OSError as exc:` and pip `except (OSError, subprocess.SubprocessError) as exc:`, and C6 executed `PipInstallSubprocessFailureDegrades.test_pip_install_calledprocesserror_is_logged_and_returns_none ... ok`;",
+          "resume": "implement",
+          "round": 2
         }
       }
     }

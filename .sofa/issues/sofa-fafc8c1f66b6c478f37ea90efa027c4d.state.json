@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-  "rev": 148,
+  "rev": 154,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "395e9c5166864aaaeea76b27",
-    "expires": 1798006864.8498015
+    "token": "6f83c8eb6a6aad2068222966",
+    "expires": 1798008010.3806772
   },
-  "priority": 2,
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-    "sofa:q-pull-request",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
-    "sofa:next-merge"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T05:25:46Z",
+  "updated": "2026-12-23T05:41:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -114,14 +114,14 @@
         "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard (unchanged, stays green)",
         "tests/sofa/test_runner.py"
       ],
-      "next_step": "merge",
+      "next_step": "check-build",
       "released_by": "e171ed5f42c44c39a37daf6aaf9a4bd9",
       "approval_required": false,
       "impl": {
         "base": "5bf4667a18990fc74697e25064feaff57ce3972d",
         "branch": "sofa/task-sofa-fafc8c1f66b6c478f37ea90efa027c4d",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-        "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
+        "head": "1a6b7f1b9effec10f912e849b551204d687bdceb",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -2903,7 +2903,7 @@
             "evidence": "src/sofa/runner.py:dispatch builds resolved from module attributes then applies `if collaborators: resolved.update(collaborators)`, and both validate_step hops receive checked_output=resolved[\"checked_output\"]. tests/sofa/test_runner_collaborators_seam.py:DispatchCollaboratorsGuard patches sofa.planning.checked_output to raise, injects checked_output=injected, stubs bridge, and asserts run == \"run-1\", one stub use, planning_input reached, and resolved == [DESIGN, DESIGN]. At base 5bf4667a dispatch has no collaborators keyword, so the call raises TypeError; at head it passes."
           }
         ],
-        "implement_head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
+        "implement_head": "1a6b7f1b9effec10f912e849b551204d687bdceb",
         "corrections": 2,
         "referee_rounds": 3,
         "referee_questions": [
@@ -3733,7 +3733,98 @@
           "base_probes": {}
         },
         "review_pending_key": "7a5b07a45170b1481e6da37bb9fe64c96ec32a50aa53f4f0e941a9816e94e294",
-        "review_posted_key": "7a5b07a45170b1481e6da37bb9fe64c96ec32a50aa53f4f0e941a9816e94e294"
+        "review_posted_key": "7a5b07a45170b1481e6da37bb9fe64c96ec32a50aa53f4f0e941a9816e94e294",
+        "merge_conflict": {
+          "paths": [
+            "src/sofa/runner.py"
+          ],
+          "base": "5bf4667a18990fc74697e25064feaff57ce3972d",
+          "ours": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
+          "theirs": "7aa8637e1c8c1deda05053821d86561610eb95cd",
+          "round": 1
+        },
+        "merge_conflict_history": [
+          {
+            "round": 1,
+            "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
+            "theirs": "7aa8637e1c8c1deda05053821d86561610eb95cd",
+            "paths": [
+              "src/sofa/runner.py"
+            ],
+            "outcome": "resolved",
+            "reason": "Resolved src/sofa/runner.py: merged main's _step_spec gate into validate_step and main's prior_runs_of lookup into _prior_model_session, kept checked_output and collaborators seams.",
+            "edits": [
+              {
+                "path": "src/sofa/runner.py",
+                "old": "    value = result(text, bundle)\n    if bundle[\"step\"] != \"separate-defects\":",
+                "new": "    value = result(text, bundle)\n    spec = _step_spec(bundle[\"step\"])\n    if not spec.category_only:"
+              },
+              {
+                "path": "src/sofa/runner.py",
+                "old": "        if not (bundle[\"step\"] in EDIT_SURFACE and _edit_surface(value)):",
+                "new": "        if not (spec.edit_surface and _edit_surface(value)):"
+              },
+              {
+                "path": "src/sofa/runner.py",
+                "old": "    from .failure import NON_WORK_CLASSES\n    try:\n        with ledger.transaction() as db:\n            rows = db.execute(\n                \"SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? \"\n                \"AND state I",
+                "new": "    from .failure import NON_WORK_CLASSES\n    from diwan import prior_runs_of\n    # The lookup runs inside the ledger package, which owns the runs table, its state literals and the pin\n    # serialization: this coordinator then names none o"
+              }
+            ]
+          }
+        ],
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_dispatch_honors_the_injected_collaborators (tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators)",
+                "TypeError: 'Mock' object is not iterable",
+                "FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)",
+                "AssertionError: 1 != 0 : 3.13/site-packages/yaml/tokens.py:3: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75305ed027a0>",
+                "ERROR: test_dispatch_honors_the_injected_collaborators (tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators)",
+                "TypeError: 'Mock' object is not iterable",
+                "FAILED (errors=1, skipped=1)",
+                "FAILED (failures=1, errors=1)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
+              "counts": {
+                "total": 2689,
+                "passed": 2688,
+                "failed": 1
+              },
+              "failures": [
+                "test_dispatch_honors_the_injected_collaborators",
+                "test_the_full_unfiltered_suite_command_stays_green",
+                "test_dispatch_honors_the_injected_collaborators"
+              ],
+              "passed": false
+            }
+          ],
+          "passed": false
+        },
+        "last_correction": "checks failed after resolving the conflict: unit-tests: ERROR: test_dispatch_honors_the_injected_collaborators (tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators) | TypeError: 'Mock' object is not iterable | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green)"
       },
       "step_carry": {
         "adversarial-review": {
