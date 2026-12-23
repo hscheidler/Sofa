@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-w2rahmcjiwvzj3zr",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:42:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3c93deb7e418ebc0de1b045f9fdcc09c5520167a4d7314068f49d2f963a7779b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main; src/sofa/quality.py:scan_project",
+        "finding_key": "quality-scan-partial-failure-exit"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main; src/sofa/quality.py:scan_project",
+        "finding_key": "quality-scan-partial-failure-exit",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A scan with failed slices exits successfully; the only failure detail is free-text progress output on stdout.",
+        "expected": "Expose an overall scan outcome and make the CLI exit nonzero (or emit an explicit partial-result flag) when `scan.errors` is non-empty, unless the caller opts into partial results.",
+        "evidence": "`test_slice_failure_marks_component_provisional_not_clean` expects a normal return with `snapshot[\"scan\"][\"errors\"]` and beta `status == \"provisional\"`; `quality_scan.main` does `scan_project(Path(root), progress=progress); return 0` without checking errors.",
+        "sensor": "Add a CLI integration test with a model_call that raises for one component; assert nonzero exit or machine-readable partial-failure status; currently exit is 0.",
+        "suggested_change": "Have `scan_project` return/raise a structured outcome or add strict mode; in `quality_scan.main`, inspect `snapshot[\"scan\"][\"errors\"]` and map partial failures to exit 1 with an error summary.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py",
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:main; src/sofa/quality.py:scan_project",
+        "expected": "Expose an overall scan outcome and make the CLI exit nonzero (or emit an explicit partial-result flag) when `scan.errors` is non-empty, unless the caller opts into partial results.",
+        "observed": "A scan with failed slices exits successfully; the only failure detail is free-text progress output on stdout.",
+        "command": "Add a CLI integration test with a model_call that raises for one component; assert nonzero exit or machine-readable partial-failure status; currently exit is 0.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "scan_project catches per-slice model failures and returns a snapshot with scan.errors and provisional components, but quality_scan.py discards the returned snapshot and always returns 0. Scheduled/controller consumers therefore cannot detect partial scan failures or trigger retries/alerts."
+      }
+    }
+  },
+  "master_sha256": "5094d2c89dae5d6fe5192f243bcdcdd8808636457f6a91b605dde8bba76ec339"
+}

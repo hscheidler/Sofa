@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-pildrkfnv3llhamx",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:37:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "41aa2a3a60dec608346a515aa5a42730f67f41aef356f116119433326793f108"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:scan_project (SCAN_STATUS_FILE)",
+        "finding_key": "scan-status-unowned-cross-process-record"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:scan_project (SCAN_STATUS_FILE)",
+        "finding_key": "scan-status-unowned-cross-process-record",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Two concurrent scans (CLI + scheduled) interleave writes to one record; a dead scan whose PID was reused is reported as alive; clearing the record is unconditional so a finishing scan can erase another scan's status.",
+        "expected": "A record that identifies its owner (pid plus a start token/timestamp) so a scan only clears its own entry, and a documented staleness rule so a reused PID is treated as not-live.",
+        "evidence": "active_scan_status docstring: \"Both the on-demand CLI and the scheduled compute worker write this file while scan_project runs\". scan_project rewrites pid/message through _write_json per progress tick; _pid_alive relies only on os.kill(pid, 0) and a pid <= 0 check; no lock file, token or timestamp is written or compared.",
+        "sensor": "python -m unittest tests.sofa.test_quality -v, plus a test that writes a scan-status.json with the current pid and an old token/timestamp and asserts active_scan_status treats it as stale.",
+        "suggested_change": "Add a run token and started_at to the record, have scan_project only clear the record when its token matches, and have active_scan_status reject records older than a documented bound; state the concurrency semantics in the module docstring.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "src/sofa/quality_scan.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:scan_project (SCAN_STATUS_FILE)",
+        "expected": "A record that identifies its owner (pid plus a start token/timestamp) so a scan only clears its own entry, and a documented staleness rule so a reused PID is treated as not-live.",
+        "observed": "Two concurrent scans (CLI + scheduled) interleave writes to one record; a dead scan whose PID was reused is reported as alive; clearing the record is unconditional so a finishing scan can erase another scan's status.",
+        "command": "python -m unittest tests.sofa.test_quality -v, plus a test that writes a scan-status.json with the current pid and an old token/timestamp and asserts active_scan_status treats it as stale.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "scan_project rewrites the single scan-status.json on every progress tick with pid and message, and active_scan_status only checks os.kill(pid, 0). There is no owner token, start time or locking, yet the docstring states both the on-demand CLI and the scheduled compute worker write this file. Overlapping scans overwrite each other's record, and a recycled PID makes a stale record look live, so status can describe a scan that is not the one running."
+      }
+    }
+  },
+  "master_sha256": "561b7eb375f30fd48e7a8934d8eb26d2884c23514c9a0db1eaa9bc951a17e5ec"
+}

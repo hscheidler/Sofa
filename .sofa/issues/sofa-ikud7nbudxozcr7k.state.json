@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-ikud7nbudxozcr7k",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:54:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "4c48339452102a832e4adde93a2a18d13ed2b1c9d9af487d2d294a13b6a611c7"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "quality",
+        "level": "function",
+        "location": "src/sofa/quality.py:revision_of",
+        "finding_key": "quality-revision-swallowed"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "quality",
+        "level": "function",
+        "location": "src/sofa/quality.py:revision_of",
+        "finding_key": "quality-revision-swallowed",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Any git failure or malformed output yields the same `\"working-tree\"` value as an unborn HEAD, and the stderr detail was already discarded, so callers cannot tell a successful probe from a failed one.",
+        "expected": "Use `working-tree` only for a genuinely commitless repository; for git probe failures return an explicit unknown/error result (e.g., raise QualityError or record a warning with captured stderr) so snapshot metadata is not silently misattributed.",
+        "evidence": "`rev = _git(repo, \"rev-parse\", \"HEAD^{commit}\")`; `except (OSError, subprocess.SubprocessError): pass`; non-40-hex output falls through to `return \"working-tree\"`. `_git` calls `subprocess.check_output(..., stderr=subprocess.DEVNULL)`. `test_scan_writes_an_active_scan_status_for_status_reporting` asserts `active[\"revision\"] == quality.revision_of(repo)`.",
+        "sensor": "Unit test mocking `subprocess.check_output` to raise OSError/CalledProcessError and asserting the revision failure is surfaced (QualityError or recorded warning), plus a repo with no HEAD returning the explicit no-revision marker.",
+        "suggested_change": "Stop discarding stderr in _git; split revision_of into unborn-HEAD handling versus probe failure propagation, and have callers record the failure instead of writing a misleading revision string.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:revision_of",
+        "expected": "Use `working-tree` only for a genuinely commitless repository; for git probe failures return an explicit unknown/error result (e.g., raise QualityError or record a warning with captured stderr) so snapshot metadata is not silently misattributed.",
+        "observed": "Any git failure or malformed output yields the same `\"working-tree\"` value as an unborn HEAD, and the stderr detail was already discarded, so callers cannot tell a successful probe from a failed one.",
+        "command": "Unit test mocking `subprocess.check_output` to raise OSError/CalledProcessError and asserting the revision failure is surfaced (QualityError or recorded warning), plus a repo with no HEAD returning the explicit no-revision marker.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_git discards stderr and revision_of swallows OSError/SubprocessError, returning \"working-tree\" both for a legitimately commitless HEAD and for a failed probe (missing git binary, repo permission/corruption, unexpected output). Snapshots and scan status then record a plausible-looking revision with no error context, masking the failure."
+      }
+    }
+  },
+  "master_sha256": "661906f88643862901e656f3fac21faf54e12e3a62ad894feac7b724462e1e73"
+}

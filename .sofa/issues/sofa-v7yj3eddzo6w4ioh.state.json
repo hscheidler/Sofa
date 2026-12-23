@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-v7yj3eddzo6w4ioh",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:32:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3109534dca07b36465c5846ddbcf870c54efd004d259d53d17889842f1d65555"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_read_text/_chunk_files/_scan_slices/_score_snapshot",
+        "finding_key": "quality-bounded-file-reads"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_read_text/_chunk_files/_scan_slices/_score_snapshot",
+        "finding_key": "quality-bounded-file-reads",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Large files are loaded before truncation, and each scannable file is opened/re-read multiple times during one scan.",
+        "expected": "Per-file reads are bounded during reading, and a shared file inventory is built once and reused by chunking, coverage accounting and scoring.",
+        "evidence": "Observed implementation evidence: _read_text(repo, path, *, limit=None) appends a truncation marker when limit is exceeded, yet _chunk_files calls it without limit and re-implements the same `text[:max_chars]` truncation; no caller inside the file passes limit. File text and nonblank-line counts are also recomputed in separate passes by _chunk_files, _scan_slices coverage lines_total/lines_inspected, and _score_snapshot size_lines.",
+        "sensor": "Add a QualityScanTests case with a file larger than MAX_SLICE_CHARS and a counting file-reader/mock; assert _read_text receives a limit and each scannable file is opened once per scan.",
+        "suggested_change": "Make _read_text enforce a byte/char limit during reading, have _chunk_files use that bounded read, and pass a shared inventory object (path, bounded text or line count, size) to coverage and scoring instead of re-reading files.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_read_text/_chunk_files/_scan_slices/_score_snapshot",
+        "expected": "Per-file reads are bounded during reading, and a shared file inventory is built once and reused by chunking, coverage accounting and scoring.",
+        "observed": "Large files are loaded before truncation, and each scannable file is opened/re-read multiple times during one scan.",
+        "command": "Add a QualityScanTests case with a file larger than MAX_SLICE_CHARS and a counting file-reader/mock; assert _read_text receives a limit and each scannable file is opened once per scan.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_read_text has a limit parameter and truncation marker, but _chunk_files calls it without a limit and re-implements truncation after the full file text is already read. Coverage accounting and scoring later re-read the same files again. MAX_SLICE_CHARS/MAX_PROMPT_FILES bound the prompt payload but not per-file read memory or total I/O. Enforce the limit during read and carry one file inventory (text/line count/size) through chunking, coverage and scoring."
+      }
+    }
+  },
+  "master_sha256": "7c01f335ef07c06c797b6c0bef37e3c1e558f485375bff7c0a55669b3b50c56f"
+}

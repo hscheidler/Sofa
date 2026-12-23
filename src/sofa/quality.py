@@ -841,12 +841,18 @@ def default_model_call(repo):
         base = op.get("base")
         if not isinstance(alias, str) or not alias or not isinstance(base, str) or not base:
             raise QualityError("operator model binding names no usable model or gateway base")
+        messages = [{"role": "user", "content": prompt}]
         payload = {
             "model": alias,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages,
             "stream": False,
             "max_tokens": int(op.get("output") or 16384),
         }
+        from . import gateway_optimizer
+        extra_body = gateway_optimizer.request_extra_body(
+            alias, gateway_optimizer.current(repo), messages)
+        if extra_body is not None:
+            payload["extra_body"] = extra_body
         if op.get("json_mode"):
             payload["response_format"] = {"type": "json_object"}
         url = base.rstrip("/") + "/chat/completions"
@@ -925,6 +931,9 @@ def _smell_prompt(family, skill_name, skill_text, coordinator_text, scope, files
         "\"unexamined_categories\": [\"...\"], \"notes\": \"...\"}\n"
         "Include only observations supported by the files supplied. Use component_ids only for the "
         "project-scope architecture slice; for a component slice the scope itself names the owner. "
+        "For measured smells (cyclomatic complexity/CCN, function length, nesting depth, parameter count, "
+        "duplication, coverage, static-analysis warnings), put the measured value and threshold in evidence "
+        "and the counting rule or tool/version in method; state when a measurement could not be made. "
         "List every file you actually inspected in inspected_files, and any file you could not inspect in "
         "unexamined_files. An empty observations array is valid.\n\n"
         "Files in this slice:\n" % family
