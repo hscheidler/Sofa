@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-t2jtpudwahagd7mg",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:28:26Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "294f00df858fadffe84ae34cedd87739ad7c36db1f5d997653ab999ea82b2209"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:<module>",
+        "finding_key": "quality-module-split"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:<module>",
+        "finding_key": "quality-module-split",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "All responsibilities live in one flat module with module-level constants and free functions; callers import quality for discovery, scanning, review and reporting.",
+        "expected": "Separate cohesive modules/packages (e.g., components/ownership, scan, scoring, report, review, process_state) with narrow public interfaces, so changes to reporting or gateway binding do not force edits across scan/scoring code.",
+        "evidence": "Module is 2006 nonblank lines and contains unrelated clusters: _memory_component_notes/_manifest_components (discovery), _list_repo_files/_explicit_owner/_owner_map (ownership), _smell_prompt/_read_skill (prompt assembly), default_model_call (HTTP/model gateway), _scan_slices (orchestration), _score_snapshot (scoring/normalization), render_report/_delta_section/_trend_section (reporting), active_scan_status/_pid_alive/SCAN_STATUS_FILE (process state).",
+        "sensor": "python -m unittest tests.sofa.test_quality tests.sofa.test_quality_schedule tests.sofa.test_quality_html; then inspect src/sofa/quality.py for module boundaries and run a dependency check on the extracted modules.",
+        "suggested_change": "Extract component discovery/ownership, scan orchestration, scoring, reporting, review orchestration and process-state code into separate modules under a sofa.quality package; keep quality.py as a thin facade for public functions.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:<module>",
+        "expected": "Separate cohesive modules/packages (e.g., components/ownership, scan, scoring, report, review, process_state) with narrow public interfaces, so changes to reporting or gateway binding do not force edits across scan/scoring code.",
+        "observed": "All responsibilities live in one flat module with module-level constants and free functions; callers import quality for discovery, scanning, review and reporting.",
+        "command": "python -m unittest tests.sofa.test_quality tests.sofa.test_quality_schedule tests.sofa.test_quality_html; then inspect src/sofa/quality.py for module boundaries and run a dependency check on the extracted modules.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "quality.py is a single ~2000-line module owning component discovery, file enumeration/ownership, skill prompt assembly, model invocation, slice orchestration/coverage, scoring/normalization, Markdown/HTML reporting, snapshot history and process-liveness state. A plausible change\u2014adding a smell family or changing coverage accounting\u2014must edit QUALITY constants plus _scan_slices, _score_snapshot, _delta_section, render_report and _trend_section. The lack of package boundaries makes unrelated change drivers converge on one file and prevents callers from using scoring without the full scan/report stack."
+      }
+    }
+  },
+  "master_sha256": "2ccb35d97ece43459a4aba9cef694c567ffad7140473b0a7d29ecc1420503e84"
+}

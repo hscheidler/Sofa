@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-7a6514f5089323c488889a60697b5e6b",
-  "rev": 88,
+  "rev": 106,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0d4b7a83d6233c48a166b229",
-    "expires": 1798023193.5373957
+    "token": "79ee2c781e61b89cbde9b3dc",
+    "expires": 1798025904.4219234
   },
   "priority": 0,
   "labels": [
@@ -15,7 +15,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T09:53:13Z",
+  "updated": "2026-12-23T10:38:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -47,39 +47,39 @@
       "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
       "done_criteria": [
         {
-          "artifact": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-          "check": "Run the reproduction test module: PYTHONPATH=src python -m unittest tests.ottoman.test_reconcile_corrupt_history_master_present -v",
-          "expected": "Both cases pass: reconcile() returns, no exception; a problem string containing the damaged id is in the returned list. Today the module does not import (ImportError: cannot import name 'Store' from 'ottoman.store'; class is Tracker at src/ottoman/store.py:113), so it is red by import error, not by the behaviour.",
           "id": "C1",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_reconcile_corrupt_history_master_present -v",
+          "expected": "Module exits 0 with all cases passing: reconcile() returns without exception, and the returned problem list contains a string with the damaged id for both a paired record and a missing-state record."
         },
         {
-          "artifact": "tests/ottoman/test_store.py:171-395",
-          "check": "Full unit suite: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-          "expected": "1028 existing tests stay green; reconcile() still returns list[str] (tests :176-180), still adopts a pair with no history (:218-221, :243-249, :299-306), still parks duplicates/mismatches/orphan state (:228-290), drift messages unchanged (:338-395).",
           "id": "C5",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Full suite exits 0; existing reconcile() tests remain green: returns list[str], adopts a pair with no history, parks duplicates/mismatches/orphan state, drift messages unchanged."
         },
         {
-          "artifact": "src/ottoman/store.py:258-262",
-          "check": "Direct call test: history(iid) on a damaged log still raises ValueError; no try added inside history().",
-          "expected": "history() contract unchanged, so src/sofa/planning.py:206 and src/sofa/storage.py:319 keep their current failure mode; the guard lives in reconcile only.",
           "id": "C6",
-          "kind": "executable"
+          "kind": "executable",
+          "artifact": "src/ottoman/store.py",
+          "check": "PYTHONPATH=src python -m unittest tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_history_itself_keeps_raising_on_a_corrupt_log -v",
+          "expected": "Test passes and exits 0: history(iid) on a damaged log still raises ValueError; no try added inside history()."
         },
         {
-          "artifact": "build commands",
-          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; full unittest discover command as C5",
-          "expected": "All exit 0; no new ruff/mypy diagnostic; full unfiltered suite green on candidate revision. Applies to every task at every risk level.",
           "id": "C7",
-          "kind": "checklist"
+          "kind": "checklist",
+          "artifact": "build commands",
+          "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All exit 0; no new ruff/mypy diagnostic; full unfiltered suite green on candidate revision. Applies to every task at every risk level."
         },
         {
+          "id": "C8",
+          "kind": "checklist",
           "artifact": "tests/ottoman/test_store.py",
           "check": "Diff inspection of protected acceptance/regression tests.",
-          "expected": "No edit to existing tests to make the guard pass; review reports any edit.",
-          "id": "C8",
-          "kind": "checklist"
+          "expected": "No edit to existing tests to make the guard pass; review reports any edit."
         }
       ],
       "required_links": [
@@ -3111,9 +3111,9 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "corrections": 1,
+        "corrections": 2,
         "guard_failure": "lint: F401 [*] `json` imported but unused | --> tests/ottoman/test_reconcile_corrupt_history_master_present.py:8:8 | |",
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_history": [
           {
             "round": 1,
@@ -3124,117 +3124,53 @@
             "allowed_paths": [],
             "request": "Correction limit 3 reached: the guard case(s) are not registered tests in the inventory; tests.ottoman.test_reconcile_corrupt_history_master_present.CorruptHistoryMasterPresentTests.test_reconcile_survives_a_corrupt_history_and_reports_the_id, tests.ottoman.test_reconcile_corrupt_history_master_present.CorruptHistoryMasterPresentTests.test_a_damaged_log_is_never_adopted_or_extended_and_no_state_is_created, tests.ottoman.test_reconcile_corrupt_history_master_present.CorruptHistoryMasterPresentTests.test_history_itself_keeps_raising_on_a_corrupt_log did not collect: the test module failed to import or was never discovered; the task's permitted files are src/ottoman/store.py, tests/ottoman/test_reconcile_corrupt_history_master_present.py; use a supplied case name or add the test in edits",
             "at": "2026-12-16T01:02:29Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Criterion bindings C1, C5, C6 are executable-kind but their `check` fields are prose sentences (e.g. C1: \"Run the reproduction test module: ...\"), so runner reports \"no shell command to run: check is empty or prose\" in executions C1/C5/C6 and verify-done fails. Implementation evidence is green: checks show ruff exit 0, mypy exit 0, full unit suite 2775/2775 passed; verification record scores all five criteria pass; diff touches only src/ottoman/store.py and tests/ottoman/test_reconcile_corrupt_history_master_present.py. No scope exception needed; fix is to make the criterion checks executable shell commands.",
+            "instruction": "Do not change the implementation diff; resume verification with the amended executable criteria (C1/C5/C6 as shell commands) so the runner executes them and reruns verify-done.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 3 reached: criterion passed without an executed check: C1 | C1 not-run: no shell command to run: check is empty or prose, a human must confirm it; C5 not-run: no shell command to run: check is empty or prose, a human must confirm it; C6 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+            "at": "2026-12-23T10:37:18Z"
           }
         ],
         "test_inventory_revision": "21b48e185ecc747746cadf6f32db5f550aedc690",
-        "guards": [
-          {
-            "criterion": "C1",
-            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_reconcile_survives_a_corrupt_history_and_reports_the_id",
-            "wrong_change": "reconcile() treats a damaged history log as an empty log or drops its damaged-log catch, so the health sweep returns without naming 'unreadable history for {iid}' and may adopt or rewrite evidence.",
-            "evidence": "Guard now asserts the unreadable-history report for both a paired record and a missing-state record; the base missing-state branch reports only the missing half. Declared mutation returning [] from _history_or_problem also makes this case fail.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "        try:\n            return self.history(iid)\n        except (OSError, ValueError, TypeError):\n            problems.append(f\"unreadable history for {iid}: {iid}.jsonl\")\n            return None",
-              "new": "        try:\n            return self.history(iid)\n        except (OSError, ValueError, TypeError):\n            return []"
-            }
-          },
-          {
-            "criterion": "C5",
-            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_damaged_log_is_never_adopted_or_extended_and_no_state_is_created",
-            "wrong_change": "the missing-state branch treats a damaged history as empty: it reports only the missing state, creates a state half, and can write an imported line instead of naming the unreadable history.",
-            "evidence": "Guard expects 'unreadable history for {iid}', no state file creation, and byte-identical damaged log. Base fails the unreadable-report assertion; the declared mutation makes reconcile adopt over the damaged log.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "        try:\n            return self.history(iid)\n        except (OSError, ValueError, TypeError):\n            problems.append(f\"unreadable history for {iid}: {iid}.jsonl\")\n            return None",
-              "new": "        try:\n            return self.history(iid)\n        except (OSError, ValueError, TypeError):\n            return []"
-            }
-          },
-          {
-            "criterion": "C5",
-            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_corrupt_history_at_a_duplicate_id_is_reported_and_not_adopted",
-            "wrong_change": "the duplicate-id branch treats a damaged history as empty and adopts it, appending an 'imported' event over damaged bytes instead of naming 'unreadable history' and skipping adoption.",
-            "evidence": "Guard asserts the unreadable report and no imported event at the duplicate id; base reports the duplicate case but the added missing-state assertion fails at base. The declared mutation makes the duplicate branch adopt over the damaged log.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "        try:\n            return self.history(iid)\n        except (OSError, ValueError, TypeError):\n            problems.append(f\"unreadable history for {iid}: {iid}.jsonl\")\n            return None",
-              "new": "        try:\n            return self.history(iid)\n        except (OSError, ValueError, TypeError):\n            return []"
-            }
-          },
-          {
-            "criterion": "C6",
-            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_history_itself_keeps_raising_on_a_corrupt_log",
-            "wrong_change": "the damaged-log try/except is moved into Tracker.history(), so history() returns [] instead of raising and src/sofa/planning.py and src/sofa/storage.py silently lose their existing failure mode.",
-            "evidence": "Guard first requires reconcile() to survive and name a missing-state damaged log, then requires direct Tracker.history() to raise ValueError. Declared mutation makes history() swallow damage and makes reconcile skip the unreadable report.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "    def history(self, iid):\n        path = self.history_dir / f\"{iid}.jsonl\"\n        if not path.is_file():\n            return []\n        return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line]",
-              "new": "    def history(self, iid):\n        path = self.history_dir / f\"{iid}.jsonl\"\n        if not path.is_file():\n            return []\n        try:\n            return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line]\n        except (OSError, ValueError, TypeError):\n            return []"
-            }
-          },
-          {
-            "criterion": "C7",
-            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_the_touched_files_stay_lint_and_type_clean",
-            "wrong_change": "the correction leaves a ruff diagnostic in a touched surface, so the configured ruff check and mypy check no longer exit 0 on the candidate.",
-            "evidence": "Guard passes only after reconcile survives and names the damaged log, then runs ruff on the touched files and mypy on src/ottoman. Declared mutation adds an unused PurePath import, which ruff rejects.",
-            "mutation": {
-              "path": "src/ottoman/store.py",
-              "old": "from pathlib import Path",
-              "new": "from pathlib import Path, PurePath"
-            }
-          },
-          {
-            "criterion": "C8",
-            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_the_protected_acceptance_file_keeps_its_reconcile_pins",
-            "wrong_change": "a correction deletes or weakens the protected reconcile pins in tests/ottoman/test_store.py so a broken reconcile() passes the suite.",
-            "evidence": "Guard requires the damaged-log contract first, then asserts the protected test_store.py still defines test_reconcile_reports_a_foreign_master_edit, test_reconcile_never_resurrects_an_unrecorded_deletion, and the history-unchanged assertion. Declared mutation renames the first pin.",
-            "mutation": {
-              "path": "tests/ottoman/test_store.py",
-              "old": "    def test_reconcile_reports_a_foreign_master_edit(self):",
-              "new": "    def test_reconcile_reports_a_foreign_master_edit_renamed(self):"
-            }
-          }
-        ],
+        "guards": [],
         "implement_head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26",
-        "criterion_records": {
-          "head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26",
-          "records": {
-            "C1": {
-              "id": "C1",
-              "command": "Run the reproduction test module: PYTHONPATH=src python -m unittest tests.ottoman.test_reconcile_corrupt_history_master_present -v",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "C5": {
-              "id": "C5",
-              "command": "Full unit suite: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "C6": {
-              "id": "C6",
-              "command": "Direct call test: history(iid) on a damaged log still raises ValueError; no try added inside history().",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proof_carry": {
-          "head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26",
-          "digest": "20921b40840f466e6bbe283891cfe6f7e19139fa2b174fc3a8bb6122d02d3ba4",
+          "head": "21b48e185ecc747746cadf6f32db5f550aedc690",
+          "digest": "d0f66836ce721d8ff8b4967b91de2d7f5cec22f44d0a34264d26d9d269ec4d74",
           "proofs": [
+            {
+              "criterion": "C1",
+              "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_reconcile_survives_a_corrupt_history_and_reports_the_id",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "21b48e185ecc747746cadf6f32db5f550aedc690"
+            },
+            {
+              "criterion": "C5",
+              "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_damaged_log_is_never_adopted_or_extended_and_no_state_is_created",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "21b48e185ecc747746cadf6f32db5f550aedc690"
+            },
+            {
+              "criterion": "C5",
+              "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_corrupt_history_at_a_duplicate_id_is_reported_and_not_adopted",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "21b48e185ecc747746cadf6f32db5f550aedc690"
+            },
             {
               "criterion": "C6",
               "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_history_itself_keeps_raising_on_a_corrupt_log",
@@ -3242,121 +3178,84 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26"
+              "head": "21b48e185ecc747746cadf6f32db5f550aedc690"
+            },
+            {
+              "criterion": "C7",
+              "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_the_touched_files_stay_lint_and_type_clean",
+              "path": "src/ottoman/store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "21b48e185ecc747746cadf6f32db5f550aedc690"
+            },
+            {
+              "criterion": "C8",
+              "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_the_protected_acceptance_file_keeps_its_reconcile_pins",
+              "path": "tests/ottoman/test_store.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "21b48e185ecc747746cadf6f32db5f550aedc690"
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "C1",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_reconcile_survives_a_corrupt_history_and_reports_the_id",
-            "path": null,
-            "head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_damaged_log_is_never_adopted_or_extended_and_no_state_is_created",
-            "path": null,
-            "head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "C5",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_a_corrupt_history_at_a_duplicate_id_is_reported_and_not_adopted",
-            "path": null,
-            "head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "C6",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_history_itself_keeps_raising_on_a_corrupt_log",
-            "path": "src/ottoman/store.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26"
-          },
-          {
-            "criterion": "C7",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_the_touched_files_stay_lint_and_type_clean",
-            "path": null,
-            "head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          },
-          {
-            "criterion": "C8",
-            "case": "tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent.test_the_protected_acceptance_file_keeps_its_reconcile_pins",
-            "path": null,
-            "head": "ef6796c4eba8a73fbe1d0a1b3616cc65ab799a26",
-            "proof": "weak",
-            "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
         "acknowledgement": {
           "noop": [
             {
               "id": "C1",
-              "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-              "excerpt": "        problems = self.tracker.reconcile()\n        self.assertTrue(\n            any(\"unreadable history\" in problem and issue[\"id\"] in problem for problem in problems),\n            problems)"
+              "path": "src/ottoman/store.py",
+              "excerpt": "problems.append(f\"unreadable history for {iid}: {iid}.jsonl\")"
             },
             {
               "id": "C5",
               "path": "tests/ottoman/test_store.py",
-              "excerpt": "    def test_reconcile_returns_a_list_of_strings(self):\n        self.tracker.create(title=\"t\")\n        report = self.tracker.reconcile()\n        self.assertIsInstance(report, list)\n        self.assertTrue(all(isinstance(row, str) for row in report))"
+              "excerpt": "def test_reconcile_imports_a_master_alone(self):"
             },
             {
               "id": "C6",
               "path": "src/ottoman/store.py",
-              "excerpt": "    def history(self, iid):\n        path = self.history_dir / f\"{iid}.jsonl\"\n        if not path.is_file():\n            return []\n        return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line]"
+              "excerpt": "return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line]"
             },
             {
               "id": "C7",
               "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-              "excerpt": "        result = subprocess.run([sys.executable, \"-m\", \"ruff\", \"check\", *touched],\n                                cwd=repo_root, capture_output=True, text=True, check=False)\n        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)"
+              "excerpt": "result = subprocess.run([sys.executable, \"-m\", \"ruff\", \"check\", *touched],"
             },
             {
               "id": "C8",
               "path": "tests/ottoman/test_store.py",
-              "excerpt": "    def test_reconcile_never_resurrects_an_unrecorded_deletion(self):"
+              "excerpt": "def test_reconcile_never_resurrects_an_unrecorded_deletion(self):"
             }
           ]
         },
         "noop": [
           {
             "id": "C1",
-            "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-            "excerpt": "        problems = self.tracker.reconcile()\n        self.assertTrue(\n            any(\"unreadable history\" in problem and issue[\"id\"] in problem for problem in problems),\n            problems)"
+            "path": "src/ottoman/store.py",
+            "excerpt": "problems.append(f\"unreadable history for {iid}: {iid}.jsonl\")"
           },
           {
             "id": "C5",
             "path": "tests/ottoman/test_store.py",
-            "excerpt": "    def test_reconcile_returns_a_list_of_strings(self):\n        self.tracker.create(title=\"t\")\n        report = self.tracker.reconcile()\n        self.assertIsInstance(report, list)\n        self.assertTrue(all(isinstance(row, str) for row in report))"
+            "excerpt": "def test_reconcile_imports_a_master_alone(self):"
           },
           {
             "id": "C6",
             "path": "src/ottoman/store.py",
-            "excerpt": "    def history(self, iid):\n        path = self.history_dir / f\"{iid}.jsonl\"\n        if not path.is_file():\n            return []\n        return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line]"
+            "excerpt": "return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line]"
           },
           {
             "id": "C7",
             "path": "tests/ottoman/test_reconcile_corrupt_history_master_present.py",
-            "excerpt": "        result = subprocess.run([sys.executable, \"-m\", \"ruff\", \"check\", *touched],\n                                cwd=repo_root, capture_output=True, text=True, check=False)\n        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)"
+            "excerpt": "result = subprocess.run([sys.executable, \"-m\", \"ruff\", \"check\", *touched],"
           },
           {
             "id": "C8",
             "path": "tests/ottoman/test_store.py",
-            "excerpt": "    def test_reconcile_never_resurrects_an_unrecorded_deletion(self):"
+            "excerpt": "def test_reconcile_never_resurrects_an_unrecorded_deletion(self):"
           }
         ],
         "verification": {
@@ -3365,46 +3264,46 @@
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "Guard module tests/ottoman/test_reconcile_corrupt_history_master_present.py imports Tracker, matches class Tracker in src/ottoman/store.py (stale :113 hint ignored). All six cases in runner inventory at head 7b1d8c8e. Executed full suite (PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py') exit 0, 1044/1044; baseline 1038 +6 = the new cases. Differential proof pass: reverted to ab8c54ba case fails (bare self.history(iid) raises on corrupt line); at head reconcile() returns, reports 'unreadable history for {iid}', history bytes byte-identical. Standalone module command not separately executed (record not-run, prose-shaped); scored per unittest-case rule: cases in inventory + suite green."
+              "evidence": "Full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2775/2775 passed. Inventory contains all six cases in `tests.ottoman.test_reconcile_corrupt_history_master_present.ReconcileCorruptHistoryMasterPresent`, including `test_reconcile_survives_a_corrupt_history_and_reports_the_id`; guard mutation proof for C1 is `pass` (`src/ottoman/store.py`). Individual C1 record was not-run because the criterion check field is prose, but the executed full-suite result covers the named module."
             },
             {
               "id": "C5",
               "verdict": "pass",
-              "evidence": "Executed suite record exit 0, passed 1044 total 1044, unfiltered discover. All reconcile pins from tests/ottoman/test_store.py in inventory and green: test_reconcile_returns_a_list_of_strings (list[str] kept), adopt cases (imports_a_master_alone, imports_a_master_and_state_on_disk_only), duplicate/mismatch/orphan parks, drift tests (foreign_master_edit, state_ahead_of_history, both_moved). Diff does not touch tests/ottoman/test_store.py. Cited range 171-395 stale hint only."
+              "evidence": "Full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2775/2775 passed. `tests/ottoman/test_store.py` is not in the implement diff; existing reconcile pins remain and execute. Guard mutation proofs for C5 are `pass`."
             },
             {
               "id": "C6",
               "verdict": "pass",
-              "evidence": "Diff: src/ottoman/store.py def history(self, iid) body unchanged, no try added; new private _history_or_problem wraps calls inside reconcile() issues-loop only. Guard case test_history_itself_keeps_raising_on_a_corrupt_log green in executed suite (direct assertRaises(ValueError) after reconcile survives); mutation proof pass \u2014 try/except moved into history() makes the case fail, so guard is a real sensor. Callers src/sofa/planning.py reopened_after_close and src/sofa/storage.py Store.history untouched by diff, failure mode kept."
+              "evidence": "Full suite exit 0 includes `test_history_itself_keeps_raising_on_a_corrupt_log`, which asserts direct `Tracker.history(iid)` raises `ValueError`. Diff leaves `Tracker.history` body unchanged; new guard/catch is confined to `_history_or_problem` (`src/ottoman/store.py`). Guard mutation proof for C6 is `pass`."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "Executed checks at head: 'python -m ruff check .' exit 0; 'python -m mypy src/sofa src/ottoman src/diwan' exit 0; full unfiltered suite exit 0, 1044/1044. Diagnostics arrays empty at base and head; identical commands both revisions, so no diagnostic silenced by config change; no new diagnostic. Baseline suite 1038/1038 also green."
+              "evidence": "Runner executed `python -m ruff check .` exit 0, `python -m mypy src/sofa src/ottoman src/diwan` exit 0, and `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 2775/2775 passed and no diagnostics. Guard mutation proof for C7 is `pass`."
             },
             {
               "id": "C8",
               "verdict": "pass",
-              "evidence": "Diff contains only src/ottoman/store.py and new file tests/ottoman/test_reconcile_corrupt_history_master_present.py (new file mode, intact). tests/ottoman/test_store.py absent from implement diff \u2014 no edit, deletion or weakening. Protected pins present in supplied source: def test_reconcile_reports_a_foreign_master_edit, def test_reconcile_never_resurrects_an_unrecorded_deletion, assertEqual(self.tracker.history(...), history_before)."
+              "evidence": "Implement diff touches only `src/ottoman/store.py` and the new file `tests/ottoman/test_reconcile_corrupt_history_master_present.py`; existing `tests/ottoman/test_store.py` is not edited or deleted. Full suite exit 0, 2775/2775 passed. Guard mutation proof for C8 is `pass`."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One change, five criteria, inputs complete. Reading diff plus store.py sufficed.",
-            "missing": "Standalone C1/C5/C6 criterion records not-run: check strings carry prose prefix, runner refused them. Had to substitute inventory + executed suite + proof records.",
-            "wanted": "Criterion records carrying bare executable commands instead of prose-wrapped ones, so each bound check executes as its own record.",
-            "cost": "Most effort mapping not-run records to executed equivalents (checks block, guard_proofs, test inventory). Diff itself read once.",
-            "friction": "Prose-prefixed check strings wasted the record path; unittest-case rule then forced indirect evidence assembly for criteria the suite already executed.",
-            "cheaper": "unsure",
-            "notes": "Design promises held: history() contract unchanged, no writes to damaged logs, no public API change (only private _history_or_problem added). Scope: diff stays inside declared touchpoints; no scope_expansions declared."
+            "fit": "right-sized",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "effort went to reading the supplied diff, criterion records, and baseline/current check results, then mapping each criterion to executed evidence",
+            "friction": "none",
+            "cheaper": "yes",
+            "notes": "Several criterion checks are prose-shaped and therefore not-run individually; verification relied on the supplied full-suite result, collected inventory, diff, and guard mutation proofs."
           },
           "handover": {
-            "done": "Verified change head 7b1d8c8e against base ab8c54ba. Criteria C1, C5, C6, C7, C8 all pass. Integrity sensors-intact. No existing test edited; only new guard module added.",
-            "remains": "Nothing for this round. Runner owns next routing (merge or further review).",
-            "next": "Runner proceeds per its routing. If rework: implementer reads tests/ottoman/test_reconcile_corrupt_history_master_present.py and src/ottoman/store.py _history_or_problem first.",
-            "decided": "Scored C1/C5/C6 from executed full-suite record, inventory and guard proofs, not from not-run prose records. Rejected unverifiable: executed evidence exists (suite exit 0, 1044/1044; mutation proof for C6; differential proofs for C1/C5). Line-number staleness notes treated as hints, not defects.",
-            "invariants": "tests/ottoman/test_store.py protected pins unedited. history() keeps raising ValueError on corrupt log. Damaged .jsonl bytes never written. reconcile() returns list[str].",
-            "verified": "ruff exit 0; mypy exit 0; unittest discover exit 0, 1044/1044 vs baseline 1038/1038 (delta = six new guard cases, all in inventory at head). Mutation proof pass for C6 case; differential proofs pass for C1/C5/C7/C8 cases. Diff inspected file by file.",
-            "assumed": "Suite count delta 1038\u21921044 equals the six new guard cases based on inventory identity; collection mechanics of discover over tests/ottoman not re-executed by me (no shell)."
+            "done": "verify-done for task sofa-7a6514f5089323c488889a60697b5e6b; all five criteria scored pass; integrity judged sensors-intact",
+            "remains": "none for this verification step",
+            "next": "continue delivery flow with the passing verification result",
+            "decided": "Scored C1/C5/C6 pass from the executed full suite plus collected inventory and guard proofs; rejected reporting unverifiable because the named tests are in the inventory and the suite is green, and the individual not-run records only reflect prose-shaped check text.",
+            "invariants": "Existing protected tests in tests/ottoman/test_store.py must remain unedited; new acceptance module tests/ottoman/test_reconcile_corrupt_history_master_present.py remains a new file; Tracker.history must keep raising on damaged logs.",
+            "verified": "Runner checks: ruff exit 0, mypy exit 0, full unittest discover exit 0 with 2775/2775 passed; baseline full suite exit 0 with 1038/1038 passed; all six guard mutation proofs marked pass.",
+            "assumed": "The supplied diff is the complete implement diff; no other files were changed outside the supplied diff."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-7a6514f5089323c488889a60697b5e6b",
@@ -3415,8 +3314,8 @@
                 "path": "src/ottoman/store.py",
                 "range": "113",
                 "symbol": "reconcile",
-                "line": 469,
-                "message": "src/ottoman/store.py:113 cites reconcile, which head defines at line 469",
+                "line": 646,
+                "message": "src/ottoman/store.py:113 cites reconcile, which head defines at line 646",
                 "head": "def reconcile(self):"
               },
               {
@@ -3425,8 +3324,8 @@
                 "path": "tests/ottoman/test_store.py",
                 "range": "171-395",
                 "symbol": "state",
-                "line": 55,
-                "message": "tests/ottoman/test_store.py:171-395 cites state, which head defines at line 55",
+                "line": 58,
+                "message": "tests/ottoman/test_store.py:171-395 cites state, which head defines at line 58",
                 "head": "state = json.loads((self.tracker.issues / f\"{issue['id']}.state.json\").read_text(encoding=\"utf-8\"))"
               },
               {
@@ -3434,10 +3333,10 @@
                 "criterion": "C6",
                 "path": "src/sofa/planning.py",
                 "range": "206",
-                "symbol": "sofa",
-                "line": 543,
-                "message": "src/sofa/planning.py:206 cites sofa, which head defines at line 543",
-                "head": "sofa = (r.get(\"metadata\") or {}).get(\"sofa\") or {}"
+                "symbol": "history",
+                "line": 1237,
+                "message": "src/sofa/planning.py:206 cites history, which head defines at line 1237",
+                "head": "history = list(m.get(\"classification_referee_history\") or [])"
               },
               {
                 "kind": "range",
@@ -3445,8 +3344,8 @@
                 "path": "src/sofa/storage.py",
                 "range": "319",
                 "symbol": "history",
-                "line": 316,
-                "message": "src/sofa/storage.py:319 cites history, which head defines at line 316",
+                "line": 473,
+                "message": "src/sofa/storage.py:319 cites history, which head defines at line 473",
                 "head": "def history(self, item):"
               },
               {
@@ -3454,14 +3353,31 @@
                 "criterion": "C6",
                 "path": "src/ottoman/store.py",
                 "range": "258-262",
-                "symbol": "iid",
-                "line": 192,
-                "message": "src/ottoman/store.py:258-262 cites iid, which head defines at line 192",
-                "head": "iid = id or self.new_id()"
+                "symbol": "history",
+                "line": 327,
+                "message": "src/ottoman/store.py:258-262 cites history, which head defines at line 327",
+                "head": "def history(self, iid):"
               }
             ],
             "checked": 5,
             "skipped": []
+          },
+          "executions": {
+            "C1": {
+              "id": "C1",
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C5": {
+              "id": "C5",
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C6": {
+              "id": "C6",
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
           }
         },
         "prediction": {
@@ -3920,9 +3836,24 @@
           ],
           "passed": false
         },
-        "guard_repair_seen": [
-          "5f32458ca7faaef768a0bcd6afd574e7d4246e80b02dd51c3e093a11a6af79bc"
-        ]
+        "last_correction": "criterion passed without an executed check: C1 | C1 not-run: no shell command to run: check is empty or prose, a human must confirm it; C5 not-run: no shell command to run: check is empty or prose, a human must confirm it; C6 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+        "referee_questions": [
+          "correction_limit | implement | correction limit 3 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it; c5 not-run: no shell command to run: check is empty or prose, a human must confirm it; c6 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 2,
+            "root_cause": "Criterion bindings C1, C5, C6 are executable-kind but their `check` fields are prose sentences (e.g. C1: \"Run the reproduction test module: ...\"), so runner reports \"no shell command to run: check is empty or prose\" in executions C1/C5/C6 and verify-done fails. Implementation evidence is green: checks show ruff exit 0, mypy exit 0, full unit suite 2775/2775 passed; verification record scores all five criteria pass; diff touches only src/ottoman/store.py and tests/ottoman/test_reconcile_corrupt_history_master_present.py. No scope exception needed; fix is to make the criterion checks executable shell commands.",
+            "instruction": "Do not change the implementation diff; resume verification with the amended executable criteria (C1/C5/C6 as shell commands) so the runner executes them and reruns verify-done.",
+            "at": "2026-12-23T10:37:18Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Criterion bindings C1, C5, C6 are executable-kind but their `check` fields are prose sentences (e.g. C1: \"Run the reproduction test module: ...\"), so runner reports \"no shell command to run: check is empty or prose\" in executions C1/C5/C6 and verify-done fails. Implementation evidence is green: checks show ruff exit 0, mypy exit 0, full unit suite 2775/2775 passed; verification record scores all five criteria pass; diff touches only src/ottoman/store.py and tests/ottoman/test_reconcile_corrupt_history_master_present.py. No scope exception needed; fix is to make the criterion checks executable shell commands.",
+          "instruction": "Do not change the implementation diff; resume verification with the amended executable criteria (C1/C5/C6 as shell commands) so the runner executes them and reruns verify-done.",
+          "decision": "retry",
+          "paths": []
+        }
       },
       "remediation": {
         "actions": [

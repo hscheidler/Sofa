@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-z5gkk7nlcuhfdkmq",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1770408b53a6930d15e1e04d",
+    "expires": 1798024717.6658235
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:54:02Z",
+  "updated": "2026-12-23T10:19:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "Extend the LedgerStub in tests/sofa/test_gateway_context.py to count get()/usage() calls and assert they are 1 and 0-or-1 respectively for a 2-round scripted run; `python -m unittest tests.sofa.test_gateway_context -v` must stay green.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_completion reads the run row and the full usage list inside the outer while True to compute the remaining research rounds: `row = ledger.get(run)`, `pin = json.loads(row['pin'])`, and `research_left = row['iterations'] - len(ledger.usage(run)) - 1`. The loop is the per-round iteration over research turns, so the same invariant row and the growing usage list are fetched and decoded again for each round on top of the begin_request/settle traffic. If ledger.usage returns a list of rows (it is used via len()), the per-round cost also grows with the number of prior rounds, making the loop quadratic in ledger reads. The ledger already owns iterations/usage, so this is accounting performed outside the object that holds the data."
-      }
+      },
+      "disposition": "context-only",
+      "evidence": "Item 'gateway-ledger-usage-per-round' claims _completion re-reads ledger.get(run), re-decodes pin and calls ledger.usage(run) each research round. At /source, src/sofa/gateway.py:_completion reads these once before the `while True` loop: inside `if researching:` it does `row = ledger.get(run)`, `pin = json.loads(row[\"pin\"])`, `research_left = row[\"iterations\"] - len(ledger.usage(run)) - 1`; the loop body only decrements `research_left -= 1` and calls `ledger.begin_request`/`ledger.settle`. tests/sofa/test_gateway_context.py LedgerStub defines get()/usage()/begin_request()/settle(), and `python -m unittest tests.sofa.test_gateway_context -v` was not run (research budget cut). The described per-round re-read does not exist in the inspected code, so there is no standalone change left.",
+      "step_runs": [
+        "d69da371edac41d890ab191443f445e7"
+      ],
+      "last_step_run": "12ab9c3614524dfb8a906f70f7490719",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "333c653f7e66c8be31c6823009957142442062e08940dc447ad402adadee9f54"

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ewdsjxpnoiqhwpvy",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "462d91ce348d687eee87c5e7",
+    "expires": 1798025241.7937994
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:59:25Z",
+  "updated": "2026-12-23T10:28:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "5a1abf4a06c6240bcf819071da651a0b22d46bd7b819b797a25db99e6fb72ad3"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add a test to tests/sofa/test_gateway_admin.py that sets umask 0o022, pre-creates a 0o755 SOFA_GATEWAY_HOME, calls save_binding, and asserts the directory is 0o700 and the binding is 0o600; monkeypatch os.replace to assert the temp path is already 0o600 before replacement. Run python -m unittest tests.sofa.test_gateway_admin.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "gateway_admin.save_binding writes a temp binding.new, replaces the destination, and only then chmods 0o600. Its directory setup uses mkdir(mode=0o700, exist_ok=True), which does not tighten a pre-existing directory. Because the binding carries master_key, another local user can read it if $SOFA_GATEWAY_HOME was pre-created with broader permissions or during the temp-file window. Create temp files with restricted permissions before writing and enforce 0o700 on the directory."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/gateway_admin.py: save_binding (line 233) does path.parent.mkdir(mode=0o700, parents=True, exist_ok=True), writes tmp = path.with_name('.' + path.name + '.new') via tmp.write_text(json.dumps(binding...)), os.replace(tmp, path), and only then os.chmod(path, 0o600) (comment: 'the binding carries the gateway master key'). Existing directory mode is not tightened by mkdir(exist_ok=True), and the temp file is created with umask default before any chmod, so secret bytes (master_key) are readable during the window and the final file inherits the temp mode until chmod. The same pattern exists in write_config (line 180: mkdir mode=0o700, temp '.name.new', write_text, os.replace, no chmod) and src/sofa/provider_budget.py:remember (lines 92-98: mkdir mode=0o700, temp path.name + '.new', write_text, os.replace, no chmod). The project itself documents the expected contract in src/sofa/project_config.py:write_json docstring: 'Setting the mode before the swap is what keeps a private file private for its whole life: os.replace carries the temp file's mode, so a chmod after it leaves a permissive window and a crash between the two leaves the file readable for good.' Existing test tests/sofa/test_gateway_admin.py:BindingTests.test_binding_round_trips_under_the_machine_home only asserts final binding mode 0o600; it does not set umask, pre-create 0o755 home, assert directory 0o700, or check temp mode before os.replace. This is a security defect (observed secret-file permissions violate the private-file contract), not merely internal restructuring. Missing check: the proposed regression test was not run here; the reproduction is the described umask 0o022 + pre-created 0o755 SOFA_GATEWAY_HOME test.",
+      "step_runs": [
+        "10487a5c9a6a4c248b72051ad2bf45ae"
+      ],
+      "last_step_run": "3dc7063c2fc649909f97b4b06bbec298",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c93cf5a75f48d2df51e460e5c4aa447d501a5b89373e1e835f355977e0ccb247"

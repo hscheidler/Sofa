@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-pzr5u2bnbw7er7nj",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "465dae82bd95d5a740f6c7e2",
+    "expires": 1798024454.8384392
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:51:59Z",
+  "updated": "2026-12-23T10:14:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Bind a listener on 127.0.0.1:9 (or run in a container that binds it) and rerun `python -m unittest tests.sofa.test_gateway_admin`; current test fails while a stubbed test passes deterministically.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The test that is supposed to exercise probe's 'nothing answers' recovery path calls the real probe against http://127.0.0.1:9/v1 with timeout=1. The outcome depends on whether anything listens on port 9 and on host connection-refusal timing rather than on probe's failure handling, so the error path is only exercised when the environment happens to leave the port closed (and costs a fixed 1s ceiling on hosts that do not refuse immediately)."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/test_gateway_admin.py:ProbeTests.test_probe_returns_none_when_nothing_answers contains only `self.assertIsNone(gw.probe(\"http://127.0.0.1:9/v1\", timeout=1))`: real loopback URL, real timeout, no stub. src/sofa/gateway_admin.py defines `probe(endpoint, *, headers=None, timeout=5)` at line 259. The test's outcome depends on host port-9 state and refusal timing rather than probe's error handling. Replacing it with a patched opener/transport raising URLError or returning non-200 preserves product behavior and makes the test deterministic; the reporter's finding is supported by the test source. Not a question of scope: the test is clearly the target and stubbing is the standard approach. The sensor command to bind port 9 was not run here, but the test source alone is sufficient.",
+      "step_runs": [
+        "17f07c5d3f834444af56e82f60bb6725"
+      ],
+      "last_step_run": "2e220efb05ff43ea8c116dfe01291e40",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "149536350fe83daf91fda1d8fa8cba0a009eb733120ff0f3f21c1e848858d7f0"
