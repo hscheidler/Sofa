@@ -146,39 +146,26 @@ class WorktreeTests(unittest.TestCase):
         # the tree.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("fixture\n")
-            git("add", "README.md")
-            git("commit", "-m", "fixture")
+            checkout, revision = repo(root, {"README.md": "fixture\n"})
             state = root / "state"
             state.mkdir()
             name = "1" * 32
-            tree = Path(worktree(state, repo, git("rev-parse", "HEAD"), name))
+            tree = Path(worktree(state, checkout, revision, name))
             self.assertEqual(tree, state / name)
 
             # Poison 1: an extra file makes the status and contents checks fail.
             (tree / "extra.txt").write_text("poison\n")
-            healed = self._heals_or_cleans(state, repo, git("rev-parse", "HEAD"), name)
+            healed = self._heals_or_cleans(state, checkout, revision, name)
             self.assertEqual({p.name for p in healed.iterdir()}, {".git"})
 
             # Poison 2: the pinned revision moves on, so the tree's HEAD is wrong.
             # The old revision is already an ancestor inside source.git, so healing
             # needs no new fetch for poison 1 and the recreate path exercises the
             # fetch of revision2 for poison 2.
-            (repo / "README.md").write_text("second\n")
-            git("commit", "-am", "second")
-            revision2 = git("rev-parse", "HEAD")
-            healed = self._heals_or_cleans(state, repo, revision2, name)
+            (checkout / "README.md").write_text("second\n")
+            git(checkout, "commit", "-am", "second")
+            revision2 = git(checkout, "rev-parse", "HEAD")
+            healed = self._heals_or_cleans(state, checkout, revision2, name)
             self.assertEqual(
                 subprocess.run(["git", "-C", str(healed), "rev-parse", "HEAD"],
                                capture_output=True, text=True, check=True).stdout.strip(),
