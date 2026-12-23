@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-6orqbenoq6mkk7ju",
-  "rev": 7,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 14,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5ee41378d4a693810cc0bab6",
-    "expires": 1798057472.1689618
+    "token": "61b50c61e5fabfffaa145475",
+    "expires": 1798058265.784751
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:deferred:imported-refactoring.classify-indirect:2"
   ],
-  "updated": "2026-12-23T19:24:32Z",
+  "updated": "2026-12-23T19:39:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +68,12 @@
       "evidence": "Documentation-only gap. Reporter cites src/sofa/quality.py:SCORING_VERSION (line 119, `SCORING_VERSION = 1`) with no versioning or compatibility rule in module docstring. Verified by grep: no docs/design, .sofa/memory, src or tests text mentions SCORING_VERSION, scoring basis, family_weights or confidence_weights beyond src/sofa/quality.py:119 and 1256-1259. Reporting is stale on test/implementation names: at revision f80fa52, `tests/sofa/test_quality_html.py`, `RenderHtmlTests`, and `test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas` do not exist; `find src -name '*html*'` finds no renderer; `python -m unittest tests.sofa.test_quality_html.RenderHtmlTests...` fails with `ModuleNotFoundError: No module named 'tests.sofa.test_quality_html'`. Actual behavior: snapshot serializes `\"scoring\": {\"version\": SCORING_VERSION, \"family_weights\": FAMILY_WEIGHTS, \"confidence_weights\": CONFIDENCE_WEIGHTS}` (quality.py:1256-1259); `_compatible(previous, current)` (quality.py:1294-1296) requires full equality of the `scoring` dict; `_delta_section` (quality.py:1299-1314) emits `\"Scoring basis changed since the previous snapshot, so numeric deltas are not comparable.\"` after listing new/removed components and returns before numeric deltas; `_trend_section` (quality.py:1351-1354) filters history to `_compatible(snap, current)` and requires `TREND_MIN_POINTS = 3`. Ran in-process probe: same scoring -> True; changed version -> False; changed architecture weight -> False; missing scoring -> False. Thus both version bumps and weight tweaks (family or confidence) suppress deltas and trends. Remains unknown: whether a `SCORING_VERSION` bump is intended to ever be needed when weights are part of the equality check, or whether normalization changes (`relative_score`, composite averaging) are expected to bump it \u2014 this is a contract statement the documentation task must settle, not a route blocker. No behavior changes requested, so refactoring is the correct class; docs/design are the normative home for a compatibility contract per the documentation note, with the module docstring as a reasonable pointer.",
       "step_runs": [
         "e2b4589d66494c48b64529153515eb9a",
-        "5949c9269e244ae5bdaa9f6122576894"
+        "5949c9269e244ae5bdaa9f6122576894",
+        "110ad1feb5dd4126a1e21893943aab5d"
       ],
-      "last_step_run": "92a10064b20646e09ee87717b61625e9",
+      "last_step_run": "d79a74c49fdd44aa989cd41593b5af8d",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Search: open+closed issue pool for scoring compatibility. No candidate covers scoring contract. Closest docs candidates: state inventory omission (sofa-hawiyi5boo323rr7) and module overview review flows (sofa-etbikv5dnvklgl3b); different documentation gaps. No duplicate found.",
@@ -209,8 +209,56 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "The snapshot carries a scoring version and family weights, and the HTML renderer explicitly detects and warns on incompatible scoring bases, but the module never documents what constitutes the scoring basis, when `SCORING_VERSION` must be bumped, or what consumers should do with incompatible snapshots. A weight or normalization change can silently break trend comparisons."
         }
-      }
+      },
+      "research_carry": "- `cd /source && sed -n '1,20p' src/sofa/quality.py; echo '---CONST---'; grep -n \"SCORING_VERSION\\|SCHEMA =\\|TREND_MIN_POINTS\\|FAMILY_WEIGHTS =\\|CONFIDENCE_WEIGHTS =\" src/sofa/quality.py; echo '---SNAP---'; sed -n '1250,1265p' src/sofa/quality.py; echo '---COMPAT---'; sed -n '1290,1320p' src/sofa/quality.py; echo '---TREND---'; sed -n '1345,1365p' src/sofa/quality.py` -> \"\"\"Monthly smell scan, per-component quality scores and the human-readable heatmap report. The scan is project-relative by design: it identifies ownership units (\"components\") in the checked out repository, invokes the existing smell-mapping skills against bounded slices, and turns the returned observations into raw smell density plus a 0-100 score normalized against the active project's own compo\n- `cd /source && grep -rn \"SCORING_VERSION\\|Scoring basis\\|family_weights\\|confidence_weights\" docs .sofa/memory README.md src tests 2>/dev/null | head -30; echo '---MEM---'; ls .sofa/memory 2>/dev/null; grep -n -i \"quality\" docs/design/process-definition.md | head -20; echo '---CALLERS---'; git grep -l \"from . import quality\\|import quality\\|quality\\.\" -- src | head -20; echo '---LOG---'; git log --oneline -S SCORING_VERSION -- src/sofa/quality.py | head; echo '---QUALDIR---'; ls -la .sofa/quality 2>/dev/null` -> src/sofa/quality.py:119:SCORING_VERSION = 1 src/sofa/quality.py:1257: \"version\": SCORING_VERSION, src/sofa/quality.py:1258: \"family_weights\": FAMILY_WEIGHTS, src/sofa/quality.py:1259: \"confidence_weights\": CONFIDENCE_WEIGHTS, src/sofa/quality.py:1313: lines.append(\"Scoring basis changed since the previous snapshot, so numeric deltas are not comparable.\") ---MEM--- architecture.md budget-model.md b",
+      "assessment": {
+        "basis": "Work class refactoring; documentation-only finding. Module docstring of src/sofa/quality.py (lines 1-15) describes scan/state layout only; no scoring version or compatibility rule. Constants verified: SCHEMA = 1 at src/sofa/quality.py:32, TREND_MIN_POINTS = 3 at src/sofa/quality.py:40, FAMILY_WEIGHTS at :110, CONFIDENCE_WEIGHTS at :118, SCORING_VERSION = 1 at :119. Snapshot serializes \"scoring\": {\"version\": SCORING_VERSION, \"family_weights\": FAMILY_WEIGHTS, \"confidence_weights\": CONFIDENCE_WEIGHTS} at src/sofa/quality.py:1255-1259. _compatible(previous, current) at src/sofa/quality.py:1293-1295 requires exact equality of the scoring dict. _delta_section at src/sofa/quality.py:1298-1314 emits \"Scoring basis changed since the previous snapshot, so numeric deltas are not comparable.\" at :1313 and returns before numeric deltas. _trend_section at src/sofa/quality.py:1351-1358 filters history by _compatible and requires TREND_MIN_POINTS=3, else \"Not enough comparable snapshots for a trend yet\". grep over docs, .sofa/memory, README.md and src/tests found no other mentions of SCORING_VERSION, Scoring basis, family_weights or confidence_weights (only src/sofa/quality.py:119,1257-1259,1313). Prior probe evidence (not re-run): same scoring True; changed version False; changed family weight False; changed confidence weight False; old partial dict False; missing scoring False; \"normalization\" is not a key in the scoring dict. Stale report evidence: tests/sofa/test_quality_html.py absent (ls confirms no such file); tests/sofa/test_quality.py only mentions \"scoring 2 components\" at line 445 and docstring at line 1. Earlier test run: python -m unittest tests.sofa.test_quality ran 20 tests, 14 errors (CalledProcessError from git init in make_repo), so runtime test evidence unavailable. /source/.sofa/quality contains only components.json (no snapshot history), so no observed runtime incompatibility. src references to quality module: src/sofa/experiment_report.py, src/sofa/project.py. Quality processes documented at docs/design/process-definition.md quality section. Severity minor: documentation defect with no observed downstream defect; indirect criterion \"recurring extra work confined to one component with a known workaround\" fits weakly; not trivial because contract is semantic and spans code/docs; not major because no repeated defects or blocked changes shown. Priority low: localized optional documentation improvement; refactoring default normal rejected for lack of current blocked work; backlog rejected because the missing contract is concrete and cheap. Cost s: <=3 touchpoints (src/sofa/quality.py docstring/comment, docs/design/process-definition.md quality section, optional .sofa/memory note), no test rewrite, no API change. Disposition assessed: runner median completed-item cost 0.027663 USD (sample 1286), estimated doc fix is tiny. Unknowns: whether normalization or weight changes are intended to require a SCORING_VERSION bump; no historical snapshots in checkout.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "runner-evidence.value_threshold (basis=ledger-median-completed-item; median_cost_usd=0.027663; median_requests=18.0; median_runs=7.0; sample_items=1286; window_seconds=2592000)",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert doc-only commit (git revert). Affected data: none; .sofa/quality snapshots unchanged. Recovery: prior documentation text restored; _compatible code untouched.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Scoring-basis contract is undocumented; documenting it makes the compatibility rule explicit for maintainers and consumers of quality snapshots. No runtime behavior change."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Document what belongs to the scoring basis, when to increment `SCORING_VERSION`, and which numeric comparisons consumers must suppress when versions or weights differ.\",\"location\":\"src/sofa/quality.py:SCORING_VERSION\",\"observed\":\"Consumers and maintainers must infer the scoring compatibility contract from behavior and tests instead of documentation.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The snapshot carries a scoring version and family weights, and the HTML renderer explicitly detects and warns on incompatible scoring bases, but the module never documents what constitutes the scoring basis, when `SCORING_VERSION` must be bumped, or what consumers should do with incompatible snapshots. A weight or normalization change can silently break trend comparisons.\",\"sensor\":\"grep -n \\\"SCORING_VERSION\\\\|scoring\\\\|Scoring basis changed\\\" src/sofa/quality.py tests/sofa/test_quality_html.py; python -m unittest tests.sofa.test_quality_html.RenderHtmlTests.test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "grep -n \"SCORING_VERSION\\|scoring\\|Scoring basis changed\" src/sofa/quality.py tests/sofa/test_quality_html.py; python -m unittest tests.sofa.test_quality_html.RenderHtmlTests.test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas",
+          "expected": "Document what belongs to the scoring basis, when to increment `SCORING_VERSION`, and which numeric comparisons consumers must suppress when versions or weights differ. (observed: Consumers and maintainers must infer the scoring compatibility contract from behavior and tests instead of documentation.)",
+          "artifact": "grep"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Scoring versioning and compatibility contract is undocumented",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-documentation \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:SCORING_VERSION\nObserved: Consumers and maintainers must infer the scoring compatibility contract from behavior and tests instead of documentation.\nExpected: Document what belongs to the scoring basis, when to increment `SCORING_VERSION`, and which numeric comparisons consumers must suppress when versions or weights differ.\nEvidence: `SCORING_VERSION = 1` is defined, snapshots include a `scoring` object with `version` and `family_weights`, and `tests/sofa/test_quality_html.py:RenderHtmlTests.test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas` asserts that the report shows \"Scoring basis changed\" and \"not comparable\" when versions differ. The module docstring contains no versioning or compatibility rule.\nSuggested change: Add a scoring contract section to the module docstring or a sibling design note describing version bump rules and compatibility behavior for snapshots and reports.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: grep -n \"SCORING_VERSION\\|scoring\\|Scoring basis changed\" src/sofa/quality.py tests/sofa/test_quality_html.py; python -m unittest tests.sofa.test_quality_html.RenderHtmlTests.test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe snapshot carries a scoring version and family weights, and the HTML renderer explicitly detects and warns on incompatible scoring bases, but the module never documents what constitutes the scoring basis, when `SCORING_VERSION` must be bumped, or what consumers should do with incompatible snapshots. A weight or normalization change can silently break trend comparisons.\nFinding key: quality-doc-scoring-version\n\nPinned intake evidence: {\"expected\":\"Document what belongs to the scoring basis, when to increment `SCORING_VERSION`, and which numeric comparisons consumers must suppress when versions or weights differ.\",\"location\":\"src/sofa/quality.py:SCORING_VERSION\",\"observed\":\"Consumers and maintainers must infer the scoring compatibility contract from behavior and tests instead of documentation.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The snapshot carries a scoring version and family weights, and the HTML renderer explicitly detects and warns on incompatible scoring bases, but the module never documents what constitutes the scoring basis, when `SCORING_VERSION` must be bumped, or what consumers should do with incompatible snapshots. A weight or normalization change can silently break trend comparisons.\",\"sensor\":\"grep -n \\\"SCORING_VERSION\\\\|scoring\\\\|Scoring basis changed\\\" src/sofa/quality.py tests/sofa/test_quality_html.py; python -m unittest tests.sofa.test_quality_html.RenderHtmlTests.test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-ed1ac966a5e119fec3fb641955c60bb1"
+      ]
     }
   },
-  "master_sha256": "add626d6f5f90af6eb4bf0ba04ed02e797d96f27f96fce16ff510720e1a3ae8a"
+  "master_sha256": "add626d6f5f90af6eb4bf0ba04ed02e797d96f27f96fce16ff510720e1a3ae8a",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: heatmaps/latest.json/report.md; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: docs/.sofa/memory/README.md/src/tests:; deferred 2; no retry charged"
 }

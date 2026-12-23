@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-yxssa57nt7axqomw",
-  "rev": 7,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "87dd1ef1fa7862508a2ff5a0",
-    "expires": 1798057234.2647114
+    "token": "9fe8ff70d2854a5d457335e9",
+    "expires": 1798057747.231122
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-23T19:21:44Z",
+  "updated": "2026-12-23T19:33:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,15 +68,16 @@
       "duplicate_sources": {
         "sofa-hgu4islmdy6ubwlm": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component quality \u00b7 component level\nLocation: tests/sofa/test_quality_schedule.py:test_planning_order_still_equals_the_served_reversal\nObserved: Expected planning order is recomputed from the served profile with branch conditions, rather than pinned to an independent expected sequence; profile graph or mechanism changes can be absorbed into the expected value.\nExpected: The test compares the served order against a fixed, independently specified expected order or fixture so changes to process graphs or scheduling declarations fail visibly.\nEvidence: `emitted` is constructed from `by_name[process_name][\"graph\"]` using the same `profile`, with conditionals such as `if process_name == \"internal-defect\" and step == \"reproduce\": continue` and `if process_name == \"self-improvement\" and profile[\"steps\"][step].get(\"mechanism\") != \"compute\": continue`, then compared with `profile[\"scheduling\"][\"planning_order\"]`.\nSuggested change: Replace conditional generation from the loaded profile with a literal tuple of expected `process.step` entries in the desired served order and compare directly.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Mutate a process graph or `scheduling.planning_order` in config/process/process.sofa.yaml and confirm the test fails; run `python -m unittest tests.sofa.test_quality_schedule`.\nAffected paths: tests/sofa/test_quality_schedule.py, config/process/process.sofa.yaml\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe planning-order test builds its expected sequence by walking the same loaded profile with the same conditional exclusions used by the served schedule. A change to process graphs, mechanisms, or scheduling can adapt the expected value and keep the test passing instead of exposing the change.\nFinding key: schedule-test-circular-expectation"
       },
-      "disposition": "assessed",
+      "disposition": "not-worth-it",
       "evidence": "Verified in /source at the item's revision. tests/sofa/test_quality_schedule.py:57-74 (QualityScheduleTests.test_planning_order_still_equals_the_served_reversal) builds `emitted` by iterating `by_name[process_name][\"graph\"]` from the loaded profile and applying profile-derived conditionals `if process_name == \"internal-defect\" and step == \"reproduce\"` and `if process_name == \"self-improvement\" and profile[\"steps\"][step].get(\"mechanism\") != \"compute\"`, then asserts `profile[\"scheduling\"][\"planning_order\"] == list(reversed(emitted))`. The expected value therefore moves with the same profile data under test: a changed graph, mechanism, or exclusion rule is absorbed into the expectation and the test still passes. The expected contract is observable: config/process/process.sofa.yaml:495-496 declares `planning_order` as the exact reverse of emitted order, and src/sofa/project_planner.py `ordered()` / `planning_order` at line 235-239 serves that declared list directly. A non-circular oracle already exists in tests/sofa/test_profile.py:60-75 (test_planning_order_equals_the_served_step_reversal), whose docstring explicitly states the frozen-literal oracle and that 'Deriving the oracle from the same profile graphs was rejected: it compares the profile to a copy of itself and detects nothing, which is the defect this case is written against'; but nothing ties that literal to the quality-schedule test, and test_quality_schedule's test still compares the profile to itself. Assessed as real, actionable test-quality work within existing tests: it is a quality fix to test evidence (refactoring, no served behavior change), clearly scoped to tests/sofa/test_quality_schedule.py. Suggested direction is supported: replace profile-derived conditionals with a literal expected order (or a pinned independent fixture profile) and add separate assertions for the internal-defect.reproduce and non-compute self-improvement exclusions. Not run: `python -m unittest tests.sofa.test_quality_schedule` was not executed in this step, so current green status is unverified. Duplicate judgment against sofa-hgu4islmdy6ubwlm (metadata.duplicate_sources, same finding key family) is left to the deduplication step.",
       "step_runs": [
         "a7dc932834914faf9f0ca9552a5cb948",
-        "83ae3adc082241fc8ec4b25ac3401fce"
+        "83ae3adc082241fc8ec4b25ac3401fce",
+        "3ebb9e0215a74fffa66ebe90c8aae2c5"
       ],
-      "last_step_run": "c613c462cf304ef584cfce598b62724f",
+      "last_step_run": "335e8e7c747c4c54a3a9a79920fec3e7",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "low-value-candidates",
       "dedupe": {
         "decision": "unique",
         "evidence": "tests/sofa/test_quality_schedule.py QualityScheduleTests.test_planning_order_still_equals_the_served_reversal builds `emitted` from loaded profile graph (lines 60-74), two profile-derived conditionals, asserts reversed equals profile scheduling.planning_order. Circular oracle confirmed in source. Candidates checked, all rejected: sofa-yq6iprrd77agmloc (closed, planning_order unread/staleness, different fix); sofa-lfjry7uphwe36mra (branch declare key, superseded); sofa-ypjzdfnochnuodgm (test_profile test name mismatch, not this test); sofa-ahfky3lf4jh4j3s7 (quality.py registries); sofa-lnrevn3caygpa3on (runner dispatch mocks); sofa-lhh4dlwjftggnpmp (implement import-time profile read); sofa-ro3nkstqgooubvyh, sofa-x3rjoij2qfwkhj3z, sofa-its6i2xxeevr4z5x, sofa-c2syapaalam3r53s, sofa-rabfciijpttqvdtk, sofa-qxczhli3oii6hjzl (other files/tests). test_profile.py ProfileTests.test_planning_order_equals_the_served_step_reversal already uses frozen literal (line 153); nothing ties literal to test_quality_schedule. Test run not executed.",
@@ -113,6 +114,25 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "The planning-order test reconstructs its expected value using conditionals that read the same loaded profile rules it is intended to verify. If a profile mechanism or exclusion rule changes, the expected list changes with it, so the test can stop detecting a bad served order or scheduling reversal."
         }
+      },
+      "assessment": {
+        "basis": "tests/sofa/test_quality_schedule.py:57-74 builds expected planning_order from tests/sofa/test_quality_schedule.py:63-72 using the same loaded profile graph and two profile-derived conditionals, then compares against profile['scheduling']['planning_order'] at line 74. Verified run: `python -m unittest tests.sofa.test_quality_schedule -v` -> Ran 3 tests in 0.212s, OK. tests/sofa/test_profile.py:60-153 already pins `scheduling.planning_order` against frozen literals for both mvp and sofa; its docstring explicitly rejects deriving the oracle from the same profile graphs. Mutation check via in-memory profile copies showed: adding a graph step makes derived oracle differ from declared planning_order (test would fail); changing scan-retrospectives mechanism from compute to model makes derived oracle differ from declared planning_order (test would fail). Thus the item's claimed masking only holds when profile graph/mechanism and planning_order are changed together consistently, which is not a masked served-order bug; a frozen literal would merely duplicate test_profile.py's literal and add a second maintenance point. Naming statistic: heatmap finding 'planning-order-derived-expected', component quality score 31.74, status provisional, coverage 0.3889, heatmap_generated_at 2026-12-20T02:57:34Z, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933; threshold that fired is not present in this step's inputs (unknown). Runner value_threshold: median_cost_usd 0.027852, median_requests 18.0, median_runs 7.5, sample_items 1282, window_seconds 2592000. Expected benefit below measured resolution overhead. Rejected alternative: classify assessed/low and replace conditionals with a literal; rejected because it duplicates the existing non-circular oracle in tests/sofa/test_profile.py and the reported mechanism-only mutation is already caught. Not a public API or behavior change; indirect path.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "Naming statistic: quality heatmap component score 31.74 (provisional, coverage 0.3889), heatmap generated 2026-12-20T02:57:34Z; threshold fired: unknown (not supplied). Runner cost baseline: value_threshold median_cost_usd=0.027852, median_requests=18.0, median_runs=7.5, sample_items=1282, window_seconds=2592000. Test check executed: python -m unittest tests.sofa.test_quality_schedule -> 3 tests OK.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "assess",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the single-file test change in tests/sofa/test_quality_schedule.py; no production code, API, data, or consumers are affected. No migration or restore is needed; re-run `python -m unittest tests.sofa.test_quality_schedule` to confirm restored test state. Residual effects: none beyond duplicate test maintenance removed.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "low: redundant weak test oracle already superseded by frozen literal in tests/sofa/test_profile.py"
       }
     }
   },

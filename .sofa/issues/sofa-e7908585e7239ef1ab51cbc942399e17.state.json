@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-e7908585e7239ef1ab51cbc942399e17",
-  "rev": 11,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 12,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "57ec104d312fa9e7c3392f75",
     "expires": 1798057349.1226232
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-e7908585e7239ef1ab51cbc942399e17",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T19:22:29Z",
+  "updated": "2026-12-23T19:26:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,8 +26,8 @@
       "base": "4d6a834e47d31f66f2c4c109f52ffa64f61c9a80",
       "work_class": "operations",
       "assessment": {
-        "basis": "Dashboard build counts only queues and steps from store.list(): src/sofa/dashboard.py:221-231; _step_of at :64-81 reads sofa:next-<step>, sofa:step-pending, sofa.next_step. No worktree health field. Stranded state is simply next_step='worktree' (implement.py:865-867), indistinguishable from fresh work. Reproduction record: 'No metric or count of stranded worktrees'.",
-        "change_risk": "low",
+        "basis": "WORK CLASS: operations. Product is factory diagnostics: dashboard count for stranded worktrees. Not a defect fix and not ktlo.\nCODE STATE: src/sofa/dashboard.py build() returns keys active_steps, controller, controller_error, issues, ledger, ledger_error, ledger_path, logs, project, queues, recent, repo, steps. No worktrees key. Confirmed by running dashboard.build() against an empty store.\nCOUNT SOURCE: src/sofa/dashboard.py build() only counts _queue_of and _step_of from store.list(); RETRY_LABEL adds retries. render() only renders queue, step, controller, active_steps, ledger, recent blocks.\nMETADATA SOURCE MISSING: src/sofa/implement.py ensure_worktree() has no quarantine, recovery marker or self.log call. grep quarantine in src/sofa and src/ottoman finds only unrelated project_gc.py and diwan. This item depends on recovery metadata tasks sofa-145358fcffe99b8717327000df037784 and sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730.\nIMPACT INDIRECT: missing diagnostic does not block a workflow by itself. Evidence: dashboard cannot count stranded state; parent reproduction shows a broken worktree missing .git link stays unclaimable.\nLIKELIHOOD RARE: condition is a broken worktree directory with no git link. One reproduction exists (tests/sofa/test_implement_worktree_strand.py per runner evidence); no frequency evidence. Alternative always/regular rejected as unsupported.\nSEVERITY MINOR: severity vocabulary lists \"missing diagnostic\" under minor. Boundary says wrong results are never minor; this adds visibility, does not change task results.\nCHANGE RISK MEDIUM: adding a worktrees key changes dashboard.build() output and /api/snapshot JSON shape. Risk vocabulary boundary: any public API change raises at least one level. Low rejected. One component, additive change, existing tests in tests/sofa/test_dashboard.py. High rejected: no layer-boundary or on-disk change, local rollback.\nREVERSIBILITY READILY-REVERSIBLE: no stored data changes. Remove worktrees key, render block and test restores prior snapshot.\nCOST M: touchpoints src/sofa/dashboard.py build(), src/sofa/dashboard.py render(), new tests/sofa/test_dashboard_worktree_health.py. Tests extended, no signature change. S rejected because new snapshot contract test is required; L rejected because only one component and no rewrite.\nPRIORITY LOW: operations override default is normal, but this is a narrow, rare diagnostic gap in one component and depends on unimplemented metadata. Normal rejected because no blocked workflow. Backlog rejected because parent work item and operator asked for this count.\nSCOPE: performance_only false; the count reports a state, does not make an existing workload faster. measurement null; no benchmark claimed. scope_changes_cost false; new test file is already in cost band.\nCOVERAGE: read src/sofa/dashboard.py, src/sofa/implement.py, src/sofa/ottoman/store.py, tests/sofa/test_dashboard.py, tests/sofa/test_dashboard_design_guard.py. Ran dashboard.build() key check. Ran python -m unittest tests.sofa.test_dashboard: 29 tests, 1 error in test_sofa_dashboard_dispatch_renders_the_repo_dashboard on git init subprocess; unrelated to classification. Could not use pytest (not installed).",
+        "change_risk": "medium",
         "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
@@ -35,14 +35,14 @@
         "likelihood": "rare",
         "measurement": "null",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Remove the worktrees health block from the snapshot and render; no stored data changes, existing queue/step counts untouched.",
+        "rollback": "Remove worktrees count from src/sofa/dashboard.py build(). Remove worktrees render block from src/sofa/dashboard.py render(). Delete tests/sofa/test_dashboard_worktree_health.py. No migration, restore or stored data change needed; queues, steps and retries counts untouched.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "A stranded worktree becomes countable on the dashboard instead of invisible behind a normal worktree label."
+        "value": "A stranded worktree becomes countable on the dashboard instead of being hidden behind the normal worktree step label."
       },
       "pool": "chufu",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
@@ -89,7 +89,7 @@
         "src/sofa/dashboard.py",
         "tests/sofa/test_dashboard_worktree_health.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "e5210cf0cf2c4d8ba9a27955ae087c37",
       "approval_required": false,
       "source": {
@@ -121,9 +121,10 @@
       },
       "step_runs": [
         "82c13ffd03c94b31af9e812aa12af4e4",
-        "8adb30e2aa8644de8449785338a2b443"
+        "8adb30e2aa8644de8449785338a2b443",
+        "ddcfc4ad48024806ab6893fd40d8b4aa"
       ],
-      "last_step_run": "74349905adef4779bb1e1cae4cd7a143",
+      "last_step_run": "6f42b1e268624a5aa5b690a289c8c0c2",
       "grouped_tasks": [
         {
           "id": "sofa-145358fcffe99b8717327000df037784",
@@ -222,7 +223,8 @@
           "sofa-145358fcffe99b8717327000df037784"
         ],
         "run": "74349905adef4779bb1e1cae4cd7a143"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Build a snapshot from issues where one task's impl carries a recorded quarantine event and one does not. -> snapshot['worktrees'] reports the quarantined count as 1 and render() shows a worktree-health row; no change to queues/steps counts.",

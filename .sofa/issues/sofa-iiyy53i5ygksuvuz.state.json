@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-iiyy53i5ygksuvuz",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "416f049150b2de6f02a782ea",
+    "expires": 1798058282.1740522
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:59:04Z",
+  "updated": "2026-12-23T19:41:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "d11b9b27aab607a4e0b99e8fe62135f2e1810e5606175c32b499ac58158daaff"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with `{\"pid\": 1}` and assert `active_scan_status(repo) is None`; run `python -m unittest discover -s tests -p test_quality.py`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "An actor able to write `.sofa/quality/scan-status.json` in the scanned repository can make the quality scan appear active by recording any existing PID. `_pid_alive` treats `PermissionError` as alive, so a PID owned by another user (for example PID 1) is accepted. Because `scan_project` rewrites the record on progress ticks with no owner token or lock, a spoofed or stale record can mask real scan state or cause concurrent scans to overwrite each other."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Observed behavior differs from the stated contract that status reports a running scan. `src/sofa/quality.py:_pid_alive` returns True on `except PermissionError`, and `active_scan_status` returns any dict from `.sofa/quality/scan-status.json` when `_pid_alive(value.get(\"pid\"))` is true, so a foreign/permission-denied PID is reported live. `src/sofa/quality.py:scan_project` writes `status = {\"schema\", \"pid\", \"started_at\", \"updated_at\", \"revision\", \"message\"}` via `_write_json` on every `report` with no owner token, lock or start-time; `finish_status` only compares `current.get(\"pid\") == os.getpid()`, so concurrent scans can clobber/delete each other's record. Verified by running an isolated Python check: with `quality.os.kill` patched to raise `PermissionError`, a record `{\"pid\": 1, \"message\": \"spoof\"}` returned `{'pid': 1, 'message': 'spoof'}` from `quality.active_scan_status`. In this sandbox `os.kill(1, 0)` itself did not raise (uid 1000), but the `PermissionError` branch is the exact documented bug and is exercised by the mock. Existing coverage `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` tests only pid 99999999 and `os.getpid()`, and `test_controller_status_reports_an_active_command_line_quality_scan` writes a bare `{\"pid\": os.getpid()}` record. Analogous ownership identity code already exists in `src/sofa/instance.py` (`boot_id`, `proc_start`, `_own`). Full `unittest` run could not complete in this sandbox because `make_repo`'s `git init` hit a read-only `/git/hooks` path; the production module was imported and exercised directly.",
+      "step_runs": [
+        "69233968a97c4d77840527b729c34da6"
+      ],
+      "last_step_run": "d84ff8463a47498b94df89cad5d66916",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "470b53273aa682855b4b4052f80e24be2630f4841d84ce0765b4228af3f06b2a"

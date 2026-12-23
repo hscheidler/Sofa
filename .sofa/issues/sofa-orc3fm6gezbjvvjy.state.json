@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-orc3fm6gezbjvvjy",
-  "rev": 7,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 10,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8bbcda408cfb28590a651499",
+    "expires": 1798058515.0701997
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-23T19:15:08Z",
+  "updated": "2026-12-23T19:41:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +73,54 @@
       "disposition": "assessed",
       "evidence": "Verified in src/sofa/quality.py at revision f80fa52. _explicit_owner (~line 379): first `if test:` block computes `matches = [c for c in components if any(_matches(pattern, path) for pattern in c.get(\"test_paths\") or [])]` and returns max-specificity match if nonempty; after the paths block, trailing `if test:` repeats the identical test_paths comprehension, so it is reached only when the earlier test_paths match list was empty and therefore can never be nonempty. `return matches[0]` there is unreachable, and the comment `# A component path prefix may include its mirrored test tree.` describes behavior that the paths-prefix block above already handles, not the trailing block. _validate_partition (~line 648) re-implements test_paths-then-paths matching with a redundant `if _is_owned(path)` guard inside the loop over paths (owned list is already filtered by _is_owned); it raises on overlapping ownership and unowned files, and requires each component to own a file. _owner_map (~line 438) derives ownership via _explicit_owner plus _infer_test_owner; _fill_unowned (~line 677) calls _owner_map to bucket residual files, so ownership rules are re-derived in three places (_explicit_owner, _validate_partition, _owner_map/_fill_unowned) and can drift. _infer_test_owner (~line 415) adds further heuristic id/stem matching. No behavior change is requested; the request is to extract one shared matcher (_owner_for), remove the dead branch, and fix the comment, preserving behavior. tests/sofa/test_quality.py contains ComponentDiscoveryTests (line 74) as the named sensor; tests were not run in this category-only step (running tests is not required to route, and only the named test class grep was checked). Effort m, impact high per the item; severity/cost ratings belong to assessment.",
       "step_runs": [
-        "178dc8ad490542cfb9d5873e755aefdd"
+        "178dc8ad490542cfb9d5873e755aefdd",
+        "466ca648f0c440b0aedf0382ed426ac5"
       ],
-      "last_step_run": "b168cc54d7334b36ae95860c42af0828",
+      "last_step_run": "80f9f6e4c88a482885c315c2bd373237",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. Candidates checked: sofa-vifzh7x2bs2qiyxu (performance, O(N*M) _infer_test_owner calls _explicit_owner; different fix, no dead branch/comment), sofa-t2jtpudwahagd7mg (module split, different scope), sofa-ygfqglkpshd2fla6 (_load_or_discover_map phases; touches _fill_unowned call site only), sofa-nmix7bzxpkzzfb4y (_read_text/_is_scannable), sofa-k2uvd4fd6epqczsj/sofa-k5bsqnj6tcns6ufn (scan-status owner). Source at /source revision matches item: src/sofa/quality.py:_explicit_owner has duplicate test_paths comprehension and unreachable `return matches[0]` under stale comment; _validate_partition re-implements matching; _owner_map/_fill_unowned re-derive. Searches run: 4 query strings plus path=src/sofa/quality.py (0 hits); pool 8 candidates.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-3a46e8baff50c0e026e714a0ac35c562",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-c2syapaalam3r53s",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-nmix7bzxpkzzfb4y",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-rwytkzpzqnxtteaj",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-wbqgmmrd2cd6vnck",
+          "sofa-ygfqglkpshd2fla6",
+          "sofa-yvns7sapbpjzy435"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:_explicit_owner,_validate_partition,_owner_map,_fill_unowned",
+          "sensor": "`python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests` plus targeted tests for overlapping test_paths and residual-only paths.",
+          "expected": "One ownership matcher shared by resolution, validation and residual filling, with no unreachable branch and comments that match actual behavior.",
+          "observed": "Ownership semantics are spread across resolution, validation and residual filling, with an unreachable duplicate branch and a comment describing behavior the code below cannot deliver.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Path ownership is implemented in at least four places with subtly different rules. _explicit_owner contains an unreachable second test_paths matching block and a stale comment, while _validate_partition and _fill_unowned independently re-derive ownership. This makes the ownership contract hard to comprehend and easy to drift."
+        }
+      }
     }
   },
   "master_sha256": "e959f466eda73f365b896d5d2932b99e5ed2c116298a79d0fd379652b13e4d80"

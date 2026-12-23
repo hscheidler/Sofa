@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-3655ea8c716a6200e329f3891ea03bd4",
-  "rev": 13,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 14,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "fc445e120efed9e78fba04da",
@@ -15,9 +15,9 @@
     "sofa:q-operations",
     "sofa:deferred:operations-planning.dedupe:1",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T19:23:36Z",
+  "updated": "2026-12-23T19:25:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,6 +61,13 @@
           "expected": "problems still reports the duplicate claimant path; no entry dropped.",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "Create master file with no .state.json and no history; call reconcile().",
+          "expected": "problems has a 'no state at reconcile' entry containing the id and the expected state filename; no exception raised.",
+          "id": "6f9b0305-c1",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -69,8 +76,11 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/ottoman/store.py",
+        "tests/ottoman/test_store.py"
+      ],
+      "next_step": "classify",
       "released_by": "ee926a9a58b44eaaa5cae4365abd083d",
       "approval_required": false,
       "source": {
@@ -103,9 +113,55 @@
         ]
       },
       "step_runs": [
-        "f228a393d1e7405fbbeffb9c0e59b8d7"
+        "f228a393d1e7405fbbeffb9c0e59b8d7",
+        "3d17b4463bc94c8a93df16e031f6d8bb"
       ],
-      "last_step_run": "ff5aa822ca1c41e090e475f9ebaea044"
+      "last_step_run": "837816b3224e45b1a66313c565ecce1f",
+      "grouped_tasks": [
+        {
+          "id": "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "title": "Reconcile names the absent state at the point it blocks a claimant",
+          "description": "The missing-state trigger is invisible. root cause chain starts when `get(iid)` finds no state file: src/ottoman/store.py:202 raises `IssueError('no such issue: <id>')` naming neither the state path nor the reconcile context, and nothing records that the state was absent at reconcile time. Location: src/ottoman/store.py:433 reconcile, before the duplicate/park attempt. Change: when reconcile walks a master whose state file is absent, append an explicit entry `<id> has no state at reconcile time: issues/<id>.state.json` to `problems` and carry the claimant filename when the master is a duplicate claimant, so the earliest checkable point names the cause instead of only the downstream symptom. Cost: one os.stat already performed by the existing branch \u2014 no extra I/O, no hot-path cost. Done: a test with a master and no state asserts the entry names the id and the state path.",
+          "parent": "sofa-oszn66nm3qj6ofzi",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store.py",
+              "check": "Create master file with no .state.json and no history; call reconcile().",
+              "expected": "problems has a 'no state at reconcile' entry containing the id and the expected state filename; no exception raised.",
+              "id": "c1",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "reproduction.diagnostic_gaps[2]; src/ottoman/store.py:202 get() raises IssueError 'no such issue' when state file absent, with no id/path detail surfaced to reconcile; store.py:433-448 only reports 'missing state for <id>' with no claimant context.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Drop the added problems entry; get() contract and exception text unchanged.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "unknown",
+            "value": "The missing-state trigger behind the unparked duplicate is named in output before any park is attempted."
+          },
+          "base": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: Tracker.reconcile() duplicate-claimant branch in src/ottoman/store.py. Current task reports discarded _park/_park_state result; sofa-98f74abf adds missing-state entry at same branch (src/ottoman/store.py:439-443 missing-state check, same problems list). One edit to reconcile plus tests/ottoman/test_store.py covers both. Other candidates touch _write, history(), _split_master, schema, storage seam, durability harness \u2014 distinct areas.",
+        "members": [
+          "sofa-98f74abf87ddc99232214c0a6f9b0305"
+        ],
+        "run": "837816b3224e45b1a66313c565ecce1f"
+      }
     }
   },
   "acceptance_criteria": "Build temp project with duplicate claimant aaa-dupe.md and canonical master, no state and no history; call reconcile() once. -> Returned problems includes one entry naming aaa-dupe.md and the park failure reason, and one entry naming the id with no state at reconcile time.\nRun same test with state present and duplicate claimant. -> problems still reports the duplicate claimant path; no entry dropped.",
