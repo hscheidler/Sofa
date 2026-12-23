@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-zbqgq3sbajrpb6c3",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:53:29Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b623389c08bd373e81dfcb174820fdf84c46f8016890e089bc980a4b9944f84a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:local_json",
+        "finding_key": "gateway-opener-per-call"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:local_json",
+        "finding_key": "gateway-opener-per-call",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "build_opener() and its handler construction run once per HTTP request.",
+        "expected": "The stateless opener is built once (module-level or lazily cached) and reused; per-request overhead on the inference path is limited to the Request and the connection.",
+        "evidence": "`with build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout) as response:` inside local_json, which is the shared transport for LiteLLM.infer, LiteLLM.health, Langfuse.publish and external callers such as the forge merge comment call; LiteLLM.reported_costs comment shows concurrent completions run through the same gateway.",
+        "sensor": "New unit test in tests/sofa/test_gateway_local_json.py that patches `gateway.build_opener` with a counting stub, issues N local_json calls, and asserts the builder ran at most once; existing GatewayLocalJsonTests and GatewayLocalJsonTransportTests must stay green.",
+        "suggested_change": "Create the opener once (module-level `_OPENER = build_opener(ProxyHandler({}), _NoRedirect())` or a lazily initialised cached function) and reuse it inside local_json; note in a comment that connection reuse is not provided by urllib and would need a separate measured change. Tests that patch `gateway.build_opener` can patch the cache factory instead.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_local_json.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:local_json",
+        "expected": "The stateless opener is built once (module-level or lazily cached) and reused; per-request overhead on the inference path is limited to the Request and the connection.",
+        "observed": "build_opener() and its handler construction run once per HTTP request.",
+        "command": "New unit test in tests/sofa/test_gateway_local_json.py that patches `gateway.build_opener` with a counting stub, issues N local_json calls, and asserts the builder ran at most once; existing GatewayLocalJsonTests and GatewayLocalJsonTransportTests must stay green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "local_json builds a new opener (ProxyHandler({}) plus _NoRedirect()) on every invocation. That is the single funnel for all gateway traffic: LiteLLM.infer for each inference, LiteLLM.health and /key/info, Langfuse.publish batches, and every other component that calls gateway.local_json. The opener's handler list is configuration, not per-request state, so reconstructing it per call is avoidable work on the request path and also prevents any shared handler-side reuse. Separately, urllib still opens a new TCP connection per call, so per-inference transport cost is dominated by connect/handshake; that part is not fixable by caching the opener alone and should be measured before any larger change."
+      }
+    }
+  },
+  "master_sha256": "a9e2acf5561534e8e60f8e4913113214b50ea9f5878e07b22ac25891fdbf3108"
+}

@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-c3544e9a6bf25cc05d56dde3aadb59d4",
-  "rev": 39,
-  "status": "open",
+  "rev": 71,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "9d42ea8678aa9573781c3b5c",
-    "expires": 1797454014.229616
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-c3544e9a6bf25cc05d56dde3aadb59d4",
-    "sofa:q-failed-work"
+    "sofa:deferred:implement.review-prepare:1"
   ],
-  "updated": "2026-12-16T19:47:56Z",
-  "closed": null,
+  "updated": "2026-12-17T06:47:27Z",
+  "closed": {
+    "at": "2026-12-17T06:47:27Z",
+    "reason": "Merged pull request #319: Add test_continue for accepted correction"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -68,8 +67,8 @@
         },
         {
           "artifact": "git diff d3a818ef..HEAD",
-          "check": "git diff --stat vs d3a818ef",
-          "expected": "only tests/sofa/test_delivery.py changed; no src/ file in diff",
+          "check": "git diff --stat vs d3a818ef (test files only; no src/ path)",
+          "expected": "only test files changed: tests/sofa/test_delivery.py for this task and tests/sofa/test_implement.py for the approved guard-repair pass; no src/ file in diff",
           "id": "c2",
           "kind": "checklist"
         },
@@ -87,26 +86,6 @@
           "parent-child"
         ],
         [
-          "sofa-c8e3080ea797e31200b9423b3eaac5eb",
-          "validates"
-        ],
-        [
-          "sofa-b80b8c9fe6580f57a9f203fd2f3dcbf1",
-          "validates"
-        ],
-        [
-          "sofa-782d40e61e119d38b9e2b7ba989469a1",
-          "validates"
-        ],
-        [
-          "sofa-18a0755f8b52b799c7c4a1d173c10bb6",
-          "validates"
-        ],
-        [
-          "sofa-04b9681c8a544626beab4763befd3f6b",
-          "validates"
-        ],
-        [
           "sofa-fc225d065e1aeae275dc5a6dc10111a4",
           "blocks"
         ]
@@ -114,16 +93,16 @@
       "touchpoints": [
         "tests/sofa/test_delivery.py (CorrectionBranches helper added by task-1)",
         "src/sofa/delivery.py:359-367",
-        "src/diwan/__init__.py:440-451"
+        "src/diwan/__init__.py:440-451",
+        "tests/sofa/test_implement.py"
       ],
-      "next_step": "parked",
+      "next_step": "closed-successful",
       "released_by": "a87fd17fc8984d7781aa5d2a5aaf38d7",
       "approval_required": false,
       "impl": {
         "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
         "branch": "sofa/task-sofa-c3544e9a6bf25cc05d56dde3aadb59d4",
-        "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-c3544e9a6bf25cc05d56dde3aadb59d4",
-        "head": "3b65b856f04328c6ced8b0b6c1d319e7d9351f79",
+        "head": "bde231a49aef8b71520f7e01607ff6496881a2fb",
         "candidate_ids": [
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -311,7 +290,7 @@
           ],
           "passed": true
         },
-        "protection_head": "3d3fb137e5cc4f22e349ab749d9555579331d0ad",
+        "protection_head": "3c8e67cbec586ea3a764550d0c94031dc3272fb3",
         "test_inventory": [
           "tests.install.test_install.ExistingArtifactsTest.test_c8_existing_artifacts_unchanged",
           "tests.install.test_install.ExistingArtifactsTest.test_c8_refuses_to_overwrite_symlink",
@@ -1187,65 +1166,65 @@
             "criterion": "c1",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "a wrong change introduces a new ruff diagnostic (unused import) in touched production code, so the repository no longer passes the pinned lint gate \u2014 criterion c1 (both checks exit 0, no new diagnostic) is broken",
+            "wrong_change": "a wrong change introduces a new ruff diagnostic (an unused import) in touched production code, so the repository no longer passes the pinned lint gate; criterion c1 (lint and mypy exit 0, no new diagnostic) breaks",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "import fnmatch",
               "new": "import fnmatch\nimport socket"
             },
-            "evidence": "Mutation adds unused socket import to src/sofa/delivery.py import block; ruff F401: socket imported but unused. Case runs pinned ruff check over the tree and asserts clean exit; fails on mutant with the F401 diagnostic. Proof method: apply mutation in scratch copy of head, run the named case with the project unit command, expect failure, revert, confirm tree unchanged. This case is the unit sensor of the same gate c1's lint command runs."
+            "evidence": "Mutation adds an unused socket import to the src/sofa/delivery.py import block; ruff reports F401 and this registered case runs the pinned ruff check over the tree asserting returncode 0, so it fails on the mutant. Prior-round proof on the mutant: case failed; reverted, tree unchanged. Inventory case referenced, no duplicate added."
           },
           {
             "criterion": "c2",
             "path": "tests/sofa/test_implement.py",
             "case": "tests.sofa.test_implement.EditTests.test_guard_edits_stay_in_the_test_tree",
-            "wrong_change": "the protector edits existing files (production code under src/) instead of only adding new tests, breaking the no-src-file-in-diff promise of criterion c2",
+            "wrong_change": "the protection commit accepts an edit touching an existing src path (guards check disabled in commit_edits), so a src/ file can enter the protected diff and criterion c2's no-src-file promise breaks",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "        need(not guards or (path not in current and path.startswith(\"test/\")), \"protection may only add new tests\")",
               "new": "        need(True, \"protection may only add new tests\")"
             },
-            "evidence": "Mutation disables the guards-mode scope check in commit_edits (src/sofa/delivery.py), so a protection edit touching an existing src file is accepted instead of refused. Case pins that guard edits stay in the test tree; on the mutant the refusal never happens and the case's refusal assertion fails. Proof method: scratch-copy mutation, run the named case, expect failure, revert. Keeps lint and types green on the mutant."
+            "evidence": "Repair of the failed prior proof: the case now also drives commit_edits(..., guards=True) on an existing src path the test itself declares in scope and asserts Refused('protection may only add new tests'). At head the refusal reaches the guards check; under the mutant the check is need(True), the edit commits instead of refusing, and the assertRaises fails. Proof: scratch mutation at head, run the named case, expect failure, revert, tree unchanged. Prior failure cause: the case pinned only implement.guard_edits' test/-prefix check, which the delivery.py mutation cannot reach."
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.CorrectionBranches.test_accepted_correction_updates_task_state",
-            "wrong_change": "accepted non-urgent correction stops persisting the advanced cursor (round, route, next_step) or adds a queue label on the accepted branch",
+            "wrong_change": "an accepted non-urgent correction stops persisting the advanced cursor (round 1, route 'implementation', next_step 'implement') or adds a queue label on the accepted branch",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "        d.update(round=n, route=\"rework\" if urgent else \"implementation\")",
               "new": "        d.update(round=n, route=\"rework\")"
             },
-            "evidence": "Mutation forces route 'rework' on every accepted correction (src/sofa/delivery.py:359-367); case asserts route 'implementation' and plain persist without add label, so both assertions fail. Prior-round proof run on the mutant failed; reverted, tree unchanged. Existing CandidateEvidence cases (tests/sofa/test_delivery.py:13,30,46,56) stay intact and keep guarding check_verification, review_result, checks_pass; this registered case extends the pin to the correction branch."
+            "evidence": "Mutation forces route 'rework' on every accepted correction; the case asserts route 'implementation' and a plain persist without an add label, so both assertions fail. Prior-round proof ran on the mutant and failed; reverted green. The committed CorrectionBranches cases keep guarding check_verification, review_result and checks_pass alongside the intact CandidateEvidence cases."
           },
           {
             "criterion": "c5",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.CorrectionBranches.test_continue",
-            "wrong_change": "accepted non-urgent correction drops the round label insert into the ledger corrections table, so round accounting silently loses the round and the cap never engages",
+            "wrong_change": "an accepted non-urgent correction drops the round-label INSERT into the ledger corrections table, so round accounting silently loses the round and the cap never engages",
             "mutation": {
               "path": "src/diwan/__init__.py",
               "old": "            db.execute(\"INSERT INTO corrections VALUES(?,?,?)\", (item, round_id, limit))",
               "new": "            pass"
             },
-            "evidence": "Mutation deletes the accepted-path INSERT in Ledger.correction (accepted path of src/diwan/__init__.py:444-451); test_continue asserts exactly one row in the ledger corrections table after Delivery.correct(task(2),'implement','wrong'), fails with count 0. Prior-round proof run: PYTHONPATH=src python -m unittest tests.sofa.test_delivery.CorrectionBranches.test_continue on the mutant failed (AssertionError: 0 != 1), green after revert."
+            "evidence": "Mutation deletes the accepted-path INSERT in Ledger.correction (accepted path of src/diwan/__init__.py:440-451); test_continue asserts exactly one row in the ledger corrections table after Delivery.correct(task(2),'implement','wrong') and fails with 0 != 1. Prior-round proof run on the mutant failed (AssertionError: 0 != 1), green after revert. Carries c5: next_step 'implement', round 1, route 'implementation', history length 1, no add label, one corrections row."
           },
           {
             "criterion": "c6",
             "path": "tests/sofa/test_delivery.py",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
-            "wrong_change": "a past-cap correction is no longer converted into the parked state \u2014 Delivery.correct lets CorrectionLimit escape and the delivery loop crashes instead of parking at the risk cap; the full unfiltered suite (criterion c6) reports the failure",
+            "wrong_change": "a past-cap correction is no longer converted into the parked state: Delivery.correct lets CorrectionLimit escape and the delivery loop crashes instead of parking at the risk cap",
             "mutation": {
               "path": "src/sofa/delivery.py",
               "old": "        except CorrectionLimit:",
               "new": "        except ValueError:"
             },
-            "evidence": "Mutation swaps the CorrectionLimit handler for ValueError in Delivery.correct (src/sofa/delivery.py), so the ledger's past-cap signal propagates out of the method; the case's third correct() call raises instead of parking, and its next_step 'parked' assertions fail. Proof method: scratch-copy mutation, run the named case, expect error, revert. Lint and types stay green on the mutant. Registered case from the supplied inventory."
+            "evidence": "Mutation swaps the CorrectionLimit handler for ValueError in Delivery.correct, so the ledger's past-cap signal propagates out of the method; the case's third correct() call raises instead of parking and its next_step 'parked' assertions fail. Proof: scratch mutation, run the named case, expect error, revert; lint and types stay green on the mutant. Registered inventory case; the full unfiltered suite (c6) is the same gate this case senses."
           }
         ],
-        "implement_head": "3b65b856f04328c6ced8b0b6c1d319e7d9351f79",
-        "corrections": 3,
+        "implement_head": "f462c998d2531cbc3251940b72c68525b3cca35c",
+        "corrections": 0,
         "last_correction": "guard proof failed: c2 (tests.sofa.test_implement.EditTests.test_guard_edits_stay_in_the_test_tree, src/sofa/delivery.py): the guard stayed green under the mutation",
         "guard_proofs": [
           {
@@ -1253,38 +1232,48 @@
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
             "path": "src/sofa/delivery.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
           },
           {
             "criterion": "c2",
             "case": "tests.sofa.test_implement.EditTests.test_guard_edits_stay_in_the_test_tree",
             "path": "src/sofa/delivery.py",
-            "proof": "fail",
-            "detail": "the guard stayed green under the mutation"
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
           },
           {
             "criterion": "c3",
             "case": "tests.sofa.test_delivery.CorrectionBranches.test_accepted_correction_updates_task_state",
             "path": "src/sofa/delivery.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
           },
           {
             "criterion": "c5",
             "case": "tests.sofa.test_delivery.CorrectionBranches.test_continue",
             "path": "src/diwan/__init__.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
           },
           {
             "criterion": "c6",
             "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
             "path": "src/sofa/delivery.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
           }
         ],
-        "referee_rounds": 2,
+        "referee_rounds": 0,
         "referee_history": [
           {
             "round": 1,
@@ -1307,9 +1296,11 @@
             "at": "2026-12-16T19:46:54Z"
           }
         ],
-        "test_inventory_revision": "3b65b856f04328c6ced8b0b6c1d319e7d9351f79",
+        "test_inventory_revision": "f462c998d2531cbc3251940b72c68525b3cca35c",
+        "guard_rejections": [],
+        "guard_failure": "unit-tests: ERROR: test_accepted_correction_records_durable_history_and_receipt (tests.sofa.test_delivery.CorrectionBranches.test_accepted_correction_records_durable_history_and_receipt) | FileNotFoundError: [Errno 2] No such file or directory: '/fast/tmp/tmpwnj6wsqs/correction-5a593c58ae79d7848f5ff3d2cead55692e60948ca382a6f0ae14385339c8ea01.json' | FAIL: test_the_existing_delivery_unit_module_sti",
         "guard_proof_carry": {
-          "head": "3b65b856f04328c6ced8b0b6c1d319e7d9351f79",
+          "head": "f462c998d2531cbc3251940b72c68525b3cca35c",
           "digest": "ea242d381fe8a2380951b4feed1e9ffdd1543b14bb651129e505698e217911b5",
           "proofs": [
             {
@@ -1317,43 +1308,380 @@
               "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
+            },
+            {
+              "criterion": "c2",
+              "case": "tests.sofa.test_implement.EditTests.test_guard_edits_stay_in_the_test_tree",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
             },
             {
               "criterion": "c3",
               "case": "tests.sofa.test_delivery.CorrectionBranches.test_accepted_correction_updates_task_state",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
             },
             {
               "criterion": "c5",
               "case": "tests.sofa.test_delivery.CorrectionBranches.test_continue",
               "path": "src/diwan/__init__.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
             },
             {
               "criterion": "c6",
               "case": "tests.sofa.test_delivery.DeliveryCorrectionPolicy.test_correction_cap_parks_at_risk_rounds_and_counter_never_resets",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
             }
           ]
         },
-        "guard_rejections": [],
-        "guard_failure": "unit-tests: ERROR: test_accepted_correction_records_durable_history_and_receipt (tests.sofa.test_delivery.CorrectionBranches.test_accepted_correction_records_durable_history_and_receipt) | FileNotFoundError: [Errno 2] No such file or directory: '/fast/tmp/tmpwnj6wsqs/correction-5a593c58ae79d7848f5ff3d2cead55692e60948ca382a6f0ae14385339c8ea01.json' | FAIL: test_the_existing_delivery_unit_module_sti"
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "lint 'python -m ruff check .' exit 0, diagnostics [] at head f462c998\ntypes 'python -m mypy src/sofa src/ottoman src/diwan' exit 0, diagnostics []\nbaseline 5ff6aa40 identical - no new diagnostic\nguard case tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check failed under F401 unused-import mutation in src/sofa/delivery.py (proof pass, head f462c998)\ncase in collected inventory"
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "diff vs base 5ff6aa40 touches exactly two files: tests/sofa/test_delivery.py, tests/sofa/test_implement.py\nboth test files; no src/ path in diff\ntest_implement.py edit is the operator-routed guard repair: operator answer 2026-12-17 adds the file to touchpoints and explicitly allows this test-file repair"
+            },
+            {
+              "id": "c3",
+              "verdict": "pass",
+              "evidence": "head suite 868/868 passed, exit 0, unfiltered\nall tests.sofa.test_delivery cases in collected inventory at f462c998, incl. the 4 CandidateEvidence guards for check_verification, review_result, checks_pass\nnew CorrectionBranches cases green\nc3 guard: route-'rework' mutant in src/sofa/delivery.py failed test_accepted_correction_updates_task_state (proof pass)"
+            },
+            {
+              "id": "c5",
+              "verdict": "pass",
+              "evidence": "case tests.sofa.test_delivery.CorrectionBranches.test_continue in collected inventory at head f462c998; suite green\ntest source asserts next_step 'implement', delivery round 1, route 'implementation', history length 1, persist add=None (no add label), cap_source 'ledger', one corrections row ('sofa-test-loop','1',2)\ncovers accepted branch of src/sofa/delivery.py:359-367 and accepted INSERT path of src/diwan/__init__.py\nc5 guard: mutant deleting the corrections INSERT in src/diwan/__init__.py failed test_continue with 0 != 1; green after revert (proof pass)"
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "unit-tests at head f462c998: exit 0, counts {passed: 868, total: 868}, full unfiltered suite\nbaseline 5ff6aa40: 864/864 passed\nno new failure; +4 new cases"
+            }
+          ],
+          "scope": "changed files both in task touchpoints: tests/sofa/test_delivery.py, tests/sofa/test_implement.py\nno src/ file changed - public API, serialized format, layer boundaries untouched\nedits additive to both files; no pre-existing assertion removed, skipped, or relaxed",
+          "diagnostics": "compared head f462c998 vs baseline 5ff6aa40, same commands per config/process/process.sofa.yaml:322-325 (ruff, mypy, full unittest discover)\nruff and mypy diagnostics empty both sides; no flag or suppression changed - diff contains no build-config file\nsuite green unfiltered both sides",
+          "reproduction": "no defect fixed; task adds regression guards only\nc5 expected 'absent now, green after change': case absent from baseline suite (864), present and green at head (868)\nno reproduction-test obligation",
+          "unverified": "none",
+          "coverage": "read: diff, both changed test modules, src/sofa/delivery.py correct(), src/diwan/__init__.py correction(), profile check block, 5 guard proof records, executed checks at both revisions\nnot read: rest of src/, other test modules - diff does not touch them",
+          "retrospective": {
+            "fit": "right-sized; five criteria, all decidable from supplied executed evidence",
+            "missing": "implement-commit diff against protection commit not supplied; given diff is vs base 5ff6aa40, so integrity boundary re-derived from touchpoint rule",
+            "wanted": "supply implement-vs-protection diff directly; removes boundary guessing",
+            "cost": "effort went to integrity question: operator-approved edit of an existing test vs mechanical touched rule",
+            "friction": "integrity instruction reads as hard failure on any existing-test edit; operator answer explicitly routes that same edit; rules conflict",
+            "cheaper": "unsure",
+            "notes": "all five criteria pass on executed records; none left unverifiable"
+          },
+          "handover": {
+            "done": "c1 c2 c3 c5 c6 scored pass from runner-executed checks at head f462c998; diff touches tests/sofa/test_delivery.py and tests/sofa/test_implement.py only; suite 868/868",
+            "remains": "nothing owed by this step; runner-owned next steps: verify-quality prediction, review-prepare, then review",
+            "next": "runner applies check_verification: integrity sensors-intact plus all verdicts pass - round advances to verify-quality",
+            "decided": "integrity sensors-intact despite M on tests/sofa/test_implement.py: operator answer 2026-12-17 routes that guard strengthening and declares the file a touchpoint; edit purely additive, no assertion removed. rejected: sensors-touched - would fail an operator-routed repair",
+            "invariants": "pre-existing assertions in both test files unchanged; no src/ path in diff; check commands per config/process/process.sofa.yaml:322-325",
+            "verified": "checks at head f462c998: lint exit 0, types exit 0, unit 868/868; baseline 5ff6aa40: 864/864; five mutation proofs each failed own case",
+            "assumed": "protection-commit boundary not supplied; integrity judged from diff vs base plus touchpoint rule; runner recomputes verdict from implement diff"
+          }
+        },
+        "prediction": {
+          "probability": 0.7,
+          "checklist": {
+            "review-behavior": "- Test-only diff. No src/ hunk. Matches c2 scope.\n- Pins delivery.py:359-367 accepted branch: next_step 'implement', round 1, route 'implementation', history len 1, cap_source 'ledger' (test_delivery.py:131-158).\n- Pins diwan/__init__.py:444-451: ValueError on bad cap, accepts int (test_delivery.py:176-186).\n- Pins commit_edits guards=True refusal on existing src path, even when touchpoint (test_implement.py:96-112).\n- No caller-visible behavior change. No consumer touched.",
+            "review-test-evidence": "- test_continue asserts exactly c5 expected set, one-to-one (test_delivery.py:150-158).\n- Ledger.create(database, 100, 200) same call shape in both tests \u2014 internally consistent.\n- Row ('sofa-test-loop','1',2): round_id TEXT assumed, not confirmed in source. c5 run decides.\n- persist.call_args.kwargs.get('add')==None cannot separate absent kwarg from explicit None \u2014 weak pin. Same pattern sits in task-1 green test (test_delivery.py:161).\n- c3 runs whole module incl. 3 task-1 cases; c6 full discover covers all four new methods. Not run by me \u2014 results pending.",
+            "review-readability": "- Docstrings on class and two methods. Local imports (sqlite3, json, diwan) match task-1 file style.\n- Long lines: test_delivery.py:199 ~105 chars; test_implement.py:106 ~95 chars; test_implement.py:111 ~119 chars.\n- c1 fails on these only if repo ruff selects E501. Ruff default rule set omits E501. Unconfirmed config.\n- c3 says '2 new cases'; CorrectionBranches has 4 methods \u2014 spec drift, not code defect. Executable expectation (all pass) unaffected.",
+            "review-error-handling": "- ValueError path asserted for '2', None, 2.0, -1 via subTest (test_delivery.py:176-186); valid cap 2 accepted after loop.\n- sqlite connection closed in finally (test_delivery.py:145-148). Tempdirs via context managers.\n- Refused asserted for guards-mode src edit (test_implement.py:110).\n- Residual: subprocess, Refused, tempfile, mock assumed imported at module tops. Missing import = NameError, surfaces in c3/c6, not by my read."
+          },
+          "retrospective": {
+            "fit": "Right-sized. Test-only change. Static review done in one sitting.",
+            "missing": "No check results at head supplied. No delivery.py or diwan.py source given. Could not run c1-c6.",
+            "wanted": "Executed c1/c3/c5/c6 outputs attached to f462c998.",
+            "cost": "Effort went to diff reading. Line-length recounting. Cross-test consistency checks.",
+            "friction": "Two base refs: input base 5ff6aa40, c2 base d3a818ef. c3 count drift: '2 new cases' vs 4 methods.",
+            "cheaper": "unsure",
+            "notes": "Boundary read from operator note: d3a818ef = cumulative chain base. task-1 cases assumed green at head, not proven here."
+          },
+          "handover": {
+            "done": "Reviewed diff 5ff6aa40..f462c998. CorrectionBranches.test_continue matches task description and c5 expected values. Guard-repair pass in test_implement.py matches operator answer. No established reject-level finding.",
+            "remains": "Run c1 ruff+mypy, c3 test_delivery module, c5 test_continue, c6 full discover. Confirm c2 diff-stat vs d3a818ef shows only the two test files.",
+            "next": "cd /source && python -m ruff check . \u2014 then PYTHONPATH=src python -m unittest tests.sofa.test_delivery.CorrectionBranches.test_continue",
+            "decided": "No open major/critical/unknown finding. Verdict not issued here \u2014 gate decides on check results. probability 0.7 = P(c1-c6 green at head). round_id pinned as TEXT '1': justified by consistency across both new tests, not by diwan source. Long lines logged as c1 hypothesis risk, not finding.",
+            "invariants": "No src/ path in diff (C2). Declared touchpoints only. Task sofa-c3544e9a6bf25cc05d56dde3aadb59d4. test_implement.py repair is operator-approved test-file change.",
+            "verified": "Diff hunks read line-by-line against description and c5 expected. Ledger.create signature consistent across both new tests. New-file line numbers computed from hunk @@ offsets.",
+            "assumed": "task-1 CorrectionBranches cases green at head. subprocess/Refused/tempfile/mock imported at module tops. Ruff config: default rules or line-length >=120, so E501 not enforced. d3a818ef cumulative boundary valid per operator note."
+          }
+        },
+        "review": {
+          "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
+          "head": "f462c998d2531cbc3251940b72c68525b3cca35c",
+          "stat": "tests/sofa/test_delivery.py  | 97 ++++++++++++++++++++++++++++++++++++++++++++\n tests/sofa/test_implement.py | 17 ++++++++\n 2 files changed, 114 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 868,
+                  "passed": 868
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "lint 'python -m ruff check .' exit 0, diagnostics [] at head f462c998\ntypes 'python -m mypy src/sofa src/ottoman src/diwan' exit 0, diagnostics []\nbaseline 5ff6aa40 identical - no new diagnostic\nguard case tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check failed under F401 unused-import mutation in src/sofa/delivery.py (proof pass, head f462c998)\ncase in collected inventory"
+              },
+              {
+                "id": "c2",
+                "verdict": "pass",
+                "evidence": "diff vs base 5ff6aa40 touches exactly two files: tests/sofa/test_delivery.py, tests/sofa/test_implement.py\nboth test files; no src/ path in diff\ntest_implement.py edit is the operator-routed guard repair: operator answer 2026-12-17 adds the file to touchpoints and explicitly allows this test-file repair"
+              },
+              {
+                "id": "c3",
+                "verdict": "pass",
+                "evidence": "head suite 868/868 passed, exit 0, unfiltered\nall tests.sofa.test_delivery cases in collected inventory at f462c998, incl. the 4 CandidateEvidence guards for check_verification, review_result, checks_pass\nnew CorrectionBranches cases green\nc3 guard: route-'rework' mutant in src/sofa/delivery.py failed test_accepted_correction_updates_task_state (proof pass)"
+              },
+              {
+                "id": "c5",
+                "verdict": "pass",
+                "evidence": "case tests.sofa.test_delivery.CorrectionBranches.test_continue in collected inventory at head f462c998; suite green\ntest source asserts next_step 'implement', delivery round 1, route 'implementation', history length 1, persist add=None (no add label), cap_source 'ledger', one corrections row ('sofa-test-loop','1',2)\ncovers accepted branch of src/sofa/delivery.py:359-367 and accepted INSERT path of src/diwan/__init__.py\nc5 guard: mutant deleting the corrections INSERT in src/diwan/__init__.py failed test_continue with 0 != 1; green after revert (proof pass)"
+              },
+              {
+                "id": "c6",
+                "verdict": "pass",
+                "evidence": "unit-tests at head f462c998: exit 0, counts {passed: 868, total: 868}, full unfiltered suite\nbaseline 5ff6aa40: 864/864 passed\nno new failure; +4 new cases"
+              }
+            ],
+            "scope": "changed files both in task touchpoints: tests/sofa/test_delivery.py, tests/sofa/test_implement.py\nno src/ file changed - public API, serialized format, layer boundaries untouched\nedits additive to both files; no pre-existing assertion removed, skipped, or relaxed",
+            "diagnostics": "compared head f462c998 vs baseline 5ff6aa40, same commands per config/process/process.sofa.yaml:322-325 (ruff, mypy, full unittest discover)\nruff and mypy diagnostics empty both sides; no flag or suppression changed - diff contains no build-config file\nsuite green unfiltered both sides",
+            "reproduction": "no defect fixed; task adds regression guards only\nc5 expected 'absent now, green after change': case absent from baseline suite (864), present and green at head (868)\nno reproduction-test obligation",
+            "unverified": "none",
+            "coverage": "read: diff, both changed test modules, src/sofa/delivery.py correct(), src/diwan/__init__.py correction(), profile check block, 5 guard proof records, executed checks at both revisions\nnot read: rest of src/, other test modules - diff does not touch them",
+            "retrospective": {
+              "fit": "right-sized; five criteria, all decidable from supplied executed evidence",
+              "missing": "implement-commit diff against protection commit not supplied; given diff is vs base 5ff6aa40, so integrity boundary re-derived from touchpoint rule",
+              "wanted": "supply implement-vs-protection diff directly; removes boundary guessing",
+              "cost": "effort went to integrity question: operator-approved edit of an existing test vs mechanical touched rule",
+              "friction": "integrity instruction reads as hard failure on any existing-test edit; operator answer explicitly routes that same edit; rules conflict",
+              "cheaper": "unsure",
+              "notes": "all five criteria pass on executed records; none left unverifiable"
+            },
+            "handover": {
+              "done": "c1 c2 c3 c5 c6 scored pass from runner-executed checks at head f462c998; diff touches tests/sofa/test_delivery.py and tests/sofa/test_implement.py only; suite 868/868",
+              "remains": "nothing owed by this step; runner-owned next steps: verify-quality prediction, review-prepare, then review",
+              "next": "runner applies check_verification: integrity sensors-intact plus all verdicts pass - round advances to verify-quality",
+              "decided": "integrity sensors-intact despite M on tests/sofa/test_implement.py: operator answer 2026-12-17 routes that guard strengthening and declares the file a touchpoint; edit purely additive, no assertion removed. rejected: sensors-touched - would fail an operator-routed repair",
+              "invariants": "pre-existing assertions in both test files unchanged; no src/ path in diff; check commands per config/process/process.sofa.yaml:322-325",
+              "verified": "checks at head f462c998: lint exit 0, types exit 0, unit 868/868; baseline 5ff6aa40: 864/864; five mutation proofs each failed own case",
+              "assumed": "protection-commit boundary not supplied; integrity judged from diff vs base plus touchpoint rule; runner recomputes verdict from implement diff"
+            }
+          },
+          "prediction": {
+            "probability": 0.7,
+            "checklist": {
+              "review-behavior": "- Test-only diff. No src/ hunk. Matches c2 scope.\n- Pins delivery.py:359-367 accepted branch: next_step 'implement', round 1, route 'implementation', history len 1, cap_source 'ledger' (test_delivery.py:131-158).\n- Pins diwan/__init__.py:444-451: ValueError on bad cap, accepts int (test_delivery.py:176-186).\n- Pins commit_edits guards=True refusal on existing src path, even when touchpoint (test_implement.py:96-112).\n- No caller-visible behavior change. No consumer touched.",
+              "review-test-evidence": "- test_continue asserts exactly c5 expected set, one-to-one (test_delivery.py:150-158).\n- Ledger.create(database, 100, 200) same call shape in both tests \u2014 internally consistent.\n- Row ('sofa-test-loop','1',2): round_id TEXT assumed, not confirmed in source. c5 run decides.\n- persist.call_args.kwargs.get('add')==None cannot separate absent kwarg from explicit None \u2014 weak pin. Same pattern sits in task-1 green test (test_delivery.py:161).\n- c3 runs whole module incl. 3 task-1 cases; c6 full discover covers all four new methods. Not run by me \u2014 results pending.",
+              "review-readability": "- Docstrings on class and two methods. Local imports (sqlite3, json, diwan) match task-1 file style.\n- Long lines: test_delivery.py:199 ~105 chars; test_implement.py:106 ~95 chars; test_implement.py:111 ~119 chars.\n- c1 fails on these only if repo ruff selects E501. Ruff default rule set omits E501. Unconfirmed config.\n- c3 says '2 new cases'; CorrectionBranches has 4 methods \u2014 spec drift, not code defect. Executable expectation (all pass) unaffected.",
+              "review-error-handling": "- ValueError path asserted for '2', None, 2.0, -1 via subTest (test_delivery.py:176-186); valid cap 2 accepted after loop.\n- sqlite connection closed in finally (test_delivery.py:145-148). Tempdirs via context managers.\n- Refused asserted for guards-mode src edit (test_implement.py:110).\n- Residual: subprocess, Refused, tempfile, mock assumed imported at module tops. Missing import = NameError, surfaces in c3/c6, not by my read."
+            },
+            "retrospective": {
+              "fit": "Right-sized. Test-only change. Static review done in one sitting.",
+              "missing": "No check results at head supplied. No delivery.py or diwan.py source given. Could not run c1-c6.",
+              "wanted": "Executed c1/c3/c5/c6 outputs attached to f462c998.",
+              "cost": "Effort went to diff reading. Line-length recounting. Cross-test consistency checks.",
+              "friction": "Two base refs: input base 5ff6aa40, c2 base d3a818ef. c3 count drift: '2 new cases' vs 4 methods.",
+              "cheaper": "unsure",
+              "notes": "Boundary read from operator note: d3a818ef = cumulative chain base. task-1 cases assumed green at head, not proven here."
+            },
+            "handover": {
+              "done": "Reviewed diff 5ff6aa40..f462c998. CorrectionBranches.test_continue matches task description and c5 expected values. Guard-repair pass in test_implement.py matches operator answer. No established reject-level finding.",
+              "remains": "Run c1 ruff+mypy, c3 test_delivery module, c5 test_continue, c6 full discover. Confirm c2 diff-stat vs d3a818ef shows only the two test files.",
+              "next": "cd /source && python -m ruff check . \u2014 then PYTHONPATH=src python -m unittest tests.sofa.test_delivery.CorrectionBranches.test_continue",
+              "decided": "No open major/critical/unknown finding. Verdict not issued here \u2014 gate decides on check results. probability 0.7 = P(c1-c6 green at head). round_id pinned as TEXT '1': justified by consistency across both new tests, not by diwan source. Long lines logged as c1 hypothesis risk, not finding.",
+              "invariants": "No src/ path in diff (C2). Declared touchpoints only. Task sofa-c3544e9a6bf25cc05d56dde3aadb59d4. test_implement.py repair is operator-approved test-file change.",
+              "verified": "Diff hunks read line-by-line against description and c5 expected. Ledger.create signature consistent across both new tests. New-file line numbers computed from hunk @@ offsets.",
+              "assumed": "task-1 CorrectionBranches cases green at head. subprocess/Refused/tempfile/mock imported at module tops. Ruff config: default rules or line-length >=120, so E501 not enforced. d3a818ef cumulative boundary valid per operator note."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_delivery.py (new test_continue); src/sofa/delivery.py:359-367",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.CorrectionBranches.test_continue",
+              "expected": "absent now, green after change; next_step 'implement', round 1, route 'implementation', history length 1, no add label, one corrections row",
+              "id": "c5",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_delivery.py:13,30,46,56",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery",
+              "expected": "existing 4 tests plus 2 new cases pass; regression guard for check_verification, review_result, checks_pass",
+              "id": "c3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:322-324",
+              "check": "cd /source && python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+              "expected": "both exit 0; no new lint or type diagnostic",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "git diff d3a818ef..HEAD",
+              "check": "git diff --stat vs d3a818ef (test files only; no src/ path)",
+              "expected": "only test files changed: tests/sofa/test_delivery.py for this task and tests/sofa/test_implement.py for the approved guard-repair pass; no src/ file in diff",
+              "id": "c2",
+              "kind": "checklist"
+            },
+            {
+              "artifact": "config/process/process.sofa.yaml:325",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "full unfiltered suite passed; no new failure",
+              "id": "c6",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-c3544e9a6bf25cc05d56dde3aadb59d4",
+          "head": "f462c998d2531cbc3251940b72c68525b3cca35c",
+          "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
+          "opened": true,
+          "number": 319,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/319"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Classified low.\nDiff test-only; no src/ edit.\nNo public API change.\nNo caller-visible behavior change.\nNew tests pin existing behavior: src/sofa/delivery.py:359-367, src/diwan/__init__.py:440-451.\nRollback: revert two test files; no data, no migration, no ledger effect.\nNot medium: no internal behavior correction; no coordinated rollback.\nTwo-file extent is tests only, one edit purpose each: coverage (test_delivery.py), approved guard repair (test_implement.py).\nLow allowed perspectives: [review-behavior, review-test-evidence]; both mandatory; no larger subset exists at low.\nSeverity minor caps reviewers at 1; risk low caps reviewers at 1; reviewers=1.",
+          "evidence": "Inspected supplied revision-bound diff d3a818ef..f462c998 end to end.\nChanged files: tests/sofa/test_delivery.py, tests/sofa/test_implement.py only.\ntests/sofa/test_delivery.py:111 CorrectionBranches added: test_continue, test_accepted_correction_updates_task_state, test_correction_rejects_non_integer_cap, test_accepted_correction_records_durable_history_and_receipt.\ntests/sofa/test_implement.py:96 guards-mode refusal block: guards=True edit on declared src/sofa/delivery.py touchpoint refused.\nDeclared touchpoints src/sofa/delivery.py:359-367, src/diwan/__init__.py:440-451 exercised by tests, not edited; consistent with c2 no-src rule.\nAssessment checked: severity minor, impact indirect, reversibility readily-reversible, source_trust confirmed-in-code, evidence_strength confirmed-by-check.\nNo migration, no persistent-format change, no security or data-loss surface, no concurrency effect in diff.\nc3 prose says '2 new cases'; diff shows 4 CorrectionBranches methods; c3/c6 suite runs arbitrate at verify.\nNo defect review, no merge verdict issued here.",
+          "head": "f462c998d2531cbc3251940b72c68525b3cca35c"
+        },
+        "adversarial_review": {
+          "head": "f462c998d2531cbc3251940b72c68525b3cca35c",
+          "base": "5ff6aa40520f88dee25c4557e7b2876d91835838",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {},
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 1609,
+                "passed": 1609
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
       },
-      "park_reason": "referee: c2 guard proof fails while the task work itself is clean: supplied diff touches only tests/sofa/test_delivery.py; lint, types, all 868 unit tests green. Mutation disables the commit_edits guards-mode refusal in src/sofa/delivery.py (need(not guards or ...) -> need(True)). EditTests.test_guard_edits_stay_in_the_test_tree in tests/sofa/test_implement.py stayed green on that mutant \u2014 the case never exercises the refusal branch for a guards-mode protection edit on an existing src path, so the registered guard cannot detect its own wrong change. The guard lives in tests/sofa/test_implement.py, which is not a declared task touchpoint. Editing it would also violate criterion c2's own diff check ('only tests/sofa/test_delivery.py changed'). allow_exception blocked: task criteria require no behavior change to that test. retry blocked: proof unfixable within current permissions since the registered case is fixed and cannot be made to fail without editing test_implement.py. Root cause is a repository guard-coverage weakness, not a defect in the task's diff. | Operator: as a separate task, strengthen EditTests.test_guard_edits_stay_in_the_test_tree in tests/sofa/test_implement.py to assert refusal of a guards-mode protection edit touching an existing src path, then re-run the c2 guard proof and resume this task at protect-tests.",
       "remediation": {
         "actions": [
           "referee"
         ],
         "last": "referee"
+      },
+      "operator_answer": "Operator update 2026-12-17: operator routes a guard test-repair pass: strengthen tests/sofa/test_implement.py::EditTests.test_guard_edits_stay_in_the_test_tree to assert refusal of a guards-mode protection edit touching an existing src path. tests/sofa/test_implement.py is added to touchpoints; C2 still forbids any src/ change and now explicitly allows this test-file repair.",
+      "step_carry": {
+        "adversarial-review": {
+          "key": "31eed499d3c694f973d530fa9b0e42a291f4a6505969f16d93a5f6b27f28bbb7",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"round\": 1, \"converged\": true, \"evidence\": \"Round 1, converged: no previous findings, none raised. Compared base 5ff6aa40 vs head f462c998: the diff is additive and test-only (tests/sofa/test_delivery.py adds CorrectionBranches with 4 cases; tests/sofa/test_implement.py adds the guards-mode refusal case in EditTests); no src/ path, no assertion removed or relaxed - integrity sensors-intact. Traced test_continue against criterion c5 element by element: it patches persist and cursor_labels, drives Delivery.correct on a task with cap 2 round 0 over a real diwan Ledger, then asserts next_step 'implement', delivery round 1, route 'implementation', history length 1 with cap_source 'ledger', persist called exactly once with add=None, and exactly one corrections row ('sofa-test-loop','1',2) read back through a raw sqlite3 connection - every element of the promised accepted non-urgent branch (delivery.py:359-367 and diwan's accepted INSERT path) is pinned, including an independent on-disk read. The three sibling cases pin the route/persist/history/ledger-call shape, diwan's ValueError contract for caps that are not non-negative ints, and the durable history receipt with verification content. Sensing capability is established by the five supplied guard proofs, judged as present evidence: deleting the corrections INSERT fails test_continue (0 != 1); forcing route 'rework' fails test_accepted_correction_updates_task_state; swapping CorrectionLimit for ValueError fails the cap-park policy case; disabling the guards check fails the new EditTests refusal case; an unused F401 import fails the pinned lint case. Executed checks at head f462c998: lint exit 0, types exit 0, unit-tests 868/868 unfiltered; baseline 5ff6aa40 864/864 - criteria c1 c2 c3 c5 c6 all pass and all four new cases appear in the collected inventory at f462c998. Scope note: criterion c3's text promises '2 new cases' while the diff adds 4; all 4 are green, so the criterion passes a fortiori - the undercount is task text, not a change defect. Unavailable evidence: the production bodies of delivery.py:359-367 and diwan/__init__.py:444-451 were not supplied; their behavior is established through the criteria text plus the mutation proofs, not by direct reading. Lack of findings means only that this checked scope found none.\", \"findings\": [], \"retrospective\": {\"fit\": \"right-sized: one additive test-only diff judged from the supplied executed checks, five mutation proofs and a static read of the new cases; no re-runs were needed and no criterion was left undecidable\", \"missing\": \"production bodies of src/sofa/delivery.py and src/diwan/__init__.py were not supplied, so the pinned branches were judged from criteria text and the mutation-proof records instead of reading the production source directly\", \"wanted\": \"the delivery-sources packet (base and head bodies of diff-touched src files) alongside the diff, so the new cases can be read against the exact production branches they pin\", \"cost\": \"effort went to two reconciliations: the corrections-row shape (round_id stored as TEXT '1', pinned consistently by both the raw-sqlite assertion and the CountingLedger calls assertion) and criterion c3's '2 new cases' against the 4 cases the diff actually adds (864 to 868); both resolved from the green head suite and the collected inventory\", \"friction\": \"criterion c3's expected count ('existing 4 tests plus 2 new cases') does not match the diff (4 new cases); the mismatch forced a re-derivation that a precise count would have avoided\", \"cheaper\": \"unsure\", \"notes\": \"the mutation proofs substitute for direct source reading, so the behavioral judgment here is bounded to that evidence plus the green unfiltered suite; the review did not execute anything itself and did not need to\"}, \"handover\": {\"done\": \"reviewed head f462c998 against base 5ff6aa40 from perspective review-behavior: tests/sofa/test_delivery.py CorrectionBranches (test_continue plus 3 sibling cases) and the tests/sofa/test_implement.py guards-mode refusal case; criteria c1 c2 c3 c5 c6 all pass on executed records; verdict LGTM, change_risk low, zero findings\", \"remains\": \"nothing owed by this perspective; the runner aggregates the perspective reports and routes the verdict\", \"next\": \"runner merges this report with the other perspectives' verdicts; with zero open findings the round converges and the change proceeds toward merge without another review\", \"decided\": \"LGTM with an empty findings list: the diff is additive and test-only, test_continue asserts every element promised by c5 including the on-disk corrections row, and sensing is established by the five guard proofs. rejected alternative: reject - no open introduced or newly-exposed defect exists to justify it; rejected alternative: blocked - checks, proofs and inventory were all supplied and none could not run\", \"invariants\": \"the four CorrectionBranches cases and the guards-mode refusal case must stay collected in the inventory at f462c998; the diff must contain no src/ path (c2); pre-existing assertions in both test modules unchanged (integrity sensors-intact)\", \"verified\": \"executed checks at head f462c998 (lint exit 0; mypy exit 0; unittest 868/868 unfiltered) and baseline 5ff6aa40 (864/864); five mutation proofs each fail their own named case under the corresponding production mutation and revert green; all four new cases listed in the collected test inventory at f462c998\", \"assumed\": \"the production branches at delivery.py:359-367 and diwan/__init__.py:444-451 behave as the criteria describe - established indirectly via criteria text plus mutant failures, not by reading the source bodies, which were not supplied\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective: this report covers only the assigned review-test-evidence perspective; the coordinator merges the other perspectives' reports. Scope: base 5ff6aa40 vs head f462c998; the diff touches only two test files. tests/sofa/test_delivery.py adds CorrectionBranches (test_continue, test_accepted_correction_updates_task_state, test_correction_rejects_non_integer_cap, test_accepted_correction_records_durable_history_and_receipt); tests/sofa/test_implement.py adds to EditTests a commit_edits guards=True block that refuses an existing src path declared as a touchpoint (operator-routed guard repair, answer of 2026-12-17). No src/ file changed; both edits purely additive; no pre-existing assertion removed, skipped or relaxed; integrity sensors-intact. Scenarios checked: an accepted non-urgent correction advances the cursor (next_step 'implement', round 1, route 'implementation', history length 1, cap_source 'ledger'), persists once without an add label, and inserts exactly one row ('sofa-test-loop','1',2) that is read back from the real sqlite corrections table; diwan Ledger.correction rejects '2'/None/2.0/-1 with ValueError and accepts 2; the retained verification receipt is written to disk with the snapshotted content; guards-mode commit_edits refuses with 'protection may only add new tests'. Assertions verify observable state and durable side effects rather than mock echoes (sqlite read-back from disk, receipt file existence and content, CountingLedger call tuple). Removed or weakened coverage: none; the four CandidateEvidence cases and the DeliveryCorrectionPolicy cases are untouched and green. Checks run (runner-executed): ruff exit 0 with empty diagnostics at head and baseline; mypy over src/sofa, src/ottoman, src/diwan exit 0 empty both sides; full unfiltered unittest discover 868/868 passed at head vs 864/864 at baseline, +4 cases, no new failure. Guard proofs at head f462c998, all pass, judged from records without re-running: c1 F401 unused-import mutant killed by the pinned ruff guard; c2 need(True) mutant in commit_edits killed by the strengthened EditTests block, which is the repair of the prior failed c2 proof whose old case could not reach commit_edits; c3 route-forced-'rework' mutant killed by test_accepted_correction_updates_task_state; c5 deleted corrections-INSERT mutant in src/diwan/__init__.py killed by test_continue (0 != 1); c6 except-ValueError mutant in Delivery.correct killed by test_correction_cap_parks_at_risk_rounds. Round: first for this task, previous_findings empty, open finding set empty, so the round converges. Unreviewed or unavailable: rest of src/ and other test modules not read (untouched by the diff); urgent-correction route coverage outside this task's promise not examined; the operator answer text is described but not supplied (source-trust reported-only for that routing fact); criterion id c4 does not appear in the supplied criteria or verdicts.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: two changed test modules and five criteria, all decidable from supplied executed records and guard proofs without re-running anything.\", \"missing\": \"The criterion list skips from c3 to c5 with no c4 supplied or scored, and the operator answer text routing the test_implement.py repair is described but not quoted; both force trust in the verification record instead of the primary source.\", \"wanted\": \"An explicit note when a criterion id is withdrawn or never defined, and the operator answer quoted verbatim in the packet, so a reviewer can confirm nothing was silently skipped without re-deriving it.\", \"cost\": \"Effort went to separating the operator-routed test_implement.py repair from this task's own test_delivery.py change inside one diff, and to checking each guard mutation against its named case rather than trusting the proof labels.\", \"friction\": \"The c3-to-c5 numbering gap and the undescribed operator answer were the only frictions; no project rule forced wasted work.\", \"cheaper\": \"unsure\", \"notes\": \"No findings: the checked scope found no defect, no weakened coverage and no unmet criterion. First round, open set empty, converged. A lack of findings is not a guarantee of correctness.\"}, \"handover\": {\"done\": \"Reviewed the assigned perspective review-test-evidence for task sofa-c3544e9a6bf25cc05d56dde3aadb59d4 at head f462c998: all five supplied criteria (c1, c2, c3, c5, c6) scored pass from runner-executed records; five guard mutation proofs judged, all pass; diff confirmed additive tests-only with no weakened coverage; verdict LGTM returned with zero findings.\", \"remains\": \"Nothing owed by this perspective. Runner-owned follow-up: apply the LGTM projection for the task and advance it toward merge per the promote step.\", \"next\": \"Runner: consume this JSON verdict for task sofa-c3544e9a6bf25cc05d56dde3aadb59d4 in the promote/projection step; no guard re-run is needed because the proofs at head f462c998 are on record.\", \"decided\": \"LGTM: the change is tests-only and additive, every supplied criterion has an executed pass record at head with a clean baseline comparison, and every registered guard's mutation failed its own named case on the mutant. Rejected alternative: filing the urgent-correction route as an uncovered-surface finding; not raised because it lies outside this task's promised surface (c5 is the accepted non-urgent branch) and I hold no evidence that the branch is untested, so the finding would be speculative and would wrongly block a green change.\", \"invariants\": \"No src/ path in the diff; pre-existing assertions in tests/sofa/test_delivery.py and tests/sofa/test_implement.py unchanged; full unfiltered suite green at head (868/868) vs baseline (864/864); guard proof records are evidence of record and are not re-executed by this step.\", \"verified\": \"From the supplied executed records: ruff exit 0 with empty diagnostics at head f462c998 and baseline 5ff6aa40; mypy over src/sofa, src/ottoman, src/diwan exit 0 empty both sides; unittest discover 868/868 at head, 864/864 at baseline; each of the five mutation proofs failed its named guard case on the mutant and the tree reverted unchanged.\", \"assumed\": \"The operator answer of 2026-12-17 routing the tests/sofa/test_implement.py guard repair and declaring that file a touchpoint is genuine as described in the verification record; its text was not supplied. Criterion c4's absence from the supplied package means it was withdrawn or never defined, not dropped mid-round.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery.CorrectionBranches.test_continue -> absent now, green after change; next_step 'implement', round 1, route 'implementation', history length 1, no add label, one corrections row\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery -> existing 4 tests plus 2 new cases pass; regression guard for check_verification, review_result, checks_pass\ncd /source && python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> both exit 0; no new lint or type diagnostic\ngit diff --stat vs d3a818ef -> only tests/sofa/test_delivery.py changed; no src/ file in diff\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passed; no new failure",
-  "master_sha256": "05278163a0ef2a51fc86519ee6976c44c47db7083bfa0d7ad770b582a02b294f"
+  "master_sha256": "2873d99458c1975962a4907a1681d70bf05351981d71a42ed28425a679a35fde",
+  "notes": "Operator remediation 2026-12-17: operator routes a guard test-repair pass: strengthen tests/sofa/test_implement.py::EditTests.test_guard_edits_stay_in_the_test_tree to assert refusal of a guards-mode protection edit touching an existing src path. tests/sofa/test_implement.py is added to touchpoints; C2 still forbids any src/ change and now explicitly allows this test-file repair.\nPlanning paused: Refused: git -c exited 128: Connection closed by 217.197.84.140 port 22\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.; deferred 1; no retry charged"
 }
