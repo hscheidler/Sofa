@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-vh2s34jc3u2jwfio",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:37:47Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "63fdaa820bd7c638193e4a2a45feaeedb630180a14db75f1e5e2825131deb9a9"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_utc",
+        "finding_key": "now-naive-datetime-local-tz"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_utc",
+        "finding_key": "now-naive-datetime-local-tz",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "A naive datetime argument is silently reinterpreted in local time; the accepted input types and units (float epoch seconds, aware vs naive datetime) are undocumented and unvalidated.",
+        "expected": "An explicit contract for `now` (aware UTC datetimes and epoch seconds only) with naive datetimes rejected as QualityError, so generated_at and history ordering are host-independent.",
+        "evidence": "_utc: `if now is None: return datetime.now(timezone.utc)`, `if isinstance(now, datetime): return now.astimezone(timezone.utc)`, `return datetime.fromtimestamp(float(now), timezone.utc)`. Tests pass raw epoch literals: `quality.scan_project(repo, now=1_700_000_000, ...)`, `now=1_700_000_000`, and review-schedule tests use 1_700_000_100/1_700_000_200/1_700_001_000.",
+        "sensor": "python -m unittest tests.sofa.test_quality -v, plus a test asserting scan_project(repo, now=datetime(2026,1,1)) raises QualityError and scan_project(repo, now=datetime(2026,1,1,tzinfo=timezone.utc)) records 2026-01-01T00:00:00Z.",
+        "suggested_change": "In _utc, raise QualityError when `now` is a datetime with tzinfo None; document the accepted types/units in the docstring of scan_project and related entry points.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_utc",
+        "expected": "An explicit contract for `now` (aware UTC datetimes and epoch seconds only) with naive datetimes rejected as QualityError, so generated_at and history ordering are host-independent.",
+        "observed": "A naive datetime argument is silently reinterpreted in local time; the accepted input types and units (float epoch seconds, aware vs naive datetime) are undocumented and unvalidated.",
+        "command": "python -m unittest tests.sofa.test_quality -v, plus a test asserting scan_project(repo, now=datetime(2026,1,1)) raises QualityError and scan_project(repo, now=datetime(2026,1,1,tzinfo=timezone.utc)) records 2026-01-01T00:00:00Z.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`now` is polymorphic (None, datetime, number-as-epoch-seconds) and `_utc` calls `now.astimezone(timezone.utc)` on any datetime. For a naive datetime that interprets the value in the host's local zone, so `scan_project(repo, now=datetime(2026, 1, 1))` produces different generated_at values depending on the machine's TZ, and those timestamps drive snapshot ordering and previous-snapshot selection. Tests mask this by passing raw epoch integers."
+      }
+    }
+  },
+  "master_sha256": "dcd68ed60fa9da5f97623cb5bb2e9adf7e13c17945de7ccaa08ca70b32e59588"
+}

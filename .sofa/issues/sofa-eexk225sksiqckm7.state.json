@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "sofa-eexk225sksiqckm7",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T11:01:14Z",
+  "closed": {
+    "at": "2026-12-23T11:01:14Z",
+    "reason": "Duplicate of sofa-d4crc56vynjuurd2: Original candidate sofa-d4crc56vynjuurd2 matches same location src/sofa/provider_budget.py:remember and same root: fixed sibling temp path plus no fsync. Its expected change already requires one atomic-write helper with unique mkstemp temp, fsync, os.replace across gateway_admin/provider_budget. Source confirms remember() uses path.with_name(path.name + '.new'), write_text, os.replace, no fsync. Candidate adds 0600 consistency; this item adds cached() schema/version guard, which is a distinct detail to merge into original. Searched dedupe pool for provider_budget, atomic write, fsync, temp, schema; closest related but not duplicate: sofa-cbcxyif6hgnyrgvk security hardening, sofa-v4okefxhfilyraqp error handling, sofa-jd6sqlovjgw5tott helper extraction, sofa-kzksekcfe5jggcd5 test coverage, sofa-m4kd7shnrskyjm7e quality snapshot schema."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d0fa35f021a93a03ce5903992b3935911cbf47125fdb3de61670ed90752b643c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/provider_budget.py:remember",
+        "finding_key": "provider-budget-cache-atomic-write"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/provider_budget.py:remember",
+        "finding_key": "provider-budget-cache-atomic-write",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The durable budget cache is written through a single fixed temporary name with no durability barrier; concurrent updates can interfere and a crash may leave a stale or missing cache. Readers do not validate the cached schema.",
+        "expected": "Atomic, crash-safe, single-writer-safe persistence: unique temp file in the same directory, write + fsync file, os.replace, fsync directory, and a version/schema check on read that rejects incompatible data.",
+        "evidence": "`remember()` does `temp = path.with_name(path.name + \".new\")`, `temp.write_text(...)`, `os.replace(temp, path)`. There is no `fsync`, no unique temp file, no lock. `cached()` only catches `OSError`/`ValueError` and returns `data if isinstance(data, dict) else None`, so a structurally invalid but parseable JSON object passes as a budget.",
+        "sensor": "Add a test that runs two writers calling `remember()` with different budgets and asserts the final file parses to exactly one complete budget; add a crash-path test that leaves a truncated `.new` file and asserts `cached()` returns `None` or the last good value. Static check: `grep -n 'path.name + \".new\"\\|os.replace\\|fsync' src/sofa/provider_budget.py`.",
+        "suggested_change": "Extract a shared atomic-write helper that uses tempfile in the target directory, restrictive mode, fsync on file and directory, and os.replace; add a version/schema guard to `cached()`.",
+        "affected_paths": [
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/provider_budget.py:remember",
+        "expected": "Atomic, crash-safe, single-writer-safe persistence: unique temp file in the same directory, write + fsync file, os.replace, fsync directory, and a version/schema check on read that rejects incompatible data.",
+        "observed": "The durable budget cache is written through a single fixed temporary name with no durability barrier; concurrent updates can interfere and a crash may leave a stale or missing cache. Readers do not validate the cached schema.",
+        "command": "Add a test that runs two writers calling `remember()` with different budgets and asserts the final file parses to exactly one complete budget; add a crash-path test that leaves a truncated `.new` file and asserts `cached()` returns `None` or the last good value. Static check: `grep -n 'path.name + \".new\"\\|os.replace\\|fsync' src/sofa/provider_budget.py`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The controller, status and report all read/write `provider-budget.json`. `remember()` writes a fixed sibling temp file and replaces it without fsync, unique temp naming, or inter-process locking. Concurrent writers can truncate each other's temp file, and a crash after replace can lose the new content; `cached()` accepts any JSON object as a valid budget."
+      },
+      "disposition": "assessed",
+      "evidence": "Source confirms the reported persistence weakness at revision f80fa52. In src/sofa/provider_budget.py, remember() uses temp = path.with_name(path.name + \".new\"), temp.write_text(json.dumps({**budget, \"at\": time.time()}) + \"\\n\", encoding=\"utf-8\"), then os.replace(temp, path): no unique temp file, no fsync on file or directory, no lock. cached() catches only (OSError, ValueError) and returns data if isinstance(data, dict) else None, so any parseable JSON object passes and there is no version/schema guard. Callers: src/sofa/controller.py provider_budget() calls from_gateway() then remember(self.repo, budget); controller status at controller.py:927-928 and src/sofa/report.py:481-482 call cached(). Existing durable-write precedents are src/sofa/project_gc.py::_atomic_write (tempfile.mkstemp, fsync, os.replace, _fsync_dir) and src/ottoman/store.py::_atomic_write_bytes/_fsync_dir, with tests in tests/ottoman/test_atomic_write_fsync.py. tests/sofa/test_provider_budget.py covers only remaining() and interval(), not cached() or remember(). Work class: refactoring is the project's designed class for quality-review findings (docs/design/process-definition.md: quality-review findings are filed as refactoring issues, and refactoring covers internal quality changes); the normal-path contract is an atomic replace already, while crash durability, concurrent-writer safety and defensive cache validation are hardening rather than an observed functional-contract mismatch. The item is actionable and the source evidence is complete, so disposition assessed; this is a triage decision, not implementation readiness. The proposed concurrency/crash tests were not executed and are not needed to establish the route.",
+      "step_runs": [
+        "087006ebda8b4d82b930d44eb8931341",
+        "61cc6e10e094446bba284bc4f077c8d4"
+      ],
+      "last_step_run": "b36e8b61ae4a4d42886158329fca67fc",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Original candidate sofa-d4crc56vynjuurd2 matches same location src/sofa/provider_budget.py:remember and same root: fixed sibling temp path plus no fsync. Its expected change already requires one atomic-write helper with unique mkstemp temp, fsync, os.replace across gateway_admin/provider_budget. Source confirms remember() uses path.with_name(path.name + '.new'), write_text, os.replace, no fsync. Candidate adds 0600 consistency; this item adds cached() schema/version guard, which is a distinct detail to merge into original. Searched dedupe pool for provider_budget, atomic write, fsync, temp, schema; closest related but not duplicate: sofa-cbcxyif6hgnyrgvk security hardening, sofa-v4okefxhfilyraqp error handling, sofa-jd6sqlovjgw5tott helper extraction, sofa-kzksekcfe5jggcd5 test coverage, sofa-m4kd7shnrskyjm7e quality snapshot schema.",
+        "compared": [
+          "sofa-27tvccxnqbdoycul",
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-62a4wmnu46lbpkt7",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-cbcxyif6hgnyrgvk",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-d5jhce72uj6mh77t",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-ewdsjxpnoiqhwpvy",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-gmn5kfsdmc4tf6be",
+          "sofa-jd6sqlovjgw5tott",
+          "sofa-kzksekcfe5jggcd5",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-peainksblysky62d",
+          "sofa-v4okefxhfilyraqp",
+          "sofa-yljerone4evmuwba"
+        ]
+      },
+      "duplicate_of": "sofa-d4crc56vynjuurd2"
+    }
+  },
+  "master_sha256": "35e8daf7221c965719cfc102308e0d08682976fc6ec57e7a2a5a1ba63cf150bf"
+}

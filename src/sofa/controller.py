@@ -27,8 +27,9 @@ from .storage import StoreError
 from . import model_pools, store_commit
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, read_json,
-                             registry_document, selection, state_dir, write_json)
+from .project_config import (WORKFLOWS, display_model, gateway_catalog, gateway_providers, ledger_path,
+                             load_workflow, local_file, read_json, registry_document, selection, state_dir,
+                             write_json)
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -308,6 +309,39 @@ def _store(repo):
     return Store(repo)
 
 
+def pull_request_backlog(records):
+    """Count open pull-request work that is still actionable.
+
+    Waiting gates and held items are excluded: an operator decision or an inspection hold must not stall
+    every new task indefinitely. Active and queued reviews both count as current work in progress.
+    """
+    excluded = {HOLD, "sofa:waiting", "sofa:q-failed-work"}
+    count = 0
+    for row in records:
+        if not isinstance(row, Mapping) or row.get("status") == "closed":
+            continue
+        labels = set(row.get("labels") or [])
+        if "sofa:q-pull-request" in labels and not (labels & excluded):
+            count += 1
+    return count
+
+
+def starts_new_work(name, spec):
+    """Whether a step starts a new task instead of completing current work.
+
+    Every planning, intake and scheduled-producer step starts work. In implementation, only the
+    worktree step starts a new task; the remaining implement and validate-and-merge steps finish
+    a task that already has a workspace or pull request.
+    """
+    process = str(spec.get("process") or "")
+    cursor = str(spec.get("cursor") or name.rsplit(".", 1)[-1])
+    if spec.get("delivery"):
+        if process == "implement":
+            return cursor == "worktree"
+        return process != "validate-and-merge"
+    return bool(process)
+
+
 def step_selector(steps, name):
     """The (labels, exclude, type) a step's ready query uses. Shared by `ready` and the health count so a
     report and the dispatcher can never disagree about which items a step has."""
@@ -381,7 +415,16 @@ def concurrency_limits(repo):
             return 1, 1
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
-        return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
+        delivery = max(1, int(limits["per_project"]))
+        classifier = max(1, int(limits.get("classifier", 1)))
+        try:
+            from .pool_settings import classifier_override
+            override = classifier_override(repo)
+            if override is not None:
+                classifier = max(1, int(override))
+        except Exception:
+            pass
+        return delivery, classifier
     except Exception:
         return 1, 1
 
@@ -401,7 +444,12 @@ def route_caps(repo):
     lazily so a catalogue problem is a per-launch wait, never an import-time cycle.
     """
     from .project_config import route_parallel_caps
-    return route_parallel_caps()
+    caps = route_parallel_caps()
+    try:
+        from .pool_settings import apply_route_caps
+        return apply_route_caps(repo, caps)
+    except Exception:
+        return caps
 
 
 def our_peer(sock):
@@ -935,6 +983,40 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     return "step.failed", reason
 
 
+def displayed_status(result):
+    """Copy a status report with its public model labels resolved to configured upstream names.
+
+    ``Worker.info`` keeps the routing alias so route admission, deferrals and ledger history stay
+    keyed by the id the ledger recorded. The public report resolves historical gateway aliases through
+    the configured catalog, so ``sofa status`` names the model actually served rather than a retired
+    alias; an unknown model is left unchanged for the same reason the dashboard leaves it literal.
+    """
+    if not isinstance(result, Mapping):
+        return result
+    catalog = gateway_catalog()
+    displayed = dict(result)
+    active = displayed.get("active_steps")
+    if isinstance(active, list):
+        entries = []
+        for entry in active:
+            if isinstance(entry, Mapping):
+                entry = dict(entry)
+                if entry.get("model"):
+                    entry["model"] = display_model(entry["model"], catalog)
+            entries.append(entry)
+        displayed["active_steps"] = entries
+    health = displayed.get("health")
+    if isinstance(health, Mapping):
+        health = dict(health)
+        planner = health.get("planner")
+        if isinstance(planner, Mapping) and planner.get("model"):
+            planner = dict(planner)
+            planner["model"] = display_model(planner["model"], catalog)
+            health["planner"] = planner
+        displayed["health"] = health
+    return displayed
+
+
 def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg: None):
     health = {}
     try:
@@ -1133,9 +1215,10 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         dashboard = dashboard_status(repo)
     except Exception as exc:  # noqa: BLE001 - dashboard state is auxiliary status, never a status failure
         dashboard = {"state": "unknown", "pid": None, "port": None, "url": "", "error": str(exc)}
-    return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
-                ready=count, health=health, self_deploy=_self_deploy_status(repo),
-                dashboard=dashboard)
+    return displayed_status(dict({**logs, **result}, project=str(repo), config=str(path),
+                                 workflow=str(selection(repo)[1]) if steps else None,
+                                 ready=count, health=health, self_deploy=_self_deploy_status(repo),
+                                 dashboard=dashboard))
 
 
 @dataclass
@@ -1265,14 +1348,15 @@ class Controller:
         # `.get`, not `[]`: status is the report a caller reads on a controller built outside launch (a guard
         # or a probe hands it only the step-log dir), and a missing log key raised KeyError before the report
         # reached stdout. Both keys stay present in the documented shape; only an unset value reads None.
-        return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
-                    log=self.env.get("SOFA_CONTROLLER_LOG"), step_logs=self.env.get("SOFA_STEP_LOG_DIR"),
-                    uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
-                    active_steps=[w.info for w in workers],
-                    **({"unavailable_models": unavailable} if unavailable else {}),
-                    **({"route_saturated": route_saturated} if route_saturated else {}),
-                    **({"quality_scan": quality_scan} if quality_scan else {}),
-                    **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy)
+        return displayed_status(dict(
+            pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
+            log=self.env.get("SOFA_CONTROLLER_LOG"), step_logs=self.env.get("SOFA_STEP_LOG_DIR"),
+            uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
+            active_steps=[w.info for w in workers],
+            **({"unavailable_models": unavailable} if unavailable else {}),
+            **({"route_saturated": route_saturated} if route_saturated else {}),
+            **({"quality_scan": quality_scan} if quality_scan else {}),
+            **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy))
 
     def trigger_status(self):
         '''Read declared triggers and their persisted fire/pause state for status.'''
@@ -2139,6 +2223,7 @@ class Controller:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         store = _store(self.repo)
         records = store.records()  # one full scan per advance, shared by the trigger check and every step
+        wip_pull_requests = pull_request_backlog(records)
         try:
             # Store work happens only when something is queued. The gate reads without the lock; the drain
             # re-swaps under it, so an accept racing the gate is drained on the next tick and never lost.
@@ -2177,6 +2262,10 @@ class Controller:
                 # A shutdown can arrive while this advance() is walking the steps. Return before claiming
                 # another item; the next tick interrupts in-flight workers when force is set.
                 return
+            if wip_pull_requests and starts_new_work(name, spec):
+                # Complete current work before starting new tasks: an actionable pull-request backlog
+                # holds planning/intake/new-worktree steps while started tasks and reviews keep moving.
+                continue
             if len(self.workers) >= self.max_workers:
                 break
             classifiers = self.classifiers_running()
@@ -2480,6 +2569,9 @@ def serve(repo, env, profile, notify, listener_fd):
         except (OSError, ValueError) as exc:
             activity("instance.claim_failed", error=str(exc))
         notify(c.status())
+        # Read the provider's credits at startup instead of waiting for the first dispatch poll (which a
+        # ledger gate can skip), so the dashboard and status have the provider budget as soon as Sofa starts.
+        c.provider_budget()
         stop = threading.Event()
         responder = threading.Thread(target=serve_clients, args=(c, stop), daemon=True)
         responder.start()

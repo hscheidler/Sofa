@@ -1,0 +1,114 @@
+{
+  "schema": 1,
+  "id": "sofa-prx5lx6ij4vgjirt",
+  "rev": 7,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T11:05:21Z",
+  "closed": {
+    "at": "2026-12-23T11:05:21Z",
+    "reason": "Other work class: Reporter claim: `src/sofa/gateway.py:LiteLLM.reported_costs` is an in-memory dict holding provider-reported cost until deferred settlement.\n\nVerified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933:\n- `LiteLLM.__init__` (src/sofa/gateway.py) sets only `self.origin, self.auth = ...`, `self.db, self.deployments, self.timeout = ...`; no `reported_costs` attribute exists.\n- Working-tree search `grep -rn 'reported_cost\\|reported_costs' src docs config` returned zero matches; `tests/sofa/test_gateway_context.py` LedgerStub only implements `begin_request`, `settle`, `not_sent`, `pause`.\n- `LiteLLM.infer` returns `receipt, actual, *tokens, data.get(\"choices\")`; it stores no cost and does not decide settlement timing.\n- `_completion` (src/sofa/gateway.py) calls `request = ledger.begin_request(run, route, token_estimate(bound), output)`, then `gateway.infer(...)`, then `ledger.settle(request, receipt, actual, tin, tout)` immediately in the same iteration; there is no deferred/read-after-infer settlement path.\n- `Ledger.settle` (src/diwan/__init__.py:510) computes cost synchronously from actual tokens and route rates (`input_tokens * units(actual_route[\"input_usd_per_token\"]) + output_tokens * units(actual_route[\"output_usd_per_token\"])`) and writes `UPDATE requests SET state='settled',receipt=?,actual=?,input=?,output=?,cost=?` in one transaction. It does not read a provider-cost map.\n- The only remaining crash window is between `gateway.infer` returning and `ledger.settle` committing. On a crash the request stays `state='pending'`; `src/sofa/recovery.py` (pending-request check around lines 412-417) parks the operation with `\"outcome unavailable; inspect request \" + pending[\"id\"]` and hold `\"unknown-request\"` rather than falling back to an estimate. That pending-reconciliation behavior is deliberate and not what the item describes.\n\nConclusion: the cited symbol and deferred in-memory cost path do not exist in this revision; settlement already happens synchronously right after inference, so the requested change has no repository artifact to modify. No behavior change is needed for the stated defect.\n\nRemains unknown: whether `reported_costs` existed in a withdrawn or alternate implementation; `git log -S'reported_costs'` failed with `fatal: unable to read 81c7ab40371edd65c6c07c673094a75dd63e0d11` because the sandbox checkout lacks that git object, and no runtime test was executed."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9b53eb5ab2f96dbc5b99cd91f33bd474e7f7c348ab7731d79302ce45110bbb49"
+      },
+      "work_class": "other",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:LiteLLM.reported_costs",
+        "finding_key": "litellm-reported-cost-memory"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:LiteLLM.reported_costs",
+        "finding_key": "litellm-reported-cost-memory",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The authoritative cost figure used for ledger settlement is not durable across a gateway restart or crash between inference and settlement.",
+        "expected": "The reported cost is written through to the durable ledger/store before `infer()` returns, or settlement is performed synchronously so no crash window exists.",
+        "evidence": "`self.reported_costs: dict[str, float] = {}` is initialized in `LiteLLM.__init__` with the comment: \"Provider-reported request cost keyed by request id: concurrent completions on one gateway cannot overwrite each other's figure before settlement reads it.\" The map is not persisted; `_completion` books with `ledger.begin_request` and settles later, so the read-after-infer path depends on process-local state.",
+        "sensor": "Add a test that runs `infer()` with a fake gateway, simulates a restart before settlement, and asserts the reported cost is recoverable; static check: `grep -n 'reported_costs' src/sofa/gateway.py`.",
+        "suggested_change": "Persist the provider cost keyed by request id through the ledger interface at inference time, or settle the request inside `infer()` so the cost cannot be lost.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:LiteLLM.reported_costs",
+        "expected": "The reported cost is written through to the durable ledger/store before `infer()` returns, or settlement is performed synchronously so no crash window exists.",
+        "observed": "The authoritative cost figure used for ledger settlement is not durable across a gateway restart or crash between inference and settlement.",
+        "command": "Add a test that runs `infer()` with a fake gateway, simulates a restart before settlement, and asserts the reported cost is recoverable; static check: `grep -n 'reported_costs' src/sofa/gateway.py`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`LiteLLM` stores authoritative provider costs in a process-local dict keyed by request id, explicitly for later settlement. If the gateway process restarts or crashes after `infer()` returns and before the ledger settles, that cost is gone; the ledger must fall back to an estimate and can under- or over-book spend."
+      },
+      "disposition": "context-only",
+      "evidence": "Reporter claim: `src/sofa/gateway.py:LiteLLM.reported_costs` is an in-memory dict holding provider-reported cost until deferred settlement.\n\nVerified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933:\n- `LiteLLM.__init__` (src/sofa/gateway.py) sets only `self.origin, self.auth = ...`, `self.db, self.deployments, self.timeout = ...`; no `reported_costs` attribute exists.\n- Working-tree search `grep -rn 'reported_cost\\|reported_costs' src docs config` returned zero matches; `tests/sofa/test_gateway_context.py` LedgerStub only implements `begin_request`, `settle`, `not_sent`, `pause`.\n- `LiteLLM.infer` returns `receipt, actual, *tokens, data.get(\"choices\")`; it stores no cost and does not decide settlement timing.\n- `_completion` (src/sofa/gateway.py) calls `request = ledger.begin_request(run, route, token_estimate(bound), output)`, then `gateway.infer(...)`, then `ledger.settle(request, receipt, actual, tin, tout)` immediately in the same iteration; there is no deferred/read-after-infer settlement path.\n- `Ledger.settle` (src/diwan/__init__.py:510) computes cost synchronously from actual tokens and route rates (`input_tokens * units(actual_route[\"input_usd_per_token\"]) + output_tokens * units(actual_route[\"output_usd_per_token\"])`) and writes `UPDATE requests SET state='settled',receipt=?,actual=?,input=?,output=?,cost=?` in one transaction. It does not read a provider-cost map.\n- The only remaining crash window is between `gateway.infer` returning and `ledger.settle` committing. On a crash the request stays `state='pending'`; `src/sofa/recovery.py` (pending-request check around lines 412-417) parks the operation with `\"outcome unavailable; inspect request \" + pending[\"id\"]` and hold `\"unknown-request\"` rather than falling back to an estimate. That pending-reconciliation behavior is deliberate and not what the item describes.\n\nConclusion: the cited symbol and deferred in-memory cost path do not exist in this revision; settlement already happens synchronously right after inference, so the requested change has no repository artifact to modify. No behavior change is needed for the stated defect.\n\nRemains unknown: whether `reported_costs` existed in a withdrawn or alternate implementation; `git log -S'reported_costs'` failed with `fatal: unable to read 81c7ab40371edd65c6c07c673094a75dd63e0d11` because the sandbox checkout lacks that git object, and no runtime test was executed.",
+      "step_runs": [
+        "91a33a18d3674519903e565d80cd8e0c",
+        "88402344924a4cfc9a927c3c279aac7f"
+      ],
+      "last_step_run": "4ae2a1ae8a874d4aaa862ab279b6d579",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Cited symbol absent. grep -n 'reported_cost' src/sofa/gateway.py -> no matches. LiteLLM.__init__ sets only self.origin, self.auth, self.db, self.deployments, self.timeout. LiteLLM.infer returns (receipt, actual, *tokens, choices); no cost stored. _completion calls ledger.begin_request then gateway.infer then ledger.settle in same iteration (src/sofa/gateway.py:634-648); set only hashable attributes (None, tuple/str/int keys). On crash between infer and settle, recovery.py:412-417 parks run with 'outcome unavailable; inspect request <id>', hold 'unknown-request' \u2014 no estimate fallback. Candidates checked: sofa-zbqgq3sbajrpb6c3 (local_json opener reuse, perf), sofa-gi2qradecz3dmace (ledger wedge between begin_request and settle, closed), sofa-43smlzwqo2i2yasr (infer tuple shape), sofa-bmky7n5zdanf7bzm / sofa-gyhrkwipiagpqn3o (infer options mismatch), sofa-b6xwfwfvwrzsy6vt (SpendLogs adapter), sofa-19c348a208ddd4df69cf703ba8109b43 (ledger event on zero headroom). None is same defect. Search coverage: grep src tests docs config for reported_cost/reported_costs; seeded candidate comparison; read recovery.py and gateway.py _completion. Unknown: git log -S failed on missing object (prior step note); no runtime restart test run.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-2anmvpmxlwralm43",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-b6xwfwfvwrzsy6vt",
+          "sofa-bmky7n5zdanf7bzm",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-czjwej6zrpkemxvz",
+          "sofa-gi2qradecz3dmace",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-lhmaqs54yto533sa",
+          "sofa-o4xkfuwwyu2tzogf",
+          "sofa-peainksblysky62d",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zbqgq3sbajrpb6c3",
+          "sofa-zt3wz7z5aidgsumc"
+        ]
+      }
+    }
+  },
+  "master_sha256": "b5397dbe64a53f946feb5195b094f59a5d00ae43013e6e71150c9e94f18edb1d"
+}

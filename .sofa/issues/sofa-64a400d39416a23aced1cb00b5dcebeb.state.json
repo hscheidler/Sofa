@@ -1,17 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-64a400d39416a23aced1cb00b5dcebeb",
-  "rev": 19,
+  "rev": 91,
   "status": "open",
   "assignee": null,
-  "lease": null,
-  "priority": 2,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fae137b7d031ab7a6acddbf4",
+    "expires": 1798037644.1718504
+  },
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-64a400d39416a23aced1cb00b5dcebeb",
+    "sofa:deferred:validate-and-merge.adversarial-review:2",
     "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.implement:1",
+    "sofa:deferred:implement.referee:2",
     "sofa:next-verify-done"
   ],
-  "updated": "2026-12-22T23:02:35Z",
+  "updated": "2026-12-23T13:56:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -57,7 +64,8 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/delivery.py"
+        "src/sofa/delivery.py",
+        "tests/sofa/test_delivery_transition_atomicity.py"
       ],
       "next_step": "verify-done",
       "released_by": "6f8132aaf6e5473dbdc81f9e848cb60a",
@@ -66,7 +74,7 @@
         "base": "82425afe40fd5bb3d70e74c6b2f5ae69154f2bda",
         "branch": "sofa/task-sofa-64a400d39416a23aced1cb00b5dcebeb",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-64a400d39416a23aced1cb00b5dcebeb",
-        "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+        "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -182,8 +190,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 2644,
-                "passed": 2644
+                "total": 2646,
+                "passed": 2646
               },
               "failures": [],
               "passed": true
@@ -226,7 +234,7 @@
           ],
           "passed": true
         },
-        "protection_head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+        "protection_head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -954,6 +962,8 @@
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_body_is_read_from_the_pinned_base_commit",
           "tests.sofa.test_delivery_sources.DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies",
+          "tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_leaves_task_unchanged_when_persist_refuses",
+          "tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_publish_failure_leaves_scope_expansion_unapplied",
           "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict",
           "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
           "tests.sofa.test_delivery_transition_publish.TransitionPublish.test_correct_publishes_the_fully_applied_transition",
@@ -2873,36 +2883,24 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+        "test_inventory_revision": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_delivery_transition_atomicity.py",
             "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
-            "wrong_change": "Delivery.correct mutates the live task metadata in place before persist: round increment, history append, route and next_step are applied directly to task['metadata']['sofa'], so a refused persist leaves the caller's task half-updated instead of holding the prior state.",
-            "evidence": "Case deep-copies task['metadata'] before the call, patches sofa.delivery.persist to raise, and asserts the metadata deep-equals the pre-call copy after the RuntimeError. On the reverted base (e1668a1d, in-place mutation) the assertEqual fails with round=1, a history entry and next_step=implement; at head publish() restores the original metadata in finally, so the case is green. Mutation fast path re-aliases the working copy to the live dict.",
+            "wrong_change": "Delivery.correct mutates the caller's live sofa metadata before persist (m = live), so a refused persist leaves round, route, history and next_step half-updated.",
+            "evidence": "tests/sofa/test_delivery_transition_atomicity.py:TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses deep-copies task['metadata'], patches sofa.delivery.persist to raise RuntimeError, calls Delivery.correct, and asserts metadata equals the pre-call copy. Head Delivery.correct builds m with copy.deepcopy(live) and calls reconcile(live, m) only after persist succeeds; the mutation m = live fails this assertion.",
             "mutation": {
               "path": "src/sofa/delivery.py",
-              "old": "        live = task[\"metadata\"][\"sofa\"]\n        m = copy.deepcopy(live)",
-              "new": "        live = task[\"metadata\"][\"sofa\"]\n        m = live"
-            }
-          },
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_delivery_transition_atomicity.py",
-            "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict",
-            "wrong_change": "apply_scope_expansion writes impl['scope_expansions'] into the caller's existing impl dict object (setdefault aliasing), so scope-expansion records mutate shared task metadata in place instead of a copied mapping the caller commits.",
-            "evidence": "Case seeds m['impl'] with a probe key, holds the dict reference, runs apply_scope_expansion with two expansions and one declared touchpoint, and asserts the held dict gained no scope_expansions while m['impl'] carries the records. On the reverted base the held dict is mutated (setdefault alias plus in-place assignment), so assertNotIn fails; at head the impl mapping is copied before records are attached.",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "    m[\"impl\"] = dict(impl, scope_expansions=records)",
-              "new": "    impl[\"scope_expansions\"] = records"
+              "old": "        m = copy.deepcopy(live)",
+              "new": "        m = live"
             }
           }
         ],
-        "implement_head": "531609cf0602c7b7fe6fb95e0a9117b572050322",
+        "implement_head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
         "criterion_records": {
-          "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+          "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
           "records": {
             "c1": {
               "id": "c1",
@@ -2922,16 +2920,7 @@
             "proof": "pass",
             "detail": "the guard case failed under the mutation",
             "method": "mutation",
-            "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
-          },
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
+            "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d"
           }
         ],
         "guard_rejections": [],
@@ -2939,21 +2928,21 @@
           "noop": [
             {
               "id": "c1",
-              "path": "src/sofa/delivery.py",
-              "excerpt": "        live = task[\"metadata\"][\"sofa\"]\n        m = copy.deepcopy(live)\n        d = m[\"delivery\"]\n        n = d[\"round\"] + 1\n\n        def publish(**kwargs):\n            # The store must read the fully applied copy and the caller must keep the prior state\n            # when the write is refused: show the applied copy to persist, restore on failure, and\n            # adopt it into the live metadata only after success (keeping its identity stable).\n            original = task[\"metadata\"]\n            task[\"metadata\"] = {**original, \"sofa\": m}\n            try:\n                persist(self.store, task, **kwargs)\n            finally:\n                task[\"metadata\"] = original\n            live.clear()\n            live.update(m)"
+              "path": "tests/sofa/test_delivery_transition_atomicity.py",
+              "excerpt": "            self.assertEqual(task[\"metadata\"], before)\n            self.assertEqual(held, {\"probe\": 1})"
             }
           ]
         },
         "noop": [
           {
             "id": "c1",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "        live = task[\"metadata\"][\"sofa\"]\n        m = copy.deepcopy(live)\n        d = m[\"delivery\"]\n        n = d[\"round\"] + 1\n\n        def publish(**kwargs):\n            # The store must read the fully applied copy and the caller must keep the prior state\n            # when the write is refused: show the applied copy to persist, restore on failure, and\n            # adopt it into the live metadata only after success (keeping its identity stable).\n            original = task[\"metadata\"]\n            task[\"metadata\"] = {**original, \"sofa\": m}\n            try:\n                persist(self.store, task, **kwargs)\n            finally:\n                task[\"metadata\"] = original\n            live.clear()\n            live.update(m)"
+            "path": "tests/sofa/test_delivery_transition_atomicity.py",
+            "excerpt": "            self.assertEqual(task[\"metadata\"], before)\n            self.assertEqual(held, {\"probe\": 1})"
           }
         ],
         "guard_proof_carry": {
-          "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
-          "digest": "3d5f2d52d5866849d43c7bd077bc52a9f195aab996d06198f2c69f4356ef20be",
+          "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
+          "digest": "9367eb7d80095b8d071698971e656b37b7b8c61896d901cde7c7fd333f2f3150",
           "proofs": [
             {
               "criterion": "c1",
@@ -2962,22 +2951,340 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
-            },
-            {
-              "criterion": "c1",
-              "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict",
-              "path": "src/sofa/delivery.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
+              "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d"
             }
           ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Bound guard checks for c1 executed. tests/sofa/test_delivery_transition_atomicity.py TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses + test_apply_scope_expansion_does_not_alias_impl_dict: mutation proofs 'pass' at head 99a5d2af, detail 'the guard case failed under the mutation' \u2014 deepcopy\u2192live-alias mutation and impl-copy\u2192in-place mutation each fail their own case, so both guards are sensors. tests/sofa/test_delivery_transition_publish.py TransitionPublish both cases in inventory at head: persist called once with fully applied state (round=1, route=implementation, history step=implement, next_step=implement); refusal propagates. Full suite at head: unit-tests exit 0, 2644/2644 unfiltered (baseline 2640/2640; delta +4 = the four new guard cases, none removed); lint + mypy exit 0, no diagnostics vs baseline. Diff read: src/sofa/delivery.py Delivery.correct deep-copies live metadata, publish() shows persist the applied copy, restores in finally, adopts into live only after success; apply_scope_expansion assigns m['impl'] a fresh dict instead of aliasing the caller's impl. Criterion record c1 status not-run (check field is prose, no command, reason 'human must confirm it'); a not-run record contradicts nothing, and the bound guard cases plus green full suite supply the executed evidence. Diff contains only src/sofa/delivery.py plus two new test files \u2014 no existing acceptance test edited, deleted, or weakened."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized. One criterion; all executed evidence supplied in inputs; no re-derivation needed.",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "Effort went to reconciling the not-run criterion record against the executed guard proofs; rest was direct read of diff and counts.",
+            "friction": "c1 check field is prose so record is not-run with reason 'human must confirm'; criterion truth actually lives in the guard channel; two evidence channels had to be joined by hand.",
+            "cheaper": "unsure",
+            "notes": "criterion_staleness notes empty; no flag flips. Changed files: src/sofa/delivery.py + two new guard test files only; scope beyond that belongs to review."
+          },
+          "handover": {
+            "done": "Task sofa-64a400d39416a23aced1cb00b5dcebeb verified: integrity sensors-intact, criterion c1 pass. Change: src/sofa/delivery.py copy-and-commit boundary in Delivery.correct and apply_scope_expansion; new guards tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py.",
+            "remains": "Runner reads this verdict: all criteria pass and nothing is contradicted (c1 record not-run, no executed nonzero exit), so advance to verify-quality; no rework round needed.",
+            "next": "Runner: continue advance() from verify-done with d['verification'] bound to head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29.",
+            "decided": "c1 scored pass despite its not-run record: the guards bound to c1 were executed \u2014 both mutation proofs 'pass' (case failed under mutation) and all four guard cases green in the unfiltered suite 2644/2644 vs baseline 2640/2640. Rejected unverifiable: executed guard evidence exists, so unverifiable would park a decidable task for a person.",
+            "invariants": "No existing acceptance test edited or deleted. Full unfiltered suite command pinned: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Guard cases must stay registered in the inventory at the verified head.",
+            "verified": "From supplied records only (no shell): diff read in full; guard_proofs show 'pass' with detail 'the guard case failed under the mutation' at head 99a5d2af; head checks exit 0 (lint, mypy, unit 2644/2644) vs baseline 2640/2640; the four new cases present in test_inventory at 99a5d2af.",
+            "assumed": "Mutation proofs and suite ran against this diff as the records state (head labels match 99a5d2af); not re-executed here."
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-64a400d39416a23aced1cb00b5dcebeb",
+            "notes": [],
+            "checked": 2,
+            "skipped": []
+          }
+        },
+        "prediction": {
+          "probability": 0.2,
+          "checklist": {
+            "review-behavior": "Concern (finding key delivery-in-place-metadata, partially addressed). Delivery.correct in src/sofa/delivery.py now deep-copies live metadata and commits through publish(): task['metadata'] is temporarily rebound to {**original, 'sofa': m}, persist runs, finally restores original, and only after success live.clear()/live.update(m) adopts the result. tests/sofa/test_delivery_transition_atomicity.py::test_correct_leaves_task_unchanged_when_persist_refuses covers that. But apply_scope_expansion still mutates the shared metadata dict directly: m['touchpoints'] = touchpoints, m['impl'] = dict(impl, scope_expansions=records), and d['inputs'] = digest(...); it does not compute on a working copy. Delivery._advance is untouched and, per the finding, still mutates d['review']['findings'] and d['criterion_records'] before persist. The expected invariant (old state or fully applied new state) therefore does not hold for all named transitions.",
+            "review-test-evidence": "Concern. tests/sofa/test_delivery_transition_atomicity.py::test_correct_leaves_task_unchanged_when_persist_refuses and tests/sofa/test_delivery_transition_publish.py::test_correct_publishes_the_fully_applied_transition verify Delivery.correct copy-and-commit, and the publish test verifies the persist seam receives the applied state. However, test_apply_scope_expansion_does_not_alias_impl_dict does not inject a store whose persist() raises and does not assert the task dict is unchanged after apply_scope_expansion; it only proves the pre-call m['impl'] object is not aliased, while m itself is still mutated. Criterion c1's apply_scope_expansion check is therefore unverified. No test covers Delivery._advance or the urgent/parked branches of Delivery.correct.",
+            "review-readability": "Minor concern. publish() uses temporary task['metadata'] rebinding, a finally restore, and live.clear()/live.update(m); the comment explains it, but the pattern is subtle. apply_scope_expansion copies impl then copies it again via dict(impl, scope_expansions=records). The two new test files duplicate CountingLedger and fixture setup, and test_correct_refuses_when_persist_refuses largely duplicates test_correct_leaves_task_unchanged_when_persist_refuses without the state assertion.",
+            "review-error-handling": "Concern. publish() correctly restores task['metadata'] in finally and lets persist exceptions propagate; this is covered by test_correct_leaves_task_unchanged_when_persist_refuses and test_correct_refuses_when_persist_refuses. But error handling remains incomplete for the finding's other sites: apply_scope_expansion mutates shared m before any persist, and Delivery._advance is unchanged, so a refused persist can still leave in-memory task metadata half-updated. Also, cursor_labels(task) is evaluated before publish swaps in m in the urgent/exceeded branches; whether this changes removed labels depends on cursor_labels, whose definition is not supplied, so this is a hypothesis needing verification."
+          },
+          "retrospective": {
+            "fit": "right-sized: supplied diff touches src/sofa/delivery.py plus two new test files; static review only",
+            "missing": "repository checkout and test runner; only supplied diff and finding metadata were available",
+            "wanted": "ability to run pytest on tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py, and read cursor_labels definition",
+            "cost": "reading supplied diff and finding metadata; reasoning about unchanged Delivery._advance and apply_scope_expansion mutation sites; no commands run",
+            "friction": "review skill asks for base-versus-head tracing and check execution, but this step supplied only diff text and no tool access",
+            "cheaper": "unsure",
+            "notes": "Static review only; no code executed, so test results are not verified by running."
+          },
+          "handover": {
+            "done": "Reviewed supplied diff for sofa-64a400d39416a23aced1cb00b5dcebeb against finding key delivery-in-place-metadata and criterion c1.",
+            "remains": "Verify apply_scope_expansion and Delivery._advance under a refusing persist, resolve cursor_labels dependency, and run the new tests.",
+            "next": "Open src/sofa/delivery.py symbols apply_scope_expansion, Delivery.correct, Delivery._advance and cursor_labels; run pytest on tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py.",
+            "decided": "Judged criterion c1 only partially met: Delivery.correct is copy-and-commit, but apply_scope_expansion still mutates shared m and Delivery._advance is unchanged. Rejected the reading that the impl-aliasing test alone satisfies the apply_scope_expansion check because it injects no failing store and asserts no unchanged task dict.",
+            "invariants": "Finding key delivery-in-place-metadata; criterion c1 expects a task to hold either old state or fully applied new state after a failed persist; assigned review items are review-behavior, review-test-evidence, review-readability, review-error-handling.",
+            "verified": "Read the supplied diff and finding metadata only; no code execution available in this step.",
+            "assumed": "persist serializes task metadata rather than retaining the task['metadata'] object reference; cursor_labels behavior is assumed to potentially depend on metadata but remains unconfirmed because its definition was not supplied; Delivery._advance is assumed representative because the diff contains no hunk for it."
+          }
+        },
+        "review": {
+          "base": "82425afe40fd5bb3d70e74c6b2f5ae69154f2bda",
+          "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+          "stat": "src/sofa/delivery.py                             | 32 +++++++++--\n tests/sofa/test_delivery_transition_atomicity.py | 72 ++++++++++++++++++++++++\n tests/sofa/test_delivery_transition_publish.py   | 71 +++++++++++++++++++++++\n 3 files changed, 169 insertions(+), 6 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2644,
+                  "passed": 2644
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Bound guard checks for c1 executed. tests/sofa/test_delivery_transition_atomicity.py TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses + test_apply_scope_expansion_does_not_alias_impl_dict: mutation proofs 'pass' at head 99a5d2af, detail 'the guard case failed under the mutation' \u2014 deepcopy\u2192live-alias mutation and impl-copy\u2192in-place mutation each fail their own case, so both guards are sensors. tests/sofa/test_delivery_transition_publish.py TransitionPublish both cases in inventory at head: persist called once with fully applied state (round=1, route=implementation, history step=implement, next_step=implement); refusal propagates. Full suite at head: unit-tests exit 0, 2644/2644 unfiltered (baseline 2640/2640; delta +4 = the four new guard cases, none removed); lint + mypy exit 0, no diagnostics vs baseline. Diff read: src/sofa/delivery.py Delivery.correct deep-copies live metadata, publish() shows persist the applied copy, restores in finally, adopts into live only after success; apply_scope_expansion assigns m['impl'] a fresh dict instead of aliasing the caller's impl. Criterion record c1 status not-run (check field is prose, no command, reason 'human must confirm it'); a not-run record contradicts nothing, and the bound guard cases plus green full suite supply the executed evidence. Diff contains only src/sofa/delivery.py plus two new test files \u2014 no existing acceptance test edited, deleted, or weakened."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. One criterion; all executed evidence supplied in inputs; no re-derivation needed.",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "Effort went to reconciling the not-run criterion record against the executed guard proofs; rest was direct read of diff and counts.",
+              "friction": "c1 check field is prose so record is not-run with reason 'human must confirm'; criterion truth actually lives in the guard channel; two evidence channels had to be joined by hand.",
+              "cheaper": "unsure",
+              "notes": "criterion_staleness notes empty; no flag flips. Changed files: src/sofa/delivery.py + two new guard test files only; scope beyond that belongs to review."
+            },
+            "handover": {
+              "done": "Task sofa-64a400d39416a23aced1cb00b5dcebeb verified: integrity sensors-intact, criterion c1 pass. Change: src/sofa/delivery.py copy-and-commit boundary in Delivery.correct and apply_scope_expansion; new guards tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py.",
+              "remains": "Runner reads this verdict: all criteria pass and nothing is contradicted (c1 record not-run, no executed nonzero exit), so advance to verify-quality; no rework round needed.",
+              "next": "Runner: continue advance() from verify-done with d['verification'] bound to head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29.",
+              "decided": "c1 scored pass despite its not-run record: the guards bound to c1 were executed \u2014 both mutation proofs 'pass' (case failed under mutation) and all four guard cases green in the unfiltered suite 2644/2644 vs baseline 2640/2640. Rejected unverifiable: executed guard evidence exists, so unverifiable would park a decidable task for a person.",
+              "invariants": "No existing acceptance test edited or deleted. Full unfiltered suite command pinned: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Guard cases must stay registered in the inventory at the verified head.",
+              "verified": "From supplied records only (no shell): diff read in full; guard_proofs show 'pass' with detail 'the guard case failed under the mutation' at head 99a5d2af; head checks exit 0 (lint, mypy, unit 2644/2644) vs baseline 2640/2640; the four new cases present in test_inventory at 99a5d2af.",
+              "assumed": "Mutation proofs and suite ran against this diff as the records state (head labels match 99a5d2af); not re-executed here."
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-64a400d39416a23aced1cb00b5dcebeb",
+              "notes": [],
+              "checked": 2,
+              "skipped": []
+            }
+          },
+          "prediction": {
+            "probability": 0.2,
+            "checklist": {
+              "review-behavior": "Concern (finding key delivery-in-place-metadata, partially addressed). Delivery.correct in src/sofa/delivery.py now deep-copies live metadata and commits through publish(): task['metadata'] is temporarily rebound to {**original, 'sofa': m}, persist runs, finally restores original, and only after success live.clear()/live.update(m) adopts the result. tests/sofa/test_delivery_transition_atomicity.py::test_correct_leaves_task_unchanged_when_persist_refuses covers that. But apply_scope_expansion still mutates the shared metadata dict directly: m['touchpoints'] = touchpoints, m['impl'] = dict(impl, scope_expansions=records), and d['inputs'] = digest(...); it does not compute on a working copy. Delivery._advance is untouched and, per the finding, still mutates d['review']['findings'] and d['criterion_records'] before persist. The expected invariant (old state or fully applied new state) therefore does not hold for all named transitions.",
+              "review-test-evidence": "Concern. tests/sofa/test_delivery_transition_atomicity.py::test_correct_leaves_task_unchanged_when_persist_refuses and tests/sofa/test_delivery_transition_publish.py::test_correct_publishes_the_fully_applied_transition verify Delivery.correct copy-and-commit, and the publish test verifies the persist seam receives the applied state. However, test_apply_scope_expansion_does_not_alias_impl_dict does not inject a store whose persist() raises and does not assert the task dict is unchanged after apply_scope_expansion; it only proves the pre-call m['impl'] object is not aliased, while m itself is still mutated. Criterion c1's apply_scope_expansion check is therefore unverified. No test covers Delivery._advance or the urgent/parked branches of Delivery.correct.",
+              "review-readability": "Minor concern. publish() uses temporary task['metadata'] rebinding, a finally restore, and live.clear()/live.update(m); the comment explains it, but the pattern is subtle. apply_scope_expansion copies impl then copies it again via dict(impl, scope_expansions=records). The two new test files duplicate CountingLedger and fixture setup, and test_correct_refuses_when_persist_refuses largely duplicates test_correct_leaves_task_unchanged_when_persist_refuses without the state assertion.",
+              "review-error-handling": "Concern. publish() correctly restores task['metadata'] in finally and lets persist exceptions propagate; this is covered by test_correct_leaves_task_unchanged_when_persist_refuses and test_correct_refuses_when_persist_refuses. But error handling remains incomplete for the finding's other sites: apply_scope_expansion mutates shared m before any persist, and Delivery._advance is unchanged, so a refused persist can still leave in-memory task metadata half-updated. Also, cursor_labels(task) is evaluated before publish swaps in m in the urgent/exceeded branches; whether this changes removed labels depends on cursor_labels, whose definition is not supplied, so this is a hypothesis needing verification."
+            },
+            "retrospective": {
+              "fit": "right-sized: supplied diff touches src/sofa/delivery.py plus two new test files; static review only",
+              "missing": "repository checkout and test runner; only supplied diff and finding metadata were available",
+              "wanted": "ability to run pytest on tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py, and read cursor_labels definition",
+              "cost": "reading supplied diff and finding metadata; reasoning about unchanged Delivery._advance and apply_scope_expansion mutation sites; no commands run",
+              "friction": "review skill asks for base-versus-head tracing and check execution, but this step supplied only diff text and no tool access",
+              "cheaper": "unsure",
+              "notes": "Static review only; no code executed, so test results are not verified by running."
+            },
+            "handover": {
+              "done": "Reviewed supplied diff for sofa-64a400d39416a23aced1cb00b5dcebeb against finding key delivery-in-place-metadata and criterion c1.",
+              "remains": "Verify apply_scope_expansion and Delivery._advance under a refusing persist, resolve cursor_labels dependency, and run the new tests.",
+              "next": "Open src/sofa/delivery.py symbols apply_scope_expansion, Delivery.correct, Delivery._advance and cursor_labels; run pytest on tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py.",
+              "decided": "Judged criterion c1 only partially met: Delivery.correct is copy-and-commit, but apply_scope_expansion still mutates shared m and Delivery._advance is unchanged. Rejected the reading that the impl-aliasing test alone satisfies the apply_scope_expansion check because it injects no failing store and asserts no unchanged task dict.",
+              "invariants": "Finding key delivery-in-place-metadata; criterion c1 expects a task to hold either old state or fully applied new state after a failed persist; assigned review items are review-behavior, review-test-evidence, review-readability, review-error-handling.",
+              "verified": "Read the supplied diff and finding metadata only; no code execution available in this step.",
+              "assumed": "persist serializes task metadata rather than retaining the task['metadata'] object reference; cursor_labels behavior is assumed to potentially depend on metadata but remains unconfirmed because its definition was not supplied; Delivery._advance is assumed representative because the diff contains no hunk for it."
+            }
+          },
+          "criteria": [
+            {
+              "id": "c1",
+              "kind": "executable",
+              "check": "Inject a store whose persist() raises and assert the task dict is unchanged after Delivery.correct/apply_scope_expansion (mirroring the RecordingStore in tests/sofa/test_delivery.py); a partial mutation surfaces as a diff on the task metadata.",
+              "expected": "State changes are applied to a working copy and published by a single guarded persist, so the task either holds the old state or the fully applied new one. (observed: Persisted task state is edited by direct key assignment on shared dicts at several call sites, with no copy-and-commit boundary.)",
+              "artifact": "Inject"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-64a400d39416a23aced1cb00b5dcebeb",
+          "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+          "base": "82425afe40fd5bb3d70e74c6b2f5ae69154f2bda",
+          "opened": true,
+          "number": 441,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/441"
+        },
+        "risk_audit": {
+          "classified_risk": "medium",
+          "change_risk": "medium",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "reviewers": 2,
+          "rationale": "Classified medium matches actual. One component delivery.py. No public API or wire-format change. Delivery.correct signature unchanged. apply_scope_expansion signature unchanged. Change is local behavior correction. Working copy plus guarded persist. New tests pin refusal. Single-commit git revert is readily reversible. Not high: no contract change, no migration, no thin coverage. Not low: refusal now changes observable in-memory state. Duplicate apply_scope_expansion at src/sofa/implement.py:367 not in diff. Scope stays src/sofa/delivery.py. Medium allows 3 perspectives and 2 reviewers. All 3 selected: behavior, test evidence, error handling.",
+          "evidence": "Inspected revision-bound diff. src/sofa/delivery.py adds import copy. apply_scope_expansion uses dict(m.get('impl') or {}) and m['impl']=dict(impl, scope_expansions=records). Delivery.correct deepcopies live metadata. Local publish swaps task['metadata'], calls persist in try/finally, restores original, then live.clear and live.update only after success. Refusal paths now call publish(). New files: tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py. Assessment names _advance and delivery.py:787 still mutating live state. Diff does not touch _advance. Question on implement.py:367: duplicate exists per assessment but remains out of diff. Band m and medium unchanged. Rollback: git revert. Store and recovery re-read task. No schema or ledger format change.",
+          "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
+        },
+        "criterion_staleness": {
+          "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-64a400d39416a23aced1cb00b5dcebeb",
+          "notes": [],
+          "checked": 2,
+          "skipped": []
+        },
+        "adversarial_review": {
+          "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+          "base": "82425afe40fd5bb3d70e74c6b2f5ae69154f2bda",
+          "decision": "rework",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "reject",
+            "review-test-evidence": "reject",
+            "review-error-handling": "reject"
+          },
+          "findings": {
+            "delivery-in-place-metadata": {
+              "attribution": "introduced",
+              "location": "src/sofa/delivery.py:apply_scope_expansion and Delivery._advance",
+              "scenario": "A delivery transition calls apply_scope_expansion with documented expansions, or Delivery._advance updates review and criterion records, and the subsequent store persist raises or an intermediate step raises after mutation has begun. The live task metadata has already been mutated in place and there is no rollback, so the task remains half-updated. The added apply_scope_expansion test still passes because it checks only the old impl dict reference.",
+              "expected": "The transition is computed on a working copy and published by one guarded persist; if persist or any intermediate step raises, task['metadata'] equals its pre-call value and no shared nested object has been changed.",
+              "observed": "Delivery.correct does use a deep copy and guarded publish, but apply_scope_expansion still directly mutates the supplied structures through m['touchpoints'], m['impl'] and d['inputs']. Delivery._advance is untouched by the diff and still performs direct mutations before persist, as the task's observed evidence states. The new apply_scope_expansion guard proves only that impl aliasing was removed, not that state is unchanged on failure.",
+              "evidence": "Diff hunk in apply_scope_expansion retains 'm[\"touchpoints\"] = touchpoints', 'm[\"impl\"] = dict(impl, scope_expansions=records)' and 'd[\"inputs\"] = digest(...)'. The new test asserts 'self.assertNotIn(\"scope_expansions\", held)' but performs no persist-failure injection and no equality check on m or d. The task's observed text reports _advance mutates d['review']['findings'] and d['criterion_records'] before persist(). guard_proofs contain only test_correct_leaves_task_unchanged_when_persist_refuses and test_apply_scope_expansion_does_not_alias_impl_dict.",
+              "impact": "A store refusal or exception can leave the in-memory delivery task partially advanced. A retry or later successful persist can then commit state that was never accepted as one transition, producing incorrect round/history/scope/review records and inconsistent task labels.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Make apply_scope_expansion operate on a working copy and publish through a single guarded persist, as Delivery.correct now does, and apply the same copy-and-commit boundary to Delivery._advance. Extend tests/sofa/test_delivery_transition_atomicity.py to inject a failing persist after apply_scope_expansion and after Delivery._advance and assert task['metadata'] equals its pre-call state and no shared nested dict changed.",
+              "cause": "delivery-in-place-metadata",
+              "signature": "8635d33faf27a88b27fd6111c87872f195ff59c2992f65ef2ae887a75ffcf755"
+            }
+          },
+          "open": {
+            "delivery-in-place-metadata": {
+              "attribution": "introduced",
+              "location": "src/sofa/delivery.py:apply_scope_expansion and Delivery._advance",
+              "scenario": "A delivery transition calls apply_scope_expansion with documented expansions, or Delivery._advance updates review and criterion records, and the subsequent store persist raises or an intermediate step raises after mutation has begun. The live task metadata has already been mutated in place and there is no rollback, so the task remains half-updated. The added apply_scope_expansion test still passes because it checks only the old impl dict reference.",
+              "expected": "The transition is computed on a working copy and published by one guarded persist; if persist or any intermediate step raises, task['metadata'] equals its pre-call value and no shared nested object has been changed.",
+              "observed": "Delivery.correct does use a deep copy and guarded publish, but apply_scope_expansion still directly mutates the supplied structures through m['touchpoints'], m['impl'] and d['inputs']. Delivery._advance is untouched by the diff and still performs direct mutations before persist, as the task's observed evidence states. The new apply_scope_expansion guard proves only that impl aliasing was removed, not that state is unchanged on failure.",
+              "evidence": "Diff hunk in apply_scope_expansion retains 'm[\"touchpoints\"] = touchpoints', 'm[\"impl\"] = dict(impl, scope_expansions=records)' and 'd[\"inputs\"] = digest(...)'. The new test asserts 'self.assertNotIn(\"scope_expansions\", held)' but performs no persist-failure injection and no equality check on m or d. The task's observed text reports _advance mutates d['review']['findings'] and d['criterion_records'] before persist(). guard_proofs contain only test_correct_leaves_task_unchanged_when_persist_refuses and test_apply_scope_expansion_does_not_alias_impl_dict.",
+              "impact": "A store refusal or exception can leave the in-memory delivery task partially advanced. A retry or later successful persist can then commit state that was never accepted as one transition, producing incorrect round/history/scope/review records and inconsistent task labels.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Make apply_scope_expansion operate on a working copy and publish through a single guarded persist, as Delivery.correct now does, and apply the same copy-and-commit boundary to Delivery._advance. Extend tests/sofa/test_delivery_transition_atomicity.py to inject a failing persist after apply_scope_expansion and after Delivery._advance and assert task['metadata'] equals its pre-call state and no shared nested dict changed.",
+              "cause": "delivery-in-place-metadata",
+              "signature": "8635d33faf27a88b27fd6111c87872f195ff59c2992f65ef2ae887a75ffcf755"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {},
+          "survived": {}
+        },
+        "review_pending_key": "87403c0243031a857331c3ffec3e7ccdc045e1b4c9f1fd48f7c86c46f1069d92",
+        "review_posted_key": "87403c0243031a857331c3ffec3e7ccdc045e1b4c9f1fd48f7c86c46f1069d92",
+        "review_findings_to_address": {
+          "delivery-in-place-metadata": {
+            "attribution": "introduced",
+            "location": "src/sofa/delivery.py:apply_scope_expansion and Delivery._advance",
+            "scenario": "A delivery transition calls apply_scope_expansion with documented expansions, or Delivery._advance updates review and criterion records, and the subsequent store persist raises or an intermediate step raises after mutation has begun. The live task metadata has already been mutated in place and there is no rollback, so the task remains half-updated. The added apply_scope_expansion test still passes because it checks only the old impl dict reference.",
+            "expected": "The transition is computed on a working copy and published by one guarded persist; if persist or any intermediate step raises, task['metadata'] equals its pre-call value and no shared nested object has been changed.",
+            "observed": "Delivery.correct does use a deep copy and guarded publish, but apply_scope_expansion still directly mutates the supplied structures through m['touchpoints'], m['impl'] and d['inputs']. Delivery._advance is untouched by the diff and still performs direct mutations before persist, as the task's observed evidence states. The new apply_scope_expansion guard proves only that impl aliasing was removed, not that state is unchanged on failure.",
+            "evidence": "Diff hunk in apply_scope_expansion retains 'm[\"touchpoints\"] = touchpoints', 'm[\"impl\"] = dict(impl, scope_expansions=records)' and 'd[\"inputs\"] = digest(...)'. The new test asserts 'self.assertNotIn(\"scope_expansions\", held)' but performs no persist-failure injection and no equality check on m or d. The task's observed text reports _advance mutates d['review']['findings'] and d['criterion_records'] before persist(). guard_proofs contain only test_correct_leaves_task_unchanged_when_persist_refuses and test_apply_scope_expansion_does_not_alias_impl_dict.",
+            "impact": "A store refusal or exception can leave the in-memory delivery task partially advanced. A retry or later successful persist can then commit state that was never accepted as one transition, producing incorrect round/history/scope/review records and inconsistent task labels.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "major",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Make apply_scope_expansion operate on a working copy and publish through a single guarded persist, as Delivery.correct now does, and apply the same copy-and-commit boundary to Delivery._advance. Extend tests/sofa/test_delivery_transition_atomicity.py to inject a failing persist after apply_scope_expansion and after Delivery._advance and assert task['metadata'] equals its pre-call state and no shared nested dict changed.",
+            "cause": "delivery-in-place-metadata",
+            "signature": "8635d33faf27a88b27fd6111c87872f195ff59c2992f65ef2ae887a75ffcf755",
+            "head_location": "src/sofa/delivery.py:apply_scope_expansion and Delivery._advance",
+            "head_revision": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29"
+          }
+        },
+        "corrections": 2,
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_delivery_transition_atomicity.py",
+            "reason": "Extend the existing guard with failing-persist cases after _advance and after apply_scope_expansion, as the review finding requires; no assertion weakened.",
+            "step": "implement",
+            "head": "99a5d2afd7f16c1d546240cfe6af7db1a6806f29",
+            "at": "2026-12-23T06:47:45Z"
+          }
+        ],
+        "review_responses": {
+          "8635d33faf27a88b27fd6111c87872f195ff59c2992f65ef2ae887a75ffcf755": "Resolved in head 5c800258: Delivery.correct publish() and Delivery._advance deep-copy working metadata and reconcile live state only after guarded persist; apply_scope_expansion stages touchpoints/impl/inputs on that working copy; failing-persist guards added in tests/sofa/test_delivery_transition_atomicity.py."
+        },
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades (tests.sofa.test_review_delta_execution.reworkreviewcontextflow.test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades) | assertionerror: 'b6ac89c1072f00755b787e8ac838f58fc2d2c733' != 'ffffffffffffffffffffffffffffffffffffffff' | failed (failures=1)"
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Unit-test regression at current head 738e3b37. Runner check `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` fails tests/sofa/test_review_delta_execution.py::ReworkReviewContextFlow::test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades with 'b6ac89c1072f00755b787e8ac838f58fc2d2c733' != 'ffffffffffffffffffffffffffffffffffffffff'. The new copy-and-commit code in src/sofa/delivery.py does `m = copy.deepcopy(task[\"metadata\"][\"sofa\"])` in Delivery._advance and publishes with `adopt()` (`live.clear(); live.update(m)`), which replaces nested dict objects such as `sofa[\"delivery\"]`; a caller/test holding the pre-call nested reference still sees the old rejected head instead of the post-transition degraded sentinel. Earlier verification at 99a5d2af was green 2644/2644; current head is 2645/2646. Open review finding delivery-in-place-metadata also still flags apply_scope_expansion mutating supplied m/d (`m[\"touchpoints\"]`, `m[\"impl\"]`, `d[\"inputs\"]`) and guard_proofs covering only two cases.",
+            "instruction": "In src/sofa/delivery.py keep the copy-and-publish-once boundary but reconcile the working copy into the live sofa metadata without replacing existing nested dict objects (preserve identity of sofa['delivery'] and its child mappings) so tests/sofa/test_review_delta_execution.py::ReworkReviewContextFlow::test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades passes unmodified, ensure apply_scope_expansion cannot mutate caller-owned m/d to close finding delivery-in-place-metadata, then re-run lint, mypy and the full unfiltered unit suite.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades (tests.sofa.test_review_delta_execution.ReworkReviewContextFlow.test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades) | AssertionError: 'b6ac89c1072f00755b787e8ac838f58fc2d2c733' != 'ffffffffffffffffffffffffffffffffffffffff' | FAILED (failures=1)",
+            "at": "2026-12-23T07:59:39Z"
+          }
+        ]
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "87403c0243031a857331c3ffec3e7ccdc045e1b4c9f1fd48f7c86c46f1069d92",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"reject\", \"change_risk\": \"high\", \"evidence\": \"Diff src/sofa/delivery.py: Delivery.correct now deep-copies task['metadata']['sofa'], builds the transition on the copy, temporarily swaps the applied copy into task['metadata'] for persist(), restores the original in finally, and updates the live sofa dict only after a successful persist. New guards tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py exercise Delivery.correct. Diff src/sofa/delivery.py: apply_scope_expansion still assigns m['touchpoints'] = touchpoints and (when present) d['inputs'] = digest([m['done_criteria'], m['assessment'], m['parent'], m['touchpoints']]) on the incoming mapping, and replaces m['impl']; only the impl mapping is copied. The supplied problem statement places apply_scope_expansion, Delivery.correct and Delivery._advance in scope and records _advance mutating d['review']['findings'] and d['criterion_records'] before persist(); the diff contains no change to Delivery._advance. Guard proofs at head 99a5d2af report pass for TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses and TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict; the latter passes d={} and only asserts the old impl dict does not gain scope_expansions, never injects a refusing store, never reaches the d['inputs'] digest assignment, and never asserts the task or m is unchanged. Runner-supplied checks at head: lint exit 0, types exit 0, unit-tests 2644/2644 passed; these do not exercise a refused persist after apply_scope_expansion or Delivery._advance.\", \"findings\": [{\"id\": \"F1\", \"signature\": \"delivery-in-place-metadata\", \"cause\": \"delivery-in-place-metadata\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py:apply_scope_expansion (and the untouched Delivery._advance)\", \"scenario\": \"A delivery transition passes the task's shared sofa metadata into apply_scope_expansion, the expansion appends touchpoints and updates the delivery input digest, and the subsequent persist refuses or raises; similarly, Delivery._advance mutates d['review']['findings'] and d['criterion_records'] on shared metadata before persist().\", \"expected\": \"State changes are applied to a working copy and published by a single guarded persist, so the task either holds the old state or the fully applied new state. If persist refuses, the task metadata must equal its pre-call value.\", \"observed\": \"The change's copy-and-commit boundary is incomplete. apply_scope_expansion still writes m['touchpoints'], m['impl'] and d['inputs'] on the caller's mappings; the only change is that the old impl dict is no longer aliased. A refused persist after that helper leaves the in-memory task half-updated with unaccepted touchpoints, scope expansions and a refreshed input digest. Delivery._advance is not converted at all by this diff, so its recorded in-place writes to review findings and criterion records remain outside the boundary.\", \"evidence\": \"In src/sofa/delivery.py apply_scope_expansion, the head code still contains `m[\\\"touchpoints\\\"] = touchpoints`, `m[\\\"impl\\\"] = dict(impl, scope_expansions=records)` and `if \\\"inputs\\\" in d: d[\\\"inputs\\\"] = digest([m[\\\"done_criteria\\\"], m[\\\"assessment\\\"], m[\\\"parent\\\"], m[\\\"touchpoints\\\"]])`. The new test test_apply_scope_expansion_does_not_alias_impl_dict calls apply_scope_expansion with a plain m and d={} and asserts only `self.assertNotIn(\\\"scope_expansions\\\", held)`; it would still pass while m['touchpoints'] and d['inputs'] are mutated on shared state. The diff's only commit mechanism is the local publish() inside Delivery.correct; no equivalent mechanism was added to apply_scope_expansion or Delivery._advance.\", \"impact\": \"wrong-result\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"major\", \"disposition\": \"fix\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Make apply_scope_expansion and Delivery._advance compute all state changes on a deep-copied working metadata mapping and publish them through one guarded persist helper, as Delivery.correct now does. Add a guard that injects a refusing persist into the apply_scope_expansion and _advance paths and asserts the caller's task metadata is unchanged, covering touchpoints, impl.scope_expansions and delivery.inputs rather than only impl-dict aliasing.\", \"tests\": [\"tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict\", \"tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses\"]}], \"retrospective\": {\"fit\": \"Right-sized: one component and one changed source file, with the guard proofs and test inventory supplied. The review could be decided from the diff plus the supplied issue state.\", \"missing\": \"The full body of src/sofa/delivery.py, especially Delivery._advance and the callers of apply_scope_expansion, was not supplied; those paths were judged from the supplied problem statement and the absence of matching diff hunks.\", \"wanted\": \"The full Delivery._advance implementation and its apply_scope_expansion caller context would confirm every shared-dict mutation site without relying on the issue description.\", \"cost\": \"Most effort went to reconciling the c1 guard claim with the actual assertions in test_apply_scope_expansion_does_not_alias_impl_dict and tracing the remaining shared-dict writes in apply_scope_expansion.\", \"friction\": \"The criterion names apply_scope_expansion and a refused persist, but the supplied guard for that half is an aliasing test with no store failure and no unchanged-task assertion; the naming suggests stronger coverage than it has.\", \"cheaper\": \"unsure\", \"notes\": \"Runner-supplied checks and guard proofs were treated as executed evidence; no additional commands were run because this step had no tool interface.\"}, \"handover\": {\"done\": \"Completed review-behavior review of task sofa-64a400d39416a23aced1cb00b5dcebeb at head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29. Verdict reject with open major finding F1, cause delivery-in-place-metadata.\", \"remains\": \"Implementer must extend the copy-and-commit boundary to apply_scope_expansion and Delivery._advance, then add refused-persist guards proving the task metadata is unchanged on those paths.\", \"next\": \"Open src/sofa/delivery.py, inspect apply_scope_expansion and Delivery._advance, replace their shared-dict mutations with a working-copy commit through a common guarded persist helper, and rerun lint, mypy and the full unfiltered unit suite.\", \"decided\": \"Rejected rather than LGTM because the change does not deliver the stated atomicity invariant for apply_scope_expansion: the diff still mutates the caller's m['touchpoints'] and d['inputs'] on the shared mapping, and the added apply_scope_expansion guard tests only impl-dict aliasing. Attribution is introduced because this change's new copy-and-commit boundary is incomplete relative to its stated contract.\", \"invariants\": \"Full suite command remains PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Existing delivery behavior and all existing tests must stay green. No existing acceptance test may be edited, deleted or weakened.\", \"verified\": \"Read the supplied diff in full. Runner-supplied checks report lint exit 0, mypy exit 0, and unit-tests 2644/2644 passed. Guard proofs report pass for the two c1 mutation cases at head 99a5d2af.\", \"assumed\": \"The supplied problem statement accurately describes Delivery._advance and the apply_scope_expansion callers outside the visible diff; the full source file and caller code were not available in this step.\"}}",
+            "review-test-evidence": "{\"verdict\": \"reject\", \"change_risk\": \"medium\", \"evidence\": \"Round 1 review (previous_findings is empty, so there is no prior convergence set). Inspected the supplied diff from base 82425afe40fd5bb3d70e74c6b2f5ae69154f2bda to head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29: src/sofa/delivery.py plus two new test files. Supplied checks all pass: lint exit 0, types exit 0, unit-tests 2644/2644 exit 0. Guard proofs for c1 pass for the two supplied mutations (re-aliasing Delivery.correct's working copy to live metadata, and assigning impl['scope_expansions'] in place). The new tests cover Delivery.correct's refused persist and non-aliasing of apply_scope_expansion's existing impl dict; no test covers apply_scope_expansion's own writes to the shared m/d mappings or Delivery._advance under a refused persist.\", \"findings\": [{\"cause\": \"delivery-in-place-metadata\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py:apply_scope_expansion, Delivery._advance; tests/sofa/test_delivery_transition_atomicity.py\", \"scenario\": \"A delivery transition calls apply_scope_expansion for a touchpoint expansion, or runs Delivery._advance for review/criterion records, and the subsequent persist() raises. The store rejects the write, but the caller's task metadata has already been mutated in place.\", \"expected\": \"Every delivery transition computes state on a working copy and publishes it through one guarded persist, so a refused persist leaves the task metadata exactly as it was.\", \"observed\": \"The copy-and-commit boundary is added only inside Delivery.correct. apply_scope_expansion still assigns m['touchpoints'], m['impl'] and d['inputs'] on the caller's mapping; the new test test_apply_scope_expansion_does_not_alias_impl_dict asserts that m['impl'] is populated and never exercises a refused persist. Delivery._advance, named in the finding as mutating d['review']['findings'] and d['criterion_records'] before persist(), is untouched by the diff and has no new refusal test.\", \"evidence\": \"Diff hunks in src/sofia/delivery.py: Delivery.correct gains deepcopy plus publish(); apply_scope_expansion changes only impl = dict(m.get('impl') or {}) and m['impl'] = dict(impl, scope_expansions=records), while m['touchpoints'] = touchpoints and d['inputs'] = digest(...) remain direct assignments. The new TransitionAtomicity tests patch sofa.delivery.persist only for Delivery.correct; no test references Delivery._advance or uses a failing persist around apply_scope_expansion. The supplied guard_proofs cover only the impl-aliasing mutation and the Delivery.correct deepcopy-to-live mutation.\", \"impact\": \"A store refusal leaves the in-memory task half-updated; a retry or another writer in the same process can then observe or persist partial state that the store never accepted.\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"major\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Route apply_scope_expansion and Delivery._advance through the same copy-and-commit boundary (compute on a deepcopy, show that copy to persist, restore on failure, adopt into live metadata only after success), and add refused-persist tests that assert the task metadata is unchanged for those paths; if Delivery._advance is deliberately out of scope, file it as its own item and narrow the change's atomicity claim and test names accordingly.\"}], \"retrospective\": {\"fit\": \"Right-sized: one delivery module change with guard tests; the review could be judged from the supplied diff, test inventory and check results.\", \"missing\": \"The full src/sofa/delivery.py and the call sites of apply_scope_expansion were not supplied, so the exact persistence boundary at those callers is inferred from the diff and the supplied finding description.\", \"wanted\": \"The apply_scope_expansion and Delivery._advance call sites including their persist calls, or a workspace shell to inspect them.\", \"cost\": \"Most effort went to checking whether the new copy-and-commit boundary covers every named mutation site and whether the new tests exercise the failure path for each.\", \"friction\": \"The criterion's sensor wording combines Delivery.correct and apply_scope_expansion, but only Delivery.correct is a persist boundary in the diff; reconciling that mismatch took extra reading.\", \"cheaper\": \"unsure\", \"notes\": \"No tests were run independently; the supplied check records at head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29 were used.\"}, \"handover\": {\"done\": \"Reviewed task sofa-64a400d39416a23aced1cb00b5dcebeb at head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29 from base 82425afe40fd5bb3d70e74c6b2f5ae69154f2bda; verdict reject with one open finding on incomplete copy-and-commit coverage and missing refusal tests.\", \"remains\": \"Implementer must extend the copy-and-commit boundary and refused-persist tests to apply_scope_expansion and Delivery._advance, or explicitly narrow the scope and file the remaining sites as their own item.\", \"next\": \"Open src/sofa/delivery.py, inspect apply_scope_expansion and Delivery._advance persist call sites, and add refused-persist tests mirroring tests/sofa/test_delivery_transition_atomicity.py.\", \"decided\": \"Treated the partial fix as an introduced defect because this change is the delivery-transition atomicity fix and the finding names apply_scope_expansion, Delivery.correct and Delivery._advance; rejected LGTM even though Delivery.correct's two guard proofs pass, because those guards do not exercise the other named mutation sites.\", \"invariants\": \"Do not weaken the existing Delivery.correct refusal guarantees; do not execute state-changing tests; keep findings tied to the supplied diff and head revision.\", \"verified\": \"Read the supplied diff and test inventory; supplied checks exit 0 (lint, mypy, unit-tests 2644/2644); supplied guard proofs pass for the two Delivery.correct/impl-aliasing mutations. No shell was available to re-run tests.\", \"assumed\": \"The supplied finding's statement that apply_scope_expansion and Delivery._advance share the live metadata dict reflects head, since those paths are unchanged in the diff; exact caller behavior beyond the supplied diff was not independently inspected.\"}}",
+            "review-error-handling": "{\"verdict\": \"reject\", \"change_risk\": \"medium\", \"perspective\": \"review-error-handling\", \"evidence\": \"Diff src/sofa/delivery.py: Delivery.correct deep-copies live metadata and publish() restores task['metadata'] on persist failure and adopts m only after success. apply_scope_expansion still writes directly to the supplied structures: m['touchpoints'] = touchpoints; m['impl'] = dict(impl, scope_expansions=records); and, when 'inputs' in d, d['inputs'] = digest(...); there is no working-copy commit or rollback boundary, so a later failed persist leaves the caller's live metadata already changed. The task description names Delivery._advance as mutating d['review']['findings'] and d['criterion_records'] before persist; the diff does not touch _advance, so that in-place mutation path remains. New test tests/sofa/test_delivery_transition_atomicity.py:TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict only asserts that the previously held impl dict did not gain scope_expansions; it does not inject a failing persist and does not assert m/d equal their pre-call state. Runner checks at head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29: lint, mypy and unit-tests all exit 0 (unit-tests 2644/2644); guard_proofs cover only the Delivery.correct refusal case and the impl-aliasing case, and no proof covers a refused persist after apply_scope_expansion or Delivery._advance. Conclusion: reject, decided by open major finding F1. Missing evidence: no runner-executed refusal injection for apply_scope_expansion or Delivery._advance. Unreviewed areas: review perspectives other than review-error-handling.\", \"findings\": [{\"id\": \"F1\", \"signature\": \"delivery-in-place-metadata|src/sofa/delivery.py:apply_scope_expansion,Delivery._advance\", \"cause\": \"delivery-in-place-metadata\", \"attribution\": \"introduced\", \"location\": \"src/sofa/delivery.py:apply_scope_expansion and Delivery._advance\", \"scenario\": \"A delivery transition calls apply_scope_expansion with documented expansions, or Delivery._advance updates review and criterion records, and the subsequent store persist raises or an intermediate step raises after mutation has begun. The live task metadata has already been mutated in place and there is no rollback, so the task remains half-updated. The added apply_scope_expansion test still passes because it checks only the old impl dict reference.\", \"expected\": \"The transition is computed on a working copy and published by one guarded persist; if persist or any intermediate step raises, task['metadata'] equals its pre-call value and no shared nested object has been changed.\", \"observed\": \"Delivery.correct does use a deep copy and guarded publish, but apply_scope_expansion still directly mutates the supplied structures through m['touchpoints'], m['impl'] and d['inputs']. Delivery._advance is untouched by the diff and still performs direct mutations before persist, as the task's observed evidence states. The new apply_scope_expansion guard proves only that impl aliasing was removed, not that state is unchanged on failure.\", \"evidence\": \"Diff hunk in apply_scope_expansion retains 'm[\\\"touchpoints\\\"] = touchpoints', 'm[\\\"impl\\\"] = dict(impl, scope_expansions=records)' and 'd[\\\"inputs\\\"] = digest(...)'. The new test asserts 'self.assertNotIn(\\\"scope_expansions\\\", held)' but performs no persist-failure injection and no equality check on m or d. The task's observed text reports _advance mutates d['review']['findings'] and d['criterion_records'] before persist(). guard_proofs contain only test_correct_leaves_task_unchanged_when_persist_refuses and test_apply_scope_expansion_does_not_alias_impl_dict.\", \"impact\": \"A store refusal or exception can leave the in-memory delivery task partially advanced. A retry or later successful persist can then commit state that was never accepted as one transition, producing incorrect round/history/scope/review records and inconsistent task labels.\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"major\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Make apply_scope_expansion operate on a working copy and publish through a single guarded persist, as Delivery.correct now does, and apply the same copy-and-commit boundary to Delivery._advance. Extend tests/sofa/test_delivery_transition_atomicity.py to inject a failing persist after apply_scope_expansion and after Delivery._advance and assert task['metadata'] equals its pre-call state and no shared nested dict changed.\", \"demands_guard\": \"c1: inject a store whose persist() raises and assert task['metadata'] is unchanged after apply_scope_expansion and Delivery._advance, in addition to the existing Delivery.correct cases.\"}], \"retrospective\": {\"fit\": \"Right-sized: one changed module and two new test files, with runner-supplied checks and guard proofs.\", \"missing\": \"No shell or tool access in this step to run an additional inject-failure test against the candidate; all evidence came from the supplied diff, guard proofs and test inventory.\", \"wanted\": \"A runner-executed case injecting a failing persist after apply_scope_expansion and Delivery._advance, or shell access to run such a case.\", \"cost\": \"Most effort went to tracing the copy-and-commit boundary through Delivery.correct, apply_scope_expansion and the new guards, and checking whether the supplied guard proofs cover the required failure path.\", \"friction\": \"The c1 check is prose and the apply_scope_expansion guard is alias-only, so the guard proof appears broader than the behavior it actually pins.\", \"cheaper\": \"unsure\", \"notes\": \"The reject is driven by the unaddressed in-place mutation path required by the task, not by the passing lint, type and unit-test checks.\"}, \"handover\": {\"done\": \"Reviewed diff at head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29 as review-error-handling. Finding F1: Delivery.correct has a guarded copy-and-commit publish, but apply_scope_expansion still mutates live state and Delivery._advance is untouched.\", \"remains\": \"Make apply_scope_expansion atomic with a working copy and single guarded persist, cover Delivery._advance with the same boundary, and add refusal-injection tests asserting task metadata is unchanged for both paths.\", \"next\": \"Open src/sofa/delivery.py at apply_scope_expansion and Delivery._advance; update both to copy-and-commit and extend tests/sofa/test_delivery_transition_atomicity.py.\", \"decided\": \"Verdict reject, not LGTM, because c1's required state-unchanged behavior is not demonstrated for apply_scope_expansion and is absent for Delivery._advance. Severity is major because a failed persist can expose or later commit a partial delivery state. Rejected alternative: treating the remaining mutation as pre-existing and out of scope, because the task explicitly names both locations.\", \"invariants\": \"Do not edit existing acceptance tests; keep the full unfiltered suite command; after any refused persist the task must hold either the old state or the fully applied new state.\", \"verified\": \"Read the supplied diff; confirmed runner checks exit 0 (lint, mypy, unit-tests 2644/2644); read guard_proofs showing only the Delivery.correct refusal proof and the impl-aliasing proof; checked the four new cases are present in test_inventory.\", \"assumed\": \"No shell execution was available here, so persist behavior beyond the supplied seam and exact moved line numbers were not independently re-run.\"}}"
+          },
+          "complete": false
         }
       }
     }
   },
   "acceptance_criteria": "Inject a store whose persist() raises and assert the task dict is unchanged after Delivery.correct/apply_scope_expansion (mirroring the RecordingStore in tests/sofa/test_delivery.py); a partial mutation surfaces as a diff on the task metadata. -> State changes are applied to a working copy and published by a single guarded persist, so the task either holds the old state or the fully applied new one. (observed: Persisted task state is edited by direct key assignment on shared dicts at several call sites, with no copy-and-commit boundary.)",
-  "master_sha256": "a037ee5db5167c3bc786ab2cf1e1474f9b6479a1ef9c0ccccff4a2439670f0c0"
+  "master_sha256": "a037ee5db5167c3bc786ab2cf1e1474f9b6479a1ef9c0ccccff4a2439670f0c0",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 2; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged"
 }

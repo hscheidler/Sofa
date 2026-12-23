@@ -11,6 +11,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from sofa.citations import staleness
@@ -492,7 +493,8 @@ class ReviewPacketCase(unittest.TestCase):
 
         worker = promote_module.Promoter.__new__(promote_module.Promoter)
         worker.resume_pull_request = lambda meta: None
-        worker.tree_of = lambda meta: tree
+        # Production tree_of returns a Path; the review packet must stringify it before JSON encoding.
+        worker.tree_of = lambda meta: Path(tree)
         worker.git = lambda *args, **kwargs: "rev" if "rev-parse" in args else ""
         worker.diff_base = lambda tree_, base, head: base
         worker.perspectives = lambda meta: (["review-behavior"], 1)
@@ -513,16 +515,18 @@ class ReviewPacketCase(unittest.TestCase):
 
         worker.store = _Store()
         nxt = worker.review(task, m)
-        return m, captured, nxt, guards
+        return m, captured, nxt, guards, tree
 
     def test_stale_criterion_visible_in_packet(self):
-        m, captured, nxt, guards = self._review()
+        m, captured, nxt, guards, tree = self._review()
         # The doubles drive the real review to its accept route, so every captured
         # context below is a packet the reviewers actually receive.
         self.assertEqual(nxt, "merge")
         block = m["impl"]["criterion_staleness"]
         for key in ("head", "notes", "checked", "skipped"):
             self.assertIn(key, block)
+        self.assertEqual(block["head"], tree)
+        self.assertIsInstance(block["head"], str)
         self.assertEqual(block["checked"], 2)
         self.assertIn("count", [note["kind"] for note in block["notes"]])
         claimed = any("1127" in str(note.get("message", "")) for note in block["notes"])

@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-tq3ogt2rsqcrf7cd",
-  "rev": 1,
-  "status": "open",
+  "rev": 7,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-21T06:55:29Z",
-  "closed": null,
+  "updated": "2026-12-23T01:18:33Z",
+  "closed": {
+    "at": "2026-12-23T01:18:33Z",
+    "reason": "Duplicate of sofa-voc5btisxq2fp2p4: Candidate sofa-voc5btisxq2fp2p4 covers both stop-helper hang and same mountinfo heuristic in same file. Evidence text names `PROJECT['test/unit.cpp']` checking `line contains /merge- and value() == 1`. Suggested change says replace `/proc mountinfo check with an explicit controlled fault-injection flag` \u2014 same fix resolves both. Other candidates checked and rejected: sofa-vits7rf24jbljunz (parent deadline child failure only, no mountinfo); Fad72czk sibling? no. Search queries: mountinfo/merge-check/proc, stopped_child host mount layout. Set size 8 per query, pool 2592000s."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -58,8 +61,49 @@
         "command": "Run the conformance suite with the merge mount renamed (or /proc mountinfo hidden from the child) and observe that the merge-check failure case still reports pass; after the fix it must fail loudly.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The compiled conformance fixture proves the merge-check failure path by failing only when a line of `/proc/self/mountinfo` contains `/merge-`. If /proc is unavailable, the mountinfo read fails, or the runner's merge mount is named differently, the injected failure never fires and the scenario that is supposed to exercise the failing merge check quietly becomes a passing scenario \u2014 a misleading success at the exact place the suite claims to test error handling."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source (revision f80fa52). tests/sofa/delivery_conformance.py PROJECT['test/unit.cpp'] (lines 32-51) compiles a fixture that reads \"/proc/self/mountinfo\" and sets ok=false only when a line contains \"/merge-\" and value()==1; comment: \"Controlled fault injection: this value fails only in the runner's merge-check mount.\" The trigger comes from src/sofa/candidate_checks.py:_run_checks line 122 `out = tree.parent / (phase + \"-\" + uuid.uuid4().hex)` (phase \"merge\" -> merge-<hex>), surfaced to the child via ISOLATE `mount --mount-proc` plus `mount --bind \"$out/build\" \"$tree/build\"`; ISOLATE also grants read on /proc. So the injection depends on /proc availability and the merge mount path containing \"/merge-\", not on a runner-owned signal. Grep over src/tests/docs finds no other consumer of mountinfo or \"/merge-\"; no test asserts \"failed merge checks\" (grep in tests/sofa/*.py returned no hits), and delivery_conformance.py exercises the merge step expecting \"closed-successful\" (line 239), so the merge-check failure branch in src/sofa/delivery.py:1070-1075 is only covered through this heuristic. PROJECT is also imported by tests/sofa/experiment_conformance.py and tests/sofa/recovery_conformance.py, so changing the fixture's trigger contract touches those consumers. Not run: the conformance suite itself (only source inspection); no code changed.",
+      "step_runs": [
+        "e900872224d0466aaf0dbd5ccc0f5cb2",
+        "a446d68efb414c57b9ac047935030a70"
+      ],
+      "last_step_run": "a18f297b358e48bcb0f6d770e7e690e9",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-voc5btisxq2fp2p4 covers both stop-helper hang and same mountinfo heuristic in same file. Evidence text names `PROJECT['test/unit.cpp']` checking `line contains /merge- and value() == 1`. Suggested change says replace `/proc mountinfo check with an explicit controlled fault-injection flag` \u2014 same fix resolves both. Other candidates checked and rejected: sofa-vits7rf24jbljunz (parent deadline child failure only, no mountinfo); Fad72czk sibling? no. Search queries: mountinfo/merge-check/proc, stopped_child host mount layout. Set size 8 per query, pool 2592000s.",
+        "compared": [
+          "sofa-2ljkcs5i4n7boixi",
+          "sofa-403feeab436146e51b7c75c47e0b1919",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-6dlyzry4g3ut44pi",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-be02de774e1eb8c563663c1b73808af0",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-hkp4yauoi47ychla",
+          "sofa-ibgsaoq54sw4lcdb",
+          "sofa-ikafbts2mro42n7d",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-klrwp3yjxbluhv6j",
+          "sofa-lwtm6dwnclv5zfeb",
+          "sofa-n5nedv3sm6ddlu6l",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-vits7rf24jbljunz",
+          "sofa-voc5btisxq2fp2p4",
+          "sofa-x3rjoij2qfwkhj3z",
+          "sofa-yd7ouzvlbo5dnazx",
+          "sofa-yq6iprrd77agmloc"
+        ]
+      },
+      "duplicate_of": "sofa-voc5btisxq2fp2p4"
     }
   },
-  "master_sha256": "0c8dc66dc6c043605f5d3a86476702027db3b81a2c76d0a0733747c634372993"
+  "master_sha256": "53a8a85a5d4cc00f6d07c41d96f9f33c2eb3c0c9c051201b4362db7ac9dd91a6"
 }

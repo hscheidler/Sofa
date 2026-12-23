@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-rabfciijpttqvdtk",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:39:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5161cf12ba3a51990e651fd109f60b86dff986b0b25253469fb309012b8713e9"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_load_history",
+        "finding_key": "snapshot-history-private-key-leak"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_load_history",
+        "finding_key": "snapshot-history-private-key-leak",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "History entries carry a private key not part of the snapshot schema; consumers that do not call _strip_private see or re-serialize it, including into report/HTML inputs or a subsequent _save_snapshot.",
+        "expected": "History items expose path metadata alongside, not inside, the snapshot document (e.g. a (path, snapshot) pair or a small wrapper), so snapshot dicts remain schema-clean for every consumer.",
+        "evidence": "Smell evidence: `_load_history` injects `snapshot[\"_snapshot_path\"] = path.name` into each loaded snapshot dict, and `_strip_private` removes keys starting with \"_\" before the document is treated as a snapshot.",
+        "sensor": "python -m unittest tests.sofa.test_quality -v, plus a test asserting every snapshot returned by the history loader contains no key starting with \"_\".",
+        "suggested_change": "Return (snapshot_path, snapshot) pairs or a lightweight HistoryEntry dataclass from _load_history, and delete _strip_private once no consumer relies on the synthetic key.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_load_history",
+        "expected": "History items expose path metadata alongside, not inside, the snapshot document (e.g. a (path, snapshot) pair or a small wrapper), so snapshot dicts remain schema-clean for every consumer.",
+        "observed": "History entries carry a private key not part of the snapshot schema; consumers that do not call _strip_private see or re-serialize it, including into report/HTML inputs or a subsequent _save_snapshot.",
+        "command": "python -m unittest tests.sofa.test_quality -v, plus a test asserting every snapshot returned by the history loader contains no key starting with \"_\".",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_load_history mutates each snapshot document loaded from disk by writing a private `_snapshot_path` key, and _strip_private exists to remove underscore-prefixed keys later. The public data contract for snapshot documents therefore contains an undocumented synthetic key that any consumer of history can observe or persist if it forgets to strip it."
+      }
+    }
+  },
+  "master_sha256": "7099b343a2a246ae41a765339fe5498024c5063c510cce9efb140f01b8cf10a6"
+}

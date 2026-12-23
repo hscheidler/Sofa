@@ -1,18 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-7lkhdivjdcpm4kwc",
-  "rev": 13,
+  "rev": 16,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:1",
-    "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-22T06:35:44Z",
+  "updated": "2026-12-23T00:07:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,16 +60,17 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Promoter.review assigns self._review_head = head and self._review_probes once per review turn, but those fields are read far from the assignment: perspectives, probe_base->probe_renamed (head = getattr(self, '_review_head', None)) and file_followup (head_revision = str(getattr(self, '_review_head', None) or '')). The data is only valid while one review turn runs, so the getattr(..., None) fallbacks exist precisely because the field is absent outside it. Scenario: a second review turn (rework round) or any call to file_followup/probe_renamed outside review silently reuses the previous head or substitutes 'unprobed'/'' for probes, so review attribution and the filed follow-up's head_revision can describe the wrong revision. Expected: the head and probe map travel as explicit arguments into reanchor/probe/file_followup, or are persisted in the carry record that already checkpoints the turn."
       },
-      "disposition": "clarification-needed",
+      "disposition": "assessed",
       "evidence": "Verified in /source at revision f80fa52: src/sofa/promote.py assigns self._review_head in Promoter.risk_audit and Promoter.review, and self._review_probes in review (after scope_by_base). Reads via getattr defaults: Promoter.perspectives (`head = getattr(self, \"_review_head\", None)`), Promoter.probe_base (same getattr before probe_renamed), Promoter.file_followup (`head_revision = str(getattr(self, \"_review_head\", None) or \"\")` and `probe = str((getattr(self, \"_review_probes\", None) or {}).get(key) or \"unprobed\")`). Reporter's quotes match the source; line hints shifted but symbols located. Own additions: the defaults are deliberate and documented in-source \u2014 comment near the review assignment \"keep it on the worker so scope_by_base keeps its two-argument contract\", and near file_followup \"never a fresh git read, which a rework would have moved\"; probe_renamed already takes head as an explicit parameter (`def probe_renamed(self, path, symbol, base, head)`) and returns 'unprobed' without a usable head. Tests depend on the instance attribute: tests/sofa/test_promote.py sets `w._review_head = head`, tests/sofa/test_improvements.py sets `p._review_head = \"new\"`/`\"other-new\"`, and test_promote.py comments that a filing outside review \"measured none\" and must say so. So threading the state is behavior-preserving (refactoring); the item's additional expectation that missing state raises instead of yielding 'unprobed'/'' changes tested behavior and is out of that scope. Unknown: no test or run shows a real path where file_followup/probe_base observe a head left by a previous turn \u2014 that reproduction is the item's own sensor and was not executed here.",
       "step_runs": [
         "a0a45125360d4b2a92b2d19c12657089",
         "a7c5b282aa9249a08c78120f219ca245",
-        "30ba6b161b98443fb2dda5a7c8bdbecb"
+        "30ba6b161b98443fb2dda5a7c8bdbecb",
+        "da536ad7b0b44f2493cf15f5adb00d1b"
       ],
-      "last_step_run": "ba7f1cf011cc4d12823374a6bd9e8eab",
-      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "classify-indirect",
+      "last_step_run": "f6032a86be924402a7c87abdbb550df5",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool (open + 30d closed; window_seconds 2592000). Queries: \"unprobed head_revision file_followup review attribution wrong revision\"; \"Promoter turn state instance attribute explicit arguments carry record\"; \"getattr fallback instance state stale turn head probes\"; \"probe_renamed probe_base scope_by_base review head parameter\"; earlier \"src/sofa/promote.py\". Read src/sofa/promote.py at f80fa52: Promoter.perspectives head=getattr(self,\"_review_head\",None) :242; review assigns self._review_head :342, :425; self._review_probes :429; file_followup head_revision str(getattr(self,\"_review_head\",None) or \"\") :727, probe ...or \"unprobed\" :730; probe_base getattr :911; probe_renamed already takes head param :921. Candidates checked, all rejected: sofa-pcuxytl6fn4kfsvo (find_followup fail-open on store.list) different defect; sofa-wbqgmmrd2cd6vnck (legacy_signature producer) different contract; sofa-uzrkkg2chqtxn7h4 closed (decisions.py project-label getattr chain) different module and symptom; sofa-06842908ac613372d09a3ec28742f560 (log reviewed base) different change; sofa-0a007266b295f12fd42dbfce601540d6 (stale guard-proof heads) different component. No pool item names Promoter._review_head/_review_probes getattr-default turn state.",
@@ -303,23 +302,23 @@
         }
       },
       "assessment": {
-        "basis": "Read /source at f80fa52. promote.py: review assigns self._review_head :425 with comment 'keep it on the worker so scope_by_base keeps its two-argument contract'; file_followup :727 'never a fresh git read, which a rework would have moved'. probe_base :911 getattr then probe_renamed(path,symbol,base,head). Tests pin instance attr: test_promote.py:3301 w._review_head=head and asserts probe_base 'unprobed' stays out of scope without head; test_improvements.py:225,229 set p._review_head. No test/run reproduces stale-head observation; item's own sensor not executed. Naming statistic: daily quality-review review-state-resources (no empirical threshold fired; qualitative finding). Heatmap component score 27.21 (provisional, coverage 0.7575) is component weight, not a threshold. Unmeasured: defect density, test kill rate, duplication/cycle counts for Promoter \u2014 unknown. Clarification needed: threading-only scope is behavior-preserving (risk medium, cost m: 5 touchpoints incl 2 test files); adding 'missing state raises' is caller-visible behavior change breaking pinned 'unprobed' test (risk high, cost l test rewrite). Dependent ratings withheld.",
-        "change_risk": "unknown",
-        "cost_band": "unknown",
-        "disposition": "clarification-needed",
+        "basis": "Operator decision binding (sofa-mpr3bkxkgrzsb642): behavior-preserving threading only; 'unprobed'/'' defaults and pinned out-of-scope test stay. That clears scope_changes_cost and keeps this refactoring; the raise-on-missing variant is rejected as out of scope (caller-visible change, breaks pinned test). Verified in /source at f80fa52: src/sofa/promote.py review assigns _review_head :425 with in-source comment 'keep it on the worker so scope_by_base keeps its two-argument contract'; file_followup :727 'never a fresh git read, which a rework would have moved'; reads via getattr :242,:727,:730,:911. Tests pin the instance attribute: tests/sofa/test_promote.py w._review_head=head then probe_base 'unprobed' vs 'present'; tests/sofa/test_improvements.py p._review_head='new'/'other-new'. Severity minor per indirect_criteria 'recurring extra work confined to one component with a known workaround' (review reassigns head each turn; no observed misattribution, so not major). Likelihood rare: stale-head reachable but no test/run reproduces it; that reproduction (item's own sensor) was not executed. Cost m: one component, ~6 methods in promote.py plus attribute updates in 2 test files, tests extended not rewritten, no API change. Risk medium: threading spans several call paths within Promoter with no failing test; guard is passing tests that must be adapted. Rejected alternative: risk low \u2014 lost because threading touches 6+ methods and both test files, beyond a one-function-group local change. Priority normal: refactoring class default; component carries review/file flow (score 27.21), 2 open items touch file_followup, benefit above ledger median-cost floor 0.052475 USD (902 items).",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
-        "likelihood": "unknown",
+        "likelihood": "rare",
         "measurement": "null",
         "performance_only": false,
-        "priority": "unknown",
-        "question": "Is intended scope behavior-preserving threading of head/probes (refactoring), or does it also require missing state to raise instead of 'unprobed'/'' default (caller-visible change, enhancement path, breaks pinned test_promote.py out-of-scope test)?",
+        "priority": "normal",
+        "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "git revert of implementation commit restores state; code-only, no data/migration/coordination; consumers: review filing flow only; residual: none beyond reverted behavior. Readily reversible in both scopes.",
-        "scope_changes_cost": true,
+        "rollback": "git revert of implementation commit restores prior state; code-only change, no data/migration/coordination; consumers: review filing flow (file_followup, probe_base, perspectives) only; recovery evidence: full unit-test suite re-runs the pinned behaviors; residual: none beyond reverted coupling. Readily reversible.",
+        "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "not-applicable",
-        "value": "local reasoning: 4 getattr read sites vs 3 assign sites in promote.py (assign self._review_head :342,:425; self._review_probes :429; reads :242 perspectives, :727/:730 file_followup, :911 probe_base). Threading removes hidden turn-coupling; probe_renamed already takes head param. Later work cheaper: aligns 3 call sites, fewer rounds to trace head provenance. Component weight: promote.py 1892 lines; Promoter drives review/file flow; open items name file_followup (sofa-06842908ac613372d09a3ec28742f560, sofa-722c4e1bae787bbb99160468cbe21b51); heatmap component score 27.21 provisional coverage 0.7575. Confusion cost: stale head possible on 2nd turn or filing outside review, but defaults documented deliberate; no observed misattribution. Spread: one component, low copy risk. Fix risk: tests pin default behavior; no failing test; refusal scope breaks pinned tests."
+        "value": "local reasoning: 3 assign sites (promote.py self._review_head :342 risk_audit, :425 review; self._review_probes :429) vs 4 getattr read sites (:242 perspectives, :727/:730 file_followup, :911 probe_base); probe_renamed already takes head param :921. Later work cheaper: threading aligns scope_by_base->probe_base->file_followup calls, fewer rounds tracing head provenance. Component weight: heatmap score 27.21 (provisional, coverage 0.7575); open items name file_followup (sofa-06842908ac613372d09a3ec28742f560, sofa-722c4e1bae787bbb99160468cbe21b51). Confusion cost: stale-head path reachable on 2nd turn or filing outside review, but defaults deliberate and documented; no observed misattribution. Spread: one component, low. Fix risk: low-medium; tests pin behavior (test_promote.py test_a_filing_without_a_measured_probe_states_unprobed, probe_base head test; test_improvements.py :225,:229)."
       },
       "decision": {
         "id": "sofa-mpr3bkxkgrzsb642",
@@ -349,7 +348,34 @@
           "at": "2026-12-22T06:35:44.845488+00:00"
         }
       ],
-      "operator_answer": "Behavior-preserving threading of head and probes only (refactoring scope). Keep the existing 'unprobed'/empty-string defaults and the pinned out-of-scope test; making missing state raise is out of scope and would be a separate caller-visible enhancement."
+      "operator_answer": "Behavior-preserving threading of head and probes only (refactoring scope). Keep the existing 'unprobed'/empty-string defaults and the pinned out-of-scope test; making missing state raise is out of scope and would be a separate caller-visible enhancement.",
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Review-turn data is passed explicitly (or stored in the review's durable record), so a missing value is a refusal rather than the empty/'unprobed' default and a second turn cannot observe the first turn's head.\",\"location\":\"src/sofa/promote.py:Promoter.review, Promoter.probe_renamed, Promoter.file_followup\",\"observed\":\"A one-turn fact is carried as instance state guarded by getattr defaults, so no caller can tell a fresh turn from a stale or absent one.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Promoter.review assigns self._review_head = head and self._review_probes once per review turn, but those fields are read far from the assignment: perspectives, probe_base->probe_renamed (head = getattr(self, '_review_head', None)) and file_followup (head_revision = str(getattr(self, '_review_head', None) or '')). The data is only valid while one review turn runs, so the getattr(..., None) fallbacks exist precisely because the field is absent outside it. Scenario: a second review turn (rework round) or any call to file_followup/probe_renamed outside review silently reuses the previous head or substitutes 'unprobed'/'' for probes, so review attribution and the filed follow-up's head_revision can describe the wrong revision. Expected: the head and probe map travel as explicit arguments into reanchor/probe/file_followup, or are persisted in the carry record that already checkpoints the turn.\",\"sensor\":\"Run two review turns on one Promoter instance with different heads and assert file_followup/probe_renamed use the second head; also assert that calling probe_renamed/file_followup before review() raises rather than yielding 'unprobed'/''.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Run two review turns on one Promoter instance with different heads and assert file_followup/probe_renamed use the second head; also assert that calling probe_renamed/file_followup before review() raises rather than yielding 'unprobed'/''.",
+          "expected": "Review-turn data is passed explicitly (or stored in the review's durable record), so a missing value is a refusal rather than the empty/'unprobed' default and a second turn cannot observe the first turn's head. (observed: A one-turn fact is carried as instance state guarded by getattr defaults, so no caller can tell a fresh turn from a stale or absent one.)",
+          "artifact": "Run"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Promoter stores per-turn review state on self and reads it back through getattr fallbacks",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/promote.py:Promoter.review, Promoter.probe_renamed, Promoter.file_followup\nObserved: A one-turn fact is carried as instance state guarded by getattr defaults, so no caller can tell a fresh turn from a stale or absent one.\nExpected: Review-turn data is passed explicitly (or stored in the review's durable record), so a missing value is a refusal rather than the empty/'unprobed' default and a second turn cannot observe the first turn's head.\nEvidence: `self._review_head = head` and `self._review_probes` are assigned inside review, then read as `head = getattr(self, \"_review_head\", None)` in probe_base->probe_renamed and `head_revision = str(getattr(self, \"_review_head\", None) or \"\")` in file_followup; probes are read as `str((getattr(self, \"_review_probes\", None) or {}).get(key) or \"unprobed\")`.\nSuggested change: Thread head and probes as parameters through perspectives/probe_base/probe_renamed/file_followup (or read them from the carry entry written by review), delete self._review_head and self._review_probes, and remove the getattr(..., None) fallbacks.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Run two review turns on one Promoter instance with different heads and assert file_followup/probe_renamed use the second head; also assert that calling probe_renamed/file_followup before review() raises rather than yielding 'unprobed'/''.\nAffected paths: src/sofa/promote.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nPromoter.review assigns self._review_head = head and self._review_probes once per review turn, but those fields are read far from the assignment: perspectives, probe_base->probe_renamed (head = getattr(self, '_review_head', None)) and file_followup (head_revision = str(getattr(self, '_review_head', None) or '')). The data is only valid while one review turn runs, so the getattr(..., None) fallbacks exist precisely because the field is absent outside it. Scenario: a second review turn (rework round) or any call to file_followup/probe_renamed outside review silently reuses the previous head or substitutes 'unprobed'/'' for probes, so review attribution and the filed follow-up's head_revision can describe the wrong revision. Expected: the head and probe map travel as explicit arguments into reanchor/probe/file_followup, or are persisted in the carry record that already checkpoints the turn.\nFinding key: promoter-turn-state-on-self\n\nPinned intake evidence: {\"expected\":\"Review-turn data is passed explicitly (or stored in the review's durable record), so a missing value is a refusal rather than the empty/'unprobed' default and a second turn cannot observe the first turn's head.\",\"location\":\"src/sofa/promote.py:Promoter.review, Promoter.probe_renamed, Promoter.file_followup\",\"observed\":\"A one-turn fact is carried as instance state guarded by getattr defaults, so no caller can tell a fresh turn from a stale or absent one.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Promoter.review assigns self._review_head = head and self._review_probes once per review turn, but those fields are read far from the assignment: perspectives, probe_base->probe_renamed (head = getattr(self, '_review_head', None)) and file_followup (head_revision = str(getattr(self, '_review_head', None) or '')). The data is only valid while one review turn runs, so the getattr(..., None) fallbacks exist precisely because the field is absent outside it. Scenario: a second review turn (rework round) or any call to file_followup/probe_renamed outside review silently reuses the previous head or substitutes 'unprobed'/'' for probes, so review attribution and the filed follow-up's head_revision can describe the wrong revision. Expected: the head and probe map travel as explicit arguments into reanchor/probe/file_followup, or are persisted in the carry record that already checkpoints the turn.\",\"sensor\":\"Run two review turns on one Promoter instance with different heads and assert file_followup/probe_renamed use the second head; also assert that calling probe_renamed/file_followup before review() raises rather than yielding 'unprobed'/''.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/promote.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-a65395016aa1c292bd61cf2b17bc74bc"
+      ]
     }
   },
   "master_sha256": "08d4d287b81bfaddb26ea18924b0ca5292b55b6980abd978f7061358c7418e9a",

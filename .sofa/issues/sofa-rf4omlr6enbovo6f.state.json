@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-rf4omlr6enbovo6f",
-  "rev": 1,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-21T07:02:28Z",
-  "closed": null,
+  "updated": "2026-12-23T01:52:19Z",
+  "closed": {
+    "at": "2026-12-23T01:52:19Z",
+    "reason": "Duplicate of sofa-rpkrv3gczixvi4h7: Duplicate of sofa-rpkrv3gczixvi4h7. Same root problem, same test, same component. Candidate location names tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies; expected names 'assert the assembled packet's base_sources contents rather than' source text. Confirmed at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: case body is only inspect.getsource check; src/sofa/delivery.py `_advance` sets context[\"base_sources\"] via source_bodies(tree, d[\"base\"], touched_src); concrete content never asserted. Candidate broader (covers accept receipts and records guards too) but one rewrite resolves both. Rejected sofa-nar4kawcwipppmue (source size cap, different fix), sofa-nddd7s33732lpfc7 (batched blob reads, perf), sofa-hkqxxfwutvpd6ehc (blob helper), sofa-1ae982b495813e598aea348bbf54d256 (packet gaps map), sofa-phvjmx43d6wvt5j3 (decode skip), sofa-rlgsumslhxtx5iuz (context caching). Queries: search_issues 'test_delivery_sources base_sources source_bodies packet' and 'packet-base-sources-unverified', 8 results each; git grep at revision."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -59,8 +62,42 @@
         "command": "Add a case that runs Delivery._advance's source assembly against the two-commit fixture in tests/sofa/test_delivery_sources.py and asserts context['base_sources'][TOUCHED] == BASE_BODY and the head counterpart == HEAD_BODY (python -m unittest tests.sofa.test_delivery_sources -v).",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The review packet must carry the base-revision bodies of diff-touched src files so a reviewer can tell an introduced or newly-exposed problem from a pre-existing one \u2014 attribution feeds the base-scoping step that decides which findings are in scope. The only sensor for the packet wiring asserts the literal source line that assigns context['base_sources'], and never builds the packet, so passing the head body (or the wrong tree) where the base belongs would go unnoticed, while files_at/source_bodies keep their own direct tests."
-      }
+      },
+      "duplicate_sources": {
+        "sofa-dechoawvomzpqwpj": "Work class: refactoring\nQuality review: daily \u00b7 review-documentation \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_sources.py:1 docstring and test_packet_asks_the_base_revision_for_diff_touched_bodies\nObserved: Documented \"retrieval pair\" is half covered: the head source path has no sensor in this suite.\nExpected: Coverage statement matches guards, or a case pins the head side as well (e.g. a mutant that passes d[\"base\"] where head is required, or building context[\"sources\"] and comparing bodies to HEAD_BODY).\nEvidence: Docstring: \"A review packet must carry, for every diff-touched src path, the source at head and the base-revision text ... This suite pins that retrieval pair so a broken revision walk or blob lookup fails here instead of shipping wrong bodies.\" The packet case body is a single assertion: self.assertIn('context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)', inspect.getsource(Delivery._advance)). The other three cases only exercise files_at/source_bodies directly; no case checks the head-side packet field, and the packet itself is never built.\nSuggested change: Add a case pinning the head-side sources (needle plus, if feasible, a built packet value), and adjust the module docstring to name exactly what is pinned.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run python -m unittest tests.sofa.test_delivery_sources -v after mutating the head-side source lookup in Delivery._advance (e.g. swap the head revision for base in the sources comprehension); the suite stays green today.\nAffected paths: tests/sofa/test_delivery_sources.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ntests/sofa/test_delivery_sources.py's docstring states the suite pins that a review packet carries, \"for every diff-touched src path, the source at head and the base-revision text\", resolved via files_at plus git cat-file blob. Only the base half is pinned: the packet case asserts the single source line context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src), and nothing asserts the head side (context[\"sources\"]/the head_lines closure). The documented coverage therefore overstates the guard, and a wrong head revision or a dropped head blob lookup would pass the suite. Either extend the guard to the head half (ideally by building the packet) or state the narrower promise.\nFinding key: review-packet-head-source-doc-gap"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies only runs inspect.getsource(Delivery._advance) and asserts the literal text 'context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)'; it never builds a packet or inspects a base_sources value. Sibling cases test_base_body_is_read_from_the_pinned_base_commit, test_a_path_absent_from_the_revision_has_no_body and test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable exercise files_at/source_bodies directly only. In src/sofa/delivery.py, Delivery._advance builds head context['sources'] from files_at(tree, head) blobs for scope/guards, then computes touched_src from git diff --name-only d['base']..head filtered to src/, then assigns context['base_sources'] = source_bodies(tree, d['base'], touched_src); files_at and source_bodies are defined in the same module and already covered directly. The reported gap is therefore real: a wrong revision argument that preserves the source line would not fail the packet test. No production behavior change is requested; the work is strengthening the packet test/guard, so refactoring. Route is settled from the code; no operator scope question or missing measurement blocks classification.",
+      "step_runs": [
+        "c7a4f27577054e7985ab1bd5b2b6e466",
+        "610053154a234ea1b62ee48b041ba30c"
+      ],
+      "last_step_run": "4388ba53de724626884ad8d960c48682",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Duplicate of sofa-rpkrv3gczixvi4h7. Same root problem, same test, same component. Candidate location names tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies; expected names 'assert the assembled packet's base_sources contents rather than' source text. Confirmed at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: case body is only inspect.getsource check; src/sofa/delivery.py `_advance` sets context[\"base_sources\"] via source_bodies(tree, d[\"base\"], touched_src); concrete content never asserted. Candidate broader (covers accept receipts and records guards too) but one rewrite resolves both. Rejected sofa-nar4kawcwipppmue (source size cap, different fix), sofa-nddd7s33732lpfc7 (batched blob reads, perf), sofa-hkqxxfwutvpd6ehc (blob helper), sofa-1ae982b495813e598aea348bbf54d256 (packet gaps map), sofa-phvjmx43d6wvt5j3 (decode skip), sofa-rlgsumslhxtx5iuz (context caching). Queries: search_issues 'test_delivery_sources base_sources source_bodies packet' and 'packet-base-sources-unverified', 8 results each; git grep at revision.",
+        "compared": [
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-c2syapaalam3r53s",
+          "sofa-ff2f2857ac83e105255a42632562d69c",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-nar4kawcwipppmue",
+          "sofa-nddd7s33732lpfc7",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-roygwoqmvjr4d2ho",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-taacsu5w444lndkw"
+        ]
+      },
+      "duplicate_of": "sofa-rpkrv3gczixvi4h7"
     }
   },
-  "master_sha256": "437b5d292a4a7aefe7e3a118b788adba4ff2f2392d40b732a6a6202668423675"
+  "master_sha256": "436f801e473635a672403c885540822f8efc01a895f23f86d41c5dfa842e8230"
 }
