@@ -23,6 +23,7 @@ class ProcessGuidanceTests(unittest.TestCase):
         """Both revision-pin caveat sentences stay in the define-done guidance."""
         text = self._norm("config/skills/process/define-done/SKILL.md")
         self.assertIn("a revision records which revision the check was pinned to", text)
+        self.assertIn("the pin is not yet enforced", text)
         self.assertIn("run_criteria still runs the check against the candidate tree", text)
 
     def test_define_done_contract_carries_the_revision_pin_caveat(self):
