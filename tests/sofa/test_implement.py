@@ -152,20 +152,51 @@ class TestInventoryTests(unittest.TestCase):
             self.assertFalse([i for i in inventory if "FailedTest" in i])
 
     def test_inventory_snippet_survives_a_bare_replay_without_sofa_tree_root(self):
-        # The C3 artifact replays the collector snippet with only cwd and PYTHONPATH set, so the snippet
-        # must fall back to its own cwd for the tree root instead of dying on a KeyError and reporting
-        # an empty inventory as if it were parity (the change's own design note documents this contract).
-        source = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "implement.py").read_text(
-            encoding="utf-8")
-        self.assertIn("os.environ.get('SOFA_TREE_ROOT') or os.getcwd()", source)
+        # The C3 artifact replays the collector snippet with only cwd and PYTHONPATH set, so run the
+        # production snippet without SOFA_TREE_ROOT and assert the real collected cases come back: a
+        # KeyError in the fallback would return an empty inventory that looks like parity.
+        from unittest import mock
+
+        import sofa.implement as impl
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            for d in ("src/sofa", "tests", "tests/sofa"):
+                (tree / d).mkdir(parents=True)
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "sofa" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            real_run = subprocess.run
+
+            def bare_run(cmd, **kwargs):
+                env = dict(kwargs.get("env") or {})
+                env.pop("SOFA_TREE_ROOT", None)
+                return real_run(cmd, **dict(kwargs, env=env))
+
+            with mock.patch.object(impl.subprocess, "run", bare_run):
+                inventory = worker().test_inventory(tree)
+            self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
 
     def test_inventory_keeps_the_types_safe_str_src_join(self):
-        # C6-build-clean: the collector must keep computing ``src`` with a str join. A Path/str
-        # slip (``root / "src"`` on a str) makes mypy report an unsupported operand in
-        # src/sofa/implement.py, so the configured types command stops exiting 0.
-        source = (Path(__file__).resolve().parents[2] / "src" / "sofa" / "implement.py").read_text(
-            encoding="utf-8")
-        self.assertIn('src = os.path.join(root, "src")', source)
+        # C6-build-clean: invoking the collector on a real tree exercises the ``src`` path join; a
+        # Path/str slip (``root / "src"`` on a str) raises TypeError here and mypy reports the same
+        # unsupported operand in src/sofa/implement.py.
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = Path(tmp)
+            for d in ("src/sofa", "tests", "tests/sofa"):
+                (tree / d).mkdir(parents=True)
+                (tree / d / "__init__.py").write_text("", encoding="utf-8")
+            (tree / "src" / "sofa" / "util.py").write_text("def f():\n    return 1\n", encoding="utf-8")
+            (tree / "tests" / "sofa" / "test_sample.py").write_text(
+                "import unittest\nfrom sofa.util import f\n\n"
+                "class SampleTests(unittest.TestCase):\n"
+                "    def test_f(self):\n        self.assertEqual(f(), 1)\n", encoding="utf-8")
+            inventory = worker().test_inventory(tree)
+            self.assertIn("tests.sofa.test_sample.SampleTests.test_f", inventory)
+            self.assertFalse([i for i in inventory if "FailedTest" in i])
 
 
 class CancelTests(unittest.TestCase):
