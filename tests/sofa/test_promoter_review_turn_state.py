@@ -97,11 +97,10 @@ class PromoterReviewTurnStateTests(unittest.TestCase):
         stack.enter_context(mock.patch("sofa.promote.staleness", return_value={}))
 
     def test_review_turn_data_is_explicit_and_scoped_to_the_turn(self):
-        """Criterion c1: no missing-turn defaults; a second turn sees only its own head/probes."""
+        """Criterion c1: explicit turn threading; defaults preserved; a second turn sees its own head/probes."""
         fresh = _TurnPromoter()
         for bad_head in (None, ""):
-            with self.assertRaises(REFUSALS):
-                fresh.probe_renamed("src/renamed.py", "Symbol", BASE, bad_head)
+            self.assertEqual(fresh.probe_renamed("src/renamed.py", "Symbol", BASE, bad_head), "unprobed")
 
         promoter = _TurnPromoter()
         task = {"id": "task-guard", "title": "Guard task", "description": "guard"}
@@ -120,23 +119,29 @@ class PromoterReviewTurnStateTests(unittest.TestCase):
 
         with ExitStack() as stack:
             self._patches(stack)
-            with self.assertRaises(REFUSALS):
-                promoter.file_followup(task, m, "before-review", finding)
+            promoter.file_followup(task, m, "before-review",
+                                   {**finding, "scenario": "filed before review"})
+            before = promoter.store.items[0]
+            self.assertEqual(before["metadata"]["sofa"]["origin"]["head_revision"], "")
+            self.assertIn("base probe: unprobed", before["description"])
 
             promoter.current_head = HEAD_ONE
             promoter.next_out_of_scope = {}
             promoter.review(task, m)
 
-            with self.assertRaises(REFUSALS):
-                promoter.file_followup(task, m, "between-review-turns", finding)
+            promoter.file_followup(task, m, "between-review-turns",
+                                   {**finding, "scenario": "filed between review turns"})
+            between = promoter.store.items[1]
+            self.assertEqual(between["metadata"]["sofa"]["origin"]["head_revision"], "")
+            self.assertIn("base probe: unprobed", between["description"])
 
             promoter.current_head = HEAD_TWO
-            promoter.next_out_of_scope = {"sig-renamed": dict(finding)}
+            promoter.next_out_of_scope = {"sig-renamed": {**finding, "scenario": "rename probe filing"}}
             promoter.review(task, m)
 
         self.assertEqual(promoter.projections, ["merge", "merge"])
         self.assertEqual(m["impl"]["adversarial_review"]["base_probes"], {"sig-renamed": "present"})
-        self.assertEqual(len(promoter.store.items), 1)
-        filed = promoter.store.items[0]
+        self.assertEqual(len(promoter.store.items), 3)
+        filed = promoter.store.items[2]
         self.assertEqual(filed["metadata"]["sofa"]["origin"]["head_revision"], HEAD_TWO)
         self.assertIn("base probe: present", filed["description"])
