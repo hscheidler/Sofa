@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-omocqzidhhbnm44r",
-  "rev": 3,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "5bad26f9079b2c4603fb0879",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T01:36:43Z",
+  "updated": "2026-12-23T01:37:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +64,15 @@
         "command": "Add a unit test that `json_body(b'not json')` raises or returns a sentinel, and a test that a genuine JSON string body is distinguished from that failure.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`json_body` returns a plain string both for a valid JSON string payload and for a parse failure, so callers cannot tell success from an invalid upstream body."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Own inspection at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: src/sofa/gateway.py:json_body returns json.loads(raw) on success and raw.decode('utf-8', errors='backslashreplace') on ValueError/UnicodeDecodeError; both are plain str, so b'not json' and the valid JSON string b'\"not json\"' both yield 'not json'. Only in-repo caller is src/sofa/project_planner.py:501 in received(): self.log(\"provider.response\", request=request, status=status, body=json_body(raw)); the value is written to a log event and not branched on, so reporter's 'treated as successful result' is a latent helper-contract ambiguity, not an observed production misbehavior. local_json already raises Refused for empty and non-JSON bodies; tests in tests/sofa/test_gateway_local_json.py::GatewayLocalJsonTests cover 'empty response' and 'non-JSON response'. grep of tests found no direct json_body test. Adding a raise or typed sentinel while keeping the logger fallback explicit changes only internal helper structure, matching refactoring. Tests were read, not executed; the listed unit check is missing but does not block routing.",
+      "step_runs": [
+        "bb01b8e7e42c4bf59419d6fb09c8ec25"
+      ],
+      "last_step_run": "1739315a82db4675aad1227eee069ccb",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "2c5acd0581e11b6cccfb31c82c74221c30f960dedaf0d3e18277055ad31c99ae",

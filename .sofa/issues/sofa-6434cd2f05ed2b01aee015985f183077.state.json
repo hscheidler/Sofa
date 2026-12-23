@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-6434cd2f05ed2b01aee015985f183077",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-6434cd2f05ed2b01aee015985f183077",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-23T01:43:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "29ca47349bce46798cbef111b60c2a5e",
+      "parent": "sofa-4ueqju2hsvasmzso",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Inspected /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. `src/sofa/implement.py:safe_path` (line 168) requires `PurePosixPath(path).as_posix() == path`, not absolute, parts excluding `.`/`..`/`.git`, and charset `[A-Za-z0-9_.][A-Za-z0-9_. -]*`. `citation_paths` (233, check at 256) only rejects absolute and parts `.`/`..`/`.git`; `touchpoint_path` strips and skips a leading `./`. `_validate_noop_block` (710, check at 743) strips then rejects empty parts, absolute and parts `..`/`.git`, without as_posix or charset. `mutation_occurs` (958, check at 970) rejects only empty parts, absolute and `..`, then reads `Path(tree) / value`; `mutation_hints` repeats that rule at 2026; `mutation_hint` reads `Path(tree) / path`; `Worker.sources` reads normalized tree paths without a predicate. `src/sofa/delivery.py:checked_path` (171) requires as_posix equality, non-absolute and charset `[A-Za-z0-9_][A-Za-z0-9_. -]*` excluding `build`/`build.log`; it rejects dot-directory paths that safe_path accepts. `commit_edits` (272), `parse_scope_expansion` (209), and lines 883 and 904 call checked_path. `source_bodies` (151) looks paths up in `files_at` (138) without its own predicate. Own table-driven probe over safe_path, checked_path, mutation_occurs and citation_paths confirmed: safe_path/checked_path refuse absolute, traversal and `.git`-component inputs; mutation_occurs returns True for a `.git`-component path when old text matches and False for others; citation_paths returns normalized output for doubled-separator, whitespace-padded and zero-width-space inputs; checked_path refuses a dot-directory path that safe_path accepts. Existing tests: `tests/sofa/test_implement.py:EditTests.test_safe_path_rejects_traversal_and_absolute` pins safe_path; `MutationOccursTests` has four cases and no hostile-path case; `test_rejects_a_noop_entry_citing_an_unsafe_path` pins noop rejection of `.git` components. Own unittest run of that EditTests case plus MutationOccursTests: 5 tests, OK. Severity criterion matched: indirect major, because the divergent containment defect spans the same multi-caller `delivery` component and more than one caller site pattern; rejected minor because it is not confined to one sink or one file, and rejected critical because there is no evidenced data loss or blocked required change. Risk criterion matched: high because several files and sinks change, the behavior at weaker sinks changes, existing coverage around those sinks is thin or absent, and the guard is the existing passing tests; rejected medium because changed behavior is not pinned by tests for mutation_occurs/citation_paths. Reversibility is readily-reversible: code-only change, no persistent format or migration. Cost band m: one component, two source files, about six functions plus tests, tests extended not rewritten, no API change; rejected s because more than three touchpoints; rejected l because no cross-component integration or test rewrite. Priority normal: concrete security-input and maintenance benefit with heavy file churn, but no evidenced blocked primary workflow or confirmed high-impact dependency; refactoring class default is normal. Threshold record: this item came from quality review/heatmap, not a numeric duplication threshold in the supplied data; threshold is unknown, measured heatmap values are component score 27.21, provisional status, coverage 0.7575 at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, and runner value_threshold median_cost_usd 0.045785 (median_requests 20, median_runs 10, sample_items 981). Related items from search: sofa-rfxyvlcsb6upreha (shared path-safety duplicate goal but centered on preimage/secret scan; related, not duplicate) and sofa-ssiwkzgerllfapyh (scope-expansion admission; related, not duplicate); no confirmed blocking relationship. Boundary: no public API, file format or caller-visible product contract is intended to change; behavior is tightened only at internal sinks.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "runner value_threshold: ledger-median-completed-item, median_cost_usd 0.045785, median_requests 20, median_runs 10, sample_items 981; item has no other runner measurement reference",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Rollback action: `git revert` the consolidation commit, or restore the prior functions safe_path, citation_paths, _validate_noop_block, mutation_occurs, mutation_hints, mutation_hint, sources/normalize_touchpoint in src/sofa/implement.py and checked_path in src/sofa/delivery.py. Affected consumers/data: implement replies, review packets and stored task metadata containing plain relative path strings; no on-disk b-tree/persistent format migration is involved. Recovery evidence: existing unittest coverage for safe_path, noop rejection and MutationOccursTests plus the probe run confirms prior predicate behavior; after revert rerun tests/sofa/test_implement.py and delivery tests. Residual effects and limits: paths already stored under a stricter predicate remain readable plain strings, and tasks whose acceptance depended on a now-refused path would need revalidation; no data restore is expected. No production measurement of model path traffic is available.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Local reasoning: six distinct containment expressions exist across src/sofa/implement.py and src/sofa/delivery.py; `grep -c is_absolute()` finds 5 in implement.py and 1 in delivery.py, so a reader must know which sink uses which rule. Later work: one shared predicate would give edit, citation, location, no-op and blob-read sinks the same decision; scope is approximately safe_path, citation_paths, _validate_noop_block, mutation_occurs, mutation_hints, mutation_hint, sources/normalize_touchpoint and delivery.checked_path plus tests. Development weight: `git log --since=2026-11-20` counts 182 commits touching implement.py and delivery.py (144 and 42), 914 commits across src, and 78 commits touching tests/sofa/test_implement.py (204 test/class defs), so this component carries heavy development traffic. Confusion cost: source read and probe show mutation_occurs accepts a `.git` component and returns True when content matches; mutation_hints repeats that predicate; mutation_hint and sources read tree paths without the predicate; citation_paths accepts normalized variants such as doubled separators, leading/trailing whitespace and zero-width characters; checked_path refuses dot-directory paths that safe_path accepts, so the weakest copy decides acceptance at a sink. Spread: the same rule is already copied to at least five places and to two files, so a future edit can copy the weaker variant again. Fix risk: consolidation changes acceptance at weaker sinks and existing coverage is thin: tests/sofa/test_implement.py pins safe_path and noop unsafe paths, while MutationOccursTests has only true, absent, symlink and missing cases and no hostile path case; citation_paths has no hostile-path test. Measured development benefit is concrete; direct defect-density statistics and actual hostile-path traffic are unknown."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "A table-driven test over the four sinks with the same hostile path list ('/etc/passwd', '../x', 'a/.git/hooks/pre-commit', 'src/ok.py') asserting all sinks return the same verdict; plus `grep -rn \"is_absolute()\" src/sofa/implement.py` showing a single occurrence inside the shared predicate.",
+          "expected": "One path predicate used by every sink (edits, citations, locations, no-op acknowledgements, blob reads) that rejects absolute paths, `..` components, `.git` components, NUL/odd whitespace and unicode-normalization variants, and is applied before a path can enter any stored or prompted text. (observed: mutation_occurs omits the `.git` exclusion that safe_path and citation_paths apply; _validate_noop_block has a fourth, differently shaped variant. No shared primitive decides 'is this a repo-relative path we may act on', so validation strength depends on which function the reply reached.)",
+          "artifact": "A"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-4ueqju2hsvasmzso",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/implement.py"
+      ],
+      "next_step": "human-gate",
+      "released_by": "29ca47349bce46798cbef111b60c2a5e",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-hqwi3bjaed6nyvhe",
+        "run": "29ca47349bce46798cbef111b60c2a5e",
+        "owner": "vscode",
+        "question": "Approve high risk for Path-containment predicate is re-expressed four times with different checks, so one sink admits paths another rejects? Rollback: Rollback action: `git revert` the consolidation commit, or restore the prior functions safe_path, citation_paths, _validate_noop_block, mutation_occurs, mutation_hints, mutation_hint, sources/normalize_touchpoint in src/sofa/implement.py and checked_path in src/sofa/delivery.py. Affected consumers/data: implement replies, review packets and stored task metadata containing plain relative path strings; no on-disk b-tree/persistent format migration is involved. Recovery evidence: existing unittest coverage for safe_path, noop rejection and MutationOccursTests plus the probe run confirms prior predicate behavior; after revert rerun tests/sofa/test_implement.py and delivery tests. Residual effects and limits: paths already stored under a stricter predicate remain readable plain strings, and tasks whose acceptance depended on a now-refused path would need revalidation; no data restore is expected. No production measurement of model path traffic is available.",
+        "deadline": "2026-12-30T01:43:22+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "A table-driven test over the four sinks with the same hostile path list ('/etc/passwd', '../x', 'a/.git/hooks/pre-commit', 'src/ok.py') asserting all sinks return the same verdict; plus `grep -rn \"is_absolute()\" src/sofa/implement.py` showing a single occurrence inside the shared predicate. -> One path predicate used by every sink (edits, citations, locations, no-op acknowledgements, blob reads) that rejects absolute paths, `..` components, `.git` components, NUL/odd whitespace and unicode-normalization variants, and is applied before a path can enter any stored or prompted text. (observed: mutation_occurs omits the `.git` exclusion that safe_path and citation_paths apply; _validate_noop_block has a fourth, differently shaped variant. No shared primitive decides 'is this a repo-relative path we may act on', so validation strength depends on which function the reply reached.)",
+  "master_sha256": "7b14e0fe4ffa8ae6f94f8bf9c87d809bf757ab6263268efce21566334a65b3ec"
+}

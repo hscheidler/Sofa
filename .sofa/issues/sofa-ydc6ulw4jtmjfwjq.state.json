@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ydc6ulw4jtmjfwjq",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4df4fe7f598284d77276c597",
+    "expires": 1797993925.2319489
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:16:56Z",
+  "updated": "2026-12-23T01:48:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Existing contract suite: python -m unittest discover -s tests/sofa -p 'test_gateway_context.py'; add focused unit tests for extracted compactor/tool-dispatcher/ledger-booking units and keep the suite green.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The central completion path is a single orchestration function that owns route validation, prompt construction, per-round timing, context compaction, ledger booking/settlement, corrective retries, tool dispatch, final-answer validation, and shared-state mutation. Every new per-run dependency must be threaded through _completion, bridge, and do_POST. Introduce a RunContext and separate collaborators so each concern has one change driver and can be tested directly."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 in /source. src/sofa/gateway.py defines `_completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0, tracker=None, memory=None, schema=None, validate=None, read_issue=None)` at line 538, 16 parameters as reported; its body spans route/pin checks (`zero_rate`, `classifier_pin`), research prompt construction, per-round deadline/timing, `compact_research`/`_drop_oldest_blurb_line`/`_shrink_latest_round`, `ledger.begin_request`/`not_sent`/`settle`, corrective re-asks via `answer_problem` and `validate`, tool dispatch for `read_memory`/`read_issue`/`search_issues`/`inspect`, and `state[\"charged\"]` mutation. src/sofa/gateway.py `bridge` (line 709) declares the same collaborator clump (`ledger, run, route, model, gateway, cap, *, record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue`) and its nested `Handler.do_POST` (line 737) forwards all of it positionally to `_completion` at line ~780. tests/sofa/test_gateway_context.py (554 lines, imported from sofa.gateway: `BYTES_PER_TOKEN`, `BYTES_PER_TOKEN_FLOOR`, `_completion`, `_window_size`, `compact_research`, `token_estimate`) is the cited contract suite and calls `_completion` directly with positional arguments; tests/sofa/test_runner.py also calls `_completion` and `bridge` directly (e.g. lines 444, 473, 501, 536, 1926, 1971). Grep found no existing `RunContext`, `compact_request_context`, `book_and_settle`, `dispatch_tool_calls` or `validate_final_answer` symbols. Behavior is unchanged by the request: it asks to extract cohesive units behind a RunContext boundary and reduce `_completion` to a sequencer, so the class is refactoring. The named contract check was not run in this step; it is a code check available to the next step.",
+      "step_runs": [
+        "45697bd9d6f54798839b7f4aa944d85e"
+      ],
+      "last_step_run": "221e4896bc534b51a36fdea635bd29dc",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "a015c4e5151acff5cd4122c953739599f61accf1e8159a9c9fffbd6bbc9b7d69"

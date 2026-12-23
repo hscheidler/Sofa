@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-efkncu4mpyydgyxe",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5edc0620743f150d94987914",
+    "expires": 1797993588.3482625
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:14:58Z",
+  "updated": "2026-12-23T01:41:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Test with a fake spend reader exposing only the adapter API; assert `LiteLLM.health`/`infer` do not issue SQL containing `LiteLLM_SpendLogs` and still return readiness/settlement results.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The gateway embeds the spend database's internal table and column names in two methods, coupling provider health and inference to another component's persistence layout."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/gateway.py LiteLLM.health runs `SELECT request_id, model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" LIMIT 0`; LiteLLM.infer runs `SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s`. Both use self.db.cursor() where db is a raw DB-API connection injected in LiteLLM.__init__ (src/sofa/gateway.py). Callers pass None or a raw connection: src/sofa/chufu.py LiteLLM(a.proxy, ..., None, rows, ...); tests/sofa/step_conformance.py FixtureDB wraps sqlite with SQL string replacement; tests/sofa/test_runner.py, tests/sofa/test_recovery.py, tests/sofa/test_experiment.py pass None. No spend-reader adapter exists: grep for SpendLogs in src/sofa finds only gateway.py lines 130 and 197. Requested change is internal structure preservation (extract adapter interface) not new capability or behavior change -> refactoring. Evidence sufficient from source; check/sensor not yet implemented.",
+      "step_runs": [
+        "6acf19da7fda4a9487d8f5258dbc83e8"
+      ],
+      "last_step_run": "ed6008819b554ae59ed7acaa4648f1d7",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7ccb0d9a4671d615bae42dcdc1221844ea3adccb5a9d228a5c0b909d69d4e105"

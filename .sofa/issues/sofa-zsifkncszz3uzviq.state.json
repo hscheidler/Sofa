@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-zsifkncszz3uzviq",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3fa6683d4d61157d2b53c488",
+    "expires": 1797993853.9057045
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:40:25Z",
+  "updated": "2026-12-23T01:46:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add `self.assertIn('req-1', blurb2)` (and the existing `req-0`/`req-2` assertions); the test should go red if the second compaction drops an earlier round.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The repeated-compaction test does not verify that a round present in the first blurb survives the second compaction, so the stated carry-forward behavior is unguarded."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source (revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933). `tests/sofa/test_gateway_context.py:278` `GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward`: first compaction asserts `req-0` and `req-1` in `blurb[0][\"content\"]` (lines 294-295); second compaction asserts only `req-0` and `req-2` in `blurb2[0][\"content\"]` (lines 307-308). `req-1` is absent from second assertions, so a regression dropping `req-1` in `compact_research` passes. Measured `src/sofa/gateway.py:356` `compact_research`: executes `lines.extend(line for line in content.splitlines()[1:] if line)` for COMPACTED_HEADER messages, and ran the test's exact scenario directly: BLURB1 has req-0, req-1; BLURB2 has req-0, req-1, req-2. Ran `PYTHONPATH=/source/src python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward`: OK in 0.000s. Behavior is already correct; the requested change is purely extending test assertions, no production behavior change. Note: suggested assertion `self.assertIn('req-1', blurb2)` alone is sufficient for the named gap, but the test name promises all earlier rounds, and first blurb only has req-0/req-1, so req-0+req-1+req-2 covers every retained round. Not verified: whether the test suite has a lint/complexity cap limiting assertion count; not checked because no evidence of one and not needed for routing.",
+      "step_runs": [
+        "8cdde68666c746e692e3e4a063d1ad95"
+      ],
+      "last_step_run": "cacfe2fe751a473eb3af31dc256cffb5",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "ccfeca05fa1cb8f3df424412bdeebfd3d98d5b3e9f9f760b4ef834f51d1cb847",

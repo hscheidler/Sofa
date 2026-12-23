@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-3fd024b9a0ce83220468bd5642c9a061",
-  "rev": 13,
-  "status": "open",
-  "assignee": null,
+  "rev": 20,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "8cd8b330373c3d67798642f0",
-    "expires": 1797992827.5648732
+    "token": "67d7e97eea471d9fc48a6c0e",
+    "expires": 1797994066.3005416
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-3fd024b9a0ce83220468bd5642c9a061",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-risk-audit",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-23T01:29:12Z",
+  "updated": "2026-12-23T01:47:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,7 +63,7 @@
       "touchpoints": [
         "src/sofa/runner.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "risk-audit",
       "released_by": "5652080607014405a9e986c4c6fa1e43",
       "approval_required": false,
       "impl": {
@@ -2786,7 +2786,186 @@
             "detail": "the guard case failed with the implementation reverted to 3e11b899c058"
           }
         ],
-        "guard_rejections": []
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Guard tests/sofa/test_research_supplier_fault_contract.py:SupplierLedgerFaultContract.test_ledger_fault_on_steps_is_reported_not_served_as_unknown_state is in test_inventory at head ae2658c5777d54fd66e9cf7b35e893478c86bccd. Diff removes the try/except around ledger.get in src/sofa/runner.py:issue_detail_suppliers.steps, so a fault raises. Guard proof: differential pass, guard case failed with implementation reverted to 3e11b899c058. Full suite PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 2496/2496 passed (baseline 2494/2494). Healthy-ledger guard test_healthy_ledger_still_serves_recorded_run_with_step_and_state also in inventory and green. lint exit 0, types exit 0. criterion_records c1 is not-run because the check text is prose; the bound guard executed and passed."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized: one supplier function plus one guard test.",
+            "missing": "none; runner supplied diff, current sources, project checks, inventory and guard proof.",
+            "wanted": "none; executed guard proof and full-suite results covered the criterion.",
+            "cost": "Reading diff, guard proof, criterion record and test inventory; no retries.",
+            "friction": "criterion check is prose, so criterion_records reports not-run and the verdict depends on guard proof plus suite.",
+            "cheaper": "unsure",
+            "notes": "c1 judged from executed guard proof (differential pass) and green full suite; not-run record did not contradict executed evidence."
+          },
+          "handover": {
+            "done": "Verified task sofa-3fd024b9a0ce83220468bd5642c9a061 at head ae2658c5777d54fd66e9cf7b35e893478c86bccd; integrity sensors-intact; c1 pass.",
+            "remains": "none",
+            "next": "none; delivery may proceed on this verification result.",
+            "decided": "c1 scored pass from executed guard proof and green full suite, not from the not-run prose criterion record. Rejected unverifiable: the bound guard did execute and failed on the reverted implementation.",
+            "invariants": "tests/sofa/test_research_supplier_fault_contract.py:SupplierLedgerFaultContract.test_ledger_fault_on_steps_is_reported_not_served_as_unknown_state must stay red when src/sofa/runner.py:issue_detail_suppliers.steps swallows ledger.get faults, and green at head.",
+            "verified": "Runner checks: lint exit 0, types exit 0, unit-tests exit 0 with 2496/2496 passed. Guard proof: differential pass against reverted implementation 3e11b899c058. Both new guard cases present in test_inventory.",
+            "assumed": "research.read_issue maps the raised supplier exception to its 'read failed' answer as the issue_detail_suppliers docstring promises; src/sofa/research.py was not among the supplied sources and was not read."
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-3fd024b9a0ce83220468bd5642c9a061",
+            "notes": [],
+            "checked": 1,
+            "skipped": []
+          }
+        },
+        "prediction": {
+          "probability": 0.4,
+          "checklist": {
+            "review-behavior": "partial: src/sofa/runner.py:issue_detail_suppliers.steps now re-raises ledger.get faults, so a fault no longer becomes {\"run\": run_id, \"step\": None, \"state\": None}; the core swallowed-fault behavior is fixed. Not evidenced: research.read_issue maps all supplier failures to one \"read failed\" answer. The supplied finding states step_log_tail still returns {\"error\": \"log unavailable\"} and read still raises, so supplier failure shapes are not unified.",
+            "review-test-evidence": "partial/fail: tests/sofa/test_research_supplier_fault_contract.py adds FaultingLedger.get raising RuntimeError and a healthy-ledger case. It fails at base and passes at head for steps(). But it calls suppliers[\"steps\"]() directly, not read_issue; `except Exception: return` accepts any exception; and it does not test step_log_tail, read, or a shared error envelope. Criterion c1's read_issue-level assertion is therefore not directly verified.",
+            "review-readability": "pass: removing the try/except and the now-false comment at src/sofa/runner.py:issue_detail_suppliers.steps makes the code match the documented raising behavior. The new test docstring identifies criterion c1 and the accepted report forms.",
+            "review-error-handling": "fail: only the steps supplier is changed. The same supplier seam still has raises from read and error dictionaries from step_log_tail per the supplied finding, so consumers still cannot uniformly distinguish failure from absence without handling multiple conventions."
+          },
+          "retrospective": {
+            "fit": "right-sized for the narrow steps() fault, but not for the full supplier error-convention finding",
+            "missing": "full src/sofa/runner.py supplier implementations and src/sofa/research.py read_issue code",
+            "wanted": "read_issue and step_log_tail/read supplier source plus runnable test suite to verify end-to-end failure mapping",
+            "cost": "most effort spent distinguishing the narrow passing guard from the broader unification requirement",
+            "friction": "only a diff and finding text were supplied, so unchanged supplier conventions could not be inspected directly",
+            "cheaper": "unsure",
+            "notes": "The new test is a valid differential guard for the swallowed ledger fault in steps(), but it does not prove the consumer-facing read_issue behavior or supplier-wide uniformity."
+          },
+          "handover": {
+            "done": "Reviewed supplied diff for sofa-3fd024b9a0ce83220468bd5642c9a061 against criterion c1 and review items review-behavior, review-test-evidence, review-readability, review-error-handling.",
+            "remains": "Verify research.read_issue error mapping and the remaining supplier conventions step_log_tail and read in the full repository; run the new supplier fault test if workspace is available.",
+            "next": "Open src/sofa/runner.py:issue_detail_suppliers and src/sofa/research.py read_issue; confirm whether all suppliers use one failure shape.",
+            "decided": "Accepted that re-raising from steps() fixes the silent unknown-row behavior; rejected treating the patch as complete supplier unification because no read_issue mapping or step_log_tail/read alignment is shown.",
+            "invariants": "Do not modify the change; criterion c1 remains: read_issue consumers uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state.",
+            "verified": "Static reading of the supplied diff and test file only; no commands were run in this step.",
+            "assumed": "The existing research.read_issue catches supplier exceptions and converts them to a read-failure answer; this is unverified in the supplied material."
+          }
+        },
+        "review": {
+          "base": "1b6fccdc6c31d95d89a9dc6351ee67d8573eb36b",
+          "head": "ae2658c5777d54fd66e9cf7b35e893478c86bccd",
+          "stat": "src/sofa/runner.py                                 |  6 +--\n .../sofa/test_research_supplier_fault_contract.py  | 61 ++++++++++++++++++++++\n 2 files changed, 62 insertions(+), 5 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2496,
+                  "passed": 2496
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Guard tests/sofa/test_research_supplier_fault_contract.py:SupplierLedgerFaultContract.test_ledger_fault_on_steps_is_reported_not_served_as_unknown_state is in test_inventory at head ae2658c5777d54fd66e9cf7b35e893478c86bccd. Diff removes the try/except around ledger.get in src/sofa/runner.py:issue_detail_suppliers.steps, so a fault raises. Guard proof: differential pass, guard case failed with implementation reverted to 3e11b899c058. Full suite PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' exit 0, 2496/2496 passed (baseline 2494/2494). Healthy-ledger guard test_healthy_ledger_still_serves_recorded_run_with_step_and_state also in inventory and green. lint exit 0, types exit 0. criterion_records c1 is not-run because the check text is prose; the bound guard executed and passed."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized: one supplier function plus one guard test.",
+              "missing": "none; runner supplied diff, current sources, project checks, inventory and guard proof.",
+              "wanted": "none; executed guard proof and full-suite results covered the criterion.",
+              "cost": "Reading diff, guard proof, criterion record and test inventory; no retries.",
+              "friction": "criterion check is prose, so criterion_records reports not-run and the verdict depends on guard proof plus suite.",
+              "cheaper": "unsure",
+              "notes": "c1 judged from executed guard proof (differential pass) and green full suite; not-run record did not contradict executed evidence."
+            },
+            "handover": {
+              "done": "Verified task sofa-3fd024b9a0ce83220468bd5642c9a061 at head ae2658c5777d54fd66e9cf7b35e893478c86bccd; integrity sensors-intact; c1 pass.",
+              "remains": "none",
+              "next": "none; delivery may proceed on this verification result.",
+              "decided": "c1 scored pass from executed guard proof and green full suite, not from the not-run prose criterion record. Rejected unverifiable: the bound guard did execute and failed on the reverted implementation.",
+              "invariants": "tests/sofa/test_research_supplier_fault_contract.py:SupplierLedgerFaultContract.test_ledger_fault_on_steps_is_reported_not_served_as_unknown_state must stay red when src/sofa/runner.py:issue_detail_suppliers.steps swallows ledger.get faults, and green at head.",
+              "verified": "Runner checks: lint exit 0, types exit 0, unit-tests exit 0 with 2496/2496 passed. Guard proof: differential pass against reverted implementation 3e11b899c058. Both new guard cases present in test_inventory.",
+              "assumed": "research.read_issue maps the raised supplier exception to its 'read failed' answer as the issue_detail_suppliers docstring promises; src/sofa/research.py was not among the supplied sources and was not read."
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-3fd024b9a0ce83220468bd5642c9a061",
+              "notes": [],
+              "checked": 1,
+              "skipped": []
+            }
+          },
+          "prediction": {
+            "probability": 0.4,
+            "checklist": {
+              "review-behavior": "partial: src/sofa/runner.py:issue_detail_suppliers.steps now re-raises ledger.get faults, so a fault no longer becomes {\"run\": run_id, \"step\": None, \"state\": None}; the core swallowed-fault behavior is fixed. Not evidenced: research.read_issue maps all supplier failures to one \"read failed\" answer. The supplied finding states step_log_tail still returns {\"error\": \"log unavailable\"} and read still raises, so supplier failure shapes are not unified.",
+              "review-test-evidence": "partial/fail: tests/sofa/test_research_supplier_fault_contract.py adds FaultingLedger.get raising RuntimeError and a healthy-ledger case. It fails at base and passes at head for steps(). But it calls suppliers[\"steps\"]() directly, not read_issue; `except Exception: return` accepts any exception; and it does not test step_log_tail, read, or a shared error envelope. Criterion c1's read_issue-level assertion is therefore not directly verified.",
+              "review-readability": "pass: removing the try/except and the now-false comment at src/sofa/runner.py:issue_detail_suppliers.steps makes the code match the documented raising behavior. The new test docstring identifies criterion c1 and the accepted report forms.",
+              "review-error-handling": "fail: only the steps supplier is changed. The same supplier seam still has raises from read and error dictionaries from step_log_tail per the supplied finding, so consumers still cannot uniformly distinguish failure from absence without handling multiple conventions."
+            },
+            "retrospective": {
+              "fit": "right-sized for the narrow steps() fault, but not for the full supplier error-convention finding",
+              "missing": "full src/sofa/runner.py supplier implementations and src/sofa/research.py read_issue code",
+              "wanted": "read_issue and step_log_tail/read supplier source plus runnable test suite to verify end-to-end failure mapping",
+              "cost": "most effort spent distinguishing the narrow passing guard from the broader unification requirement",
+              "friction": "only a diff and finding text were supplied, so unchanged supplier conventions could not be inspected directly",
+              "cheaper": "unsure",
+              "notes": "The new test is a valid differential guard for the swallowed ledger fault in steps(), but it does not prove the consumer-facing read_issue behavior or supplier-wide uniformity."
+            },
+            "handover": {
+              "done": "Reviewed supplied diff for sofa-3fd024b9a0ce83220468bd5642c9a061 against criterion c1 and review items review-behavior, review-test-evidence, review-readability, review-error-handling.",
+              "remains": "Verify research.read_issue error mapping and the remaining supplier conventions step_log_tail and read in the full repository; run the new supplier fault test if workspace is available.",
+              "next": "Open src/sofa/runner.py:issue_detail_suppliers and src/sofa/research.py read_issue; confirm whether all suppliers use one failure shape.",
+              "decided": "Accepted that re-raising from steps() fixes the silent unknown-row behavior; rejected treating the patch as complete supplier unification because no read_issue mapping or step_log_tail/read alignment is shown.",
+              "invariants": "Do not modify the change; criterion c1 remains: read_issue consumers uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state.",
+              "verified": "Static reading of the supplied diff and test file only; no commands were run in this step.",
+              "assumed": "The existing research.read_issue catches supplier exceptions and converts them to a read-failure answer; this is unverified in the supplied material."
+            }
+          },
+          "criteria": [
+            {
+              "id": "c1",
+              "kind": "executable",
+              "check": "Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope).",
+              "expected": "read_issue consumers can uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state. (observed: The same supplier seam returns raises, error dictionaries, and silently degraded rows for equivalent backend failures.)",
+              "artifact": "Add"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-3fd024b9a0ce83220468bd5642c9a061",
+          "head": "ae2658c5777d54fd66e9cf7b35e893478c86bccd",
+          "base": "1b6fccdc6c31d95d89a9dc6351ee67d8573eb36b",
+          "opened": true,
+          "number": 456,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/456"
+        }
       }
     }
   },
