@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-zwo6kpyzqvujxvtg",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "aa6f61f9e797292a945cfc34",
+    "expires": 1797990966.7263734
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T07:01:54Z",
+  "updated": "2026-12-23T00:58:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "ffdf10f9eb35928965c035bbfb380a745cd852f258f5b8c733f927dfc2e8a5ae"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Unit tests over review_result/finding_status: a finding whose `owner` says 'addressed' but whose location/scenario is new stays open; a supplied signature equal to an already-addressed finding's does not absorb the new report; a critical finding reported with severity 'trivial' ranks at the classified risk (python -m unittest tests.sofa.test_delivery -v).",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The review outcome is derived from model-authored fields: finding status comes from a `status` string or, when absent, from prose/markers in `owner`; the dedupe signature may be a reviewer-supplied value; and severity is a model-chosen token. A turn that benefits from not blocking (the implementer's own rework reply, or a reviewer reporting under an existing signature) can move a new finding to addressed/follow-up, reuse a signature that an already-closed finding owns, or downgrade a critical finding's severity below the task's classified risk \u2014 and the merge path then treats the change as clean. The codebase already states the anti-downgrade rule for risk selection, but it is not applied to findings."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52c:\n- src/sofa/promote.py:finding_status returns 'addressed' from reviewer prose alone; `_ADDRESSED_MARKERS`/`_RESOLVED_FORMS` match `owner`, `fix`, and prefix of `observed` (e.g. \"applied\", \"resolved\", \"filed as\"). No verifier artifact, criterion record or diff/proof check is consulted, and no evidence of closure is recorded on the finding. Ran: finding_status({'owner':'fix applied in head'}) -> 'addressed'.\n- src/sofa/delivery.py:review_result computes the dedupe key as: a 64-hex `f.get(\"signature\")` is used verbatim; else 64-hex `cause`; else digest of attribution+location+(cause or scenario). Reviewer-supplied signature is never recomputed/checked against attribution+location+scenario. Ran: finding with arbitrary signature 'a'*64 aggregated under key 'aaaa...aaaa', not its recomputed digest.\n- src/sofa/delivery.py:review_result pools occurrences with `open_items = [f for f in items if finding_status(f) == 'open']`; `pool = open_items or items`; `max(pool, key=sev_rank)`. A model-set `status:'addressed'` or owner prose removes a finding from open_items, and a finding reported with `severity:'trivial'` keeps that severity. Ran: review_result returned status 'addressed' and severity 'trivial' unchanged for a change_risk:'high' report; no floor applied.\n- src/sofa/promote.py:route_review derives the route from `open_severities` of `finding_status(f) == 'open'` findings plus verdict words, and `decide` normalizes each finding via `Promoter.finding` (src/sofa/promote.py:961-980), which accepts arbitrary severity strings in SEVERITY and carries reviewer `cause`/`signature` through without validation.\n- src/sofa/delivery.py:DELIVERY_CONTRACTS['risk-audit'] requires change_risk \"never below the classified change_risk\"; no equivalent floor is applied to finding severity.\n- Existing tests encode the prose-trusting behavior: tests/sofa/test_promote.py:462-504 assert owner-prose closure (e.g. 'closed by the implementer; closure verified' -> 'addressed'); tests/sofa/test_delivery.py:380-487 assert cause/signature echo persistence. These are the tests the item's sensor would need to change.\nAll three reported behaviors reproduced by running python against src/sofa. Item's work_class field says 'refactoring', but the change alters trust/behavior for finding closure, dedupe and severity, so the dominant class is defect.",
+      "step_runs": [
+        "6dd1cb88b4c04c91ae0e9a10a8f73b7d"
+      ],
+      "last_step_run": "da7493f20dd1468bbefdaa3ea5e257b4",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c3facab0cffb6646afbbd5aab420363f34a577fe481b92f7a83d66500ae3eb94"

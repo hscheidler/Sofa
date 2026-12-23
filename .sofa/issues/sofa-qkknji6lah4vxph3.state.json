@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-qkknji6lah4vxph3",
-  "rev": 4,
+  "rev": 9,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f83c41ab9e99cec24775837d",
-    "expires": 1797987979.7602532
+    "token": "fbbce1d5ad3879d3b04604ae",
+    "expires": 1797991233.3025608
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect",
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-23T00:07:26Z",
+  "updated": "2026-12-23T01:05:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,12 +76,46 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933.\nsrc/sofa/delivery.py:544 Delivery.__init__ runs CREATE TABLE IF NOT EXISTS deliveries(...).\nsrc/sofa/delivery.py:560 claim reads SELECT paused FROM pool.\nsrc/sofa/delivery.py:562 claim reads SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled').\nsrc/sofa/delivery.py:608-610 Delivery.model reads runs via json_extract(pin,'$.delivery_key').\nsrc/sofa/delivery.py:766 accept reads SELECT * FROM deliveries WHERE item=?.\nsrc/sofa/delivery.py:774 accept inserts delivery row.\nsrc/sofa/delivery.py:778 accept calls git(repo, \"update-ref\", REF, head, base); line 779 updates deliveries state.\nsrc/sofa/delivery.py:794 _advance reads SELECT paused FROM pool.\nsrc/diwan/__init__.py Ledger.create defines pool, runs, requests, corrections, events and CONCURRENCY_INDEXES; Ledger.__init__ creates holds and migrates runs only.\nNo deliveries table or delivery API exists in Ledger, so delivery owns that DDL and splits pool/runs/deliveries storage knowledge.\nAccepted by existing tests tests/sofa/test_delivery.py, test_delivery_pin_actor.py, test_delivery_accept_receipts.py, test_delivery_records.py; tests/diwan currently has only test_ledger_max_input_units.py.\nThis is internal structure with unchanged behavior, so refactoring.\nFull test suite not run; source inspection only.",
       "step_runs": [
-        "92a1e9283bd84301b4b9b663712c0ac5"
+        "92a1e9283bd84301b4b9b663712c0ac5",
+        "c84c49630dca4c2f8754fc0b398cc0ca"
       ],
-      "last_step_run": "f134d894f2884363bd25822d2ae1c302",
+      "last_step_run": "6c9e458dc75b433799deef676de2982e",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Search: search_issues queries 'delivery.py ledger SQL CREATE TABLE deliveries update-ref' (8 hits) and 'delivery-ledger-sql-intimacy' (8 hits); pool covers open plus closed within window. Source at revision f80fa52: src/sofa/delivery.py:544 CREATE TABLE IF NOT EXISTS deliveries; :560 SELECT paused FROM pool; :562 SELECT 1 FROM runs WHERE state NOT IN (...); :608-610 runs json_extract delivery_key; :766 SELECT * FROM deliveries WHERE item=?; :778 git(repo, 'update-ref', REF, head, base); :794 SELECT paused FROM pool. src/diwan/__init__.py:92-102 Ledger.create owns pool/runs/requests/corrections/events; :659 reads deliveries only if table exists. Same-work candidates already closed as duplicates of this item: sofa-2w7akzmcnxojl6va, sofa-7bdkhyyvupuynoh2, sofa-eccpvkgqwkk3h2e5, sofa-r4hl5cgvqczrflrz (all link duplicates -> sofa-qkknji6lah4vxph3), so this item is the original, not a duplicate. Other candidates rejected as different root problems: sofa-iyazfzbio5iuwmzd (non-atomic pause/in-flight check; atomic admission fix, not schema ownership), sofa-2anmvpmxlwralm43 (no crash recovery boundary between ref, ledger row, task metadata), sofa-kg6l5hs62e2o5ilo (performance: unindexed json_extract scan plus per-instance DDL), sofa-l23gyitstdwc2ase (documentation only), sofa-efkncu4mpyydgyxe/sofa-b6xwfwfvwrzsy6vt/sofa-cyqnah7m456b5afk (gateway spend-log SQL, different component), sofa-4kbhpofhmnaooo3y (candidate_checks artifact layout, different boundary). No other item describes the same delivery-to-ledger/ref interface extraction.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-b6xwfwfvwrzsy6vt",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-cyqnah7m456b5afk",
+          "sofa-efkncu4mpyydgyxe",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-odrflvzxpu6y3ddk"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+          "sensor": "grep -n 'db.execute\\|CREATE TABLE' src/sofa/delivery.py should drop to zero; ledger-level tests (python -m unittest tests.diwan) plus tests.sofa.test_delivery cover the displaced operations",
+          "expected": "Delivery calls named ledger/acceptance operations; the deliveries/pool/runs schema and the ref update are owned by one component.",
+          "observed": "Raw SQL against ledger tables and a direct ref write sit inside the delivery workflow code, with no interface marking the boundary.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Delivery creates and queries ledger tables and mutates the experiment ref directly, so reading claim()/accept() requires knowing the pool, runs and deliveries schemas while reading a workflow module. The storage knowledge also makes the module's navigation misleading: the reader cannot tell where delivery state actually lives. An explicit ledger/store API (create/read delivery rows, ask whether the pool is paused, whether active runs exist, record the accepted ref) would keep the schema in one place."
+        }
+      },
+      "research_carry": "------------------------------------------------------------- Ran 0 tests in 0.000s N\n- `cd /source && grep -n 'delivery\\|refactoring\\|priority\\|budget' config/process/process.sofa.yaml | head -60 && echo ---- && grep -rn 'delivery-ledger-sql-intimacy\\|sofa-qkknji6lah4vxph3' . --include=*.json --include=*.md 2>/dev/null | head -20 && echo ---- && find .sofa -type f | head -30 && cat .sofa/project.json && cat .sofa/tracker.json` -> 37:# them as undelivered instead of claiming delivery. 64: context-only: Historical explanation or context with no standalone change or open decision. Record the reason and leave priority unknown. 67: work_class: {defect: 0, enhancement: 1, refactoring: 2, ktlo: 3, operations: 4, other: 5, unknown: 8} 75: priority: {urgent: 0, high: 1, normal: 2, low: 3, backlog: 4, unknown: 8} 101: - name: refact\n- `cd /source && grep -rn 'Delivery' src --include=*.py | grep -v 'src/sofa/delivery.py' | head -30 && echo ---- && grep -n 'REF' src/sofa/delivery.py | head -20 && grep -n 'REF =' src/sofa/*.py` -> src/sofa/project_gc.py:22:# sofa/delivery.py Delivery.__init__/accept: deliveries(item,base,head,repo,state,evidence), src/sofa/project_gc.py:31:# sofa/delivery.py Delivery.__init__ deliveries(item,base,head,repo,state,evidence) and src/sofa/project_gc.py:131: # Delivery.accept() writes item and head together; half a row is a schema fault. src/sofa/implement.py:2786: # that owns the guard, never t\n- `search_issues` -> \n- `cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery_sources 2>&1 | tail -25` -> ---------------------------------------------------------------------- Traceback (most recent call last): File \"/source/tests/sofa/test_delivery_sources.py\", line 47, in test_base_body_is_read_from_the_pinned_base_commit base, head = repository(repo, BASE_BODY, HEAD_BODY) ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^ File \"/source/tests/sofa/test_delivery_sources.py\", line 30, in repository git(\"init\", \"\n- `cd /source && sed -n '1,40p' src/sofa/project_gc.py && sed -n '600,700p' tests/sofa/test_delivery_records.py | head -90` -> '''Bounded garbage collection for Sofa project state.''' from __future__ import annotations from contextlib import contextmanager import hashlib import json import os import shutil import sqlite3 import subprocess import tempfile import time from pathlib import Path from .project_config import state_dir # Contract pinned against the production writers (read this round, not probed): # sofa/ledger.p\n- `read_memory` -> \n- `cd /source && sed -n '1,80p' docs/design/process-definition.md | head -80; grep -rn 'refactoring' docs/design/process-definition.md | head -30` -> # Process Definition The concrete form of \u00a71a\u2013\u00a71j and \u00a72a\u2013\u00a72d of [requirements.md](requirements.md): one registry of queues, one registry of steps, the step graph of each process, the gates, the budgets, and the division of labour between the work-item store and the process runner. Written so that every under-specified point shows up as a gap instead of being papered over in prose. Points where th\n- `cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards 2>&1 | tail -6; echo ----; grep -n 'Delivery' tests/sofa/test_delivery*.py | wc -l; grep -rn 'delivery_row\\|pool_paused\\|active_run_exists\\|record_acceptance\\|ensure_delivery' src | head` -> sqlite3.OperationalError: disk I/O error ---------------------------------------------------------------------- Ran 61 tests in 0.147s FAILED (errors=2) ---- 45\n- `read_memory` -> \n- `cd /source && PYTHONPATH=src python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards 2>&1 | grep -E '^(ERROR|FAIL):' ; echo ----; ls tests/sofa | grep -i -E 'deliver|ledger'; ls tests | head -30; echo ----; grep -rn 'def test' tests/sofa/test_delivery_accept_receipts.py tests/sofa/test_delivery_records.py tests/sofa/test_delivery_pin_actor.py | head -40` -> ERROR: test_continue (tests.sofa.test_delivery.CorrectionBranches.test_continue) ERROR: test_correction_rejects_non_integer_cap (tests.sofa.test_delivery.CorrectionBranches.test_correction_rejects_non_integer_cap) ---- delivery_conformance.py test_controller_ledger_gate.py test_delivery.py test_delivery_accept_receipts.py test_delivery_pin_actor.py test_delivery_records.py test_delivery_records_gu\n- `cd /source && sed -n '520,620p' src/sofa/delivery.py; echo ======; sed -n '750,860p' src/sofa/delivery.py` -> from .promote import finding_status findings = {} for key, items in occurrences.items(): open_items = [f for f in items if finding_status(f) == \"open\"] pool = open_items or items findings[key] = max(pool, key=lambda f: sev_rank(f[\"severity\"])) return (\"blocked\" if blocked else \"reject\" if findings else \"LGTM\"), findings class Delivery: \"\"\"Trusted coordinator API. Never expose this object, Git refs\n- `cd /source && grep -n 'deliveries' src/sofa/project_gc.py | head; grep -n 'project_gc\\|deliveries\\|CREATE TABLE' src/diwan/__init__.py | head -20; PYTHONPATH=src python -m unittest tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery_pin_actor 2>&1 | tail -4` -> 22:# sofa/delivery.py Delivery.__init__/accept: deliveries(item,base,head,repo,state,evidence), 31:# sofa/delivery.py Delivery.__init__ deliveries(item,base,head,repo,state,evidence) and 121:def _deliveries(conn): 122: columns = _columns(conn, 'deliveries') 125: raise _SchemaError('deliveries columns missing: %s' % sorted(required - columns)) 127: for row in _rows(conn, 'SELECT item, head, state F"
     }
   },
-  "master_sha256": "534416e313d7f60dce3d94cfef4c01719052908396bea90f95f6aaacd7dcc428"
+  "master_sha256": "534416e313d7f60dce3d94cfef4c01719052908396bea90f95f6aaacd7dcc428",
+  "notes": "Planning paused: ValueError: cited symbol not defined: src/sofa/project_gc.py:22/:31; deferred 1; no retry charged"
 }

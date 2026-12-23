@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-34cdd78e2a43b07ba6ff5b0002e64ab1",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-34cdd78e2a43b07ba6ff5b0002e64ab1",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-23T01:06:18Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "084d33c3eff94991aa5bcbaf5d9eabe2",
+      "parent": "sofa-oei7dvh6zaq2blgk",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "review_result in src/sofa/delivery.py reads r[\"change_risk\"], r[\"verdict\"], r[\"evidence\"], r[\"findings\"] and f[k] unguarded; runtime check raised KeyError \"'change_risk'\" for a report without that key, while check_verification in the same module uses .get and raises Refused. Test CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review accepts (Refused, KeyError), so error contract is unpinned. Delivery.accept (src/sofa/delivery.py:744) and the adversarial-review branch (src/sofa/delivery.py:1045) call review_result, so a malformed reviewer report can crash with bare KeyError instead of named Refused. Work class defect: observed behavior (KeyError) deviates from documented expectation (clean Refused naming missing field); not refactoring because behavior must change (error type/message and test guard). Severity minor: diagnostics/error-message defect, localized blast radius, workaround exists (rerun or repair report), malformed report is a rare path; no data loss. Priority normal: clear documented benefit to error contract and small-to-moderate cost, no blocked primary workflow.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "/source/src/sofa/delivery.py review_result runtime check: missing change_risk raised KeyError \"'change_risk'\" instead of Refused; tests/sofa/test_delivery.py:57 uses assertRaises((Refused, KeyError))",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the source and test change; no data migration or persistent state affected (pure function and unit tests)",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "normal"
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Tighten the guard to `assertRaises(Refused)` and add a case per missing required finding field asserting the refusal names it; a mutation that removes one field check must then fail with the named message rather than a KeyError.",
+          "expected": "review_result refuses a report that lacks load-bearing fields with a single named Refused that identifies the perspective and the missing field, and the guard asserts exactly that type and message. (observed: For review_result both outcomes are accepted, so a report missing a load-bearing field can raise bare KeyError and the suite stays green; no case asserts the refusal names the missing field.)",
+          "artifact": "Tighten"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-oei7dvh6zaq2blgk",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_delivery.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "084d33c3eff94991aa5bcbaf5d9eabe2",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Tighten the guard to `assertRaises(Refused)` and add a case per missing required finding field asserting the refusal names it; a mutation that removes one field check must then fail with the named message rather than a KeyError. -> review_result refuses a report that lacks load-bearing fields with a single named Refused that identifies the perspective and the missing field, and the guard asserts exactly that type and message. (observed: For review_result both outcomes are accepted, so a report missing a load-bearing field can raise bare KeyError and the suite stays green; no case asserts the refusal names the missing field.)",
+  "master_sha256": "d61c68b8560eded986a3d388b6190932d881ecb092905079f0ce77677d37d09f"
+}

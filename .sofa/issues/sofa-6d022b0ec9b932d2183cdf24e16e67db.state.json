@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6d022b0ec9b932d2183cdf24e16e67db",
-  "rev": 50,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 57,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "55c2ef308c9c6dc196540c82",
-    "expires": 1797990692.0635827
+    "token": "bce32cbae365bcc1640f038d",
+    "expires": 1797991424.2379327
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6d022b0ec9b932d2183cdf24e16e67db",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-verify-done"
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review"
   ],
-  "updated": "2026-12-23T00:51:32Z",
+  "updated": "2026-12-23T01:05:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,7 +66,7 @@
         "src/sofa/candidate_checks.py",
         "tests/sofa/test_delivery_accept_replay.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "adversarial-review",
       "released_by": "6d5b7466305f4d19a1dcfa83c4579563",
       "approval_required": true,
       "decision": {
@@ -3004,34 +3004,35 @@
           "criteria": [
             {
               "id": "c1",
-              "verdict": "fail",
-              "evidence": "c1 FAIL: executed record at head 698520e5 exit 1. Grep at head: no artifact names in src/sofa/delivery.py; matches only in src/sofa/candidate_checks.py (lines 188, 220, 278, 286, 304). Cause of nonzero exit: `python -m unittest tests.sofa.test_delivery` raises `ModuleNotFoundError: No module named 'sofa'` because check command omits PYTHONPATH=src. Substance present in diff: candidate_checks adds TestInventory, CheckEvidence, ProofEvidence and inventory_evidence/check_evidence/proof_evidence; delivery.inventory, delivery.prove_guards and Delivery.accept consume them. Guard proof pass: mutation `proof = digest(d)` -> `proof = digest(d) + uuid.uuid4().hex` failed tests.sofa.test_delivery_accept_replay.AcceptReplayDeterminismTests.test_identical_acceptance_replay_is_deterministic_and_keeps_one_record. Runner checks green: lint exit 0, types exit 0, unit-tests 2657/2657 exit 0. Exact change to pass: execute/amend criterion check to `PYTHONPATH=src python -m unittest tests.sofa.test_delivery` (or equivalent import-path setup) so the executed record has exit 0, while keeping src/sofa/delivery.py free of unit-inventory.xml, manifest.json and unit-tests.log."
+              "verdict": "pass",
+              "evidence": "Executed record c1 exit 0: command grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery. Output matches only candidate_checks.py line 188 (unit-inventory.xml), line 220 (manifest.json), line 278 (unit-inventory.xml), line 286 (manifest.json), line 304 (unit-tests.log); delivery.py has zero matches. unittest tests.sofa.test_delivery ran 25 tests OK. Source confirms typed evidence: src/sofa/candidate_checks.py defines TestInventory (.names/.cases), CheckEvidence (.manifest), ProofEvidence (.proven/.counts/.probe_counts/.location), inventory_evidence(report), check_evidence(report), proof_evidence(report); artifact names unit-inventory.xml, manifest.json, unit-tests.log live privately in candidate_checks.py only. src/sofa/delivery.py imports inventory_evidence, check_evidence, proof_evidence and consumes them: inventory(report) returns inventory_evidence(report).names; prove_guards uses proof_evidence(proof).proven/.location; Delivery.accept compares check_evidence(check).manifest == check and builds unit_cases from inventory_evidence(baseline).cases; no ET.parse of unit-inventory.xml or direct artifact path reads remain in delivery.py. Guard mutation proof (head 605939c61bc2c069768a07380bafdf7643500211, path src/sofa/delivery.py): reverting inventory() to ET.parse(Path(report['directory']) / 'unit-inventory.xml') made tests.sofa.test_candidate_evidence_boundary.CandidateEvidenceBoundaryTests.test_typed_evidence_is_parsed_in_candidate_checks_and_consumed_by_delivery fail (proof pass); the guard test asserts the three helpers, dataclass types, parsed inventory/manifest/proof counts, negative probe-count rejection, delivery.inventory delegation through patched inventory_evidence, and absence of the three artifact strings from delivery.py source. Head checks all green: ruff exit 0, mypy exit 0, full unfiltered unittest discover 2658/2658 exit 0 vs baseline 2656/2656 exit 0 (two added test cases, no test removed or weakened), matching commands and no new diagnostics. Integrity: cumulative diff touches no pre-existing test file; tests/sofa/test_delivery.py is unchanged (25 tests OK); the two added test files are new relative to base, and the implement-step edits to tests/sofa/test_delivery_accept_replay.py were declared in scope_expansions as fixture-only fixes (parents=True mkdir, required head-bound verification field, sqlite3.Row factory) with assertions preserved (accepted state, exactly one deliveries row, artifact-name absence once the new contract exists)."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one criterion, one source boundary, one new guard file.",
-            "missing": "Criterion command lacks PYTHONPATH=src, so the bound test cannot import sofa.",
-            "wanted": "Runner or check projection should apply the project's PYTHONPATH=src to criterion commands before execution.",
-            "cost": "Mostly reading the diff, executed record, and guard proof; no shell available.",
-            "friction": "Review-generated check string `python -m unittest tests.sofa.test_delivery` is unrunnable without PYTHONPATH=src, forcing a fail despite green full suite.",
+            "fit": "right-sized: one criterion (c1), four-file diff, all evidence supplied as runner records plus head sources.",
+            "missing": "none: diff, head sources, criterion record, guard proof, checks and baseline were all supplied.",
+            "wanted": "none.",
+            "cost": "effort went to reading the diff and matching delivery.py call sites (inventory, prove_guards, Delivery.accept, protect-tests unit_cases) against candidate_checks.py helpers and the executed grep/unittest output.",
+            "friction": "none.",
             "cheaper": "yes",
-            "notes": "c1 failure is command-environment only (import path), not a code-behavior failure."
+            "notes": "tests/sofa/test_delivery_accept_replay.py carries a conditional `_candidate_checks_has_new_contract()` leg, so it only asserts artifact-name absence once the new contract exists; the boundary test is the actual c1 guard and is mutation-proven."
           },
           "handover": {
-            "done": "Verified sofa-6d022b0ec9b932d2183cdf24e16e67db at head 698520e5e1ec6a0d1240626aa1806e1cc4dd9283. Read implement diff, executed criterion record, guard proof, and runner check results. Integrity: sensors-intact. c1 scored fail.",
-            "remains": "c1 needs an executed record with exit 0. Rerun or amend the criterion check to set PYTHONPATH=src, then store the passing record.",
-            "next": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery` for c1, or amend c1's check to include `PYTHONPATH=src`; keep `src/sofa/delivery.py` free of artifact filenames.",
-            "decided": "c1=fail per executed record exit 1 at head. Rejected pass: pass contradicting executed nonzero exit is refused. Rejected unverifiable: executed record exists and refutes it.",
-            "invariants": "src/sofa/delivery.py must not mention unit-inventory.xml, manifest.json or unit-tests.log; tests/sofa/test_delivery_accept_replay.py is a new protected acceptance test and must stay unedited.",
-            "verified": "Runner executed: lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` 2657/2657 exit 0 (baseline 2656/2656). Guard proof pass for c1 via mutation `proof = digest(d)` -> `proof = digest(d) + uuid.uuid4().hex`.",
-            "assumed": "tests.sofa.test_delivery itself passes when PYTHONPATH=src is set; inferred from the green unfiltered full suite, not separately executed."
+            "done": "Verified task sofa-6d022b0ec9b932d2183cdf24e16e67db at head 605939c61bc2c069768a07380bafdf7643500211: integrity sensors-intact; criterion c1 pass. candidate_checks.py now exposes TestInventory/.names/.cases, CheckEvidence/.manifest, ProofEvidence/.proven/.counts/.probe_counts/.location via inventory_evidence, check_evidence, proof_evidence; delivery.py consumes them in inventory(), prove_guards() and Delivery.accept(), and no longer names unit-inventory.xml, manifest.json or unit-tests.log. Full suite 2658/2658 green (baseline 2656/2656), ruff and mypy exit 0.",
+            "remains": "Downstream delivery stages only (adversarial-review/merge or operator gate). No verification rework remains.",
+            "next": "Let the runner continue the delivery pipeline from verify-done (next step verify-quality/adversarial-review). No implementer action requested.",
+            "decided": "Integrity reported as sensors-intact: the implement diff touches no pre-existing test file; tests/sofa/test_delivery.py is unchanged (25 tests OK); the implement-step edits to the new tests/sofa/test_delivery_accept_replay.py are documented in scope_expansions as fixture-only (parents=True mkdir, added head-bound verification field, sqlite3.Row factory) and preserve assertions (accepted state, one deliveries row, artifact-name absence). Rejected reporting sensors-touched because no existing acceptance test assertion was weakened or deleted.",
+            "invariants": "candidate_checks.py owns the unit-inventory.xml / manifest.json / unit-tests.log layout; delivery.py must never reintroduce those artifact names. Delivery.accept replay contract: identical replay keeps state accepted and exactly one deliveries row. Criterion c1 check command: grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery.",
+            "verified": "Executed criterion record c1 exit 0 (grep matched only candidate_checks.py lines 188/220/278/286/304, none in delivery.py; tests.sofa.test_delivery 25 tests OK). Runner checks at head: ruff exit 0, mypy exit 0, full unfiltered unittest discover 2658/2658 exit 0; baseline 2656/2656 exit 0. Guard mutation proof pass at head 605939c61bc2c069768a07380bafdf7643500211 for tests.sofa.test_candidate_evidence_boundary.CandidateEvidenceBoundaryTests.test_typed_evidence_is_parsed_in_candidate_checks_and_consumed_by_delivery.",
+            "assumed": "That tests/sofa/test_delivery_accept_replay.py was introduced during implementation rather than the protection commit, based on all three scope_expansions recording step=implement; even if protection added it, the declared fixture-only edits preserve every assertion. Runner recomputes integrity from the implement diff and is authoritative."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6d022b0ec9b932d2183cdf24e16e67db",
             "notes": [],
             "checked": 3,
             "skipped": []
-          }
+          },
+          "coverage": "Read: full diff (src/sofa/candidate_checks.py, src/sofa/delivery.py, new tests/sofa/test_candidate_evidence_boundary.py, new tests/sofa/test_delivery_accept_replay.py), supplied head sources, criterion c1 record, guard_proofs, guard declaration, checks and baseline results, criterion_staleness (3 checked, 0 notes). Runner-executed checks at head 605939c61bc2c069768a07380bafdf7643500211: lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` 2658/2658 passed exit 0. Baseline at 3bd877bf3efe145e9454e7e6ce6e08f6078b1f04: same commands, 2656/2656 passed exit 0. Criterion c1 executed record exit 0. Guard mutation proof pass. Not reached: no shell in this step, so no independent rerun; no other criteria were supplied; scope verdict is left to review."
         },
         "acknowledgement": {
           "noop": [
@@ -3087,6 +3088,167 @@
               "reason": ""
             }
           }
+        },
+        "prediction": {
+          "probability": 0.85,
+          "checklist": {
+            "review-behavior": "OK. src/sofa/delivery.py inventory() uses candidate_checks.inventory_evidence(report).names. Delivery.accept uses inventory_evidence(...).cases and check_evidence(check).manifest. prove_guards() uses proof_evidence(proof).proven and .location. candidate_checks.py owns TestInventory, CheckEvidence, ProofEvidence and all artifact names. Expected boundary is implemented.",
+            "review-test-evidence": "OK with caveat. tests/sofa/test_candidate_evidence_boundary.py checks typed helpers, inventory delegation, and absence of unit-inventory.xml/manifest.json/unit-tests.log in delivery.py. tests/sofa/test_delivery_accept_replay.py replays Delivery.accept twice and checks state='accepted' and one row. Criterion command runs tests.sofa.test_delivery only; full discovery must run new modules. Replay source assertion is conditional on _candidate_checks_has_new_contract(), but direct helper tests cover the contract. Not executed here.",
+            "review-readability": "OK. Dataclass/helper names (TestInventory, CheckEvidence, ProofEvidence, inventory_evidence, check_evidence, proof_evidence) state the boundary. delivery.py drops the ET import and imports explicit helpers. Minor looseness: TestInventory.cases is tuple[tuple[object, str], ...] and CheckEvidence is a one-field wrapper.",
+            "review-error-handling": "Minor concern. In Delivery.accept, stored = check_evidence(check) now runs before checks_pass(...) and inventory validation. Missing or corrupt manifest.json can raise raw FileNotFoundError/JSONDecodeError instead of the need(..., 'missing or stale runner check evidence') refusal that short-circuiting previously allowed when checks_pass was false. proof_evidence handles missing guard_probe and None exits safely."
+          },
+          "retrospective": {
+            "fit": "Right-sized: one cross-module boundary refactor plus two focused test modules.",
+            "missing": "Executable shell/test environment for the listed grep and unittest commands.",
+            "wanted": "Runner-executed output for the criterion grep, tests.sofa.test_delivery, and full discovery of the new test modules.",
+            "cost": "Static reading of the diff, test fixtures, and delivery/candidate_checks call sites.",
+            "friction": "JSON-only output and no tool execution forced static behavior inference.",
+            "cheaper": "unsure",
+            "notes": "No tests were run; findings are static."
+          },
+          "handover": {
+            "done": "Reviewed src/sofa/candidate_checks.py, src/sofa/delivery.py, tests/sofa/test_candidate_evidence_boundary.py, and tests/sofa/test_delivery_accept_replay.py against the artifact-layout-coupling requirement.",
+            "remains": "Run the criterion grep and unittest commands, including discovery of the two new test modules, before relying on the probability.",
+            "next": "Execute `grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py` and `PYTHONPATH=src python -m unittest tests.sofa.test_delivery tests.sofa.test_candidate_evidence_boundary tests.sofa.test_delivery_accept_replay`.",
+            "decided": "Treated the typed evidence helpers as the intended boundary. Rejected flagging the delivery.py source-string assertions as over-specified because they directly enforce the stated artifact-layout privacy requirement.",
+            "invariants": "delivery.py must not contain artifact filenames unit-inventory.xml, manifest.json, or unit-tests.log. Artifact parsing stays in candidate_checks.py. Repeated identical acceptance must keep one delivery row.",
+            "verified": "Static inspection only: delivery.py imports inventory_evidence, check_evidence, proof_evidence; ET import is removed; new tests cover helper outputs, source privacy, and replay row count.",
+            "assumed": "Full unittest discovery runs the two new tests/sofa/test_*.py modules. candidate_checks.py already imports json. Existing delivery tests do not rely on short-circuit behavior for missing manifests."
+          }
+        },
+        "review": {
+          "base": "3bd877bf3efe145e9454e7e6ce6e08f6078b1f04",
+          "head": "605939c61bc2c069768a07380bafdf7643500211",
+          "stat": "src/sofa/candidate_checks.py                   |  60 +++++++++\n src/sofa/delivery.py                           |  23 ++--\n tests/sofa/test_candidate_evidence_boundary.py |  74 +++++++++++\n tests/sofa/test_delivery_accept_replay.py      | 175 +++++++++++++++++++++++++\n 4 files changed, 318 insertions(+), 14 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2658,
+                  "passed": 2658
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Executed record c1 exit 0: command grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery. Output matches only candidate_checks.py line 188 (unit-inventory.xml), line 220 (manifest.json), line 278 (unit-inventory.xml), line 286 (manifest.json), line 304 (unit-tests.log); delivery.py has zero matches. unittest tests.sofa.test_delivery ran 25 tests OK. Source confirms typed evidence: src/sofa/candidate_checks.py defines TestInventory (.names/.cases), CheckEvidence (.manifest), ProofEvidence (.proven/.counts/.probe_counts/.location), inventory_evidence(report), check_evidence(report), proof_evidence(report); artifact names unit-inventory.xml, manifest.json, unit-tests.log live privately in candidate_checks.py only. src/sofa/delivery.py imports inventory_evidence, check_evidence, proof_evidence and consumes them: inventory(report) returns inventory_evidence(report).names; prove_guards uses proof_evidence(proof).proven/.location; Delivery.accept compares check_evidence(check).manifest == check and builds unit_cases from inventory_evidence(baseline).cases; no ET.parse of unit-inventory.xml or direct artifact path reads remain in delivery.py. Guard mutation proof (head 605939c61bc2c069768a07380bafdf7643500211, path src/sofa/delivery.py): reverting inventory() to ET.parse(Path(report['directory']) / 'unit-inventory.xml') made tests.sofa.test_candidate_evidence_boundary.CandidateEvidenceBoundaryTests.test_typed_evidence_is_parsed_in_candidate_checks_and_consumed_by_delivery fail (proof pass); the guard test asserts the three helpers, dataclass types, parsed inventory/manifest/proof counts, negative probe-count rejection, delivery.inventory delegation through patched inventory_evidence, and absence of the three artifact strings from delivery.py source. Head checks all green: ruff exit 0, mypy exit 0, full unfiltered unittest discover 2658/2658 exit 0 vs baseline 2656/2656 exit 0 (two added test cases, no test removed or weakened), matching commands and no new diagnostics. Integrity: cumulative diff touches no pre-existing test file; tests/sofa/test_delivery.py is unchanged (25 tests OK); the two added test files are new relative to base, and the implement-step edits to tests/sofa/test_delivery_accept_replay.py were declared in scope_expansions as fixture-only fixes (parents=True mkdir, required head-bound verification field, sqlite3.Row factory) with assertions preserved (accepted state, exactly one deliveries row, artifact-name absence once the new contract exists)."
+              }
+            ],
+            "retrospective": {
+              "fit": "right-sized: one criterion (c1), four-file diff, all evidence supplied as runner records plus head sources.",
+              "missing": "none: diff, head sources, criterion record, guard proof, checks and baseline were all supplied.",
+              "wanted": "none.",
+              "cost": "effort went to reading the diff and matching delivery.py call sites (inventory, prove_guards, Delivery.accept, protect-tests unit_cases) against candidate_checks.py helpers and the executed grep/unittest output.",
+              "friction": "none.",
+              "cheaper": "yes",
+              "notes": "tests/sofa/test_delivery_accept_replay.py carries a conditional `_candidate_checks_has_new_contract()` leg, so it only asserts artifact-name absence once the new contract exists; the boundary test is the actual c1 guard and is mutation-proven."
+            },
+            "handover": {
+              "done": "Verified task sofa-6d022b0ec9b932d2183cdf24e16e67db at head 605939c61bc2c069768a07380bafdf7643500211: integrity sensors-intact; criterion c1 pass. candidate_checks.py now exposes TestInventory/.names/.cases, CheckEvidence/.manifest, ProofEvidence/.proven/.counts/.probe_counts/.location via inventory_evidence, check_evidence, proof_evidence; delivery.py consumes them in inventory(), prove_guards() and Delivery.accept(), and no longer names unit-inventory.xml, manifest.json or unit-tests.log. Full suite 2658/2658 green (baseline 2656/2656), ruff and mypy exit 0.",
+              "remains": "Downstream delivery stages only (adversarial-review/merge or operator gate). No verification rework remains.",
+              "next": "Let the runner continue the delivery pipeline from verify-done (next step verify-quality/adversarial-review). No implementer action requested.",
+              "decided": "Integrity reported as sensors-intact: the implement diff touches no pre-existing test file; tests/sofa/test_delivery.py is unchanged (25 tests OK); the implement-step edits to the new tests/sofa/test_delivery_accept_replay.py are documented in scope_expansions as fixture-only (parents=True mkdir, added head-bound verification field, sqlite3.Row factory) and preserve assertions (accepted state, one deliveries row, artifact-name absence). Rejected reporting sensors-touched because no existing acceptance test assertion was weakened or deleted.",
+              "invariants": "candidate_checks.py owns the unit-inventory.xml / manifest.json / unit-tests.log layout; delivery.py must never reintroduce those artifact names. Delivery.accept replay contract: identical replay keeps state accepted and exactly one deliveries row. Criterion c1 check command: grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery.",
+              "verified": "Executed criterion record c1 exit 0 (grep matched only candidate_checks.py lines 188/220/278/286/304, none in delivery.py; tests.sofa.test_delivery 25 tests OK). Runner checks at head: ruff exit 0, mypy exit 0, full unfiltered unittest discover 2658/2658 exit 0; baseline 2656/2656 exit 0. Guard mutation proof pass at head 605939c61bc2c069768a07380bafdf7643500211 for tests.sofa.test_candidate_evidence_boundary.CandidateEvidenceBoundaryTests.test_typed_evidence_is_parsed_in_candidate_checks_and_consumed_by_delivery.",
+              "assumed": "That tests/sofa/test_delivery_accept_replay.py was introduced during implementation rather than the protection commit, based on all three scope_expansions recording step=implement; even if protection added it, the declared fixture-only edits preserve every assertion. Runner recomputes integrity from the implement diff and is authoritative."
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6d022b0ec9b932d2183cdf24e16e67db",
+              "notes": [],
+              "checked": 3,
+              "skipped": []
+            },
+            "coverage": "Read: full diff (src/sofa/candidate_checks.py, src/sofa/delivery.py, new tests/sofa/test_candidate_evidence_boundary.py, new tests/sofa/test_delivery_accept_replay.py), supplied head sources, criterion c1 record, guard_proofs, guard declaration, checks and baseline results, criterion_staleness (3 checked, 0 notes). Runner-executed checks at head 605939c61bc2c069768a07380bafdf7643500211: lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` 2658/2658 passed exit 0. Baseline at 3bd877bf3efe145e9454e7e6ce6e08f6078b1f04: same commands, 2656/2656 passed exit 0. Criterion c1 executed record exit 0. Guard mutation proof pass. Not reached: no shell in this step, so no independent rerun; no other criteria were supplied; scope verdict is left to review."
+          },
+          "prediction": {
+            "probability": 0.85,
+            "checklist": {
+              "review-behavior": "OK. src/sofa/delivery.py inventory() uses candidate_checks.inventory_evidence(report).names. Delivery.accept uses inventory_evidence(...).cases and check_evidence(check).manifest. prove_guards() uses proof_evidence(proof).proven and .location. candidate_checks.py owns TestInventory, CheckEvidence, ProofEvidence and all artifact names. Expected boundary is implemented.",
+              "review-test-evidence": "OK with caveat. tests/sofa/test_candidate_evidence_boundary.py checks typed helpers, inventory delegation, and absence of unit-inventory.xml/manifest.json/unit-tests.log in delivery.py. tests/sofa/test_delivery_accept_replay.py replays Delivery.accept twice and checks state='accepted' and one row. Criterion command runs tests.sofa.test_delivery only; full discovery must run new modules. Replay source assertion is conditional on _candidate_checks_has_new_contract(), but direct helper tests cover the contract. Not executed here.",
+              "review-readability": "OK. Dataclass/helper names (TestInventory, CheckEvidence, ProofEvidence, inventory_evidence, check_evidence, proof_evidence) state the boundary. delivery.py drops the ET import and imports explicit helpers. Minor looseness: TestInventory.cases is tuple[tuple[object, str], ...] and CheckEvidence is a one-field wrapper.",
+              "review-error-handling": "Minor concern. In Delivery.accept, stored = check_evidence(check) now runs before checks_pass(...) and inventory validation. Missing or corrupt manifest.json can raise raw FileNotFoundError/JSONDecodeError instead of the need(..., 'missing or stale runner check evidence') refusal that short-circuiting previously allowed when checks_pass was false. proof_evidence handles missing guard_probe and None exits safely."
+            },
+            "retrospective": {
+              "fit": "Right-sized: one cross-module boundary refactor plus two focused test modules.",
+              "missing": "Executable shell/test environment for the listed grep and unittest commands.",
+              "wanted": "Runner-executed output for the criterion grep, tests.sofa.test_delivery, and full discovery of the new test modules.",
+              "cost": "Static reading of the diff, test fixtures, and delivery/candidate_checks call sites.",
+              "friction": "JSON-only output and no tool execution forced static behavior inference.",
+              "cheaper": "unsure",
+              "notes": "No tests were run; findings are static."
+            },
+            "handover": {
+              "done": "Reviewed src/sofa/candidate_checks.py, src/sofa/delivery.py, tests/sofa/test_candidate_evidence_boundary.py, and tests/sofa/test_delivery_accept_replay.py against the artifact-layout-coupling requirement.",
+              "remains": "Run the criterion grep and unittest commands, including discovery of the two new test modules, before relying on the probability.",
+              "next": "Execute `grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py` and `PYTHONPATH=src python -m unittest tests.sofa.test_delivery tests.sofa.test_candidate_evidence_boundary tests.sofa.test_delivery_accept_replay`.",
+              "decided": "Treated the typed evidence helpers as the intended boundary. Rejected flagging the delivery.py source-string assertions as over-specified because they directly enforce the stated artifact-layout privacy requirement.",
+              "invariants": "delivery.py must not contain artifact filenames unit-inventory.xml, manifest.json, or unit-tests.log. Artifact parsing stays in candidate_checks.py. Repeated identical acceptance must keep one delivery row.",
+              "verified": "Static inspection only: delivery.py imports inventory_evidence, check_evidence, proof_evidence; ET import is removed; new tests cover helper outputs, source privacy, and replay row count.",
+              "assumed": "Full unittest discovery runs the two new tests/sofa/test_*.py modules. candidate_checks.py already imports json. Existing delivery tests do not rely on short-circuit behavior for missing manifests."
+            }
+          },
+          "criteria": [
+            {
+              "id": "c1",
+              "kind": "executable",
+              "artifact": "grep",
+              "check": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery",
+              "expected": "candidate_checks returns structured evidence (parsed inventory, manifest, proof counts) that delivery consumes, with the artifact layout private to candidate_checks. (observed: Delivery knows another component's file names and directory layout; there is no typed evidence object or declared boundary.)"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-6d022b0ec9b932d2183cdf24e16e67db",
+          "head": "605939c61bc2c069768a07380bafdf7643500211",
+          "base": "3bd877bf3efe145e9454e7e6ce6e08f6078b1f04",
+          "opened": true,
+          "number": 450,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/450"
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-component-design",
+            "review-error-handling"
+          ],
+          "reviewers": 2,
+          "rationale": "Classified change_risk high retained. Actual risk matches high, not extreme.\n- No new dependency direction: delivery.py already imported candidate_checks (from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace). Change adds imports from same module only.\n- No public or wire contract change: Delivery.accept, delivery.inventory, delivery.prove_guards signatures and return shapes unchanged; inventory still returns set of test names.\n- No persistent format change: helpers only read existing unit-inventory.xml, manifest.json; deliveries.evidence still derived from task metadata. Operator answer: no live deliveries rows exist.\n- Rollback: git revert; no migration; readily reversible, not one-way.\n- Why not lower: new module-level interface in candidate_checks (TestInventory, CheckEvidence, ProofEvidence, inventory_evidence, check_evidence, proof_evidence); 2 production modules plus 2 new test files; stored evidence digest/replay sensitivity; pre-existing boundary coverage thin.\n- Why not extreme: same package and process; no new component dependency; no layer or wire protocol change; no on-disk b-tree format change; recovery path acceptable per operator answer.\n- Perspective selection: review-behavior and review-test-evidence mandatory. review-component-design because task is interface extraction and ownership move. review-error-handling because proof_evidence changes KeyError path to proven=False and moves parse error sources. Excluded review-readability, review-architecture, review-state-resources, review-data-durability: small typed API, no layering change, no state or disk format change.\n- reviewers 2 covers 4 perspectives under high cap 3: one behavior plus test-evidence, one component-design plus error-handling.",
+          "evidence": "Inspected revision-bound diff (base 3bd877bf3efe145e9454e7e6ce6e08f6078b1f04, head 605939c61bc2c069768a07380bafdf7643500211), assessment, criterion c1, task metadata, operator answer, risk and severity vocabulary.\n- src/sofa/candidate_checks.py: added frozen dataclasses TestInventory, CheckEvidence, ProofEvidence; added inventory_evidence(), check_evidence(), proof_evidence(); artifact strings 'unit-inventory.xml', 'manifest.json', 'unit-tests.log' now live only here.\n- src/sofa/delivery.py: inventory() now 'return inventory_evidence(report).names'; prove_guards() now 'evidence = proof_evidence(proof)' and 'need(evidence.proven, \"mutation did not demonstrate a failing guard: \" + evidence.location)'; Delivery.accept now 'stored = check_evidence(check)' plus 'stored.manifest == check'; protect-tests now 'inventory_evidence(baseline).cases'.\n- src/sofa/delivery.py import context shows existing dependency: 'from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace'.\n- tests/sofa/test_candidate_evidence_boundary.py (new): asserts typed helpers, mock-patches delivery_module.inventory_evidence, asserts no artifact names in delivery.py source.\n- tests/sofa/test_delivery_accept_replay.py (new): in-memory sqlite ledger, calls instance.accept(task, tree) twice, asserts state 'accepted' and COUNT(*)=1.\n- Diff touches 4 files; declared touchpoints list 3 (test_candidate_evidence_boundary.py also added).\n- No command tool in this environment; no tests executed. Assessment also records 'none executed (no test run in this step)'.",
+          "head": "605939c61bc2c069768a07380bafdf7643500211"
         }
       }
     }

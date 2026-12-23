@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-87333d036ad8d9f3659016573f4d7803",
-  "rev": 22,
-  "status": "open",
-  "assignee": null,
+  "rev": 27,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "720447d320a2bfbe7a80166f",
-    "expires": 1797990517.2553656
+    "token": "de4798415d8d5b212f75f2c8",
+    "expires": 1797991581.0799215
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-87333d036ad8d9f3659016573f4d7803",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T00:51:18Z",
+  "updated": "2026-12-23T01:06:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,16 +61,17 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/delivery.py"
+        "src/sofa/delivery.py",
+        "tests/sofa/test_delivery_state_accessor_contract.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "check-build",
       "released_by": "96352526dad34e51bfbfba9320c377bb",
       "approval_required": false,
       "impl": {
         "base": "940b93eb29517f2d38ff005cef111939d37e2202",
         "branch": "sofa/task-sofa-87333d036ad8d9f3659016573f4d7803",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-87333d036ad8d9f3659016573f4d7803",
-        "head": "6f67df84eeef93d5008ee727d37ad5fadd8958e7",
+        "head": "5dd77eebe15f9b6c53ed7ec57e8f5e36c128f712",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -2908,8 +2909,8 @@
             "evidence": "tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract.test_delivery_accessor_reads_the_step_table_without_literal_step_names picks a step dynamically from sofa.delivery.DELIVERY_STEPS, calls Delivery.current_step(iid) and Delivery.delivery_state(iid) through a fake store, and asserts the returned DeliveryState fields (step, next_step == DELIVERY_STEPS[step].successor, round, base, head, open_findings, filtered evidence) while naming no literal step string and taking no ['delivery'] subscript. With src/sofa/delivery.py reverted to base, DELIVERY_STEPS/DeliveryState/current_step/delivery_state are absent and the case fails; at head it passes."
           }
         ],
-        "implement_head": "49a700f690aa8f1ab4e95ba50ebb25db2be93543",
-        "corrections": 1,
+        "implement_head": "5dd77eebe15f9b6c53ed7ec57e8f5e36c128f712",
+        "corrections": 2,
         "criterion_records": {
           "head": "6f67df84eeef93d5008ee727d37ad5fadd8958e7",
           "records": {
@@ -2965,7 +2966,51 @@
               "detail": "the guard case failed with the implementation reverted to 940b93eb2951"
             }
           ]
-        }
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "fail",
+              "evidence": "Accessor half passes: tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract.test_delivery_accessor_reads_the_step_table_without_literal_step_names drives via worker.current_step(iid)/worker.delivery_state(iid), picks step dynamically from sofa.delivery.DELIVERY_STEPS, uses no literal step string and no ['delivery'] subscript; full suite 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' exit 0, 2661/2661; differential guard proof for that case fails at base 940b93eb2951 and passes at head 6f67df84eeef. Missing: criterion's mutation test that renames a step in the table and reruns the consumer test \u2014 no test renames a DELIVERY_STEPS key; tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract.test_advance_and_freeze_read_the_step_table_instead_of_literal_names only AST-inspects _advance and freeze_delivery. Runner record for c1 is status not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it'. Exact change to make it pass: add a unit test that renames a DELIVERY_STEPS key (for example patch sofa.delivery.DELIVERY_STEPS so 'related-tasks' becomes 'renamed-related-tasks'), then calls the accessor-only consumer path (worker.current_step(iid) / worker.delivery_state(iid)) for the renamed step and asserts step/next_step from the renamed table with no literal step string; register that test as c1's guard."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized step; one criterion, one source file plus two new test files; all evidence was in inputs.",
+            "missing": "No shell; c1's check is prose, so the runner left it not-run and the only executed proof is the differential guard at tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract.test_delivery_accessor_reads_the_step_table_without_literal_step_names.",
+            "wanted": "A runner-executed rename mutation proof for DELIVERY_STEPS, so the consumer test's rename resilience is measured instead of only statically inspected.",
+            "cost": "Reading src/sofa/delivery.py diff, tests/sofa/test_delivery_state_accessor_contract.py and tests/sofa/test_delivery_state_accessor_guards.py, then separating executed evidence from prose in c1.",
+            "friction": "c1 mixes a prose check with a prose mutation-test demand; runner cannot execute it, so verdict had to be decided from guard proof plus absence of the rename test.",
+            "cheaper": "unsure",
+            "notes": "Integrity intact: only src/sofa/delivery.py changed and two new test files added; existing tests untouched; suite grew 2656 to 2661."
+          },
+          "handover": {
+            "done": "Verified task sofa-87333d036ad8d9f3659016573f4d7803 at head 6f67df84eeef: integrity sensors-intact; c1 judged fail because the step-rename mutation test is absent while the accessor-only consumer test passes with a valid differential guard proof.",
+            "remains": "Add the missing step-rename mutation test demanded by criterion c1, then re-run verification.",
+            "next": "Add a test in tests/sofa/test_delivery_state_accessor_contract.py that patches sofa.delivery.DELIVERY_STEPS to rename one step key, drives Delivery.current_step(iid)/Delivery.delivery_state(iid) through the renamed step with no literal step string and no ['delivery'] subscript, and asserts the returned step/next_step match the renamed table; keep it green under the full suite command 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py'.",
+            "decided": "Reported fail rather than unverifiable for c1: the missing evidence (a step-rename mutation test) is producible by the implementer, and the runner record is not-run (not an executed nonzero), so no hard failure and no park-for-person is warranted.",
+            "invariants": "Protected existing tests untouched; new tests only under tests/sofa/; DELIVERY_STEPS remains the single vocabulary read by DELIVERY_CONTRACTS, freeze_delivery and Delivery._advance; no literal step names in freeze_delivery or _advance successors.",
+            "verified": "Read full diff of src/sofa/delivery.py and both new test files; checked runner check results: lint exit 0, mypy exit 0, unit-tests exit 0 with 2661/2661; baseline unit-tests 2656/2656; guard proof method differential, proof pass for tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_delivery_accessor_reads_the_step_table_without_literal_step_names.",
+            "assumed": "That a step rename in DELIVERY_STEPS keeps the existing consumer test green for any successor-bearing step, since the test selects the step dynamically from the table."
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-87333d036ad8d9f3659016573f4d7803",
+            "notes": [],
+            "checked": 1,
+            "skipped": []
+          }
+        },
+        "last_correction": "verify-done failed: c1 fail: Accessor half passes: tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract.test_delivery_accessor_reads_the_step_table_without_literal_step_names drives via worker.current_step(iid)/worker.delivery_state(iid), picks step dynamically from sofa.delivery.DELIVERY_STEPS, uses no literal step string and no ['delivery'] subscript; full suite 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' exit 0, 2661/2661; differential guard proof for that case fa",
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_delivery_state_accessor_contract.py",
+            "reason": "Add c1 step-rename mutation test to the test file this task added; existing protected tests untouched, assertions only added.",
+            "step": "implement",
+            "head": "6f67df84eeef93d5008ee727d37ad5fadd8958e7",
+            "at": "2026-12-23T01:03:58Z"
+          }
+        ]
       }
     }
   },
