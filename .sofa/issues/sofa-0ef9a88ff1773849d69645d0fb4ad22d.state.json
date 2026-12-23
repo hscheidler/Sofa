@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-0ef9a88ff1773849d69645d0fb4ad22d",
-  "rev": 21,
+  "rev": 25,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6cfe3d2c4d9dd72e9e825a34",
-    "expires": 1797996199.3625016
+    "token": "70058052150fa27592fe2b44",
+    "expires": 1797996556.8658864
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-0ef9a88ff1773849d69645d0fb4ad22d",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T02:23:19Z",
+  "updated": "2026-12-23T02:29:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,7 +64,7 @@
       "touchpoints": [
         "tests/sofa/test_delivery_accept_receipts.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "0eb00a1756334827afe2440a1cdaf1d5",
       "approval_required": false,
       "impl": {
@@ -2915,7 +2915,12 @@
             "path": "tests/sofa/test_delivery_accept_receipts.py",
             "case": "tests.sofa.test_delivery_accept_receipts.ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused",
             "wrong_change": "Delivery.accept accepts a candidate whose stored verify-done run output differs from the reply instead of refusing the mismatched receipt.",
-            "evidence": "Head case drives real Delivery.accept through accept_log(receipt_output=other): reply has c8 pass, stored run output has c8 fail, and the test requires an exception. Head baseline is green: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' passed 2666/2666. Other behavior cases pin stale verification head refusal, preserved refusal message, and acceptance of a genuinely bound receipt."
+            "evidence": "The case drives the real Delivery.accept through accept_log(receipt_output=other): the reply marks c8 pass, the stored verify-done run output marks c8 fail, and the case requires an exception. The supplied baseline is green: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' passed 2666/2666. The exact mutation breaks the receipt equality loop so the mismatched stored output is accepted and the guard fails.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "json.loads(r[\"output\"]).items()",
+              "new": "[]"
+            }
           }
         ],
         "scope_expansions": [
@@ -2960,7 +2965,7 @@
             {
               "id": "c1",
               "path": "tests/sofa/test_delivery_accept_receipts.py",
-              "excerpt": "    def test_candidate_need_binds_the_stored_verification_to_this_head(self):\n        with self.assertRaises(Exception):\n            accept_log(verification_head=\"c\" * 40)"
+              "excerpt": "class CandidateNeedBinding(unittest.TestCase):\n    \"\"\"c8 must hold: missing or stale evidence is still refused by the existing need.\"\"\"\n\n    def test_candidate_need_binds_the_stored_verification_to_this_head(self):\n        with self.assertRaises(Exception):\n            accept_log(verification_head=\"c\" * 40)\n\n    def test_candidate_need_keeps_the_existing_refusal_message(self):\n        with self.assertRaises(Exception) as caught:\n            accept_log(exit_code=2)\n        self.assertIn(\"missing independent verification, protected sensor or LGTM on this candidate\",\n                      str(caught.exception),\n                      \"missing or stale evidence must still be refused by the existing need message\")\n\n\nclass ReceiptEqualityWidth(unittest.TestCase):\n    \"\"\"The unbound-verification-receipt equality stays model-field-only.\"\"\"\n\n    def test_bound_receipt_with_stored_head_and_run_fields_is_accepted(self):\n        log = accept_log()\n        self.assertTrue(any(\"'accepted'\" in sql for sql in log),\n                        \"a genuinely bound receipt whose stored verification carries head and run \"\n                        \"beside the reply model fields must still be accepted; widening the equality \"\n                        \"to stored state would refuse it\")\n\n    def test_receipt_output_differing_from_the_reply_is_refused(self):\n        other = {\"integrity\": \"sensors-intact\",\n                 \"criteria\": [dict(id=\"c8\", verdict=\"fail\", evidence=\"stored run disagreed\")]}\n        with self.assertRaises(Exception):\n            accept_log(receipt_output=other)"
             }
           ]
         },
@@ -2968,10 +2973,9 @@
           {
             "id": "c1",
             "path": "tests/sofa/test_delivery_accept_receipts.py",
-            "excerpt": "    def test_candidate_need_binds_the_stored_verification_to_this_head(self):\n        with self.assertRaises(Exception):\n            accept_log(verification_head=\"c\" * 40)"
+            "excerpt": "class CandidateNeedBinding(unittest.TestCase):\n    \"\"\"c8 must hold: missing or stale evidence is still refused by the existing need.\"\"\"\n\n    def test_candidate_need_binds_the_stored_verification_to_this_head(self):\n        with self.assertRaises(Exception):\n            accept_log(verification_head=\"c\" * 40)\n\n    def test_candidate_need_keeps_the_existing_refusal_message(self):\n        with self.assertRaises(Exception) as caught:\n            accept_log(exit_code=2)\n        self.assertIn(\"missing independent verification, protected sensor or LGTM on this candidate\",\n                      str(caught.exception),\n                      \"missing or stale evidence must still be refused by the existing need message\")\n\n\nclass ReceiptEqualityWidth(unittest.TestCase):\n    \"\"\"The unbound-verification-receipt equality stays model-field-only.\"\"\"\n\n    def test_bound_receipt_with_stored_head_and_run_fields_is_accepted(self):\n        log = accept_log()\n        self.assertTrue(any(\"'accepted'\" in sql for sql in log),\n                        \"a genuinely bound receipt whose stored verification carries head and run \"\n                        \"beside the reply model fields must still be accepted; widening the equality \"\n                        \"to stored state would refuse it\")\n\n    def test_receipt_output_differing_from_the_reply_is_refused(self):\n        other = {\"integrity\": \"sensors-intact\",\n                 \"criteria\": [dict(id=\"c8\", verdict=\"fail\", evidence=\"stored run disagreed\")]}\n        with self.assertRaises(Exception):\n            accept_log(receipt_output=other)"
           }
-        ],
-        "last_correction": "guard proof failed: c1 (tests.sofa.test_delivery_accept_receipts.ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+        ]
       }
     }
   },

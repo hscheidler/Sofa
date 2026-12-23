@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-423f52aa3be1721cca75c915c5065c80",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-423f52aa3be1721cca75c915c5065c80",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-23T02:26:13Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "cab2d9cb71b44bc596b66c76c30c0d94",
+      "parent": "sofa-rfxyvlcsb6upreha",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Work class refactoring; task requires assessment.impact indirect. Source read at /source revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Confirmed by direct Python calls: src/sofa/implement.py:apply_edits enforces SECRET at line 204 ('need(not SECRET.search(new), \"possible secret in model edit: \" + path)') and safe_path at path checks; src/sofa/implement.py:_validate_edit_preimages (def at line 931) has no SECRET check and no safe_path call and returned None for secret, traversal and .git-path edits. SECRET regex is defined once in src/sofa/implement.py at line 135 ('-----BEGIN [A-Z ]*PRIVATE KEY-----|\\\\b(?:sk-or-v1-|gh[pousr]_)[A-Za-z0-9]{16,}'). src/sofa/delivery.py:commit_edits (line 263) has its own secret regex and checked_path (line 171), a third independent variant. Checked_path is stricter: earlier source check showed it refuses .github and .sofa and build paths, so proposed unification must preserve scope intent rather than blindly replace. Actual current write paths use apply_edits or commit_edits, both of which scan secrets; _validate_edit_preimages is a pre-session preimage check called from validate_model_output and does not itself commit. Therefore no credential write through an existing caller was reproduced, but any future caller routing through the duplicate validator bypasses secret and path admission. Severity minor selected under indirect_criteria 'recurring extra work confined to one component with a known workaround': confined to delivery/implement validation; no repeated production defects were evidenced. Rejected major ('repeated defects or blocked changes traced to the same multi-caller component') because no repeated defect or blocked change was demonstrated; rejected critical because no existing write path was shown to bypass the secret gate and no data corruption was evidenced. Priority normal matches the refactoring default and priority criteria 'documented benefit to a supported workflow'; rejected high because no primary workflow is currently broken or blocked, rejected low because the duplication spans several writers and is more than an optional local cleanup. Cost band l selected because multiple components (src/sofa/implement.py, src/sofa/delivery.py, src/sofa/promote.py conflict resolution) and likely test extension/rewrite are involved; rejected m because cross-component consumers and tests exceed 'one component, tests extended not rewritten'. Change risk high because several components are touched, existing tests around the secret refusal across all entry points are thin, and behavior preservation needs coordinated verification; rejected medium because coverage around the changed behavior is thin. Reversibility readily-reversible: source-only refactor, no data migration or persistent format; git revert of the change restores prior state. performance_only false; scope_changes_cost false. Measurement null: direct checks are behavioral, not a runner performance observation.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": ": null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "No operator-owned intent needed; assessed from repository evidence.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the source commit touching src/sofa/implement.py, src/sofa/delivery.py and src/sofa/promote.py. No persistent data, migration or external consumer contract changes. Recovery evidence: git revert plus re-running existing unit tests. Residual effects: none from the refactor itself; any pre-existing committed secret material is unchanged.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect development value confirmed across six factors. Duplicate edit contract: src/sofa/implement.py:apply_edits and src/sofa/implement.py:_validate_edit_preimages both implement create-on-empty-old, overwrite refusal, occurrence counting and single replacement. direct check: apply_edits raised Refused('possible secret in model edit: ...') for both a gh[pousr]_ token and a PRIVATE KEY blob and raised Refused('unsafe edit path: ...') for traversal and .git paths, while _validate_edit_preimages returned None (accepted) for the same secret, traversal and .git cases. local reasoning: future reader must learn two edit-admission implementations plus three path predicates; high value. later work cheaper: one gate removes divergent refusals and duplicate hardening sites in src/sofa/implement.py and src/sofa/delivery.py; high value. development carried: multi-caller delivery component with writers in src/sofa/implement.py (self.write/apply_edits), src/sofa/delivery.py (commit_edits), and src/sofa/promote.py (apply_resolution); medium-high value. confusion cost: high because _validate_edit_preimages looks canonical but lacks SECRET and safe_path checks. spread: medium-high because preimage logic and path predicates are copied. fix risk: medium because existing secret-refusal test coverage is thin: grep found no SECRET or possible-secret assertions in tests/sofa (only secrets.token_hex fixtures and test_apply_edits_rejects_ambiguous_overwrite_and_secret in tests/sofa/test_implement.py). Evidence-strength confirmed-by-check for the behavioral asymmetry; no end-to-end test suite was run."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "A parameterised test that drives a `gh[pousr]_[A-Za-z0-9]{16,}` blob and a '-----BEGIN ... PRIVATE KEY-----' blob through each edit entry point and asserts Refused, plus equivalent cases for '../x' and '.git/config' (python -m unittest tests.sofa.test_delivery -v and the implement edit tests).",
+          "expected": "One edit primitive that validates preimages, refuses unsafe paths and refuses secret material, used by every writer (implement edits, guard mutations, conflict resolution, delivery.commit_edits), so no path into the repository can skip the gate. (observed: A single edit contract has two implementations with different refusals; the credential scan is attached to one of them, so secret material can reach the repository through the other, and path-safety fixes must be applied to four separate predicates.)",
+          "artifact": "A"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-rfxyvlcsb6upreha",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/implement.py"
+      ],
+      "next_step": "human-gate",
+      "released_by": "cab2d9cb71b44bc596b66c76c30c0d94",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-dygywbi7ucq3u67k",
+        "run": "cab2d9cb71b44bc596b66c76c30c0d94",
+        "owner": "vscode",
+        "question": "Approve high risk for Two edit-application paths share the preimage contract, but only one refuses secrets? Rollback: Revert the source commit touching src/sofa/implement.py, src/sofa/delivery.py and src/sofa/promote.py. No persistent data, migration or external consumer contract changes. Recovery evidence: git revert plus re-running existing unit tests. Residual effects: none from the refactor itself; any pre-existing committed secret material is unchanged.",
+        "deadline": "2026-12-30T02:26:13+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "A parameterised test that drives a `gh[pousr]_[A-Za-z0-9]{16,}` blob and a '-----BEGIN ... PRIVATE KEY-----' blob through each edit entry point and asserts Refused, plus equivalent cases for '../x' and '.git/config' (python -m unittest tests.sofa.test_delivery -v and the implement edit tests). -> One edit primitive that validates preimages, refuses unsafe paths and refuses secret material, used by every writer (implement edits, guard mutations, conflict resolution, delivery.commit_edits), so no path into the repository can skip the gate. (observed: A single edit contract has two implementations with different refusals; the credential scan is attached to one of them, so secret material can reach the repository through the other, and path-safety fixes must be applied to four separate predicates.)",
+  "master_sha256": "957f2eca1e0f5aca8067c08c7f9b9dd1218c81a5fd8450efccc386f452702419"
+}

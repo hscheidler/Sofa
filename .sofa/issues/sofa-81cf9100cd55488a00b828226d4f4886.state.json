@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-81cf9100cd55488a00b828226d4f4886",
-  "rev": 14,
+  "rev": 16,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1ecc875fb97a6c96956f9a76",
-    "expires": 1797994820.289026
+    "token": "508f0a1686bb9b282bbe53b8",
+    "expires": 1797996570.4040918
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-81cf9100cd55488a00b828226d4f4886",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T02:03:21Z",
+  "updated": "2026-12-23T02:30:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +26,7 @@
       "base": "9aa84a45174baee83112af85ca928945d578cfe6",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/project.py:178-180 literal metavar via grep. src/sofa/project.py:181-222 hand registrations. tests/sofa/test_dashboard.py:779-792 assertIn full literal via sed. Repro item records red test test_usage_metavar_includes_list, assertIn failure.",
+        "basis": "Work class operations (diagnostic infra task per runner instruction; impact=indirect). Evidence: src/sofa/project.py main() builds subparsers with literal metavar '{init,import-chufu-todo,file,report,dashboard,launch,shutdown,status,gateway}'; registrations for init, import-chufu-todo, file, report, dashboard, gateway, launch, shutdown, status, _controller, _plan; 'list' absent from metavar. tests/sofa/test_dashboard.py DashboardCliTests.test_sofa_dashboard_cli_help_contract pins full literal metavar with assertIn, comment says 'The metavar is pinned exactly'. tests/sofa/test_project_usage_metavar.py does not exist in checkout (ls tests/sofa grep metavar empty). No build_parser in project.py (main() constructs parser inline). Runner reproduction: red test test_usage_metavar_includes_list; C1 passes only because it tests `sofa list --help`, parent usage uncovered. Severity minor: diagnostics defect, no workflow blocked, parent help subcommand section still names list; low frequency (one added subcommand), localized blast radius. Risk medium: several files (src/sofa/project.py, tests/sofa/test_dashboard.py pin, new tests), one component, public user-facing help output changes, existing test pins literal that must change; rollback = revert extraction and restore literal pin, no data/migration. Cost m: one component, tests extended not rewritten, no API change. Priority normal: operations default normal; value moderate diagnostic improvement, effort small-medium, risk medium; not urgent/blocking. performance_only false; no measurement beyond runner value_threshold (median 0.043973 USD); clear non-performance diagnostic need independently evidenced. scope_changes_cost false. Grouped task sofa-4c4d7cff4583249fc7564cb638e1a8ef (build_parser extraction) shares fix; not a duplicate, relationship blocks/discovered-from noted.",
         "change_risk": "medium",
         "cost_band": "m",
         "disposition": "assessed",
@@ -37,11 +37,12 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert build_parser extraction and new test. Restore literal metavar and claim line in pin. No data, no migration.",
+        "rollback": "Revert build_parser extraction in src/sofa/project.py; restore inline parser and literal metavar. Restore literal pin in tests/sofa/test_dashboard.py DashboardCliTests.test_sofa_dashboard_cli_help_contract. Delete tests/sofa/test_project_usage_metavar.py and internal test. No data or migration; CLI help text restored.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Operator reading `sofa --help` gets usage line matching real subcommands. Removes protected literal that blocks every future subcommand."
+        "value": "Usage metavar matches registered subcommands. Removes literal pin blocking every added subcommand. Parent `sofa --help` accurate.",
+        "measurement": "none"
       },
       "pool": "chufu",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
@@ -101,7 +102,7 @@
         "tests/sofa/test_project_usage_metavar.py",
         "tests/sofa/test_dashboard_cli_guard_pins.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "dfd9532db150413f941d83e41e71e3bb",
       "approval_required": false,
       "source": {
@@ -237,9 +238,10 @@
       },
       "step_runs": [
         "78aff2de3e3642e4b1b4f25860cd5aec",
-        "cd73cee7fe214ec08f75e1110e6e6147"
+        "cd73cee7fe214ec08f75e1110e6e6147",
+        "85038c7eec0442118e33d43e0eee7764"
       ],
-      "last_step_run": "12759086255b4ed6ba850cfc90b78111",
+      "last_step_run": "8b55aac486774cf1986669c71b93563a",
       "grouped_tasks": [
         {
           "id": "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
@@ -291,7 +293,8 @@
           "sofa-4c4d7cff4583249fc7564cb638e1a8ef"
         ],
         "run": "12759086255b4ed6ba850cfc90b78111"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "New test builds parser via build_parser() from src/sofa/project.py, reads metavar braces, compares to names of registered subparsers (parser._actions subparsers choices). -> Metavar choice set equals registered subcommand names; no name missing.\nFault injection: test adds actions.add_parser('probe-dummy') to built parser, re-derives metavar, asserts 'probe-dummy' present. -> Derived metavar includes every registered subcommand; test red if metavar stays literal.\nRun PYTHONPATH=src python -m unittest tests.sofa.test_dashboard.DashboardCliTests.test_sofa_dashboard_cli_help_contract after pin widened to membership. -> Pin passes with literal widened to membership; adding name no longer breaks guard; `sofa dashboard --help` still names read-only, --json, [project].\nRun PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. -> Full suite green; no new diagnostic fires on existing registrations.",

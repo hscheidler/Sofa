@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-d7649f3e7c4738e0a2f761e44a133b47",
-  "rev": 14,
+  "rev": 19,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4bc9a60b9e7bdafdbdf43ce5",
+    "expires": 1797996815.3256989
+  },
   "priority": 1,
   "labels": [
     "sofa:task-sofa-d7649f3e7c4738e0a2f761e44a133b47",
-    "sofa:q-operations",
-    "sofa:step-pending",
-    "sofa:next-define-done"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
   ],
-  "updated": "2026-12-22T23:02:38Z",
+  "updated": "2026-12-23T02:33:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,48 +43,69 @@
         "value": "Operator sees, from ledger events alone, which reserved run lost its worker and how long the request is pending. No sqlite inspection, no source reading. Cuts detection of the dispatch-blocking wedge from 10+ min of manual probing to one logged event."
       },
       "pool": "chufu",
-      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_controller_ledger_gate.py new case against real Ledger in a temp dir",
-          "check": "Build a ledger with one reserved run plus one pending request and a controller whose self.workers lacks that issue; call Controller.ledger_gate() and capture activity events.",
-          "expected": "ledger.blocked (or the supervision event) carries run id, item, step, worker=gone and pending request age; the same fixture with a live worker reports worker=live",
+          "artifact": "tests/sofa/test_ledger_wedge_repro.py DeadDeliveryLedgerWedgeRepro",
+          "check": "Run reproduce test tests/sofa/test_ledger_wedge_repro.py DeadDeliveryLedgerWedgeRepro.test_advance_reconciles_reserved_run_without_live_worker (original reproduction sensor, status reproduced per runner)",
+          "expected": "Fails before the fix; after fix passes",
+          "id": "repro-ledger-wedge",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_ledger_gate.py new case against real Ledger",
+          "check": "Build Ledger in temp dir with reserved run + pending request; controller self.workers lacks issue; call Controller.ledger_gate(); capture activity events. Repeat with live worker in self.workers",
+          "expected": "ledger.blocked (or ledger.supervision) carries runs list with run,item,step,worker=gone,pending_age_s>=0; live worker reports worker=live",
           "id": "c1-worker-gone-visible",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_controller_ledger_gate.py",
-          "check": "Call ledger_gate() twice with the same worker-gone reserved set.",
-          "expected": "supervision event emitted once, not once per tick; blocked reason still logged once as today (test_controller_ledger_gate.py:58)",
+          "artifact": "tests/sofa/test_controller_ledger_gate.py LedgerGateTests",
+          "check": "Call ledger_gate() twice with same worker-gone reserved set; then change set (add gone run) and call again",
+          "expected": "ledger.supervision emitted once per distinct gone-set; blocked reason logged once as today (test_the_blocker_is_logged_once_not_every_poll)",
           "id": "c2-no-spam",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_runner.py new case beside test_only_project_local_attempts_can_retire_without_a_receipt (test_runner.py:1016)",
-          "check": "Create a pause 'unreconciled provider request' with one reserved run that has a pending request; call clear_unreconciled_pause(), clear_reconciled_pause() and resume(operator='x').",
-          "expected": "each refusal names the run id, its state and the failing check (pending request vs active run), not the generic 'unreconciled request'",
+          "artifact": "tests/sofa/test_controller_ledger_gate.py test_an_unpaused_ledger_allows_dispatch",
+          "check": "Call ledger_gate() with unpaused real/FakeLedger and with no reserved runs",
+          "expected": "Returns True; no ledger.blocked and no ledger.supervision events; existing unpaused test passes",
+          "id": "c3-idle-ledger-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py new case near test_only_project_local_attempts_can_retire_without_a_receipt",
+          "check": "Create pause 'unreconciled provider request' with one reserved run with pending request; call clear_unreconciled_pause(), clear_reconciled_pause() and resume(operator='x')",
+          "expected": "each refusal names run id, state and failing check (pending request vs active run), not generic 'unreconciled request'",
           "id": "7217dd39-c1-named-precondition",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_runner.py existing pause tests",
-          "check": "Run the existing clear_reconciled_pause/clear_unreconciled_pause success cases with no pending request.",
-          "expected": "both still clear the pause and emit their existing resume events; only failure text changed",
+          "artifact": "tests/sofa/test_runner.py AccountingTests pause tests",
+          "check": "Run existing clear_reconciled_pause/clear_unreconciled_pause success cases with no pending request",
+          "expected": "both still clear pause and emit existing resume events; only failure text changes",
           "id": "7217dd39-c2-clear-path-unchanged",
           "kind": "executable"
         },
         {
           "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
-          "check": "Reserve a run with tokens=2500, begin_request(run, route, max_input=4000, max_output=200) on a priced route; assert Refused message and ledger event detail.",
-          "expected": "Refused message names unit and both sides: booked input=4000 tokens, request output=200, step tokens used=0, step tokens reserve=2500, ceiling/worst numbers; event kind 'request-refused' carries run, step, max_input, max_output, tokens_used, tokens_reserve, worst, ceiling.",
+          "check": "Reserve run tokens=2500, begin_request(run, route, max_input=4000, max_output=200) on priced route; assert Refused message and ledger event detail",
+          "expected": "Refused names unit and both sides (booked input=4000, request output=200, tokens_used=0, reserve=2500, ceiling/worst); event kind 'request-refused' carries run, step, max_input, max_output, tokens_used, tokens_reserve, worst, ceiling",
           "id": "7217dd39-7284995e-c1",
           "kind": "executable"
         },
         {
           "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
-          "check": "Query events table after three such refusals for one step; count rows where kind='request-refused' and detail.run matches.",
-          "expected": "Count is 3, readable per step, so a consumption spike shows as a raised refusal count.",
+          "check": "Query events table after three such refusals for one step; count kind='request-refused' rows with detail.run match",
+          "expected": "Count is 3, readable per step",
           "id": "7217dd39-7284995e-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+          "check": "Run process.sofa.yaml project_checks: python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0 for lint/types; full unfiltered suite passed; zero failures; no new ruff or mypy diagnostic",
+          "id": "build-and-suite",
           "kind": "executable"
         }
       ],
@@ -98,7 +122,7 @@
         "src/sofa/controller.py",
         "tests/sofa/test_controller_ledger_gate.py"
       ],
-      "next_step": "define-done",
+      "next_step": "related-tasks",
       "released_by": "b8bd4eefd1c14a9e9498283f9d9997b7",
       "approval_required": false,
       "source": {
@@ -153,9 +177,10 @@
       "step_runs": [
         "cc66c6cac3c545dea8b419bd775b8164",
         "9017ee02c45a4f5ab6afd69e0180d7d1",
-        "47196e648e834d47b0e7b33596fea40c"
+        "47196e648e834d47b0e7b33596fea40c",
+        "9bc638c60d084b4286ce88fe29036b2f"
       ],
-      "last_step_run": "856b1409147448468edd4971b823fc89",
+      "last_step_run": "2cc78ad199ad487ebd52e7bf8f3c48e2",
       "grouped_tasks": [
         {
           "id": "sofa-b33d1d128d59fdcf615773507217dd39",
@@ -268,7 +293,14 @@
         ],
         "run": "4be4eeb2c0044f539093e62c845f4582"
       },
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "design": "Controller.ledger_gate reads reserved runs each poll tick via a bounded read-only SQL query in Ledger (new Ledger.reserved_runs() reading runs state='reserved' joined left to pending requests, returning run, item, step, pending_age_s from pending request age; bounded LIMIT, one read-only transaction, no writes). Joins result against in-memory self.workers keys: worker=live if run item in workers, else gone. Extends ledger.blocked event with runs=[{run,item,step,worker,pending_age_s}] (ids only, no secrets); emits ledger.supervision with same runs list only when the set of worker-gone reserved run ids changes between gate ticks (controller holds last_gone set), so no per-tick spam. Boundaries: ledger.blocked and blocked-once semantics unchanged when runs list unchanged; unpaused ledger still returns True with no events; clear_reconciled_pause path unchanged; no probe outside self.workers; no schema change; FakeLedger in tests/sofa/test_controller_ledger_gate.py needs reserved_runs optional (additive). Rejected alternative: retire or auto-clear wedged run in ledger_gate \u2014 that is the parent defect sofa-gi2qradecz3dmace's fix, not this diagnostics item; rejected because it changes reconciliation behavior and risk. Grouped task sofa-b33d1d128d59fdcf615773507217dd39 remains in scope: refusal messages in diwan clear_unreconciled_pause/clear_reconciled_pause/resume and request refusal numbers are separate message edits in same files; no schema change, reader visible. Files touched: src/diwan/__init__.py (new reserved_runs read; refusal message text), src/sofa/controller.py (ledger_gate), tests/sofa/test_controller_ledger_gate.py, tests/sofa/test_runner.py (pause refusal tests), tests/diwan/test_ledger_refusal_diagnostics.py (new). Repro test tests/sofa/test_ledger_wedge_repro.py is not present in /source at base revision 1cbdbd38; runner evidence reported it reproduced on the reproduce branch, so kept as criterion and flag for plan to confirm path.",
+      "impl": {
+        "base": "9e1a3cb81c0dad152e6b1718aabb0f116a16db8c",
+        "branch": "sofa/task-sofa-d7649f3e7c4738e0a2f761e44a133b47",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-d7649f3e7c4738e0a2f761e44a133b47",
+        "head": "9e1a3cb81c0dad152e6b1718aabb0f116a16db8c"
+      }
     }
   },
   "acceptance_criteria": "Build a ledger with one reserved run plus one pending request and a controller whose self.workers lacks that issue; call Controller.ledger_gate() and capture activity events. -> ledger.blocked (or the supervision event) carries run id, item, step, worker=gone and pending request age; the same fixture with a live worker reports worker=live\nCall ledger_gate() twice with the same worker-gone reserved set. -> supervision event emitted once, not once per tick; blocked reason still logged once as today (test_controller_ledger_gate.py:58)",

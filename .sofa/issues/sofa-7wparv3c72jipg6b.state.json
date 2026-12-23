@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-7wparv3c72jipg6b",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7d6d8ad840158a06e2e58ad0",
+    "expires": 1797996787.2763743
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T02:13:41Z",
+  "updated": "2026-12-23T02:33:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-ydc6ulw4jtmjfwjq": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion\nObserved: One function owns at least six change axes and threads 13-15 collaborators positionally; a new run-scoped dependency must be added to _completion, bridge, and do_POST.\nExpected: A small set of cohesive units behind a declared RunContext boundary; _completion only sequences request planning, ledger accounting, tool execution, and final-answer validation.\nEvidence: The function spans route validation, prompt construction, per-round timing, compaction, ledger booking/settlement, corrective retries, tool dispatch, and state mutation. Its signature has 16 parameters: ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue. The same collaborator clump is threaded through bridge and Handler.do_POST.\nSuggested change: Introduce RunContext for ledger/run/route/tool collaborators; extract compact_request_context(), book_and_settle(), dispatch_tool_calls(), and validate_final_answer(); reduce _completion to a short sequencer.\nImpact: high \u00b7 Effort: xl \u00b7 Confidence: high\nCheck/sensor: Existing contract suite: python -m unittest discover -s tests/sofa -p 'test_gateway_context.py'; add focused unit tests for extracted compactor/tool-dispatcher/ledger-booking units and keep the suite green.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe central completion path is a single orchestration function that owns route validation, prompt construction, per-round timing, context compaction, ledger booking/settlement, corrective retries, tool dispatch, final-answer validation, and shared-state mutation. Every new per-run dependency must be threaded through _completion, bridge, and do_POST. Introduce a RunContext and separate collaborators so each concern has one change driver and can be tested directly.\nFinding key: gateway-completion-monolith"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "/source/src/sofa/gateway.py (859 lines) has class NotDispatched/CredentialsExpired/LiteLLM/BudgetExceeded, _completion at line 538, bridge at line 709, Handler.do_POST at line 737, class Server at 817, Langfuse at 842. Item asks internal extraction of _completion/bridge into a request context and named units with behavior unchanged and tests green \u2014 pure internal structure quality change without behavior change. No defect in observed behavior, no new capability requested, no external dependency change. Suggested change and check (python -m unittest tests.sofa.test_gateway_context plus unit tests per extracted step) are concrete and actionable. Note: I only confirmed the file layout and symbol locations; I did not read the full parameter list or run the test suite, so exact signature arity and current test status remain unverified, but that does not change the class or disposition (that belongs to assessment/implementation).",
+      "step_runs": [
+        "257138e4d12c4cf59d4ec5c3e35bab20"
+      ],
+      "last_step_run": "1ffa4a07a96647fd8304337445555440",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "bdc5652b3fffd21b44e381261a0b6684a18b72a04c3419e66d1caa3d96689efc"

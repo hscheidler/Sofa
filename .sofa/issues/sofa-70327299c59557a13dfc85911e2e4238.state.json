@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-70327299c59557a13dfc85911e2e4238",
-  "rev": 10,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 12,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "6e8e31dde69f2abd47a66379",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-70327299c59557a13dfc85911e2e4238",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T02:24:27Z",
+  "updated": "2026-12-23T02:25:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,6 +59,27 @@
           "expected": "config_changed=False and no restart action, so a clean gateway is not permanently flagged.",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+          "check": "Test feeds the validator a catalog whose deepseek block has input 5.0e-8 / max_price.prompt 0.05 and glm block with strict headroom; assert the only refusal names the deepseek alias and 0.05 vs 5.0e-8.",
+          "expected": "Validator raises ValueError naming deepseek/deepseek-v4.1-flash-1017, cap 0.05, rate-derived 0.05; glm block accepted; message carries both numbers for the reporter.",
+          "id": "65de0cdf-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+          "check": "Test feeds a block whose max_price equals its declared list_price_per_million and asserts refusal naming alias, list price and cap.",
+          "expected": "ValueError names the alias and both prices; a block with cap strictly above list price passes.",
+          "id": "65de0cdf-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+          "check": "Test loads the installed config/gateway/strata.yaml through the validator after the deepseek block is repaired in the same change.",
+          "expected": "Shipped catalog passes; no comment-only list price remains for any openrouter block.",
+          "id": "65de0cdf-c3",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -67,8 +88,14 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/gateway_admin.py",
+        "src/sofa/project_config.py",
+        "config/gateway/strata.yaml",
+        "tests/sofa/test_gateway_admin.py",
+        "tests/sofa/test_gateway_catalog_invariants.py"
+      ],
+      "next_step": "classify",
       "released_by": "534391594b284813b18607cd8c0c8ae2",
       "approval_required": false,
       "source": {
@@ -190,11 +217,71 @@
         ]
       },
       "step_runs": [
-        "0c07dba54d494c3a9335137ab00a8f5f"
+        "0c07dba54d494c3a9335137ab00a8f5f",
+        "aea1b9e50cf1431f83ae99585ca1ba5d"
       ],
-      "last_step_run": "f751916864dc46bc87c44b4cd77a7729"
+      "last_step_run": "e4f33a5261574143bf5391addad9faa9",
+      "grouped_tasks": [
+        {
+          "id": "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "title": "Enforce the cap-above-rate headroom invariant across every gateway catalog block",
+          "description": "Quote of gap 2: \"guard test pins values per block, no shared invariant walking all strata blocks; zero-headroom blocks outside pin list pass silently (planner route missed while verifier fixed)\". Same task also covers gap 1: \"strata.yaml deepseek block carries no machine-readable list price field; cap-above-list-price half of invariant untestable from repo output alone\". Add one catalog-validation function in src/sofa/project_config.py (beside gateway_rows/openrouter_rates, :66-79) that walks every `openrouter/` block and refuses when max_price.prompt <= input_cost_per_token*1e6 or max_price.completion <= output_cost_per_token*1e6, naming alias and both numbers. Add a numeric `list_price_per_million` field to each openrouter block in config/gateway/strata.yaml (deepseek :35-37, glm :48-55) and refuse when max_price <= list price, so the list-price half stops living in a comment. Wire the check where catalog rows are already read (openrouter_rates, classifier_deployments, gateway_admin.build_config). Do NOT fix the deepseek values here; the defect fix chooses raise-vs-document. Cost: one extra dict read per catalog load, config-load only, off the inference hot path.",
+          "parent": "sofa-ve5ec4ibu23xegn4",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+              "check": "Test feeds the validator a catalog whose deepseek block has input 5.0e-8 / max_price.prompt 0.05 and glm block with strict headroom; assert the only refusal names the deepseek alias and 0.05 vs 5.0e-8.",
+              "expected": "Validator raises ValueError naming deepseek/deepseek-v4.1-flash-1017, cap 0.05, rate-derived 0.05; glm block accepted; message carries both numbers for the reporter.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+              "check": "Test feeds a block whose max_price equals its declared list_price_per_million and asserts refusal naming alias, list price and cap.",
+              "expected": "ValueError names the alias and both prices; a block with cap strictly above list price passes.",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_gateway_catalog_invariants.py",
+              "check": "Test loads the installed config/gateway/strata.yaml through the validator after the deepseek block is repaired in the same change.",
+              "expected": "Shipped catalog passes; no comment-only list price remains for any openrouter block.",
+              "id": "c3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "config/gateway/strata.yaml:28-29 rates 5.0e-8/3.0e-7 vs :37 max_price 0.05/0.30, equal both sides. :35-36 list price only in a comment. src/sofa/project_config.py:72-79 reads the same catalog, no invariant. tests/sofa/test_gateway_price_headroom.py absent at revision 0b0c935. Guard test cited by report not runnable here.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "always",
+            "measurement": "git grep 'max_price' config src tests at HEAD 0b0c935 (no invariant present)",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the validator call site and the two new fields; catalog reverts to current comment-only state.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next zero-headroom route is refused at catalog load instead of becoming canonical via a pin; list-price half becomes machine-checkable."
+          },
+          "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared component: src/sofa/gateway_admin.py. Current task changes status() and write_config() refusal text. Candidate sofa-17fdb17bc0b04f167da5d86665de0cdf adds catalog validation in src/sofa/project_config.py and wires it into gateway_admin.build_config() in the same file. Both read config/gateway/strata.yaml and build_config() output. One gateway_admin implementation can expose drift and validate catalog together. Other candidates touch unrelated components (controller, research, planning, checks).",
+        "members": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf"
+        ],
+        "run": "e4f33a5261574143bf5391addad9faa9"
+      }
     }
   },
   "acceptance_criteria": "Write a materialized litellm.yaml from build_config, then change the catalog's glm max_price and call gateway_admin.status(binding) with the gateway stopped. -> status reports config_changed=True, names config/gateway/strata.yaml as the source and includes 'sofa gateway down && sofa gateway up' as the action.\nWith equal catalog and materialized config, call status() again. -> config_changed=False and no restart action, so a clean gateway is not permanently flagged.",
-  "master_sha256": "d5f7a3e66b98d0efa1e6d3ff0613b426ff840a7589d5a6292d98fe224c5cfbae"
+  "master_sha256": "1595a9253c30a2c064878c72893812a2a3ac6310cbd80aab52f350ec2a8886ad"
 }
