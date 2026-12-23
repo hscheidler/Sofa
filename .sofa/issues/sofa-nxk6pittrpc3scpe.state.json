@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-nxk6pittrpc3scpe",
-  "rev": 31,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 32,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "5a354deca2c1f20cd285fa1f",
@@ -12,11 +12,9 @@
   "priority": 2,
   "labels": [
     "sofa:deferred:internal-intake.dedupe:1",
-    "sofa:step-pending",
-    "sofa:q-internal-enhancements",
-    "sofa:next-plan-tasks"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T04:14:52Z",
+  "updated": "2026-12-23T04:17:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -78,11 +76,12 @@
         "c2605cb423c74888a0ba3f9457482943",
         "4acc870aaa3a4d5db4b988c58b01c237",
         "f60b44a18af248b5a7b65bf2fda1f9f7",
-        "85d97fc85bb3436e9e517dc9ba417af9"
+        "85d97fc85bb3436e9e517dc9ba417af9",
+        "a42ec0388ca44431a7aa3977465ae31e"
       ],
-      "last_step_run": "29bfb559c135477fbfb5c4b323144294",
+      "last_step_run": "9ea037dbed07445abd412a510d2d789b",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "plan-tasks",
+      "next_step": "planned",
       "duplicate_sources": {
         "sofa-fri7g577ueklmhox": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:check_verification, verification_unverifiable, review_result\nObserved: The same call answers with False, Refused or KeyError depending on which input is wrong, and the contradiction check only runs when the caller remembers to pass records; the only contract test flips its expected polarity with the shipped signature, so it cannot report which contract was violated.\nExpected: A single typed refusal with a named criterion for every rejected verdict (no KeyError leaks), and records as a required argument so no verification call can silently skip the executed-run cross-check.\nEvidence: tests/sofa/test_delivery.py: `self.assertFalse(check_verification(verdict, {\"a\"}))` for an id in the reply versus `with self.assertRaises(Refused): check_verification(verdict, {\"a\", \"b\"})`; `with self.assertRaises((Refused, KeyError)): review_result({\"review-behavior\": {\"probability\": 1.0}}, [\"review-behavior\"])` accepts an internal KeyError as a legal outcome. tests/sofa/test_delivery_records.py: `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` then each of four cases asserts the opposite polarity per branch, and its docstring states \"the two-argument call keeps today's result\".\nSuggested change: Return one result object (ok, reason, criterion ids) or raise Refused consistently for every rejection, validate the report shape before indexing it, and make records a required parameter at both the check-build/verify-done call sites and the signature.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Replace the ACCEPTS_RECORDS branching with fixed assertions: a reply with verdict \"pass\" on a criterion whose record is {status: executed, exit: 1} must be refused (raises Refused), a not-run record must leave the result unchanged, and a malformed report must raise Refused rather than KeyError; python -m unittest tests.sofa.test_delivery_records -v.\nAffected paths: src/sofa/delivery.py, tests/sofa/test_delivery_records.py, tests/sofa/test_delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nCallers of the verification gate cannot rely on a single error contract: some rejected verdicts return False, some raise Refused, and a malformed report can surface as KeyError. In addition the new records keyword defaults to absent, which restores the pre-change laxer result, so any call site that forgets it silently accepts a verdict an executed run contradicts. Expected: one documented failure mode (a structured verdict result, or always a typed refusal naming the offending criterion/field) and records required at every verification call site (or an explicitly named opt-out).\nFinding key: check-verification-failure-contract",
         "sofa-mdreb243lrxbifbx": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records.py:ACCEPTS_RECORDS\nObserved: The same test body asserts opposite polarity depending on the shipped signature, so a red run does not by itself identify which contract was violated.\nExpected: The required interface and behavior are pinned directly; pre-change compatibility and post-change contract are represented as separate tests or an explicit skip for the unsupported signature.\nEvidence: `ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters` is computed at import, and four `VerifyRecords` cases branch `if ACCEPTS_RECORDS: self.assertFalse(...)` / `else: self.assertTrue(...)`.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Mutation: strip `records` from `check_verification`; the intended guard should fail or be explicitly skipped, not silently invert. Add separate tests for the two-argument call and the `records=` call.\nAffected paths: tests/sofa/test_delivery_records.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe records tests compute a module-level capability flag from the shipped signature and then invert expected results. A regression removing `records` support changes the expectation rather than producing an unambiguous failure.\nFinding key: records-signature-polarity",
@@ -226,6 +225,53 @@
           "id": "c9",
           "kind": "executable"
         }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "c6"
+          ],
+          "depends_on": [],
+          "description": "Update existing tests that call check_verification with two arguments to pass criterion mappings with kind and explicit records. Tighten VerifyDoneForwardsRecords guard to require exact check_verification(out, defined, records=records) and reject criterion_records=records substring. Keep existing optional signature so task remains green. Do not change src/sofa/delivery.py:check_verification behavior here.",
+          "key": "T1",
+          "title": "Update verification callers and guards to supply records explicitly",
+          "touchpoints": [
+            "tests/sofa/test_delivery.py verification refusal cases",
+            "tests/sofa/test_delivery_accept_receipts.py::CandidateNeedBinding",
+            "tests/sofa/test_delivery_records_guards.py::VerifyDoneForwardsRecords"
+          ]
+        },
+        {
+          "criteria": [
+            "c1",
+            "c2",
+            "c3",
+            "c4",
+            "c5",
+            "c7",
+            "c8",
+            "c9"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "Make records required positional-or-keyword at src/sofa/delivery.py::check_verification. Validate defined and records mappings; raise named Refused listing missing records for executable criteria. Keep contradiction returning False and not-run adding no rule. Remove stale-head records=None escape in Delivery._advance and Worker.apply_model_step; catch missing-records Refused and route to correct before park or verify-quality. Remove ACCEPTS_RECORDS and signature sniffing from tests/sofa/test_delivery_records.py VerifyRecords; add fixed polarity and refusal cases, two-argument TypeError, and routing cases for missing records. Keep inspect only for getsource guards.",
+          "key": "T2",
+          "title": "Require records at verification gate and route missing records to correct",
+          "touchpoints": [
+            "src/sofa/delivery.py::check_verification",
+            "src/sofa/delivery.py::Delivery._advance",
+            "src/sofa/delivery.py::Delivery.accept",
+            "src/sofa/implement.py::Worker.apply_model_step",
+            "tests/sofa/test_delivery_records.py::VerifyRecords",
+            "tests/sofa/test_delivery_records.py::VerifyDoneWiring",
+            "tests/sofa/test_delivery_records.py::WorkerRecordsWiring"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-76c47a3d80d13abb19506261f19502a3",
+        "sofa-fff020bb16fd42630a653eb1763167fe"
       ]
     }
   },

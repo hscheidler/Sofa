@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-wlqigdohbczpyhdo",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "691287afbe9b710e48ea2e42",
+    "expires": 1798003200.9334862
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T03:32:07Z",
+  "updated": "2026-12-23T04:21:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +68,15 @@
       "duplicate_sources": {
         "sofa-7wparv3c72jipg6b": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion\nObserved: One test unit covers many state transitions; adding a per-run knob requires touching multiple long signatures.\nExpected: A RunRequest/CompletionContext value object plus small functions for admission, research loop, tool dispatch, and settlement.\nEvidence: Signature: ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue. Smell observation records that the function spans route validation, prompt construction, per-round timing, context compaction, ledger booking/settlement, corrective-answer retries, tool-call validation/dispatch, and state mutation. bridge(ledger, run, route, model, gateway, cap, *, record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue) forwards 13 of them.\nSuggested change: Introduce a dataclass request context; extract _admit_request, _research_round, _dispatch_tool_calls, _settle_request, and _ask_final_answer.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_gateway_context plus new unit tests for each extracted step; assert _completion's signature shrinks and bridge no longer forwards a long positional clump.\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_completion is about 170 lines with 16 positional parameters and combines route validation, prompt construction, timing, context compaction, ledger booking/settlement, tool dispatch, corrective re-ask, and state mutation. bridge has 15 parameters and forwards 13 of them. The same collaborator clump is threaded through multiple signatures.\nFinding key: completion-orchestration",
         "sofa-ydc6ulw4jtmjfwjq": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion\nObserved: One function owns at least six change axes and threads 13-15 collaborators positionally; a new run-scoped dependency must be added to _completion, bridge, and do_POST.\nExpected: A small set of cohesive units behind a declared RunContext boundary; _completion only sequences request planning, ledger accounting, tool execution, and final-answer validation.\nEvidence: The function spans route validation, prompt construction, per-round timing, compaction, ledger booking/settlement, corrective retries, tool dispatch, and state mutation. Its signature has 16 parameters: ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue. The same collaborator clump is threaded through bridge and Handler.do_POST.\nSuggested change: Introduce RunContext for ledger/run/route/tool collaborators; extract compact_request_context(), book_and_settle(), dispatch_tool_calls(), and validate_final_answer(); reduce _completion to a short sequencer.\nImpact: high \u00b7 Effort: xl \u00b7 Confidence: high\nCheck/sensor: Existing contract suite: python -m unittest discover -s tests/sofa -p 'test_gateway_context.py'; add focused unit tests for extracted compactor/tool-dispatcher/ledger-booking units and keep the suite green.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe central completion path is a single orchestration function that owns route validation, prompt construction, per-round timing, context compaction, ledger booking/settlement, corrective retries, tool dispatch, final-answer validation, and shared-state mutation. Every new per-run dependency must be threaded through _completion, bridge, and do_POST. Introduce a RunContext and separate collaborators so each concern has one change driver and can be tested directly.\nFinding key: gateway-completion-monolith"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 checkouts: /source/src/sofa/gateway.py `_completion` spans lines 538-705 (168 lines, 16 positional args at AST count), containing route validation, `research_reserve`/ledger guard (`Refused(\"classification research requires structured inspect_source tool_calls...\")`), inline research prompt prose (~15 lines), `while True` with timing branches, `compact_research`/`_drop_oldest_blurb_line`/`_shrink_latest_round` inner loop, `ledger.begin_request`/`settle`/`not_sent`, `answer_problem`/`validate` corrective re-ask, and tool dispatch loop for `inspect_source`/`search_issues`/`read_memory`/`read_issue`. `bridge` at lines 709-832 has 15 params and forwards the same collaborators. `tests/sofa/test_gateway_context.py` exists and documents contract guards. Item requests behavior-preserving stage extraction and context object; existing duplicates (sofa-7wparv3c72jipg6b, sofa-ydc6ulw4jtmjfwjq) confirm same finding key `gateway-completion-monolith`. No test was run; only source and AST were inspected.",
+      "step_runs": [
+        "df08facd0fd74537b493f03f5aef6c2d"
+      ],
+      "last_step_run": "78fa03806a8044d9ba34cf8dfd225be8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "0c76670c540fe4befb9ad80a5544ed097117a5a486a089115fee25505f745258"

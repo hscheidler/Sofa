@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
-  "rev": 11,
+  "rev": 13,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0ea7e7b5886d5d2340de0d65",
-    "expires": 1798002921.973169
+    "token": "7a973bacb20666ae23864d56",
+    "expires": 1798003653.1007652
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T04:15:21Z",
+  "updated": "2026-12-23T04:27:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,6 +66,27 @@
           "expected": "0 failures.",
           "id": "suite-green",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_branch_agreement.py::test_absent_branch_is_not_promised_available",
+          "check": "Test builds item metadata with impl.branch=sofa/task-<id> absent from refs/remotes/origin, renders the research prompt from gateway.py prompt builder + runner refs.",
+          "expected": "Prompt text says possibly-absent and contains `git rev-parse --verify origin/<branch>`; substring `is available as origin/` absent for that branch.",
+          "id": "d75466bb-absent-branch-not-promised",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_research_branch_agreement.py::test_fetched_branch_is_advertised",
+          "check": "Same render with branch present as refs/remotes/origin/<branch>.",
+          "expected": "Prompt names branch as available and to diff: `git diff origin/<branch>` present; no possibly-absent wording.",
+          "id": "d75466bb-present-branch-advertised",
+          "kind": "executable"
+        },
+        {
+          "artifact": "unit-tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "0 failures (755 passed baseline plus new tests).",
+          "id": "d75466bb-suite-green",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -76,9 +97,14 @@
       ],
       "touchpoints": [
         "src/sofa/runner.py:563",
-        "src/sofa/runner.py:510-515"
+        "src/sofa/runner.py:510-515",
+        "src/sofa/gateway.py:533-542",
+        "src/sofa/runner.py:577-578",
+        "tests/sofa/test_research_branch_agreement.py",
+        "src/sofa/runner.py:560-580",
+        "src/sofa/research.py:183"
       ],
-      "next_step": "group-operations",
+      "next_step": "classify",
       "released_by": "4cbd99d413fe41a5a9285a9d85d50b0b",
       "approval_required": false,
       "source": {
@@ -200,9 +226,73 @@
         ]
       },
       "step_runs": [
-        "27e92201a6774c709146211ef8348aa5"
+        "27e92201a6774c709146211ef8348aa5",
+        "6def95066ec045beaa379a1edc3ac86f"
       ],
-      "last_step_run": "c55a3025cf9045059e6dd132e9e4ad6d"
+      "last_step_run": "7cdc1ad3f358439dab420dffa66a228a",
+      "grouped_tasks": [
+        {
+          "id": "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "title": "Research prompt must not promise an unfetched origin/<branch>",
+          "description": "Gap: gateway.py:536 tells the model the item branch 'is available as origin/<branch>' unconditionally; runner.py:563 fetches only text-named refs that resolve in the checkout. Build the branch sentence from the fetched set: a fetched ref keeps the diff instruction, an item-named ref that was not fetched is called possibly-absent with a verify command. Prompt is data, not a promise.",
+          "parent": "sofa-poiefmsadjqbecbf",
+          "touchpoints": [
+            "src/sofa/gateway.py:533-542",
+            "src/sofa/runner.py:563",
+            "src/sofa/runner.py:577-578",
+            "tests/sofa/test_research_branch_agreement.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_research_branch_agreement.py::test_absent_branch_is_not_promised_available",
+              "check": "Test builds item metadata with impl.branch=sofa/task-<id> absent from refs/remotes/origin, renders the research prompt from gateway.py prompt builder + runner refs.",
+              "expected": "Prompt text says possibly-absent and contains `git rev-parse --verify origin/<branch>`; substring `is available as origin/` absent for that branch.",
+              "id": "absent-branch-not-promised",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_research_branch_agreement.py::test_fetched_branch_is_advertised",
+              "check": "Same render with branch present as refs/remotes/origin/<branch>.",
+              "expected": "Prompt names branch as available and to diff: `git diff origin/<branch>` present; no possibly-absent wording.",
+              "id": "present-branch-advertised",
+              "kind": "executable"
+            },
+            {
+              "artifact": "unit-tests",
+              "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "0 failures (755 passed baseline plus new tests).",
+              "id": "suite-green",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "reproduction.observed quotes gateway.py:536 unconditional branch, no verify text. runner.py:563 fetches title+description only. research.py:183-191 drops unresolvable names. tests/sofa/test_runner.py:115-156 pins text-only carry, no wording test.",
+            "change_risk": "low",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert prompt wording and refs parameter; no persisted state or format changes.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next research step is truthful about ref availability; no verify command wasted on an absent ref."
+          },
+          "base": "72493183a237c96c33af9bb8222bd977e60a481f"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared research branch-ref path. runner.py referenced_branches computes fetched set at :563. gateway.py:536 builds unconditional availability sentence from same fetched set. Both need computed fetched refs. Same test file tests/sofa/test_research_branch_agreement.py. One implementation can log fetched/missing refs and make prompt agree with fetched set.",
+        "members": [
+          "sofa-74fb8c66ef9f830427081cf8d75466bb"
+        ],
+        "run": "7cdc1ad3f358439dab420dffa66a228a"
+      }
     }
   },
   "acceptance_criteria": "Dispatch a research step for an item naming one existing and one absent sofa/task-* branch; read the step log file. -> Log has a `research.refs` event with fetched=[existing] and missing=[absent]; event written before the first inference request.\nCompare the logged fetched refs with the branch names rendered into the research prompt. -> Sets equal: no prompt branch lacks a fetched ref and no fetched ref is omitted from the prompt.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 0 failures.",

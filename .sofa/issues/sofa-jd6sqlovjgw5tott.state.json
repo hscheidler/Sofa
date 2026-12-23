@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-jd6sqlovjgw5tott",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5b5b11ceab3bbae0e18a3560",
+    "expires": 1798003383.3969495
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:43:56Z",
+  "updated": "2026-12-23T04:24:42Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "`grep -rn \"os.replace\" src/sofa/gateway_admin.py src/sofa/provider_budget.py` returns exactly one definition site (inside the helper); `python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_provider_budget` remains green.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "write_config, save_binding and provider_budget.remember each re-implement mkdir(mode=0o700, parents=True) + write sibling temp + os.replace, and they already disagree: write_config/save_binding use `'.' + path.name + '.new'` while remember uses `path.name + '.new'`, and only save_binding chmods 0o600 after the replace. The copies cost comprehension (a reviewer must diff three recipes to know whether atomicity/permissions hold) and have drifted on exactly the property users care about. Extract a single `atomic_write(path, text, mode=...)` in one module and call it from all three places."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52. There are three separate copies of the recipe. src/sofa/gateway_admin.py write_config: path.parent.mkdir(mode=0o700, parents=True, exist_ok=True); tmp = path.with_name('.' + path.name + '.new'); write_text; os.replace(tmp, path). src/sofa/gateway_admin.py save_binding: same dot-temp naming, then os.chmod(path, 0o600) after the replace (guarded by os.name != 'nt'). src/sofa/provider_budget.py remember: mkdir(mode=0o700, parents=True, exist_ok=True); temp = path.with_name(path.name + '.new') (no leading dot); write_text; os.replace. Only save_binding applies permission hardening, and it does so after the swap. A sibling helper already exists and documents this pitfall: src/sofa/project_config.py write_json(path, value, *, mode=None) sets chmod on the temp file before tmp.replace(path), with the docstring noting that os.replace carries the temp file's mode and a chmod after it leaves a permissive window. Other atomic helpers also exist (src/sofa/quality.py _atomic_write, src/sofa/project_gc.py _atomic_write, src/sofa/instance.py _write, src/ottoman/store.py), so the duplication is broader than the three named callsites, but the item's scope is the three named ones. The item's check command is consistent with the code: `grep -rn \"os.replace\" src/sofa/gateway_admin.py src/sofa/provider_budget.py` currently reports 3 hits (gateway_admin.py:192, gateway_admin.py:238, provider_budget.py:98); after extraction it should report 1. The tests I ran (`python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_provider_budget`) ran 21 tests and passed (OK). tests/sofa/test_gateway_admin.py covers write_config idempotency and drift refusal, and binding round-trip with mode 0o600 (test_binding_round_trips_under_the_machine_home). No test pins temp-file naming. This is a pure internal-structure extraction with no intended behavior change, so the work class is refactoring. No scope ambiguity needs a human. Note: the chosen helper's name and location are internal design choices that the later implementation step settles.",
+      "step_runs": [
+        "572b4f7e0f3243bfba49f14042953f4b"
+      ],
+      "last_step_run": "691645d4ab394ffda70c64020fbdb197",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "351503ba2910fb8c7b27de565c8dd5616e49c5ca820e0f7d4347911ad859edc7"

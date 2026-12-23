@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-a711a17a8b864acef71f13f0158b06c9",
-  "rev": 12,
+  "rev": 17,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "a65121d4a38f9bcc1f11c624",
-    "expires": 1798002618.7199197
+    "token": "54f95912b48b82d298a17353",
+    "expires": 1798003449.1650677
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a711a17a8b864acef71f13f0158b06c9",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T04:12:43Z",
+  "updated": "2026-12-23T04:26:14Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,19 +26,19 @@
       "base": "72493183a237c96c33af9bb8222bd977e60a481f",
       "work_class": "operations",
       "assessment": {
-        "basis": "store.py:424 unguarded json.loads; store.py:414 docstring promises drift report; tests/ottoman/test_store.py:161-170 only missing-state and list-of-strings cases; reproduction.status reproduced, tests/ottoman/test_reconcile_unreadable_state.py red.",
+        "basis": "- src/ottoman/store.py:413 reconcile() docstring promises drift report.\n- src/ottoman/store.py:424 bare json.loads on canonical state; no guard.\n- Repro run: two issues with state bytes b'{' -> raised JSONDecodeError, no report.\n- tests/ottoman/test_store.py:161-170 covers only missing-state and list-of-strings.\n- Precedent in task: park path names unreadable state and continues; report entry 'unreadable state: {path.name}'.\n- Same bare parse at _records src/ottoman/store.py:243 (_read :137, history :238) left out of scope per description; context only.\n- Grouped item sofa-4461406c3104a9683fa8efb66864404b touches same reconcile else-branch (rev/status validation), fits same function and cost band; scope_changes_cost stays false.\n- Rejected severity major: defect hits rare path (corrupt state bytes) with localized blast radius and operator workaround (inspect/repair state file); criteria list missing-diagnostic defects as minor.\n- Rejected priority low: report loses whole scan when state corrupt; documented benefit to supported reconcile workflow; operations default normal.\n- Rejected priority high: no evidence of frequent occurrence or blocked primary workflow.\n- Rejected cost_band m: change confined to reconcile() plus local test extension; \u22643 touchpoints, no API change.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
-        "measurement": "none",
+        "measurement": ": null",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "revert one function body; reconcile returns to raising JSONDecodeError",
+        "rollback": ": Revert guarded parse in reconcile() to bare json.loads; reconcile raises JSONDecodeError again. No data, on-disk format, or API change. - Nothing written by reconcile; no migration or consumer cleanup. - Prepared state mutation in tests is tmpdir only.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
@@ -93,7 +93,7 @@
         "src/ottoman/store.py",
         "tests/ottoman/test_store.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "fa5fb32f909c4919a80d6eef05b4d83a",
       "approval_required": false,
       "source": {
@@ -123,9 +123,10 @@
       },
       "step_runs": [
         "a28d9e0438e244e2a2cbc5e24637302a",
-        "c04a24e2c56b4bb3a45f3d811e1dc3a2"
+        "c04a24e2c56b4bb3a45f3d811e1dc3a2",
+        "aa802020c3b24be1938bc5112ce77e7e"
       ],
-      "last_step_run": "1e92bb4bf8a04c97bf7155b6927db54b",
+      "last_step_run": "0109386e94304fe98a93363969e4470e",
       "grouped_tasks": [
         {
           "id": "sofa-4461406c3104a9683fa8efb66864404b",
@@ -184,9 +185,12 @@
           "sofa-4461406c3104a9683fa8efb66864404b"
         ],
         "run": "1e92bb4bf8a04c97bf7155b6927db54b"
-      }
+      },
+      "research_carry": " _split_master(path.read_text(encoding=\"utf-8\")) return {\"key\": key, \"text\": text, **front} def memory_search(self, *, link=None, include_expired=False): found = [] for path in sorted(self.memory_dir.glob(\"*.md\")): front, text = _split_master(path.read_text(encoding=\"utf-8\")) if not include_expired and front.get(\"expire\n- `sed -n '140,200p' tests/ottoman/test_store.py; echo ---; ls tests/ottoman; echo ---; git log --oneline -3` -> token = self.tracker.claim(\"worker\", ttl=100, type=\"chore\")[\"lease\"][\"token\"] with self.assertRaises(IssueError): self.tracker.release(\"bogus\") self.assertIsNone(self.tracker.release(token)[\"lease\"]) def test_memory(self): self.tracker.memory_put(\"ledger-theory\", \"The ledger is append-only.\", source=[\"sofa-1\"]) self.assertEqual(self.tracker.memory_get(\"ledger-theory\")[\"text\"], \"The ledger is appen\n- `grep -n \"def reconcile\\|json.loads\\|master id mismatch\\|state id mismatch\\|missing state\" src/ottoman/store.py; echo ---; git status --short; find . -name \"*unreadable*\"; echo ---; git log --oneline -1` -> 105: data = json.loads(self.config_path.read_text(encoding=\"utf-8\")) 137: state = json.loads(state_path.read_text(encoding=\"utf-8\")) 177: \"metadata\": json.loads(json.dumps(metadata)) if metadata else {}, 238: return [json.loads(line) for line in path.read_text(encoding=\"utf-8\").splitlines() if line] 243: state = json.loads(self._state_path(front[\"id\"]).read_text(encoding=\"utf-8\")) 413: def reconci\n- `search_issues` -> \n- `git show 7249318:src/ottoman/store.py | sed -n '405,445p'; echo ===; grep -n \"unreadable state\\|_park_state\\|def _read\\|def reconcile\" src/ottoman/store.py | head -40; echo ===; git diff 7249318 --stat; echo ===; wc -l src/ottoman/store.py` -> return path.read_bytes() raise IssueError(f\"no such attachment: {digest}\") # --- maintenance --------------------------------------------------------------------- def snapshot(self): \"\"\"Operational state already lives in the files; committing them is the snapshot.\"\"\" return [str(self._state_path(record[\"id\"])) for record in self._records()] def reconcile(self): \"\"\"Report drift between the master a\n- `sed -n '1,60p' tests/ottoman/test_store.py; echo ===; grep -n \"reconcile\" tests/ottoman/test_store.py` -> \"\"\"Ottoman: the git-plain-files tracker.\"\"\" import hashlib import json import os import tempfile import unittest from pathlib import Path from ottoman import IssueError, Tracker, merge_metadata class MergeTests(unittest.TestCase): def test_arrays_replace_and_scalars_overwrite(self): old = {\"sofa\": {\"step_runs\": [\"a\", \"b\"], \"next_step\": \"classify\"}} patch = {\"sofa\": {\"step_runs\": [\"b\"], \"next_step\"\n- `cd /source && ls tests/ottoman && PYTHONPATH=src python3 - <<'EOF'\nimport tempfile, json, traceback\nfrom pathlib import Path\nfrom ottoman import Tracker\nwith tempfile.TemporaryDirectory() as d:\n    t = Tracker(Path(d)/\".sofa\", prefix=\"sofa\")\n    a = t.create(title=\"a\"); b = t.create(title=\"b\")\n    for i in (a,b):\n        p = t.issues / f\"{i['id']}.state.json\"\n        p.write_bytes(b\"{\")\n    try:\n        print(\"report:\", t.reconcile())\n    except Exception as e:\n        print(\"raised:\", type(e).__name__, e)\nEOF` -> __init__.py test_store.py raised: JSONDecodeError Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\n- `cd /source && PYTHONPATH=src python3 -m unittest discover -s tests -q 2>&1 | tail -5; echo ===; grep -rn \"unreadable\" src tests | head -20; echo ===; grep -n \"def _state_path\\|def _read\" -A8 src/ottoman/store.py | head -40` -> ---------------------------------------------------------------------- Ran 123 tests in 1.154s FAILED (failures=6, errors=80) === src/sofa/dashboard.py:106: renderer can say it is unreadable instead of showing zero figures that src/sofa/dashboard.py:301: lines.extend([f\"ledger unreadable: {ledger_error}\", \"\"]) src/sofa/dashboard.py:478: # File vanished or turned unreadable after the check: 404, ne\n- `cd /source && git cat-file -t 19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8 2>&1; git log --oneline -5 19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8 2>&1 | head; echo ===; git log --oneline --all | head -20; echo ===; git log --oneline -- src/ottoman/store.py | head -10` -> fatal: git cat-file: could not get object info fatal: bad object 19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8 === 7249318 Defer a step the paused pool refused at request time, not just before it reserved f4361ce Merge pull request 'Add keyed per-step carry store' (#107) from sofa/task-sofa-e3ef1be7a5dfc91abc0f65402a916355 into main 8dc2a8e Merge remote-tracking branch 'origin/main' into sofa/task-sofa\n- `cd /source && PYTHONPATH=src python3 -m unittest tests.ottoman.test_store -q 2>&1 | tail -5; echo ===; sed -n '1,20p' src/ottoman/store.py; echo ===; grep -n \"class Tracker\\|def create\\|def __init__\" -A6 src/ottoman/store.py | head -50` -> ---------------------------------------------------------------------- Ran 24 tests in 0.122s FAILED (errors=1) === \"\"\"The git-plain-files adapter. Issues are text: stable master data in ``issues/<id>.md`` (YAML front matter plus a Markdown body) and operational state in ``issues/<id>.state.json``. Memory notes are ``memory/<key>.md`` and attachments are content-addressed under ``attachments/``. E\n- `read_memory` -> \n- `read_memory` -> \n- `cd /source && PYTHONPATH=src python3 -m unittest tests.ottoman.test_store 2>&1 | head -40` -> ...E.................... ====================================================================== ERROR: test_a_reader_never_sees_a_partial_issue_file (tests.ottoman.test_store.TrackerTests.test_a_reader_never_sees_a_partial_issue_file) ---------------------------------------------------------------------- Traceback (most recent call last): File \"/source/tests/ottoman/test_store.py\", line 94, in tes\n- `cd /source && git status --short -- src tests | head; echo ===; git diff HEAD --stat | tail -5; echo ===; git rev-parse HEAD` -> === fatal: unable to read 1aa4ce53c11193934007d119b60a62fbe3b57fe2 === 72493183a237c96c33af9bb8222bd977e60a481f",
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "tmpdir store; create a,b; overwrite both state files via _state_path(iid) with b'{'; call reconcile() without try/except -> no raise; returns list of two strings; each starts 'unreadable state: ' and contains a.state.json / b.state.json name\none corrupt pair plus one clean pair; call reconcile() -> exactly one problem, naming corrupt id or file; clean id absent; scan reached both masters",
-  "master_sha256": "c0313bec1558251823d078f3de5b73315021f5e69c23b955ab85a32925dbf464"
+  "master_sha256": "c0313bec1558251823d078f3de5b73315021f5e69c23b955ab85a32925dbf464",
+  "notes": "Sofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }
