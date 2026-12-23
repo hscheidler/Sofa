@@ -62,6 +62,17 @@ def _serve_error(stream):
     return (": " + tail) if tail else ""
 
 
+def stored_digest(body):
+    """Digest of the body as the store persists it, not as the caller passed it in.
+
+    The store strips surrounding whitespace (ottoman Store.create), so a digest of the raw input never
+    matched the stored record and dispatch refused the item as "claim or source changed". Computed once
+    before the single create so a crash after the write still leaves a correct digest -- no corrective
+    second write hides it.
+    """
+    return hashlib.sha256(body.strip().encode()).hexdigest()
+
+
 def declared_profile(template):
     """The profile name a workflow template declares, or a refusal naming `profile`.
 
@@ -115,7 +126,7 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
     revision = command(repo, env, "git", "rev-parse", "HEAD^{commit}")
     sofa = {"schema_version": 1, "source": {
         "path": source, "revision": revision,
-        "entry_sha256": hashlib.sha256(description.encode("utf-8")).hexdigest()}}
+        "entry_sha256": stored_digest(description)}}
     if intake_evidence is not None:
         from .improvements import evidence_from_metadata
         if evidence_from_metadata({"intake_evidence": intake_evidence}) is None:
@@ -135,13 +146,6 @@ def file_issue(repo, env, title, description, *, intake_evidence=None, trivial=F
                     "source": source, "revision": revision, "reused": True}
         saved = store.create(title=title, description=description, issue_type="chore",
                              labels=["sofa:q-internal-issues"], metadata=metadata)
-        # The store persists the body with its surrounding whitespace stripped, so the digest must be of the
-        # stored body, not the raw input, or dispatch refuses the record as "claim or source changed".
-        stored = store.issue(saved["id"]).get("description") or ""
-        digest = hashlib.sha256(stored.encode("utf-8")).hexdigest()
-        if digest != metadata["sofa"]["source"]["entry_sha256"]:
-            store.update(saved["id"], metadata={"sofa": {"source": {**metadata["sofa"]["source"],
-                                                                 "entry_sha256": digest}}})
     return {"id": saved["id"], "title": title, "source": source, "revision": revision}
 
 
@@ -401,6 +405,9 @@ def dashboard_context(repo):
     except Exception:
         ledger = repo/".sofa"/"ledger.db"
     return project, ledger, repo/".sofa"/"logs"
+
+
+
 
 
 def dashboard_command(repo: Path, env: dict[str, str], as_json: bool) -> int:

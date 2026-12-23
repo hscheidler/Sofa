@@ -18,6 +18,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 from sofa.alarm import ALARM_SEVERITY, raise_alarm
 from sofa.storage import Store
@@ -86,6 +87,28 @@ class TrustedSourceTest(AlarmSensorCase):
         description = row.get("description") or ""
         self.assertEqual(source["entry_sha256"],
                          hashlib.sha256(description.encode()).hexdigest())
+
+
+    def test_padded_alarm_body_digest_is_written_once_with_no_corrective_update(self):
+        updates = []
+        real_update = self.store.update
+
+        def recording_update(*args, **kwargs):
+            updates.append(kwargs.get("metadata", {}))
+            return real_update(*args, **kwargs)
+
+        padded = "x  " + chr(9) + chr(10)
+        self.store.update = recording_update
+        with patch("sofa.alarm._description", return_value=padded):
+            with redirect_stderr(io.StringIO()):
+                saved = raise_alarm(self.store, kind="cve-match", severity="major",
+                                    key="CVE-0000-0003", summary=padded,
+                                    source="protect-tests", revision=REVISION)
+        row = self.store.issue(saved["id"])
+        self.assertEqual(row["description"], "x")
+        self.assertEqual(row["metadata"]["sofa"]["source"]["entry_sha256"],
+                         hashlib.sha256(row["description"].encode()).hexdigest())
+        self.assertEqual(updates, [])
 
 
 class ChannelTruthTest(AlarmSensorCase):
