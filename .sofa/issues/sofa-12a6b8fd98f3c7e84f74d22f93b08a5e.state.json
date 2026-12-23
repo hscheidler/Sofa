@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-12a6b8fd98f3c7e84f74d22f93b08a5e",
-  "rev": 27,
+  "rev": 33,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "cec896a628d05df667096622",
-    "expires": 1797991332.8145032
+    "token": "c03e266d32058a4c37308f59",
+    "expires": 1797992311.6073186
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-12a6b8fd98f3c7e84f74d22f93b08a5e",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T01:06:37Z",
+  "updated": "2026-12-23T01:19:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -47,18 +47,18 @@
       "process_version": "56926d325b8ff37dfacb71aded62faf00b18f55af9d7f3ecc3f554c478fa345b",
       "done_criteria": [
         {
-          "artifact": "src/sofa/gateway_admin.py build_config row loop, params guard before `params[\"model\"].startswith`",
-          "check": "python snippet: mock gw.installed_catalog to return {\"model_list\":[{\"model_name\":\"broken/route\",\"litellm_params\":{}}]}, call gw.build_config({}); record exception type and message",
-          "expected": "raises diwan.Refused; message contains the registry name (strata.yaml) and the row identity (row index and 'broken/route'); no KeyError('model'). Red at HEAD: KeyError('model')",
           "id": "C1",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "PYTHONPATH=src python -c '\nfrom unittest import mock\nfrom diwan import Refused\nfrom sofa import gateway_admin as gw\nrow = {\"model_name\": \"broken/route\", \"litellm_params\": {}}\nwith mock.patch.object(gw, \"installed_catalog\", return_value={\"model_list\": [row]}):\n    try:\n        gw.build_config({})\n    except Refused as error:\n        message = str(error)\n        assert \"strata.yaml\" in message, message\n        assert \"broken/route\" in message, message\n        assert \"0\" in message, message\n        assert \"KeyError\" not in message, message\n        print(\"C1 OK:\", message)\n    else:\n        raise AssertionError(\"build_config did not raise diwan.Refused\")\n'",
+          "expected": "exit 0 and stdout starts with 'C1 OK:' followed by a diwan.Refused message containing 'strata.yaml', row index '0' and 'broken/route', with no 'KeyError' text; at the base revision build_config raises KeyError('model') so the command exits nonzero",
+          "artifact": "src/sofa/gateway_admin.py build_config row loop, params guard before `params[\"model\"].startswith`"
         },
         {
-          "artifact": "src/sofa/gateway_admin.py build_config model-type guard",
-          "check": "same snippet with litellm_params {\"model\":7}",
-          "expected": "raises diwan.Refused naming registry and row; no AttributeError. Red at HEAD: AttributeError \"'int' object has no attribute 'startswith'\"",
           "id": "C2",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "PYTHONPATH=src python -c '\nfrom unittest import mock\nfrom diwan import Refused\nfrom sofa import gateway_admin as gw\nrow = {\"model_name\": \"broken/route\", \"litellm_params\": {\"model\": 7}}\nwith mock.patch.object(gw, \"installed_catalog\", return_value={\"model_list\": [row]}):\n    try:\n        gw.build_config({})\n    except Refused as error:\n        message = str(error)\n        assert \"strata.yaml\" in message, message\n        assert \"broken/route\" in message, message\n        assert \"0\" in message, message\n        assert \"AttributeError\" not in message, message\n        print(\"C2 OK:\", message)\n    else:\n        raise AssertionError(\"build_config did not raise diwan.Refused\")\n'",
+          "expected": "exit 0 and stdout starts with 'C2 OK:' followed by a diwan.Refused message containing 'strata.yaml', row index '0' and 'broken/route', with no 'AttributeError' text; at the base revision build_config raises AttributeError ('int' object has no attribute 'startswith') so the command exits nonzero",
+          "artifact": "src/sofa/gateway_admin.py build_config model-type guard"
         }
       ],
       "required_links": [
@@ -74,7 +74,7 @@
         "src/sofa/gateway_admin.py",
         "tests/sofa/test_gateway_admin.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "protect-tests",
       "released_by": "f0bb721c9f7a422b86807c4f8d6cf8a4",
       "approval_required": false,
       "impl": {
@@ -2614,41 +2614,13 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "87ce187ef8f182a6abc1481299970603a2da0dcd",
-        "guards": [
-          {
-            "criterion": "C1",
-            "path": "tests/sofa/test_gateway_build_config_row_guard.py",
-            "case": "tests.sofa.test_gateway_build_config_row_guard.RefuseRowWithoutUsableModelTests.test_a_row_without_a_model_key_is_refused_naming_registry_and_row",
-            "wrong_change": "build_config drops the model guard, so a row with empty litellm_params reaches params[\"model\"].startswith and raises KeyError('model') instead of diwan.Refused naming strata.yaml, row 0 and broken/route",
-            "evidence": "case is red at the protection base (KeyError('model') propagates out of build_config) and green at head once Refused carries the registry name, row index and model_name; asserts Refused type, 'strata.yaml', 'broken/route', row index '0', and no KeyError text"
-          },
-          {
-            "criterion": "C2",
-            "path": "tests/sofa/test_gateway_build_config_row_guard.py",
-            "case": "tests.sofa.test_gateway_build_config_row_guard.RefuseRowWithoutUsableModelTests.test_a_non_string_model_row_is_refused_naming_registry_and_row",
-            "wrong_change": "build_config trusts the model value's type, so litellm_params {\"model\": 7} dies with AttributeError ('int' object has no attribute 'startswith') instead of diwan.Refused naming registry and row",
-            "evidence": "case is red at the protection base (AttributeError propagates) and green at head; asserts Refused type, 'strata.yaml', 'broken/route', row index '0', and no AttributeError text"
-          },
-          {
-            "criterion": "design promise: _catalog_path() returns the installed registry local_file(SHARED/'config'/'gateway'/'strata.yaml')",
-            "path": "tests/sofa/test_gateway_build_config_row_guard.py",
-            "case": "tests.sofa.test_gateway_build_config_row_guard.CatalogPathTests.test_the_catalog_path_names_the_installed_strata_registry",
-            "wrong_change": "_catalog_path targets a different file or directory, so the registry is read from (and the refusal messages name) something other than config/gateway/strata.yaml",
-            "evidence": "case is red at the protection base (_catalog_path absent -> AttributeError) and green when the helper resolves strata.yaml under config/gateway; no file I/O, deterministic"
-          },
-          {
-            "criterion": "design promise: installed_catalog load goes through _catalog_path()",
-            "path": "tests/sofa/test_gateway_build_config_row_guard.py",
-            "case": "tests.sofa.test_gateway_build_config_row_guard.CatalogPathTests.test_installed_catalog_loads_the_registry_through_the_helper",
-            "wrong_change": "installed_catalog reverts to the inline local_file(SHARED/...) load and ignores the helper, so the pinned load seam is dead and the refusal names a path the loader does not use",
-            "evidence": "case is red at the protection base (patch.object on the absent attribute errors) and green at head: patching _catalog_path to a temp strata.yaml makes installed_catalog return exactly {\"model_list\": []}"
-          }
-        ],
+        "guards": [],
         "corrections": 1,
-        "last_correction": "the edit(s) src/sofa/gateway_admin.py are outside the task's permitted files (src/sofa/gateway_admin.py build_config, src/sofa/gateway_admin.py installed_catalog _catalog_path, tests/sofa/test_gateway_admin.py ConfigTests); implement only the linked criteria there, or add a new test file",
-        "referee_rounds": 1,
+        "last_correction": "criterion C1 has no executed guard proof | criterion C2 has no executed guard proof",
+        "referee_rounds": 2,
         "referee_questions": [
-          "correction_limit | implement | correction limit 2 reached: the edit(s) src/sofa/gateway_admin.py are outside the task's permitted files (src/sofa/gateway_admin.py build_config, src/sofa/gateway_admin.py installed_catalog _catalog_path, tests/sofa/test_gateway_admin.py configtests); implement only the linked criteria there, or add a new test file"
+          "correction_limit | implement | correction limit 2 reached: the edit(s) src/sofa/gateway_admin.py are outside the task's permitted files (src/sofa/gateway_admin.py build_config, src/sofa/gateway_admin.py installed_catalog _catalog_path, tests/sofa/test_gateway_admin.py configtests); implement only the linked criteria there, or add a new test file",
+          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: criterion_records.c1 status=not-run, reason='no shell command to run: check is empty or prose, a human must confirm it' (check is 'python snippet: mock gw.installed_catalog to return {\"model_list\":[{\"model_name\":\"broken/route\",\"litellm_params\":{}}]}, call gw.build_config({})'). full suite passed 2332/2332 and guard tests.sofa.test_gateway_build_config_row_guard.refuserowwithoutusablemodeltests.test_a_row_without_a_model_key_is_refused_naming_registry_and_row has differential proof 'pass', but c1 | c2 unverifiable: criterion_records.c2 status=not-run, reason='no shell command to run: check is empty or prose, a human must confirm it' (check is 'same snippet with litellm_params {\"model\":7}'). full suite passed 2332/2332 and guard tests.sofa.test_gateway_build_config_row_guard.refuserowwithoutusablemodeltests.test_a_non_string_model_row_is_refused_naming_registry_and_row has differential proof 'pass', but c2's own bound snippet check never executed. to make it pass: rewrite c2 check as a runnable shell comman"
         ],
         "referee_history": [
           {
@@ -2664,6 +2636,17 @@
             "criteria_changed": false,
             "request": "Correction limit 2 reached: the edit(s) src/sofa/gateway_admin.py are outside the task's permitted files (src/sofa/gateway_admin.py build_config, src/sofa/gateway_admin.py installed_catalog _catalog_path, tests/sofa/test_gateway_admin.py ConfigTests); implement only the linked criteria there, or add a new test file",
             "at": "2026-12-23T00:56:33Z"
+          },
+          {
+            "round": 2,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "Automation cannot verify C1/C2 because criterion bindings are prose, not runnable commands: criterion_records.C1 and C2 status=not-run with reason 'no shell command to run: check is empty or prose, a human must confirm it' (checks begin 'python snippet: ...' and 'same snippet ...'). Implementation at head 87ce187ef8f182a6abc1481299970603a2da0dcd is otherwise complete: full suite passed 2332/2332, lint/types exit 0, and all 4 guard proofs pass differentially via tests/sofa/test_gateway_build_config_row_guard.py.",
+            "instruction": "Amend C1/C2 checks to runnable `PYTHONPATH=src python -c '...'` commands that mock gateway_admin.installed_catalog, call build_config({}) and assert diwan.Refused names strata.yaml, row index 0 and broken/route with no KeyError/AttributeError, then re-run verify-done at head 87ce187ef8f182a6abc1481299970603a2da0dcd without changing code.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "verify-done failed: C1 unverifiable: criterion_records.C1 status=not-run, reason='no shell command to run: check is empty or prose, a human must confirm it' (check is 'python snippet: mock gw.installed_catalog to return {\"model_list\":[{\"model_name\":\"broken/route\",\"litellm_params\":{}}]}, call gw.build_config({})'). Full suite passed 2332/2332 and guard tests.sofa.test_gateway_build_config_row_guard.RefuseRowWithoutUsableModelTests.test_a_row_without_a_model_key_is_refused_naming_registry_and_row has differential proof 'pass', but C1 | C2 unverifiable: criterion_records.C2 status=not-run, reason='no shell command to run: check is empty or prose, a human must confirm it' (check is 'same snippet with litellm_params {\"model\":7}'). Full suite passed 2332/2332 and guard tests.sofa.test_gateway_build_config_row_guard.RefuseRowWithoutUsableModelTests.test_a_non_string_model_row_is_refused_naming_registry_and_row has differential proof 'pass', but C2's own bound snippet check never executed. To make it pass: rewrite C2 check as a runnable shell comman",
+            "at": "2026-12-23T01:15:13Z"
           }
         ],
         "scope_expansions": [
@@ -2683,27 +2666,6 @@
           }
         ],
         "implement_head": "87ce187ef8f182a6abc1481299970603a2da0dcd",
-        "criterion_records": {
-          "head": "87ce187ef8f182a6abc1481299970603a2da0dcd",
-          "records": {
-            "C1": {
-              "id": "C1",
-              "command": "python snippet: mock gw.installed_catalog to return {\"model_list\":[{\"model_name\":\"broken/route\",\"litellm_params\":{}}]}, call gw.build_config({}); record exception type and message",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "C2": {
-              "id": "C2",
-              "command": "same snippet with litellm_params {\"model\":7}",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proof_carry": {
           "head": "87ce187ef8f182a6abc1481299970603a2da0dcd",
           "digest": "abf92661f05719fdcfa349fb22666b5258d5b67ecc2ba099f34a6f3041e1391d",
@@ -2746,45 +2708,91 @@
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "C1",
-            "case": "tests.sofa.test_gateway_build_config_row_guard.RefuseRowWithoutUsableModelTests.test_a_row_without_a_model_key_is_refused_naming_registry_and_row",
-            "path": null,
-            "head": "87ce187ef8f182a6abc1481299970603a2da0dcd",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 356a2bf12160"
+        "guard_proofs": [],
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "unverifiable",
+              "evidence": "criterion_records.C1 status=not-run, reason='no shell command to run: check is empty or prose, a human must confirm it' (check is 'python snippet: mock gw.installed_catalog to return {\"model_list\":[{\"model_name\":\"broken/route\",\"litellm_params\":{}}]}, call gw.build_config({})'). Full suite passed 2332/2332 and guard tests.sofa.test_gateway_build_config_row_guard.RefuseRowWithoutUsableModelTests.test_a_row_without_a_model_key_is_refused_naming_registry_and_row has differential proof 'pass', but C1's own bound snippet check never executed. To make it pass: rewrite C1 check as a runnable shell command (e.g. python -c '...' mocking installed_catalog) or name that unittest case in the criterion so the runner executes it."
+            },
+            {
+              "id": "C2",
+              "verdict": "unverifiable",
+              "evidence": "criterion_records.C2 status=not-run, reason='no shell command to run: check is empty or prose, a human must confirm it' (check is 'same snippet with litellm_params {\"model\":7}'). Full suite passed 2332/2332 and guard tests.sofa.test_gateway_build_config_row_guard.RefuseRowWithoutUsableModelTests.test_a_non_string_model_row_is_refused_naming_registry_and_row has differential proof 'pass', but C2's own bound snippet check never executed. To make it pass: rewrite C2 check as a runnable shell command or name that unittest case in the criterion so the runner executes it."
+            }
+          ],
+          "retrospective": {
+            "fit": "right-sized: 2 criteria, 1 source file plus 1 existing test file and 1 new guard file, one closed-book verification pass",
+            "missing": "executable shell command strings in C1/C2; both checks are prose snippets so the runner marked them not-run",
+            "wanted": "done criteria checks written as runnable shell commands, or criteria naming their unittest cases, so the runner can execute them and produce executed criterion_records",
+            "cost": "reading the implement diff, criterion_records, guard_proofs and full-suite results; no code execution required because no shell is available",
+            "friction": "prose 'python snippet' checks cannot be executed by the runner, forcing unverifiable verdicts even though guard tests cover the behavior differentially",
+            "cheaper": "yes",
+            "notes": "Guard proofs pass differentially and the full suite is green, but the criterion_records for C1/C2 are not-run; per the verify-done rule an unexecuted bound check makes the criterion unverifiable."
           },
-          {
-            "criterion": "C2",
-            "case": "tests.sofa.test_gateway_build_config_row_guard.RefuseRowWithoutUsableModelTests.test_a_non_string_model_row_is_refused_naming_registry_and_row",
-            "path": null,
-            "head": "87ce187ef8f182a6abc1481299970603a2da0dcd",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 356a2bf12160"
+          "handover": {
+            "done": "verify-done round on task sofa-12a6b8fd98f3c7e84f74d22f93b08a5e at head 87ce187ef8f182a6abc1481299970603a2da0dcd; integrity judged sensors-intact; C1 and C2 scored unverifiable because their bound snippet checks were not run",
+            "remains": "C1 and C2 need executable bound checks; then re-run verification against head 87ce187ef8f182a6abc1481299970603a2da0dcd",
+            "next": "Rewrite C1/C2 checks as runnable shell commands or name their unittest cases, then re-run check build/verify-done; inspect src/sofa/gateway_admin.py build_config and tests/sofa/test_gateway_build_config_row_guard.py",
+            "decided": "Scored C1/C2 unverifiable, not pass, because criterion_records status=not-run with reason 'no shell command to run: check is empty or prose, a human must confirm it'; rejected relying on guard differential proofs alone since the criterion's own bound check never ran",
+            "invariants": "tests/sofa/test_gateway_build_config_row_guard.py and the two added ConfigTests cases stay; no existing acceptance test edited or deleted; full suite must remain green (2332/2332 at head, baseline 2326/2326); base 3cc8e12b6a3bf67fc18ee83baca7d1a00939490f",
+            "verified": "From runner inputs: lint exit 0, types exit 0, unit-tests exit 0 counts passed=2332 total=2332 (baseline 2326/2326); all four guard_proofs report proof 'pass' via differential method at head 87ce187ef8f182a6abc1481299970603a2da0dcd",
+            "assumed": "No shell access; did not independently execute the C1/C2 python snippets; relied on the runner's criterion_records (not-run) and differential guard proofs"
           },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-12a6b8fd98f3c7e84f74d22f93b08a5e",
+            "notes": [],
+            "checked": 3,
+            "skipped": [
+              {
+                "path": "strata.yaml",
+                "criterion": "C1",
+                "reason": "cited path absent at base revision: strata.yaml"
+              }
+            ]
+          }
+        },
+        "criteria_amendments": [
           {
-            "criterion": "design promise: _catalog_path() returns the installed registry local_file(SHARED/'config'/'gateway'/'strata.yaml')",
-            "case": "tests.sofa.test_gateway_build_config_row_guard.CatalogPathTests.test_the_catalog_path_names_the_installed_strata_registry",
-            "path": null,
-            "head": "87ce187ef8f182a6abc1481299970603a2da0dcd",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 356a2bf12160"
-          },
-          {
-            "criterion": "design promise: installed_catalog load goes through _catalog_path()",
-            "case": "tests.sofa.test_gateway_build_config_row_guard.CatalogPathTests.test_installed_catalog_loads_the_registry_through_the_helper",
-            "path": null,
-            "head": "87ce187ef8f182a6abc1481299970603a2da0dcd",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 356a2bf12160"
+            "round": 2,
+            "root_cause": "Automation cannot verify C1/C2 because criterion bindings are prose, not runnable commands: criterion_records.C1 and C2 status=not-run with reason 'no shell command to run: check is empty or prose, a human must confirm it' (checks begin 'python snippet: ...' and 'same snippet ...'). Implementation at head 87ce187ef8f182a6abc1481299970603a2da0dcd is otherwise complete: full suite passed 2332/2332, lint/types exit 0, and all 4 guard proofs pass differentially via tests/sofa/test_gateway_build_config_row_guard.py.",
+            "instruction": "Amend C1/C2 checks to runnable `PYTHONPATH=src python -c '...'` commands that mock gateway_admin.installed_catalog, call build_config({}) and assert diwan.Refused names strata.yaml, row index 0 and broken/route with no KeyError/AttributeError, then re-run verify-done at head 87ce187ef8f182a6abc1481299970603a2da0dcd without changing code.",
+            "at": "2026-12-23T01:15:13Z"
           }
         ],
-        "guard_rejections": []
+        "referee_directive": {
+          "root_cause": "Automation cannot verify C1/C2 because criterion bindings are prose, not runnable commands: criterion_records.C1 and C2 status=not-run with reason 'no shell command to run: check is empty or prose, a human must confirm it' (checks begin 'python snippet: ...' and 'same snippet ...'). Implementation at head 87ce187ef8f182a6abc1481299970603a2da0dcd is otherwise complete: full suite passed 2332/2332, lint/types exit 0, and all 4 guard proofs pass differentially via tests/sofa/test_gateway_build_config_row_guard.py.",
+          "instruction": "Amend C1/C2 checks to runnable `PYTHONPATH=src python -c '...'` commands that mock gateway_admin.installed_catalog, call build_config({}) and assert diwan.Refused names strata.yaml, row index 0 and broken/route with no KeyError/AttributeError, then re-run verify-done at head 87ce187ef8f182a6abc1481299970603a2da0dcd without changing code.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "87ce187ef8f182a6abc1481299970603a2da0dcd",
+          "records": {
+            "C1": {
+              "id": "C1",
+              "command": "PYTHONPATH=src python -c '\nfrom unittest import mock\nfrom diwan import Refused\nfrom sofa import gateway_admin as gw\nrow = {\"model_name\": \"broken/route\", \"litellm_params\": {}}\nwith mock.patch.object(gw, \"installed_catalog\", return_value={\"model_list\": [row]}):\n    try:\n        gw.build_config({})\n    except Refused as error:\n        message = str(error)\n        assert \"strata.yaml\" in message, message\n        assert \"broken/route\" in message, message\n        assert \"0\" in message, message\n        assert \"KeyError\" not in message, message\n        print(\"C1 OK:\", message)\n    else:\n        raise AssertionError(\"build_config did not raise diwan.Refused\")\n'",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "C2": {
+              "id": "C2",
+              "command": "PYTHONPATH=src python -c '\nfrom unittest import mock\nfrom diwan import Refused\nfrom sofa import gateway_admin as gw\nrow = {\"model_name\": \"broken/route\", \"litellm_params\": {\"model\": 7}}\nwith mock.patch.object(gw, \"installed_catalog\", return_value={\"model_list\": [row]}):\n    try:\n        gw.build_config({})\n    except Refused as error:\n        message = str(error)\n        assert \"strata.yaml\" in message, message\n        assert \"broken/route\" in message, message\n        assert \"0\" in message, message\n        assert \"AttributeError\" not in message, message\n        print(\"C2 OK:\", message)\n    else:\n        raise AssertionError(\"build_config did not raise diwan.Refused\")\n'",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "3c4b3c28c02daef9b616c4a9c3435e8a34bb4e927bcada85ae1295280302683d"
+        ]
       },
       "remediation": {
         "actions": [

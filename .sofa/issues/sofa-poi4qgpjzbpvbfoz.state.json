@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-poi4qgpjzbpvbfoz",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0147a5e97e6dc37384bda328",
+    "expires": 1797992413.9816425
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T07:04:47Z",
+  "updated": "2026-12-23T01:21:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "121fad69e45bb1a5d60e77fa29ab8d2c2c656538ba104508d01d7965791d7c76"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +64,15 @@
         "command": "Add a unit test with an HTTPError whose read() returns more than the cap and assert refusal_body returns bounded, truncated text.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "promote.refusal_body reads the entire HTTPError body with exc.read() before decoding. A misbehaving or compromised forge response can be arbitrarily large, causing memory exhaustion in the merge step."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source revision: src/sofa/promote.py:29 `refusal_body(exc)` does `raw = exc.read()` then `raw.decode(\"utf-8\",\"replace\") if isinstance(raw,(bytes,bytearray)) else str(raw)` \u2014 no cap, no streaming, no truncation marker. Caller `Promoter.merge_pull_request` (src/sofa/promote.py, around `except HTTPError as exc`) only ever uses `body[:200]` in `self.log(\"merge.refused\", ...)` and `from exc` messages, and passes `body` to `merge_refusal_transient(exc.code, body)`, which only regex-searches `TRANSIENT_MERGE`; so full materialization of an arbitrary remote body is unnecessary. Existing tests in tests/sofa/test_promote.py `RefusalBodyTests` cover only byte decoding (b\"\\xff\" -> \"\\ufffd\") and str passthrough (Fake/Text read()); no bound or large-body test exists. Reporter observation (unbounded read) matches the code; my check adds that all consumers already slice/search and would tolerate truncation. The item labels this 'refactoring', but the expected change alters returned text (bounded read + truncation marker), so it is not behavior-preserving; the rejected alternative is refactoring. Unbounded allocation from untrusted forge input is a resource-exhaustion fault, so classified defect rather than enhancement (rejected: enhancement, because no new user-facing capability is requested, only a safety bound/marker).",
+      "step_runs": [
+        "bd5f62e7d1d44b7c944b30b16b798d3c"
+      ],
+      "last_step_run": "d609aeede3fc4c02b1851649f2ab400c",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "b4c88f51d27099e4ea6d8e7f345e6da49d6161ed3ee3c6fd2234e3ec7de91060"

@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-sjrg5gtpfyexhuia",
-  "rev": 4,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "ad06202da26aab6e90d5ec63",
-    "expires": 1797988540.8433437
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T00:32:04Z",
-  "closed": null,
+  "updated": "2026-12-23T01:14:23Z",
+  "closed": {
+    "at": "2026-12-23T01:14:23Z",
+    "reason": "Duplicate of sofa-vits7rf24jbljunz: inspected tests/sofa/delivery_conformance.py:stopped_child (lines 283-301): child catches BaseException, prints traceback, os._exit(88); parent does single os.waitpid(pid, os.WUNTRACED) with no deadline. Query 'stopped-child-error-propagation' and terms 'stopped_child delivery_conformance child exception RuntimeError timeout fork' returned 8 candidates. sofa-vits7rf24jbljunz names same function, same component, and both defects: missing parent deadline and lost child exception; suggested pipe/exit handling plus WNOHANG deadline loop. One fix resolves both. sofa-voc5btisxq2fp2p4 overlaps hang timeout but adds unrelated /proc mountinfo scope; rejected as original. sofa-ysqmqxwvmcmo5a3u is recorded duplicate source with same finding."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -68,15 +65,46 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52 tests/sofa/delivery_conformance.py: stopped_child (around line 283) forks a child that wraps action() in try/except BaseException, prints traceback, and calls os._exit(88); the parent has no channel to recover that exception. Parent does a single `_, status = os.waitpid(pid, os.WUNTRACED)` before raising `RuntimeError(\"fixture child missed interruption point: \" + str(status))`; only the child sets `signal.alarm(90)`, so a child that never reaches stop_here() blocks the parent indefinitely. Both recorded observations match the source; the suggested change (inherited pipe/file for child traceback re-raised in parent, deadline loop with SIGKILL and timeout diagnosis) is a concrete defect fix. The item is not merely internal restructuring because the helper's observable behavior on error and on hang is wrong. Sensor command `python -m unittest tests.sofa.delivery_conformance.ReviewResumeAfterKill -v` was not executed here; the code inspection alone establishes the missing error propagation and missing parent deadline.",
       "step_runs": [
-        "5d569781bcea41d78278b3417f716d8e"
+        "5d569781bcea41d78278b3417f716d8e",
+        "8f427684a0e148b5b27f07293f708f18"
       ],
-      "last_step_run": "87c4119d919443f8a2db0bcd8283ab60",
+      "last_step_run": "f2a3402b9cd549878ae4fdcab85ea72f",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe",
+      "next_step": "closed",
       "duplicate_sources": {
         "sofa-ysqmqxwvmcmo5a3u": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/delivery_conformance.py:stopped_child\nObserved: A child exception becomes a generic parent `RuntimeError`, and a child that hangs or exits before `stop_here()` can block the test indefinitely or fail on process-control timing.\nExpected: The parent waits with a bounded timeout and propagates the child's original traceback or exception; process-control failures are distinguished from production behavior.\nEvidence: The helper catches `BaseException` in the child, prints a traceback and calls `os._exit(88)`; the parent waits with `os.waitpid(pid, os.WUNTRACED)` and has no timeout, while only the child sets `signal.alarm(90)`.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add cases: child raises before stopping -> test fails with that exception; child never stops -> test times out. A subprocess or pipe implementation can make both deterministic.\nAffected paths: tests/sofa/delivery_conformance.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe forked process-control helper can hang the suite and converts child exceptions into a generic fixture failure. This makes review-resume evidence depend on process-control timing rather than the behavior under test.\nFinding key: stopped-child-fork"
-      }
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "inspected tests/sofa/delivery_conformance.py:stopped_child (lines 283-301): child catches BaseException, prints traceback, os._exit(88); parent does single os.waitpid(pid, os.WUNTRACED) with no deadline. Query 'stopped-child-error-propagation' and terms 'stopped_child delivery_conformance child exception RuntimeError timeout fork' returned 8 candidates. sofa-vits7rf24jbljunz names same function, same component, and both defects: missing parent deadline and lost child exception; suggested pipe/exit handling plus WNOHANG deadline loop. One fix resolves both. sofa-voc5btisxq2fp2p4 overlaps hang timeout but adds unrelated /proc mountinfo scope; rejected as original. sofa-ysqmqxwvmcmo5a3u is recorded duplicate source with same finding.",
+        "compared": [
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-a7zvgqni6lm7bo32",
+          "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "sofa-c78a65246569b8171eb14348074d3ad4",
+          "sofa-f5sdz4jbmvrazj6b",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-klrwp3yjxbluhv6j",
+          "sofa-kypzox7u2qlxkyvz",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-pxljybqnzopflcut",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-tq3ogt2rsqcrf7cd",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-v4okefxhfilyraqp",
+          "sofa-vits7rf24jbljunz",
+          "sofa-voc5btisxq2fp2p4",
+          "sofa-xceedq2t24q3s55l",
+          "sofa-z6pbolyd2alqscfp",
+          "sofa-z7z5av7dmzaciwet"
+        ]
+      },
+      "duplicate_of": "sofa-vits7rf24jbljunz"
     }
   },
-  "master_sha256": "75d624b0fab39fb9e2bbaf499ed7ad80f12e70abd5dc9f9743813f7fd86fbfcd"
+  "master_sha256": "8c6a261a3ef6b95777c34630d93b95a24886fdd743a4ed752883d521410807ef"
 }

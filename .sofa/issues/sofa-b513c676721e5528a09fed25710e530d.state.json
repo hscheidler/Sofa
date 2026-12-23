@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "sofa-b513c676721e5528a09fed25710e530d",
+  "rev": 3,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "01f44a47d9c3c6e13e6e820e",
+    "expires": 1797992488.8717837
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-b513c676721e5528a09fed25710e530d",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-23T01:21:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "7b20f6f60536404590942d3c57866671",
+      "parent": "sofa-vdaga4dgxni4qpii",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "src/sofa/delivery.py check_verification returns bare bool: `return (output[\"integrity\"] == \"sensors-intact\" and all(r[\"verdict\"] == \"pass\" and r[\"id\"] not in contradicted for r in rows))`; shape errors raise Refused via need(). Delivery.accept gates on one compound need with message \"missing independent verification, protected sensor or LGTM on this candidate\". Delivery._advance verify-done branch routes on `if not check_verification(out, defined, records=records):` then criterion_failures(out, records). Third caller src/sofa/implement.py:2794 also uses bare truthiness. Tests pin current behavior: tests/sofa/test_delivery_records.py docstring \"(the gate returns False, never Refused)\", test_contradicted_pass_is_refused_at_accept asserts \"missing independent verification\". Defect: clear stated contract vs observed behavior, not ambiguity. Rejected refactoring class: there is a real wrong-result behavior in accept's operator message, not behavior-preserving. Severity: accept is a gate on the merge path; a contradicted pass is always refused (safe) but reports the wrong cause, degrading the operator's diagnosis; workaround exists by reading records. Priority: evidenced diagnostic defect with direct workflow degradation, moderate cost and risk -> normal. Scope: delivery.py (check_verification, accept, _advance), implement.py caller, test_delivery.py, test_delivery_records.py, test_delivery_accept_receipts.py; API-compatible refusal addition, tests extended -> m. Tests were not executed: the attempted unittest invocation used guessed class names and failed with AttributeError before running anything.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "measurement": ": null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": ": revert patch; no data migration or persistent format change; acceptance behavior returns to previous message.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Contradicted verify-done record reported as missing evidence; operator sees wrong cause and no criterion id or exit code."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction (today the message reports missing independent verification).",
+          "expected": "check_verification returns or raises a single, cause-carrying result (e.g. Refused naming criterion id + record exit) so every call site reports the same, correct reason; accept's refusal then distinguishes missing evidence from a contradicted run. (observed: One failure class (a verdict the executed run contradicts) is signalled as a plain False, and accept converts it into the missing-evidence refusal text, losing which criterion and record caused it.)",
+          "artifact": "Feed"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-vdaga4dgxni4qpii",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "7b20f6f60536404590942d3c57866671",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Feed accept a stored verify-done reply whose criterion is `pass` with an executed nonzero-exit record and assert the refusal message names the criterion and the contradiction (today the message reports missing independent verification). -> check_verification returns or raises a single, cause-carrying result (e.g. Refused naming criterion id + record exit) so every call site reports the same, correct reason; accept's refusal then distinguishes missing evidence from a contradicted run. (observed: One failure class (a verdict the executed run contradicts) is signalled as a plain False, and accept converts it into the missing-evidence refusal text, losing which criterion and record caused it.)",
+  "master_sha256": "418301b0cde6ca9178d3d0fca4d10fe76e9d4b308f6eaf4b65013af28d9936f8"
+}

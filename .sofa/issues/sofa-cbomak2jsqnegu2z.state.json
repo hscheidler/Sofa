@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-cbomak2jsqnegu2z",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "219f1dcd0b66a65187ffca61",
+    "expires": 1797991874.729956
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T07:04:13Z",
+  "updated": "2026-12-23T01:14:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add a fake ledger whose get() returns reserved and whose state changes before cancel(); assert no cancel of a settled run and at most one release.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.model's exception path reads ledger run state and then cancels. The read and cancel are separate operations, so a concurrent settlement or second cancel can race; a run that changed state after the read may be cancelled, or a state change can leave a reservation unreleased."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified Delivery.model at src/sofa/delivery.py:650-653 (latest tree, HEAD f80fa52) nests `except Exception as exc: if self.ledger.get(run)[\"state\"] == \"reserved\": if op and any(q[\"state\"] == \"settled\" ...): raise Refused(...); self.ledger.cancel(run, ...)`. Verified Ledger in src/diwan/__init__.py: `get` (line 261) reads in its own `transaction()`; `cancel` (line 330) already runs inside `BEGIN IMMEDIATE` and executes `UPDATE runs SET state='failed' ... WHERE id=? AND state='reserved'`, raising `Refused(\"reservation no longer cancellable\")` when rowcount != 1 (line 340). Therefore the item's race claim ('a run that changed state after the read may be cancelled') is false for the real ledger: a settled run cannot be cancelled, and at most one cancel can succeed. The get() gate's only effects are (a) skipping cancel when already non-reserved so the original exception propagates instead of Refused masking it, and (b) deep nesting in Delivery.model. If the state changes between get() and cancel(), cancel() raises Refused, replacing the original exception with 'reservation no longer cancellable' (line 340) \u2014 a real but minor consequence of the read-then-write split. No existing test covers this path: grep for cancel/metered turn in tests/sofa/delivery_conformance.py, test_delivery_pin_actor.py (whose _RecordingLedger.get always returns reserved and cancel is a no-op), test_reliability_redesign.py (LedgerStub.cancel no-op) finds none. Note: `cancel` raising on non-cancellable runs is relied on by other callers (src/sofa/runner.py:983,992,1002,1149; src/sofa/implement.py:1325; src/sofa/recovery.py:399), so changing `cancel` to return bool changes a cross-module contract; a new conditional/`expected_state` API or a ledger transaction method is the cleaner refactoring. Wrapping get+cancel in `delivery.py` with `self.ledger.transaction()` directly does not work because Ledger.cancel opens its own BEGIN IMMEDIATE; a new ledger method is needed. The change is internal structure/quality (remove read-then-write gate, flatten nesting, make cancel atomic-conditional) without changing observable behavior when reserved, and the item's stated work_class is refactoring. Remaining unknown: whether maintainers want `Ledger.cancel` itself to return a bool vs adding `cancel_if_reserved`; this is an internal design choice decidable by the model, not a human scope question, and either preserves the ledger's WHERE state='reserved' guard.",
+      "step_runs": [
+        "e78ec61371054d09805939f3e8d0ce5c"
+      ],
+      "last_step_run": "eb4f844a79934a3788d695ab82878992",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "9bd1d23efcf176c88eed2e2d8a819f88ec5ae471675dddada11aea722dc51ff0"

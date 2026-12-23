@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-5ea3a104eef23956604fcd98f3543e18",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "081a8d448822057b8e1f21ca",
+    "expires": 1797991786.4991918
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-5ea3a104eef23956604fcd98f3543e18",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:18Z",
+  "updated": "2026-12-23T01:10:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -39,7 +44,7 @@
         "value": "Removes the one-way decision/gate state machine so no caller has to remember to unwind it."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_decision_unwind.py",
@@ -63,14 +68,38 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "67a53537767e470aabd1fb34451d4f9c",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "72493183a237c96c33af9bb8222bd977e60a481f",
         "entry_sha256": "f4257813893b8b12d0cf7e4d4f5fd9400f63beb0c72af14f66cf8c0da32478b6"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-3eba9514107a469c7a367435bcaf6714 proposes boot-time reconcile that repairs stale waiter/gate pairs and enriches recovery audit text (src/sofa/recovery.py:284-290, src/sofa/controller.py:277). This item instead asks for a proactive close_decision inverse beside open_decision (src/sofa/decisions.py:17), wired into store.close (src/sofa/storage.py:98), promote.close_item (src/sofa/promote.py:449), and every human-gate unwind path (planning.py, decisions.py, delivery.py), plus repairing missing test tests/sofa/test_decision_unwind.py. One fix does not resolve both: boot reconcile heals after drift, this item prevents drift at each writer and fixes the test setup. Other candidates (sofa-d4a20354, sofa-08c4b0ef, sofa-aee3723e, sofa-9e7ac83e, sofa-e5bbed17) concern gate metadata/reporting or ref-checker questions, not gate teardown. grep src tests finds no close_decision yet; human-gate writers remain at src/sofa/planning.py:674,684, src/sofa/decisions.py:49, src/sofa/delivery.py:420. Search method: two search_issues queries over 30-day pool, 16 candidate hits total.",
+        "compared": [
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-e5bbed172728136af27c3d7e7e00b26c"
+        ]
+      },
+      "step_runs": [
+        "e20f33c74d274288ac1de1a7dd9ba0e7"
+      ],
+      "last_step_run": "7923f6b1e48b49909019e0bd362bafe9"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_decision_unwind -> test_closing_gated_waiter_supersedes_pair passes: after store.close on a gated waiter, sofa:waiting is absent, decision.state != 'waiting', and the native gate status is 'closed'; the recorded activity names both the waiter id and the gate id\nPYTHONPATH=src python -m unittest tests.sofa.test_decisions -> existing decide/open/replay tests still pass; the new next_step-off-human-gate test shows the same terminal decision and closed gate when an item is advanced by planning or delivery rather than by close",

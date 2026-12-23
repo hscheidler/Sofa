@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-ibia5kfs63x2hasw",
-  "rev": 12,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "a981659dd1693cab1b00c832",
-    "expires": 1797991355.0398347
+    "token": "be91831a34cc94d461294f7b",
+    "expires": 1797991772.5957608
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect",
     "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-23T01:05:31Z",
+  "updated": "2026-12-23T01:11:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,11 +72,12 @@
       "evidence": "Verified at /source (revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933). `tests/sofa/test_delivery_records_guards.py` `VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification` extracts the `step == \"verify-done\"` branch of `Delivery._advance` and uses `calls = re.findall(r\"check_verification\\(([^)]*)\\)\", block)` then `self.assertTrue(any(\"records=\" in call for call in calls), ...)`. I re-ran the same regex logic on synthetic branches: a call `check_verification(out, defined, criterion_records=records)` yields `['out, defined, criterion_records=records']` and `any(\"records=\" ...)` is True (false pass); a correct nested call `check_verification(out, criteria(m[\"done_criteria\"]), records=records)` yields `['out, criteria(m[\"done_criteria\"]']` and `any(...)` is False (false fail). Real call site `src/sofa/delivery.py:983` is `if not check_verification(out, defined, records=records):`, so the nested-call variant is hypothetical but the false-pass is real. Sibling `tests/sofa/test_delivery_records.py` `VerifyDoneWiring` already documents the contract: module/comment states the gate call \"must carry the records as its own argument and never match by accident inside ``criterion_records=records``\" and pins `assertIn(\"check_verification(out, defined, records=records)\", block)` plus `assertEqual(len(re.findall(r\"check_verification\\(out, defined, records=records\\)\", block)), 1, ...)`. Running `python -m unittest tests.sofa.test_delivery_records_guards -v` passes both cases today; I did not run the mutation check (swap to `criterion_records=records`) because /source is read-only, but the regex simulation reproduces the false pass. Issue is a weak test assertion with unchanged intended behavior, so class `refactoring`; scope is clear and evidence is full, so `assessed`.",
       "step_runs": [
         "d9e43a92574a4405994b784d284aebee",
-        "84390a03abe4478cad0427fd35807993"
+        "84390a03abe4478cad0427fd35807993",
+        "9b761af3f1134740b27e1f94741e0196"
       ],
-      "last_step_run": "d342dc8dccd443398b196b3d9444e348",
+      "last_step_run": "18b030a0751b44a3a023b334ec194305",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Candidate sofa-chekzmphxuy3hwlx is closed and already points at this item as its duplicate original (links: duplicates -> sofa-ibia5kfs63x2hasw), so it is not an open or separately actionable duplicate. Other candidates share the delivery test area but address different roots: sofa-c2syapaalam3r53s (head binding in verify-done), sofa-nxk6pittrpc3scpe (optional records signature), sofa-3gro5ww6rujdvrkk (acceptance bindings), sofa-rpkrv3gczixvi4h7 (source-text tests generally). Verified at /source tests/sofa/test_delivery_records_guards.py:62-67: `calls = re.findall(r\"check_verification\\(([^)]*)\\)\", block)` and `any(\"records=\" in call for call in calls)` match this item's finding exactly; no other candidate does.",
@@ -217,7 +216,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "The belt-and-braces sensor for c7 does not observe the promised contract. Its regex stops at the first closing paren, so the correct three-argument call `check_verification(out, defined, records=records)` is captured truncated (the nested `criteria(...)` breaks it) and the case can fail spuriously; worse, `any(\"records=\" in call ...)` accepts `criterion_records=records`, which the sibling file documents as exactly the wrong keyword that must fail. The sensor therefore both false-passes a real regression of the gate and false-fails a correct implementation."
         }
-      }
+      },
+      "assessment": {
+        "basis": "Read tests/sofa/test_delivery_records_guards.py (80 lines, 2 tests; docstring says these cases are 'belt-and-braces sensors' beside test_delivery_records.py), tests/sofa/test_delivery_records.py (699 lines, 30 tests; VerifyDoneWiring lines 74-89 already asserts `assertIn(\"check_verification(out, defined, records=records)\", block)`, `assertEqual(len(re.findall(r\"check_verification\\(out, defined, records=records\\)\", block)), 1, ...)`, ordering before `nxt = \"verify-quality\"`), src/sof\u0430/delivery.py (1087 lines; call site line 983 `if not check_verification(out, defined, records=records):`; check_verification defined line 315; other callers src/sofa/implement.py:2794 and src/sofa/delivery.py:741), git log for tests/sofa/test_delivery_records_guards.py (last touched 2026-12-17T20:30:24Z, commit 5adad92/3665c8a), and search_issues (8 matches; related open items sofa-c2syapaalam3r53s, sofa-nxk6pittrpc3scpe, sofa-vdaga4dgxni4qpii, sofa-nsbwu2vnupglbjwh, sofa-l23gyitstdwc2ase; sibling sofa-chekzmphxuy3hwlx is closed as duplicate of this item). Ran `python -m unittest tests.sofa.test_delivery_records_guards tests.sofa.test_delivery_records -v`: 32 tests OK. Previous attempt ran the regex simulation on synthetic verify-done branches and observed false pass for criterion_records=records and false fail for nested criteria call; the actual mutation run (swap to criterion_records=records and rerun unittest) could not be executed because the temp copy target was read-only (`mkdir: cannot create directory ... Read-only file system`), so mutation-check result is unverified here; the weaker-suite risk is nevertheless bounded by the sibling VerifyDoneWiring assertion. Rejected alternative for severity: major (repeated defects/blocked changes in multi-caller component) - rejected because the false-passing guard is redundant and the sibling test still catches the mutant; no evidence of repeated defects or blocked changes caused by this guard. Rejected alternative for priority: normal (class default for refactoring) - rejected because the effect is an optional local test cleanup with no broken workflow and a stronger sibling guard already pins the contract; low matches 'optional local cleanup'. Rejected alternative for cost_band: m - rejected because only one test method in one file changes, no test rewrite beyond local assertions. Risk: low - one file, one test method, no public API or caller-visible behavior change, existing tests pin behavior; rollback is a git revert of one test file.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "{\"value_threshold\":{\"basis\":\"ledger-median-completed-item\",\"median_cost_usd\":0.04738,\"median_requests\":21.0,\"median_runs\":10.0,\"sample_items\":962},\"window_seconds\":2592000}",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Classify the refactoring work item sofa-ibia5kfs63x2hasw (weak source-regex sensor in VerifyDoneForwardsRecords).",
+        "reversibility": "readily-reversible",
+        "rollback": "Git revert of the single test-file change tests/sofa/test_delivery_records_guards.py; no product code, persisted data, or consumers affected; rerun `python -m unittest tests.sofa.test_delivery_records_guards tests.sofa.test_delivery_records -v` to confirm restored 32-test green state.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: the guard in tests/sofa/test_delivery_records_guards.py VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification is misleading - `re.findall(r\"check_verification\\(([^)]*)\\)\", block)` then `any(\"records=\" in call ...)` hides what it checks; a reader must know the sibling test tests/sofa/test_delivery_records.py VerifyDoneWiring to know the real contract. Smaller surface worth more; improvement is small because the file is 80 lines with 2 tests. Makes later work cheaper: the exact contract (three-arg call `check_verification(out, defined, records=records)`, count 1, before `nxt = \"verify-quality\"`) is already pinned in test_delivery_records.py lines 78-89, plus a second guard in the guards file; replacing the proxy removes one ambiguous assertion a later edit must reconcile, but no failing test currently blocks work. How much development the component carries: delivery is a hot component - 8 dedupe-pool issues mention delivery.py, including sofa-c2syapaalam3r53s (verify-done head binding), sofa-nxk6pittrpc3scpe (optional records signature), sofa-vdaga4dgxni4qpii, sofa-nsbwu2vnupglbjwh, sofa-l23gyitstdwc2ase; the guards file itself has only 2 tests and is not referenced elsewhere (grep `delivery_records_guards` found only itself). Confusion cost: moderate - the regex accepts the forbidden keyword `criterion_records=records` (simulation: `['out, defined, criterion_records=records']`, `any(\"records=\" ...)` True) and truncates a nested correct call (simulation: `['out, criteria(m[\"done_criteria\"]']`, False), so a future mutation or restructuring can be misread; however the sibling test would still fail the mutant, so the false pass does not let a regression through the whole suite. Spread: low - pattern is in a single belt-and-braces test file; no other file uses this findall/any proxy (grep for `delivery_records_guards` and `any(\"records=` limited to that file). Fix risk: low - test-only edit in one test method; no product code touched; full suite can pin behavior. Threshold/measurement: this item came from a daily quality review finding (finding_key verify-done-records-sensor-regex), not from a thresholded statistic; no duplication/cycle/kill-rate/defect-density threshold fired. Heatmap context supplied: component score 27.21 provisional, coverage 0.7575, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The sensor asserts the exact three-argument call string, so only the contract-carrying call passes and only its removal fails.\",\"location\":\"tests/sofa/test_delivery_records_guards.py:VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification\",\"observed\":\"`criterion_records=records` (the forbidden keyword) satisfies the case, and a correct nested call is captured as `out, criteria(m[\\\"done_criteria\\\"\\\"` and rejected by the same case.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The belt-and-braces sensor for c7 does not observe the promised contract. Its regex stops at the first closing paren, so the correct three-argument call `check_verification(out, defined, records=records)` is captured truncated (the nested `criteria(...)` breaks it) and the case can fail spuriously; worse, `any(\\\"records=\\\" in call ...)` accepts `criterion_records=records`, which the sibling file documents as exactly the wrong keyword that must fail. The sensor therefore both false-passes a real regression of the gate and false-fails a correct implementation.\",\"sensor\":\"Swap `records=records` for `criterion_records=records` in the verify-done branch and run `python -m unittest tests.sofa.test_delivery_records_guards -v`; the case must go red (today it stays green).\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Swap `records=records` for `criterion_records=records` in the verify-done branch and run `python -m unittest tests.sofa.test_delivery_records_guards -v`; the case must go red (today it stays green).",
+          "expected": "The sensor asserts the exact three-argument call string, so only the contract-carrying call passes and only its removal fails. (observed: `criterion_records=records` (the forbidden keyword) satisfies the case, and a correct nested call is captured as `out, criteria(m[\"done_criteria\"\"` and rejected by the same case.)",
+          "artifact": "Swap"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "verify-done records sensor matches any *records= keyword and truncates nested calls",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component delivery \u00b7 function level\nLocation: tests/sofa/test_delivery_records_guards.py:VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification\nObserved: `criterion_records=records` (the forbidden keyword) satisfies the case, and a correct nested call is captured as `out, criteria(m[\"done_criteria\"\"` and rejected by the same case.\nExpected: The sensor asserts the exact three-argument call string, so only the contract-carrying call passes and only its removal fails.\nEvidence: `calls = re.findall(r\"check_verification\\(([^)]*)\\)\", block)` then `self.assertTrue(any(\"records=\" in call for call in calls), ...)`; the module docstring of tests/sofa/test_delivery_records.py states the gate call \"must carry the records as its own argument and never match by accident inside ``criterion_records=records``\" and pins `assertIn(\"check_verification(out, defined, records=records)\", block)`.\nSuggested change: Replace the findall/any proxy with the exact needle used by test_delivery_records.py (`assertIn(\"check_verification(out, defined, records=records)\", block)`) plus a negative assertion that `criterion_records=records` never appears in the branch.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Swap `records=records` for `criterion_records=records` in the verify-done branch and run `python -m unittest tests.sofa.test_delivery_records_guards -v`; the case must go red (today it stays green).\nAffected paths: tests/sofa/test_delivery_records_guards.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe belt-and-braces sensor for c7 does not observe the promised contract. Its regex stops at the first closing paren, so the correct three-argument call `check_verification(out, defined, records=records)` is captured truncated (the nested `criteria(...)` breaks it) and the case can fail spuriously; worse, `any(\"records=\" in call ...)` accepts `criterion_records=records`, which the sibling file documents as exactly the wrong keyword that must fail. The sensor therefore both false-passes a real regression of the gate and false-fails a correct implementation.\nFinding key: verify-done-records-sensor-regex\n\nPinned intake evidence: {\"expected\":\"The sensor asserts the exact three-argument call string, so only the contract-carrying call passes and only its removal fails.\",\"location\":\"tests/sofa/test_delivery_records_guards.py:VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification\",\"observed\":\"`criterion_records=records` (the forbidden keyword) satisfies the case, and a correct nested call is captured as `out, criteria(m[\\\"done_criteria\\\"\\\"` and rejected by the same case.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The belt-and-braces sensor for c7 does not observe the promised contract. Its regex stops at the first closing paren, so the correct three-argument call `check_verification(out, defined, records=records)` is captured truncated (the nested `criteria(...)` breaks it) and the case can fail spuriously; worse, `any(\\\"records=\\\" in call ...)` accepts `criterion_records=records`, which the sibling file documents as exactly the wrong keyword that must fail. The sensor therefore both false-passes a real regression of the gate and false-fails a correct implementation.\",\"sensor\":\"Swap `records=records` for `criterion_records=records` in the verify-done branch and run `python -m unittest tests.sofa.test_delivery_records_guards -v`; the case must go red (today it stays green).\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/test_delivery_records_guards.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-49708c3d5a33a8c6812bd7e2c1e1880b"
+      ]
     }
   },
   "master_sha256": "e9e4b1eb34c53a9fef9d071827a6018d0e0e88ca6a79990d6e75cf6c55c64c1c",

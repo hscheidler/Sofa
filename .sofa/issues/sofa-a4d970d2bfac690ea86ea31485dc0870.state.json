@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-a4d970d2bfac690ea86ea31485dc0870",
-  "rev": 18,
+  "rev": 30,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "f10c37594df0ac92a00c6db7",
-    "expires": 1797990569.5587838
+    "token": "a473e0460a8a878f8addd0c1",
+    "expires": 1797992386.6570506
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-a4d970d2bfac690ea86ea31485dc0870",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T00:54:49Z",
+  "updated": "2026-12-23T01:20:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -47,49 +47,46 @@
       "process_version": "f7c75214195948ec912f5a4659501de8b7554112a48c43e2493e9c0893079452",
       "done_criteria": [
         {
-          "artifact": "python -m ruff check .",
-          "check": "Run project lint command. Expect exit 0.",
-          "expected": "exit 0, zero ruff diagnostics",
           "id": "c1",
           "kind": "executable",
-          "revision": "76ff2d504bbe23aaaf3c40373d6bea0b71d69c2b"
+          "check": "Run project lint command. Expect exit 0.",
+          "expected": "exit 0, zero ruff diagnostics",
+          "artifact": "python -m ruff check ."
         },
         {
-          "artifact": "python -m mypy src/sofa src/ottoman src/diwan",
-          "check": "Run project type command. Expect exit 0.",
-          "expected": "exit 0, zero mypy diagnostics",
           "id": "c2",
           "kind": "executable",
-          "revision": "76ff2d504bbe23aaaf3c40373d6bea0b71d69c2b"
+          "check": "Run project type command. Expect exit 0.",
+          "expected": "exit 0, zero mypy diagnostics",
+          "artifact": "python -m mypy src/sofa src/ottoman src/diwan"
         },
         {
-          "artifact": "tests/sofa/test_forge_token_missing_file.py",
+          "id": "c3",
+          "kind": "executable",
           "check": "Run reproduction sensor: python -m unittest tests.sofa.test_forge_token_missing_file. Calls forge_token with configured name whose file does not exist.",
           "expected": "green: raises diwan.Refused whose message names the configured path; no bare FileNotFoundError. Sensor currently errors AttributeError at impl head 50498a5. Repair sensor construction only, never assertion.",
-          "id": "c3",
-          "kind": "executable"
+          "artifact": "tests/sofa/test_forge_token_missing_file.py"
         },
         {
-          "artifact": "tests/sofa/test_promote.py:168",
-          "check": "python -m unittest tests.sofa.test_promote",
-          "expected": "green: missing-token park note path unchanged (test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop)",
           "id": "c4",
           "kind": "executable",
-          "revision": "76ff2d504bbe23aaaf3c40373d6bea0b71d69c2b"
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_promote",
+          "expected": "green: missing-token park note path unchanged (test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop)",
+          "artifact": "tests/sofa/test_promote.py:168"
         },
         {
-          "artifact": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "id": "c5",
+          "kind": "executable",
           "check": "Full unfiltered unit suite. Expect exit 0.",
           "expected": "exit 0, full unfiltered suite, zero failures, no new compiler/ruff/mypy diagnostic",
-          "id": "c5",
-          "kind": "executable"
+          "artifact": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'"
         },
         {
-          "artifact": "git diff of the forge_token function",
+          "id": "c6",
+          "kind": "checklist",
           "check": "Diff property: only stat/read wrapper changed. Env-var short-circuit, empty-name None return, and mode/symlink/owner refusal text unchanged (src/sofa/implement.py:1990-2000).",
           "expected": "guarded stat and read_text; prior branches byte-identical",
-          "id": "c6",
-          "kind": "checklist"
+          "artifact": "git diff of the forge_token function"
         }
       ],
       "required_links": [
@@ -103,7 +100,7 @@
         "tests/sofa/test_forge_token_missing_file.py",
         "tests/sofa/test_promote.py:96"
       ],
-      "next_step": "verify-done",
+      "next_step": "protect-tests",
       "released_by": "407ce00460684857a453b73594057712",
       "approval_required": false,
       "impl": {
@@ -2200,63 +2197,9 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "5333c0c7aba90dba7f051ccf80d573e19a70f48d",
-        "guards": [
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_lint_rule_set_guard.py",
-            "case": "test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "a production edit introduces a ruff diagnostic (unused import, F401) into src/sofa/implement.py so the pinned ruff command exits nonzero",
-            "evidence": "registered case runs the pinned ruff command over the repository and fails on any new diagnostic; mutation fast path declares the F401 insertion",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "import hashlib\nimport os\nimport re",
-              "new": "import hashlib\nimport bz2\nimport os\nimport re"
-            }
-          },
-          {
-            "criterion": "c2",
-            "path": "tests/sofa/test_mypy_config_guard.py",
-            "case": "test_the_repository_passes_the_pinned_mypy_check",
-            "wrong_change": "a production edit introduces a mypy diagnostic (incompatible return value) into the sofa scan",
-            "evidence": "registered case runs the pinned mypy command and fails on any new diagnostic; mutation fast path declares the wrong return annotation",
-            "mutation": {
-              "path": "src/sofa/implement.py",
-              "old": "def next_step(step):\n    return ORDER[ORDER.index(step) + 1]",
-              "new": "def next_step(step) -> int:\n    return ORDER[ORDER.index(step) + 1]"
-            }
-          },
-          {
-            "criterion": "c3",
-            "path": "tests/sofa/test_forge_token_missing_file.py",
-            "case": "test_a_missing_forge_token_file_raises_refused_naming_the_path",
-            "wrong_change": "Worker.forge_token (src/sofa/implement.py:1997) lets the missing-file OSError from stat/read_text escape as bare FileNotFoundError instead of raising diwan.Refused naming the configured forge_token_file path",
-            "evidence": "new sensor built red at base 05df9e6: forge.forge_token raises FileNotFoundError for a configured name whose file does not exist; green once the guard raises Refused with the path in the message"
-          },
-          {
-            "criterion": "c4",
-            "path": "tests/sofa/test_forge_token_missing_file.py",
-            "case": "test_the_guard_preserves_the_unconfigured_none_return",
-            "wrong_change": "the new wrapper disturbs the no-token flow: forge_token raises or returns a token when neither forge_token_file nor SOFA_FORGE_TOKEN is configured, breaking the missing-token park-note path",
-            "evidence": "new case pins None-return under the guard plus the except OSError block present, so it fails at base and on a guard that breaks the None path; the inventory's existing sensor tests.sofa.test_promote.ProjectionTests.test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop (tests/sofa/test_promote.py) stays protected and untouched as the criterion's own artifact"
-          },
-          {
-            "criterion": "c5",
-            "path": "tests/sofa/test_forge_token_missing_file.py",
-            "case": "test_a_missing_forge_token_file_is_refused_not_a_bare_oserror",
-            "wrong_change": "the guard regresses the full unfiltered suite: the missing-file path raises a bare FileNotFoundError/OSError again instead of refusing",
-            "evidence": "case belongs to the unfiltered suite and must be green at head for exit 0; it fails on the implementation reverted to the protection base"
-          },
-          {
-            "criterion": "c6",
-            "path": "tests/sofa/test_forge_token_missing_file.py",
-            "case": "test_the_forge_token_guard_catches_oserror_only_and_chains_from_exc",
-            "wrong_change": "the wrapper is dropped or widened: forge_token stops catching OSError only, stops raising diwan.Refused, or stops chaining from exc",
-            "evidence": "case pins the wrapper contract in Worker.forge_token source (except OSError, Refused raised, chained from exc); reverting the implementation removes the needles and the case goes red"
-          }
-        ],
+        "guards": [],
         "implement_head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d",
         "corrections": 1,
-        "last_correction": "check-build failed: unit-tests: FAIL: test_every_catch_outside_git_is_a_pinned_form (tests.sofa.test_implement_git_catch_pin.CallersCatchOnlyTheRefusalChannel.test_every_catch_outside_git_is_a_pinned_form) | AssertionError: Lists differ: ['OSError'] != [] | FAIL: test_no_caller_widens_the_git_refusal_catch_to_raw_oserror (tests.sofa.test_implement_stamp_degrade.RefusedCallersStillDegrade.test_no_caller_widens_the_git",
         "scope_expansions": [
           {
             "path": "tests/sofa/test_forge_token_missing_file.py",
@@ -2266,52 +2209,6 @@
             "at": "2026-12-23T00:46:30Z"
           }
         ],
-        "criterion_records": {
-          "head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "Run project lint command. Expect exit 0.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "c2": {
-              "id": "c2",
-              "command": "Run project type command. Expect exit 0.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "c3": {
-              "id": "c3",
-              "command": "Run reproduction sensor: python -m unittest tests.sofa.test_forge_token_missing_file. Calls forge_token with configured name whose file does not exist.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            },
-            "c4": {
-              "id": "c4",
-              "command": "python -m unittest tests.sofa.test_promote",
-              "exit": 1,
-              "output": "E\n======================================================================\nERROR: test_promote (unittest.loader._FailedTest.test_promote)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_promote\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a4d970d2bfac690ea86ea31485dc0870/tests/sofa/test_promote.py\", line 12, in <module>\n    from diwan import Refused\nModuleNotFoundError: No module named 'diwan'\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (errors=1)\n",
-              "truncated": false,
-              "status": "executed",
-              "reason": ""
-            },
-            "c5": {
-              "id": "c5",
-              "command": "Full unfiltered unit suite. Expect exit 0.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proof_carry": {
           "head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d",
           "digest": "69220b8ac8b1e3e6551007ca76e8ede11525619edebd124074ded304bc87738f",
@@ -2372,63 +2269,209 @@
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "c1",
-            "case": "test_the_repository_passes_the_pinned_ruff_check",
-            "path": "src/sofa/implement.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d"
+        "guard_proofs": [],
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Executed project check 'lint' ran `python -m ruff check .` with exit 0 and zero diagnostics. Mutation guard proof passed for `tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check`."
+            },
+            {
+              "id": "c2",
+              "verdict": "pass",
+              "evidence": "Executed project check 'types' ran `python -m mypy src/sofa src/ottoman src/diwan` with exit 0 and zero diagnostics. Mutation guard proof passed for `tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check`."
+            },
+            {
+              "id": "c3",
+              "verdict": "pass",
+              "evidence": "Collected inventory contains `tests.sofa.test_forge_token_missing_file.MissingTokenFileTests.test_a_missing_forge_token_file_raises_refused_naming_the_path` and its three sibling cases. Full suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exited 0 with 1870/1870 passed. Differential guard proof passed for `test_a_missing_forge_token_file_raises_refused_naming_the_path`. Scope expansion records that the protected sensor assertion was retargeted from literal `except OSError` to the pinned `_READ_ERRORS` tuple and strengthened with `assertNotIn`; behavior cases were unchanged."
+            },
+            {
+              "id": "c4",
+              "verdict": "fail",
+              "evidence": "Executed criterion record c4 ran `python -m unittest tests.sofa.test_promote` and exited 1 with `ModuleNotFoundError: No module named 'diwan'`, so the bound check is red despite the full suite passing `tests.sofa.test_promote.ProjectionTests.test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop` in the 1870/1870 run. Exact change needed: run or repair the c4 bound command with `PYTHONPATH=src` (matching the full-suite command), so `diwan` imports and the existing unchanged test is actually exercised. No production or test behavior change is needed."
+            },
+            {
+              "id": "c5",
+              "verdict": "pass",
+              "evidence": "Executed project check 'unit-tests' ran `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` with exit 0 and counts `{'passed': 1870, 'total': 1870}`; baseline was 1866/1866. Lint and types checks also exited 0 with zero diagnostics. Differential guard proof passed for `test_a_missing_forge_token_file_is_refused_not_a_bare_oserror`."
+            },
+            {
+              "id": "c6",
+              "verdict": "pass",
+              "evidence": "Diff changes only `Worker.forge_token` in `src/sofa/implement.py`: it wraps `forge.forge_token(self.op)` in `try/except _READ_ERRORS`, raises `Refused` naming `forge_token_file`, and chains with `from exc`. `forge.forge_token` prior branches are outside the diff and unchanged. Differential guard proof passed for `test_the_forge_token_guard_catches_oserror_only_and_chains_from_exc`. Scope expansion documents the retarget from literal `except OSError` to pinned `_READ_ERRORS` because the repository catch pin forbids raw `OSError` outside `Worker.git`."
+            }
+          ],
+          "retrospective": {
+            "fit": "yes: one production method change plus one sensor file, but c4 evidence required careful reconciliation between a failed bound record and a green full suite.",
+            "missing": "A shell to independently rerun commands; the c4 bound command also lacks the project's PYTHONPATH=src environment.",
+            "wanted": "Bound criterion commands should use the same environment as the profile suite command, especially PYTHONPATH=src, so c4 is executed as a valid check.",
+            "cost": "mostly reading the large implement.py and test_promote.py sources, then reconciling c4's exit-1 record with the green full-suite inventory.",
+            "friction": "c4's executed command fails on import environment rather than behavior, while the same case passes in the full suite, creating a verdict contradiction that the contract resolves in favor of the executed nonzero record.",
+            "cheaper": "yes",
+            "notes": "The implement commit modified the protection-added sensor `tests/sofa/test_forge_token_missing_file.py`; the scope expansion records the assertion retarget and strengthening, but integrity is still reported as sensors-touched because an existing acceptance test was modified relative to the protection commit."
           },
-          {
-            "criterion": "c2",
-            "case": "test_the_repository_passes_the_pinned_mypy_check",
-            "path": "src/sofa/implement.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d"
+          "handover": {
+            "done": "Verified task sofa-a4d970d2bfac690ea86ea31485dc0870 at head 5333c0c7aba90dba7f051ccf80d573e19a70f48d. Criteria c1, c2, c3, c5, c6 pass; c4 fails against its executed record.",
+            "remains": "Resolve c4 by rerunning or repairing its bound command with `PYTHONPATH=src`; then rerun verify-done. No code change appears necessary for c4 behavior.",
+            "next": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_promote` or correct the c4 bound command environment, then re-run the verify-done step.",
+            "decided": "Marked c4 fail instead of pass because its executed criterion record is exit 1 (`ModuleNotFoundError: No module named 'diwan'`); rejected using the green full-suite case as a substitute because the contract forbids a pass contradicting an executed nonzero record. Reported integrity as sensors-touched because the implement step edited the protection-added sensor file's assertions; rejected sensors-intact because the scope expansion itself records that edit. Treated the documented scope expansion as preserving/strengthening coverage rather than rejecting the task solely for touching a protected test.",
+            "invariants": "Do not weaken or delete protected acceptance tests; any assertion edit must remain justified by the recorded scope expansion and preserve or strengthen coverage. Keep `Worker.git` as the only raw `OSError` catch site. Full suite command remains `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+            "verified": "Runner executed lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; unit suite exit 0 with 1870/1870; six guard proofs passed including differential proofs for the new sensor cases. Executed c4 record was exit 1 with import error. Baseline was 1866/1866 at 05df9e6.",
+            "assumed": "Assumed the runner-supplied scope expansion is authoritative for the sensor assertion retarget. No shell was available to independently rerun c4 or inspect `src/sofa/forge.py`; the diff shows `forge.forge_token` itself was not changed."
           },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a4d970d2bfac690ea86ea31485dc0870",
+            "notes": [
+              {
+                "kind": "range",
+                "criterion": "c4",
+                "path": "tests/sofa/test_promote.py",
+                "range": "168",
+                "symbol": "missing",
+                "line": 2638,
+                "message": "tests/sofa/test_promote.py:168 cites missing, which head defines at line 2638",
+                "head": "missing = {\"criterion\": \"C8\", \"case\": \"Missing\","
+              },
+              {
+                "kind": "range",
+                "criterion": "c6",
+                "path": "src/sofa/implement.py",
+                "range": "1990-2000",
+                "symbol": "stat",
+                "line": 2241,
+                "message": "src/sofa/implement.py:1990-2000 cites stat, which head defines at line 2241",
+                "head": "stat = self.git(tree, \"diff\", \"--numstat\", self.diff_base(tree, base, head), head)"
+              }
+            ],
+            "checked": 5,
+            "skipped": []
+          }
+        },
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "c1",
+              "path": "tests/sofa/test_lint_rule_set_guard.py",
+              "excerpt": "def test_the_repository_passes_the_pinned_ruff_check(self):",
+              "evidence": "Prior runner record: `python -m ruff check .` exit 0, zero diagnostics; pinned ruff guard proof passed."
+            },
+            {
+              "id": "c2",
+              "path": "tests/sofa/test_mypy_config_guard.py",
+              "excerpt": "def test_the_repository_passes_the_pinned_mypy_check(self):",
+              "evidence": "Prior runner record: `python -m mypy src/sofa src/ottoman src/diwan` exit 0, zero diagnostics."
+            },
+            {
+              "id": "c3",
+              "path": "tests/sofa/test_forge_token_missing_file.py",
+              "excerpt": "def test_a_missing_forge_token_file_raises_refused_naming_the_path(self):",
+              "evidence": "Sensor in head; prior inventory includes it and differential guard proof passed (red with implementation reverted). Asserts Refused message contains configured path."
+            },
+            {
+              "id": "c4",
+              "path": "tests/sofa/test_promote.py",
+              "excerpt": "def test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop(self):",
+              "evidence": "Test exists in head; prior full suite under PYTHONPATH=src passed 1870/1870 and inventory includes it. c4 ad-hoc command omits PYTHONPATH=src, so `python -m unittest tests.sofa.test_promote` exits 1 at `from diwan import Refused` before any assertion; not fixable from permitted files without editing promote tests (forbidden) or tests/sofa/__init__.py (would mark sensors-touched)."
+            },
+            {
+              "id": "c5",
+              "path": "tests/sofa/test_forge_token_missing_file.py",
+              "excerpt": "self.assertIn(self.missing, str(caught.exception))",
+              "evidence": "Prior runner record: `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 1870/1870 passed; all four new forge-token cases collected, no new diagnostics."
+            },
+            {
+              "id": "c6",
+              "path": "src/sofa/implement.py",
+              "excerpt": "        except _READ_ERRORS as exc:\n            path = self.op.get(\"forge_token_file\") or \"\"\n            raise Refused(\"forge token file cannot be read: %s: %s\" % (path, exc)) from exc",
+              "evidence": "Worker.forge_token wraps forge.forge_token(self.op) in try/except pinned _READ_ERRORS, raises Refused naming configured path, chains from exc. forge.forge_token unchanged: SOFA_FORGE_TOKEN short-circuit, empty-name None return, mode/symlink/owner refusal text byte-identical."
+            }
+          ]
+        },
+        "last_correction": "criterion c1 has no executed guard proof | criterion c2 has no executed guard proof | criterion c3 has no executed guard proof | criterion c4 has no executed guard proof | criterion c5 has no executed guard proof | criterion c6 has no executed guard proof",
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 2 reached: verify-done failed: c4 fail: executed criterion record c4 ran `python -m unittest tests.sofa.test_promote` and exited 1 with `modulenotfounderror: no module named 'diwan'`, so the bound check is red despite the full suite passing `tests.sofa.test_promote.projectiontests.test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop` in the 1870/1870 run. exact change needed: run or repair the c4 bound command with `pythonpath=src` (matching the full-suite command), so `diwan` imports and the existing unchanged test is ac"
+        ],
+        "criteria_amendments": [
           {
-            "criterion": "c3",
-            "case": "test_a_missing_forge_token_file_raises_refused_naming_the_path",
-            "path": null,
-            "head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 55d065e7f58e"
-          },
-          {
-            "criterion": "c4",
-            "case": "test_the_guard_preserves_the_unconfigured_none_return",
-            "path": null,
-            "head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 55d065e7f58e"
-          },
-          {
-            "criterion": "c5",
-            "case": "test_a_missing_forge_token_file_is_refused_not_a_bare_oserror",
-            "path": null,
-            "head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 55d065e7f58e"
-          },
-          {
-            "criterion": "c6",
-            "case": "test_the_forge_token_guard_catches_oserror_only_and_chains_from_exc",
-            "path": null,
-            "head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d",
-            "proof": "pass",
-            "method": "differential",
-            "detail": "the guard case failed with the implementation reverted to 55d065e7f58e"
+            "round": 1,
+            "root_cause": "c4 binding malformed: criterion check runs `python -m unittest tests.sofa.test_promote` without `PYTHONPATH=src`, so `diwan` does not import (exit 1 `ModuleNotFoundError: No module named 'diwan'`). Same case passes inside profile suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` (1870/1870). All other criteria pass; no production or test change needed.",
+            "instruction": "Rerun verify-done with c4's command repaired to `PYTHONPATH=src python -m unittest tests.sofa.test_promote`, leaving production code and tests unchanged.",
+            "at": "2026-12-23T01:18:24Z"
           }
         ],
-        "guard_rejections": []
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "c4 binding malformed: criterion check runs `python -m unittest tests.sofa.test_promote` without `PYTHONPATH=src`, so `diwan` does not import (exit 1 `ModuleNotFoundError: No module named 'diwan'`). Same case passes inside profile suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` (1870/1870). All other criteria pass; no production or test change needed.",
+            "instruction": "Rerun verify-done with c4's command repaired to `PYTHONPATH=src python -m unittest tests.sofa.test_promote`, leaving production code and tests unchanged.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 2 reached: verify-done failed: c4 fail: Executed criterion record c4 ran `python -m unittest tests.sofa.test_promote` and exited 1 with `ModuleNotFoundError: No module named 'diwan'`, so the bound check is red despite the full suite passing `tests.sofa.test_promote.ProjectionTests.test_a_missing_forge_token_parks_with_the_reason_not_a_retry_loop` in the 1870/1870 run. Exact change needed: run or repair the c4 bound command with `PYTHONPATH=src` (matching the full-suite command), so `diwan` imports and the existing unchanged test is ac",
+            "at": "2026-12-23T01:18:24Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "c4 binding malformed: criterion check runs `python -m unittest tests.sofa.test_promote` without `PYTHONPATH=src`, so `diwan` does not import (exit 1 `ModuleNotFoundError: No module named 'diwan'`). Same case passes inside profile suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` (1870/1870). All other criteria pass; no production or test change needed.",
+          "instruction": "Rerun verify-done with c4's command repaired to `PYTHONPATH=src python -m unittest tests.sofa.test_promote`, leaving production code and tests unchanged.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "5333c0c7aba90dba7f051ccf80d573e19a70f48d",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "Run project lint command. Expect exit 0.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c2": {
+              "id": "c2",
+              "command": "Run project type command. Expect exit 0.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c3": {
+              "id": "c3",
+              "command": "Run reproduction sensor: python -m unittest tests.sofa.test_forge_token_missing_file. Calls forge_token with configured name whose file does not exist.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c4": {
+              "id": "c4",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_promote",
+              "exit": 0,
+              "output": "...............adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n.................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.....adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n.......\n----------------------------------------------------------------------\nRan 187 tests in 1.484s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c5": {
+              "id": "c5",
+              "command": "Full unfiltered unit suite. Expect exit 0.",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "ff72258792229d006b38a2807baea9c172450dfd07108e0b6827ce8225e5bee4"
+        ]
       }
     }
   },

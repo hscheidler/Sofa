@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-voc5btisxq2fp2p4",
-  "rev": 22,
+  "rev": 23,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -11,7 +11,7 @@
     "sofa:step-pending",
     "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-22T23:02:41Z",
+  "updated": "2026-12-23T01:18:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -176,7 +176,10 @@
       ],
       "planned_tasks": [
         "sofa-f285a197cf57fa70659264e0782a5389"
-      ]
+      ],
+      "duplicate_sources": {
+        "sofa-tq3ogt2rsqcrf7cd": "Work class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component delivery \u00b7 function level\nLocation: tests/sofa/delivery_conformance.py:PROJECT (test/unit.cpp)\nObserved: The failure trigger is a heuristic on external filesystem state; when it does not match, the test binary passes and the assertion that the merge check must fail is never exercised or reported.\nExpected: Injection is driven by an explicit runner-provided signal (env var or a marker file the runner writes) so absence of the signal is a hard failure of the fixture, not a silent pass of the workflow.\nEvidence: Fixture source: `std::ifstream mounts(\"/proc/self/mountinfo\"); for (std::string line; std::getline(mounts,line);) if (line.find(\"/merge-\") != std::string::npos && value() == 1) ok = false;` with the comment \"Controlled fault injection: this value fails only in the runner's merge-check mount.\" Recorded observation: the case \"makes the test outcome dependent on Linux `/proc` availability and the runner's exact merge-mount naming/layout.\"\nSuggested change: Read the trigger from an environment variable set by the runner for the merge check, or write a sentinel file into the merge-check workspace, and have the fixture fail when the sentinel is expected but absent.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run the conformance suite with the merge mount renamed (or /proc mountinfo hidden from the child) and observe that the merge-check failure case still reports pass; after the fix it must fail loudly.\nAffected paths: tests/sofa/delivery_conformance.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe compiled conformance fixture proves the merge-check failure path by failing only when a line of `/proc/self/mountinfo` contains `/merge-`. If /proc is unavailable, the mountinfo read fails, or the runner's merge mount is named differently, the injected failure never fires and the scenario that is supposed to exercise the failing merge check quietly becomes a passing scenario \u2014 a misleading success at the exact place the suite claims to test error handling.\nFinding key: merge-check-fault-injection-proc"
+      }
     }
   },
   "master_sha256": "e907610ac6036278f5fa6c98f732e6fea85dbd07dcab95c36067366e66b94724",
