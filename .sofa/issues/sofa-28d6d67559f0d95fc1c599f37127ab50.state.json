@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-28d6d67559f0d95fc1c599f37127ab50",
-  "rev": 5,
+  "rev": 9,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5ef8edf5feb34ac675d5067c",
+    "expires": 1798001530.9026053
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-28d6d67559f0d95fc1c599f37127ab50",
     "sofa:q-ready-for-implementation",
-    "sofa:next-referee"
+    "sofa:next-related-tasks"
   ],
-  "updated": "2026-12-23T03:31:53Z",
+  "updated": "2026-12-23T03:52:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -57,11 +61,14 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/delivery.py"
+        "src/sofa/delivery.py",
+        "src/diwan/__init__.py",
+        "tests/diwan",
+        "tests/sofa"
       ],
-      "next_step": "referee",
+      "next_step": "related-tasks",
       "released_by": "e1a0c61078b04b0e8d2111eb631675db",
-      "approval_required": true,
+      "approval_required": false,
       "decisions": [
         {
           "id": "sofa-h3g3j5phwnhraid2",
@@ -82,12 +89,76 @@
         "referee_questions": [
           "risk_approval | worktree | approve high risk for move delivery's ledger sql and ref updates behind an owner interface? rollback: rollback action: revert the refactor commit or restore the previous src/sofa/delivery.py and src/diwan/__init__.py; rebuild and rerun delivery tests. affected data/consumers: deliveries table rows (item, base, head, repo, state, evidence) and experiment ref are not migrated or reshaped, so existing databases remain readable. consumers of the same tables include src/sofa/project_gc.py (_deliveries, select item, head from deliveries), src/sofa/recovery.py:261 (select * from deliveries order by rowid) and src/sofa/experiment.py:254-255. recovery evidence: pure python code change with no persistent format change; git revert restores behavior, and tests pin acceptance/claim behavior (tests/sofa/test_delivery.py, test_delivery_records.py acceptbehaviour, test_delivery_pin_actor.py, tests/sofa/delivery_conformance.py). residual effects: none expected beyond reverting test fake changes; the only risk is a partial deployment where delivery.py and diwan api diverge, which a coordinated revert of both files resolves. if ref update is moved into a helper, the rollback must also revert that helper so no caller mutates the ref through a half-removed api."
         ],
-        "referee_request": {
-          "kind": "risk_approval",
-          "reason": "Approve high risk for Move delivery's ledger SQL and ref updates behind an owner interface? Rollback: Rollback action: revert the refactor commit or restore the previous src/sofa/delivery.py and src/diwan/__init__.py; rebuild and rerun delivery tests. Affected data/consumers: deliveries table rows (item, base, head, repo, state, evidence) and experiment ref are not migrated or reshaped, so existing databases remain readable. Consumers of the same tables include src/sofa/project_gc.py (_deliveries, SELECT item, head FROM deliveries), src/sofa/recovery.py:261 (SELECT * FROM deliveries ORDER BY rowid) and src/sofa/experiment.py:254-255. Recovery evidence: pure Python code change with no persistent format change; Git revert restores behavior, and tests pin acceptance/claim behavior (tests/sofa/test_delivery.py, test_delivery_records.py AcceptBehaviour, test_delivery_pin_actor.py, tests/sofa/delivery_conformance.py). Residual effects: none expected beyond reverting test fake changes; the only risk is a partial deployment where delivery.py and diwan API diverge, which a coordinated revert of both files resolves. If ref update is moved into a helper, the rollback must also revert that helper so no caller mutates the ref through a half-removed API.",
-          "resume": "worktree",
-          "round": 1
+        "base": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+        "branch": "sofa/task-sofa-28d6d67559f0d95fc1c599f37127ab50",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-28d6d67559f0d95fc1c599f37127ab50",
+        "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "risk_approval",
+            "decision": "allow_exception",
+            "root_cause": "Release-time risk approval for refactoring sofa-28d6d67559f0d95fc1c599f37127ab50: finding delivery-ledger-sql-intimacy cites raw SQL and direct ref write in src/sofa/delivery.py (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT FROM runs, SELECT FROM deliveries, git update-ref). Scope genuinely spans src/diwan/__init__.py (Ledger owner) and test fakes (tests/sofa/test_delivery_records.py AcceptBehaviour) that assert raw SQL, while touchpoints list only src/sofa/delivery.py. No persistent format change; rollback is git revert of both files plus test fakes. Risk high is justified by cross-component boundary and SQL-pinned fakes, not a product decision.",
+            "instruction": "Proceed with implementation: add named ledger/acceptance operations in src/diwan/__init__.py (deliveries table creation and row read, pool paused, active run exists, record acceptance) and have src/sofa/delivery.py call them so grep 'db.execute|CREATE TABLE' src/sofa/delivery.py returns zero; keep the experiment ref update in the acceptance owner, preserve table schemas and row formats, extend/replace test fakes only to assert behavior rather than raw SQL, and do not weaken regression guards.",
+            "allowed_paths": [
+              "src/sofa/delivery.py",
+              "src/diwan/__init__.py",
+              "tests/diwan",
+              "tests/sofa"
+            ],
+            "criteria_changed": false,
+            "request": "Approve high risk for Move delivery's ledger SQL and ref updates behind an owner interface? Rollback: Rollback action: revert the refactor commit or restore the previous src/sofa/delivery.py and src/diwan/__init__.py; rebuild and rerun delivery tests. Affected data/consumers: deliveries table rows (item, base, head, repo, state, evidence) and experiment ref are not migrated or reshaped, so existing databases remain readable. Consumers of the same tables include src/sofa/project_gc.py (_deliveries, SELECT item, head FROM deliveries), src/sofa/recovery.py:261 (SELECT * FROM deliveries ORDER BY rowid) and src/sofa/experiment.py:254-255. Recovery evidence: pure Python code change with no persistent format change; Git revert restores behavior, and tests pin acceptance/claim behavior (tests/sofa/test_delivery.py, test_delivery_records.py AcceptBehaviour, test_delivery_pin_actor.py, tests/sofa/delivery_conformance.py). Residual effects: none expected beyond reverting test fake changes; the only risk is a partial deployment where delivery.py and diwan API diverge, which a coordinated revert of both files resolves. If ref update is moved into a helper, the rollback must also revert that helper so no caller mutates the ref through a half-removed API.",
+            "at": "2026-12-23T03:50:13Z"
+          }
+        ],
+        "scope_expansions": [
+          {
+            "path": "src/sofa/delivery.py",
+            "reason": "referee exception: Release-time risk approval for refactoring sofa-28d6d67559f0d95fc1c599f37127ab50: finding delivery-ledger-sql-intimacy cites raw SQL and direct ref write in src/sofa/delivery.py (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT FROM runs, SELECT FROM deliveries, git update-ref). Scope genuinely spans src/diwan/__init__.py (Ledger owner) and test fakes (tests/sofa/test_delivery_records.py AcceptBehaviour) that assert raw SQL, while touchpoints list only src/sofa/delivery.py. No persistent format change; rollback is git revert of both files plus test fakes. Risk high is justified by cross-component boundary and SQL-pinned fakes, not a product decision.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:50:13Z"
+          },
+          {
+            "path": "src/diwan/__init__.py",
+            "reason": "referee exception: Release-time risk approval for refactoring sofa-28d6d67559f0d95fc1c599f37127ab50: finding delivery-ledger-sql-intimacy cites raw SQL and direct ref write in src/sofa/delivery.py (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT FROM runs, SELECT FROM deliveries, git update-ref). Scope genuinely spans src/diwan/__init__.py (Ledger owner) and test fakes (tests/sofa/test_delivery_records.py AcceptBehaviour) that assert raw SQL, while touchpoints list only src/sofa/delivery.py. No persistent format change; rollback is git revert of both files plus test fakes. Risk high is justified by cross-component boundary and SQL-pinned fakes, not a product decision.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:50:13Z"
+          },
+          {
+            "path": "tests/diwan",
+            "reason": "referee exception: Release-time risk approval for refactoring sofa-28d6d67559f0d95fc1c599f37127ab50: finding delivery-ledger-sql-intimacy cites raw SQL and direct ref write in src/sofa/delivery.py (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT FROM runs, SELECT FROM deliveries, git update-ref). Scope genuinely spans src/diwan/__init__.py (Ledger owner) and test fakes (tests/sofa/test_delivery_records.py AcceptBehaviour) that assert raw SQL, while touchpoints list only src/sofa/delivery.py. No persistent format change; rollback is git revert of both files plus test fakes. Risk high is justified by cross-component boundary and SQL-pinned fakes, not a product decision.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:50:13Z"
+          },
+          {
+            "path": "tests/sofa",
+            "reason": "referee exception: Release-time risk approval for refactoring sofa-28d6d67559f0d95fc1c599f37127ab50: finding delivery-ledger-sql-intimacy cites raw SQL and direct ref write in src/sofa/delivery.py (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT FROM runs, SELECT FROM deliveries, git update-ref). Scope genuinely spans src/diwan/__init__.py (Ledger owner) and test fakes (tests/sofa/test_delivery_records.py AcceptBehaviour) that assert raw SQL, while touchpoints list only src/sofa/delivery.py. No persistent format change; rollback is git revert of both files plus test fakes. Risk high is justified by cross-component boundary and SQL-pinned fakes, not a product decision.",
+            "step": "referee",
+            "head": "26e0229799bc7e4f9d48d6e4bdb0049655087f7a",
+            "at": "2026-12-23T03:50:13Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "Release-time risk approval for refactoring sofa-28d6d67559f0d95fc1c599f37127ab50: finding delivery-ledger-sql-intimacy cites raw SQL and direct ref write in src/sofa/delivery.py (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT FROM runs, SELECT FROM deliveries, git update-ref). Scope genuinely spans src/diwan/__init__.py (Ledger owner) and test fakes (tests/sofa/test_delivery_records.py AcceptBehaviour) that assert raw SQL, while touchpoints list only src/sofa/delivery.py. No persistent format change; rollback is git revert of both files plus test fakes. Risk high is justified by cross-component boundary and SQL-pinned fakes, not a product decision.",
+          "instruction": "Proceed with implementation: add named ledger/acceptance operations in src/diwan/__init__.py (deliveries table creation and row read, pool paused, active run exists, record acceptance) and have src/sofa/delivery.py call them so grep 'db.execute|CREATE TABLE' src/sofa/delivery.py returns zero; keep the experiment ref update in the acceptance owner, preserve table schemas and row formats, extend/replace test fakes only to assert behavior rather than raw SQL, and do not weaken regression guards.",
+          "decision": "allow_exception",
+          "paths": [
+            "src/sofa/delivery.py",
+            "src/diwan/__init__.py",
+            "tests/diwan",
+            "tests/sofa"
+          ]
         }
+      },
+      "risk_approval": {
+        "decision": "allow_exception",
+        "root_cause": "Release-time risk approval for refactoring sofa-28d6d67559f0d95fc1c599f37127ab50: finding delivery-ledger-sql-intimacy cites raw SQL and direct ref write in src/sofa/delivery.py (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT FROM runs, SELECT FROM deliveries, git update-ref). Scope genuinely spans src/diwan/__init__.py (Ledger owner) and test fakes (tests/sofa/test_delivery_records.py AcceptBehaviour) that assert raw SQL, while touchpoints list only src/sofa/delivery.py. No persistent format change; rollback is git revert of both files plus test fakes. Risk high is justified by cross-component boundary and SQL-pinned fakes, not a product decision.",
+        "instruction": "Proceed with implementation: add named ledger/acceptance operations in src/diwan/__init__.py (deliveries table creation and row read, pool paused, active run exists, record acceptance) and have src/sofa/delivery.py call them so grep 'db.execute|CREATE TABLE' src/sofa/delivery.py returns zero; keep the experiment ref update in the acceptance owner, preserve table schemas and row formats, extend/replace test fakes only to assert behavior rather than raw SQL, and do not weaken regression guards.",
+        "risk": "high",
+        "at": "2026-12-23T03:50:13Z"
       }
     }
   },

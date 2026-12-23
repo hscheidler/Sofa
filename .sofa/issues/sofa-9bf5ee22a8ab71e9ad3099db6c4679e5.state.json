@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
-  "rev": 53,
+  "rev": 61,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "7bb356007290496d105f5fda",
-    "expires": 1798001315.5929031
+    "token": "731c16ad6f452d4d0d557c0b",
+    "expires": 1798001702.641627
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-risk-audit",
-    "sofa:q-pull-request"
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review",
+    "sofa:needs-inspection"
   ],
-  "updated": "2026-12-23T03:48:49Z",
+  "updated": "2026-12-23T03:55:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -95,7 +96,7 @@
         "tests/sofa/test_worker_git_guard.py (must stay green)",
         "src/diwan/__init__.py:14 Refused"
       ],
-      "next_step": "risk-audit",
+      "next_step": "adversarial-review",
       "released_by": "ad122f9afcc644da849ba1f6925eb667",
       "approval_required": false,
       "impl": {
@@ -2206,11 +2207,24 @@
           "opened": true,
           "number": 461,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/461"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Classified low matches actual change. Diff touches one production function, Worker.git in src/sofa/implement.py, adding a local ValueError-to-Refused normalization. No public API, wire format, persistence, migration, security/auth, concurrency, or irreversible effect changes. Existing guard tests pin behavior; new tests cover the added path. Rollback is a simple revert with no state migration. Low risk allows only review-behavior and review-test-evidence, both mandatory, and caps reviewers at 1.",
+          "evidence": "Inspected supplied diff and assessment. src/sofa/implement.py Worker.git adds `except ValueError as exc: raise Refused(\"git %s failed: %s\" % (args[0], exc)) from exc`; argv construction, empty-argv refusal, and rc!=0 refusal remain unchanged. tests/sofa/test_worker_git_null_byte.py mocks `sofa.implement.subprocess.run` with ValueError('embedded null byte') and SubprocessError('x'), asserting Refused; tests/sofa/test_worker_git_guard.py adds an rc-prefix assertion. No file beyond src/sofa/implement.py and tests changes. No data or consumer state changes; reverting the except clause and tests restores prior behavior.",
+          "head": "94a95cdf4f6426fb26adc899442736d00f1e12c5"
         }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_worker_git_null_byte -v -> pass: Worker.git raises Refused, message names args[0] and ValueError text\nPYTHONPATH=src python -m unittest tests.sofa.test_worker_git_guard -v -> 2 tests pass: zero-arg Refused without subprocess (line 28); git argv and 'exited 128' refusal unchanged (line 33-49)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passes, no failed/errored module; 0 load errors\npython -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan -> both exit 0, no new diagnostic\ngit diff of Worker.git: argv list, flags and rc!=0 message unchanged -> no edit to argv construction, empty-argv Refused, or rc!=0 format",
   "master_sha256": "d4f8a723f9805a2207bb0426a0a9fa4aecd3fb38bdc489ca714496899f83fbf0",
-  "notes": "Planning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
 }
