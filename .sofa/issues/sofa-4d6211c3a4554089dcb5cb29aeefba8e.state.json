@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
-  "rev": 12,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 13,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "a3319dc18bb41f91d4e7635e",
@@ -14,9 +14,9 @@
     "sofa:task-sofa-4d6211c3a4554089dcb5cb29aeefba8e",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T02:33:50Z",
+  "updated": "2026-12-23T02:37:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +26,7 @@
       "base": "d1e9e79a3c27f1d13028b9814cb57f9296c9e1b3",
       "work_class": "operations",
       "assessment": {
-        "basis": "controller.py:404-412 increments per-step deferral label and applies HOLD at count>=6; controller.py:36 MAX_DEFERRALS=6; two item ids reported held after 6 deferrals while the route was down.",
+        "basis": "Code confirms the mechanism: src/sofa/controller.py:36 MAX_DEFERRALS = 6; recover_planning_attempt (src/sofa/controller.py:331) computes unavailable from run report prefix MODEL_UNAVAILABLE (src/sofa/controller.py:370) or classify() of step log (src/sofa/failure.py:63), then at src/sofa/controller.py:404-412 counts every deferral into sofa:deferred:<step>:N and adds HOLD at count >= MAX_DEFERRALS. Controller.finish (src/sofa/controller.py:685-723) calls defer_model which stores self.unavailable[model] and emits only activity(\"model.deferred\", ...). gateway.py:176-182 raises generic NotDispatched on pre-inference 404 (\"pinned model not served\"); project_planner.py:275-276 raises generic NotDispatched for 401/403/404. Existing test tests/sofa/test_controller_deferrals.py::DeferralCapTests drives 6 deferrals and asserts HOLD at 6; no route-aware branch exists. Classified operations: product is diagnostics/better routing-failure reporting for the factory; impact indirect per operations rule. Severity minor: diagnostic gap with known workaround (re-run/manual label removal), recurring, one component; matches minor indirect criterion 'missing diagnostic' and 'recurring extra work confined to one component'. Likelihood regular because the parent run reports 13 such deferrals and two items held in one session. Priority normal: documented benefit to a supported workflow, no emergency override for operations class; low would undervalue the evidenced item holds, high lacks a currently blocked primary workflow after the 404 was made a deferral. Rejected alternatives: enhancement (no new capability requested, only correct accounting of an existing refusal), defect (described as diagnostic/accounting gap; item declares work_class operations). Caveats: (1) the refusal crosses a subprocess boundary as text (diwan MODEL_UNAVAILABLE + message, src/diwan/__init__.py:44, src/sofa/controller.py:370), so an isinstance(RouteUnroutable) branch inside recover_planning_attempt needs a carried marker or text contract; this is an implementation design detail raising cost/risk slightly, not a product question. (2) Candidate sofa-ec981882 (adding RouteUnroutable in gateway and model.route_refused) is not in /source checkout (HEAD d1e9e79 matches item revision d1e9e79a) and is a separate item; dedupe already recorded it as parent/non-duplicate. Runtime report of two held items comes from session artifacts, not rerun live.",
         "change_risk": "medium",
         "cost_band": "m",
         "disposition": "assessed",
@@ -37,11 +37,12 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Remove the route-fault branch; every deferral counts again as at controller.py:408.",
+        "rollback": "Remove the route-fault branch in recover_planning_attempt/controller deferral path; every deferral counts again as at src/sofa/controller.py:408. No persistent data migration; labels added by tests are local.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "reported-only",
-        "value": "Unavailable verifier route no longer parks unrelated items for inspection."
+        "value": "Unavailable verifier route no longer parks unrelated items for inspection.",
+        "measurement": "runner observation: no executed check beyond static source/tests reading"
       },
       "pool": "chufu",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
@@ -87,7 +88,7 @@
         "tests/sofa/test_controller_deferrals.py",
         "tests/sofa/test_gateway_route_health.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "534391594b284813b18607cd8c0c8ae2",
       "approval_required": false,
       "source": {
@@ -127,9 +128,10 @@
       },
       "step_runs": [
         "4d2e48cea25946ce934abdfeb80a92e5",
-        "22c33fc4c3534475892636fd4b54f7a4"
+        "22c33fc4c3534475892636fd4b54f7a4",
+        "bca48ded9dfb404c857e3abfb1881667"
       ],
-      "last_step_run": "4838674fd0774f278055fbba285447cc",
+      "last_step_run": "43eecb7553b2440aac85c55e28ec4704",
       "grouped_tasks": [
         {
           "id": "sofa-ec9818824346d4ea82d7ccd915669a78",
@@ -180,7 +182,8 @@
           "sofa-ec9818824346d4ea82d7ccd915669a78"
         ],
         "run": "4838674fd0774f278055fbba285447cc"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Drive six consecutive route-refusal deferrals for one item through the controller deferral path (stub 404 max-price), then read the item. -> Item has no sofa:needs-inspection label and no 'held after 6 deferrals' note; the route is in controller.unavailable with the route reason; six model.route_unavailable events exist.\nDrive six 429 deferrals for the same item through the same path. -> Item still reaches HOLD at 6 with the 'held after 6 deferrals' note, proving ordinary refusals keep their cap.",

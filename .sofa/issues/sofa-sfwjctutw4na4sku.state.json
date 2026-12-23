@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-sfwjctutw4na4sku",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b9fc56d43bffd0b5ef9f4e4c",
+    "expires": 1797997076.657102
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T02:21:37Z",
+  "updated": "2026-12-23T02:42:06Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +68,15 @@
       "duplicate_sources": {
         "sofa-zt7gx7eh5netspyp": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion vs _window_size\nObserved: Two different accounting formulas for one measurement; the first is source-dependent and can differ from the second for the same messages.\nExpected: A single source-independent _window_size used for every admission and compaction check.\nEvidence: _window_size is documented as the request window cost (serialized size in tokens plus reserved output). _completion computes the first check as sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64 and the post-compaction check as sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64.\nSuggested change: Route both checks through _window_size(messages, output) or one helper that always serializes json.dumps(message); remove the content-only shortcut.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Unit test _window_size and _completion at the threshold with source None and non-None; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_window_size is documented as the single request-window cost function, but _completion bypasses it with two inline formulas that differ. The first check uses content-only serialization when source is None; the post-compaction check always serializes the full message. Booking and compaction can therefore measure different request sizes.\nFinding key: gateway-window-size-duplication",
         "sofa-ifzgd2mpm6hpw6nb": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion\nObserved: With `source is None`, the first formula counts only message content, while the later formula serializes full message dictionaries; role/tool metadata can be omitted from the admission bound but included later.\nExpected: Admission, compaction, and booking use the same `_window_size`/`token_estimate` computation on the same serialized request.\nEvidence: The first admission check uses `sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`; the post-compaction loop uses `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`; `_window_size` is documented as the request window cost but is bypassed.\nSuggested change: Extract one request-measurement helper and call it for both admission checks and booking; delete the inline content-only shortcut.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a context test with `source=None` and a message carrying tool_calls/metadata; assert the first booked bound equals `_window_size(request)` and equals the post-compaction formula.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`_completion` measures request size with two different formulas and bypasses the documented `_window_size` seam, so the ledger can book a bound that does not match the compaction threshold.\nFinding key: gateway-window-accounting-drift"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected src/sofa/gateway.py at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (git rev-parse HEAD matches item). `_window_size(size_bytes, output)` wraps `token_estimate(size_bytes) + (output or 0)`. `_completion` line ~603 computes `bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`; compaction loop line ~613 recomputes `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`; both threshold checks at lines ~609 and ~616 call `_window_size(bound, output)`. Compaction branch is guarded by `source is not None`, so whenever threshold comparison runs, line ~603 already uses `json.dumps(m)`; the two formulas do not disagree on a live path before/after compaction. Actual mismatch is source-dependent booking: source=None uses content-only bound, source set uses full JSON bound. Existing context tests use `source=tempfile.mkdtemp()` (`GatewayContextContractTests.start_step`), and their expected raw formula uses `json.dumps(m) + MESSAGE_SLACK`; no focused source=None booking test found in inspected tests. Ran `PYTHONPATH=src python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes` -> Ran 2 tests in 0.002s, OK. Suggested `_window_size(messages, output, source=...)` does not match current signature `_window_size(size_bytes, output)`; changing to a source-independent JSON accounting would alter source=None booked bound, which is an internal implementation choice, not a human scope question. No wrong request outcome was demonstrated; item asks structural consolidation, so refactoring/assessed.",
+      "step_runs": [
+        "1e278f6aeb4843d3aeebd0d137ebc7e4"
+      ],
+      "last_step_run": "41897db9225843a59355703bc4502cbe",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "db0931f8310156188131ac467eaba86e4a0ef537e912c8c13c18523d742a075c"

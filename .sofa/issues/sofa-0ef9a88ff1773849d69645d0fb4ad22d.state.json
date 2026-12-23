@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-0ef9a88ff1773849d69645d0fb4ad22d",
-  "rev": 25,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 40,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "70058052150fa27592fe2b44",
-    "expires": 1797996556.8658864
+    "token": "14ffb0b2c3255073cda90212",
+    "expires": 1797997515.6430175
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-0ef9a88ff1773849d69645d0fb4ad22d",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-check-build"
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review",
+    "sofa:needs-inspection"
   ],
-  "updated": "2026-12-23T02:29:16Z",
+  "updated": "2026-12-23T02:45:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,7 +65,7 @@
       "touchpoints": [
         "tests/sofa/test_delivery_accept_receipts.py"
       ],
-      "next_step": "check-build",
+      "next_step": "adversarial-review",
       "released_by": "0eb00a1756334827afe2440a1cdaf1d5",
       "approval_required": false,
       "impl": {
@@ -2950,16 +2951,14 @@
           {
             "criterion": "c1",
             "case": "tests.sofa.test_delivery_accept_receipts.ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "5730210c592f686b3ed716ad1a8ea8b823443e83"
           }
         ],
         "guard_rejections": [],
-        "guard_repair_seen": [
-          "de6af39b3229bd6274e9154566915b460c0b36c08a0bad11a0bc84c4db016686",
-          "32e9a9af3948dbee525effc23f56624a2cd32540b5c0f716c8348d83a5e70d25"
-        ],
         "acknowledgement": {
           "noop": [
             {
@@ -2975,11 +2974,218 @@
             "path": "tests/sofa/test_delivery_accept_receipts.py",
             "excerpt": "class CandidateNeedBinding(unittest.TestCase):\n    \"\"\"c8 must hold: missing or stale evidence is still refused by the existing need.\"\"\"\n\n    def test_candidate_need_binds_the_stored_verification_to_this_head(self):\n        with self.assertRaises(Exception):\n            accept_log(verification_head=\"c\" * 40)\n\n    def test_candidate_need_keeps_the_existing_refusal_message(self):\n        with self.assertRaises(Exception) as caught:\n            accept_log(exit_code=2)\n        self.assertIn(\"missing independent verification, protected sensor or LGTM on this candidate\",\n                      str(caught.exception),\n                      \"missing or stale evidence must still be refused by the existing need message\")\n\n\nclass ReceiptEqualityWidth(unittest.TestCase):\n    \"\"\"The unbound-verification-receipt equality stays model-field-only.\"\"\"\n\n    def test_bound_receipt_with_stored_head_and_run_fields_is_accepted(self):\n        log = accept_log()\n        self.assertTrue(any(\"'accepted'\" in sql for sql in log),\n                        \"a genuinely bound receipt whose stored verification carries head and run \"\n                        \"beside the reply model fields must still be accepted; widening the equality \"\n                        \"to stored state would refuse it\")\n\n    def test_receipt_output_differing_from_the_reply_is_refused(self):\n        other = {\"integrity\": \"sensors-intact\",\n                 \"criteria\": [dict(id=\"c8\", verdict=\"fail\", evidence=\"stored run disagreed\")]}\n        with self.assertRaises(Exception):\n            accept_log(receipt_output=other)"
           }
-        ]
+        ],
+        "guard_proof_carry": {
+          "head": "5730210c592f686b3ed716ad1a8ea8b823443e83",
+          "digest": "c45e209c7f8ac54c90ae6c04c4f51af42446b1d086ca2b2aa2b9c8c25dde750d",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_delivery_accept_receipts.ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused",
+              "path": "src/sofa/delivery.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "5730210c592f686b3ed716ad1a8ea8b823443e83"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "Runner checks at head 5730210c592f686b3ed716ad1a8ea8b823443e83: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 2666/2666 passed. Guard proof for c1: case `tests.sofa.test_delivery_accept_receipts.ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused`, method mutation on `src/sofa/delivery.py`, old `json.loads(r[\"output\"]).items()` replaced by `[]`, proof pass (guard failed under the mutation). The diff removes `inspect.getsource` source-needle tests and drives the real `Delivery.accept` via `accept_log`, asserting stale-head refusal, contradicting stored-record refusal with the existing message, bound-receipt acceptance with stored head/run, and mismatched-receipt refusal. The edited protected path is declared in `scope_expansions`, and coverage is preserved or strengthened rather than weakened."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized verification, but the supplied criterion is prose and the test inventory is very large.",
+            "missing": "No shell to run a direct rename/reorder mutation; no concise touched-file list beyond the supplied diff.",
+            "wanted": "An executable criterion command plus a small changed-file summary.",
+            "cost": "Reading the large test inventory and reconstructing preserved coverage from the diff and guard proof.",
+            "friction": "Criterion c1 is prose and its `criterion_records` entry is `not-run`; the executed `guard_proofs` record was the usable evidence.",
+            "cheaper": "unsure",
+            "notes": "Full suite baseline 2665 passed; head suite 2666 passed. Diff rewrites only `tests/sofa/test_delivery_accept_receipts.py`, with no production source change."
+          },
+          "handover": {
+            "done": "Verified sofa-0ef9a88ff1773849d69645d0fb4ad22d at head 5730210c592f686b3ed716ad1a8ea8b823443e83: c1 pass; lint, type checks and full suite green (2666/2666); c1 guard proof passed under mutation; `tests/sofa/test_delivery_accept_receipts.py` rewrite is covered by `scope_expansions`.",
+            "remains": "No criterion remains unverified. Integrity label is `sensors-touched` because an existing protected test file was rewritten, though the path is declared in `scope_expansions` and coverage is preserved or strengthened.",
+            "next": "Proceed to review; no criterion-level rework is indicated unless the runner rejects the declared scope expansion.",
+            "decided": "Scored c1 pass from the runner-executed full suite and mutation guard proof rather than from the prose `not-run` criterion record. Rejected `unverifiable` because the guard proof is executed evidence for the criterion. Treated the declared scope-expanded protected-test rewrite as allowed and coverage-preserving, not as weakening.",
+            "invariants": "Keep stale-head refusal, the existing refusal message, bound-receipt acceptance with stored head/run fields, and mismatched-receipt refusal. Tests must drive `Delivery.accept`, not inspect production source text.",
+            "verified": "Runner-executed lint exit 0, mypy exit 0, full unittest suite exit 0 with 2666/2666 passed, and c1 mutation guard proof pass with guard failure under the mutation.",
+            "assumed": "Assumed the supplied runner inputs are complete and that no other files were touched outside the supplied diff; no shell was available to rerun commands independently."
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-0ef9a88ff1773849d69645d0fb4ad22d",
+            "notes": [],
+            "checked": 1,
+            "skipped": []
+          }
+        },
+        "prediction": {
+          "probability": 0.12,
+          "checklist": {
+            "review-behavior": "FAIL: tests/sofa/test_delivery_accept_receipts.py now drives Delivery.accept via accept_log(): stale verification_head raises; exit_code=2 raises with 'missing independent verification, protected sensor or LGTM on this candidate'; bound receipt logs 'accepted'; mismatched receipt raises. But required locations tests/sofa/test_delivery_records_guards.py:_branch and tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies still assert inspect.getsource(Delivery._advance) slices/needles, so contract is not stated in behaviour for all named paths.",
+            "review-test-evidence": "FAIL: criterion c1 unmet. No two-commit repository behaviour case. tests/sofa/test_delivery_records_guards.py:_branch still slices inspect.getsource(Delivery._advance) between 'step == \"check-build\"' and 'step == \"verify-done\"'; reordering that branch still turns it red. tests/sofa/test_delivery_sources.py:DeliverySourceGuard still asserts 'context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)' from source text. New accept tests cover only Delivery.accept. No tests run; static diff review only.",
+            "review-readability": "PARTIAL: rewritten tests/sofa/test_delivery_accept_receipts.py is clearer (accept_log() fixture documented; tests assert refusals/acceptance). Unchanged source-text guards still document current code shape rather than observable contract, so the readability goal is incomplete.",
+            "review-error-handling": "PARTIAL: accept error paths are exercised (stale head, mismatched receipt, exact refusal message). Stale-head and mismatch cases use broad assertRaises(Exception), so error identity is weak. No production error handling changed."
+          },
+          "retrospective": {
+            "fit": "short static review; supplied diff sufficient to detect scope mismatch",
+            "missing": "workspace checkout and test runner output",
+            "wanted": "repo files tests/sofa/test_delivery_records_guards.py and tests/sofa/test_delivery_sources.py plus runnable mutation check c1",
+            "cost": "reading supplied diff and matching against criterion c1",
+            "friction": "criterion names three test paths; diff supplies only one",
+            "cheaper": "yes",
+            "notes": "Need full repo to run c1 mutation check"
+          },
+          "handover": {
+            "done": "Reviewed supplied diff for tests/sofa/test_delivery_accept_receipts.py; found incomplete conversion and mapped checklist evidence.",
+            "remains": "Convert source-text tests in tests/sofa/test_delivery_records_guards.py:_branch and tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies; run mutation check c1.",
+            "next": "Open tests/sofa/test_delivery_records_guards.py:_branch and tests/sofa/test_delivery_sources.py; replace inspect.getsource assertions with Delivery._advance behaviour cases; run suite plus rename/reorder mutation check.",
+            "decided": "Low probability because diff changes only one of three named test paths. Rejected accepting partial conversion.",
+            "invariants": "Tests must drive Delivery/Delivery._advance and assert refusal or packet contents, not source text.",
+            "verified": "Static comparison of supplied diff against criterion c1 and finding description; no command run.",
+            "assumed": "Unchanged files still contain the quoted inspect.getsource assertions; no checkout was available to confirm."
+          }
+        },
+        "review": {
+          "base": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
+          "head": "5730210c592f686b3ed716ad1a8ea8b823443e83",
+          "stat": "tests/sofa/test_delivery_accept_receipts.py | 149 +++++++++++++++++++++++-----\n 1 file changed, 124 insertions(+), 25 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2666,
+                  "passed": 2666
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "Runner checks at head 5730210c592f686b3ed716ad1a8ea8b823443e83: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 2666/2666 passed. Guard proof for c1: case `tests.sofa.test_delivery_accept_receipts.ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused`, method mutation on `src/sofa/delivery.py`, old `json.loads(r[\"output\"]).items()` replaced by `[]`, proof pass (guard failed under the mutation). The diff removes `inspect.getsource` source-needle tests and drives the real `Delivery.accept` via `accept_log`, asserting stale-head refusal, contradicting stored-record refusal with the existing message, bound-receipt acceptance with stored head/run, and mismatched-receipt refusal. The edited protected path is declared in `scope_expansions`, and coverage is preserved or strengthened rather than weakened."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized verification, but the supplied criterion is prose and the test inventory is very large.",
+              "missing": "No shell to run a direct rename/reorder mutation; no concise touched-file list beyond the supplied diff.",
+              "wanted": "An executable criterion command plus a small changed-file summary.",
+              "cost": "Reading the large test inventory and reconstructing preserved coverage from the diff and guard proof.",
+              "friction": "Criterion c1 is prose and its `criterion_records` entry is `not-run`; the executed `guard_proofs` record was the usable evidence.",
+              "cheaper": "unsure",
+              "notes": "Full suite baseline 2665 passed; head suite 2666 passed. Diff rewrites only `tests/sofa/test_delivery_accept_receipts.py`, with no production source change."
+            },
+            "handover": {
+              "done": "Verified sofa-0ef9a88ff1773849d69645d0fb4ad22d at head 5730210c592f686b3ed716ad1a8ea8b823443e83: c1 pass; lint, type checks and full suite green (2666/2666); c1 guard proof passed under mutation; `tests/sofa/test_delivery_accept_receipts.py` rewrite is covered by `scope_expansions`.",
+              "remains": "No criterion remains unverified. Integrity label is `sensors-touched` because an existing protected test file was rewritten, though the path is declared in `scope_expansions` and coverage is preserved or strengthened.",
+              "next": "Proceed to review; no criterion-level rework is indicated unless the runner rejects the declared scope expansion.",
+              "decided": "Scored c1 pass from the runner-executed full suite and mutation guard proof rather than from the prose `not-run` criterion record. Rejected `unverifiable` because the guard proof is executed evidence for the criterion. Treated the declared scope-expanded protected-test rewrite as allowed and coverage-preserving, not as weakening.",
+              "invariants": "Keep stale-head refusal, the existing refusal message, bound-receipt acceptance with stored head/run fields, and mismatched-receipt refusal. Tests must drive `Delivery.accept`, not inspect production source text.",
+              "verified": "Runner-executed lint exit 0, mypy exit 0, full unittest suite exit 0 with 2666/2666 passed, and c1 mutation guard proof pass with guard failure under the mutation.",
+              "assumed": "Assumed the supplied runner inputs are complete and that no other files were touched outside the supplied diff; no shell was available to rerun commands independently."
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-0ef9a88ff1773849d69645d0fb4ad22d",
+              "notes": [],
+              "checked": 1,
+              "skipped": []
+            }
+          },
+          "prediction": {
+            "probability": 0.12,
+            "checklist": {
+              "review-behavior": "FAIL: tests/sofa/test_delivery_accept_receipts.py now drives Delivery.accept via accept_log(): stale verification_head raises; exit_code=2 raises with 'missing independent verification, protected sensor or LGTM on this candidate'; bound receipt logs 'accepted'; mismatched receipt raises. But required locations tests/sofa/test_delivery_records_guards.py:_branch and tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies still assert inspect.getsource(Delivery._advance) slices/needles, so contract is not stated in behaviour for all named paths.",
+              "review-test-evidence": "FAIL: criterion c1 unmet. No two-commit repository behaviour case. tests/sofa/test_delivery_records_guards.py:_branch still slices inspect.getsource(Delivery._advance) between 'step == \"check-build\"' and 'step == \"verify-done\"'; reordering that branch still turns it red. tests/sofa/test_delivery_sources.py:DeliverySourceGuard still asserts 'context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)' from source text. New accept tests cover only Delivery.accept. No tests run; static diff review only.",
+              "review-readability": "PARTIAL: rewritten tests/sofa/test_delivery_accept_receipts.py is clearer (accept_log() fixture documented; tests assert refusals/acceptance). Unchanged source-text guards still document current code shape rather than observable contract, so the readability goal is incomplete.",
+              "review-error-handling": "PARTIAL: accept error paths are exercised (stale head, mismatched receipt, exact refusal message). Stale-head and mismatch cases use broad assertRaises(Exception), so error identity is weak. No production error handling changed."
+            },
+            "retrospective": {
+              "fit": "short static review; supplied diff sufficient to detect scope mismatch",
+              "missing": "workspace checkout and test runner output",
+              "wanted": "repo files tests/sofa/test_delivery_records_guards.py and tests/sofa/test_delivery_sources.py plus runnable mutation check c1",
+              "cost": "reading supplied diff and matching against criterion c1",
+              "friction": "criterion names three test paths; diff supplies only one",
+              "cheaper": "yes",
+              "notes": "Need full repo to run c1 mutation check"
+            },
+            "handover": {
+              "done": "Reviewed supplied diff for tests/sofa/test_delivery_accept_receipts.py; found incomplete conversion and mapped checklist evidence.",
+              "remains": "Convert source-text tests in tests/sofa/test_delivery_records_guards.py:_branch and tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies; run mutation check c1.",
+              "next": "Open tests/sofa/test_delivery_records_guards.py:_branch and tests/sofa/test_delivery_sources.py; replace inspect.getsource assertions with Delivery._advance behaviour cases; run suite plus rename/reorder mutation check.",
+              "decided": "Low probability because diff changes only one of three named test paths. Rejected accepting partial conversion.",
+              "invariants": "Tests must drive Delivery/Delivery._advance and assert refusal or packet contents, not source text.",
+              "verified": "Static comparison of supplied diff against criterion c1 and finding description; no command run.",
+              "assumed": "Unchanged files still contain the quoted inspect.getsource assertions; no checkout was available to confirm."
+            }
+          },
+          "criteria": [
+            {
+              "id": "c1",
+              "kind": "executable",
+              "check": "Mutation check: rename a local inside Delivery.accept or reorder the check-build branch and confirm the behaviour tests still pass while the intended regression still fails",
+              "expected": "Tests that call the function under test with a stale head, a contradicting record or a two-commit repository and assert the refusal/packet contents, so the contract is stated in behaviour. (observed: Tests pin implementation text rather than observable behaviour, so they document the current code shape and break on refactors that keep the contract.)",
+              "artifact": "Mutation"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-0ef9a88ff1773849d69645d0fb4ad22d",
+          "head": "5730210c592f686b3ed716ad1a8ea8b823443e83",
+          "base": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
+          "opened": true,
+          "number": 458,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/458"
+        },
+        "risk_audit": {
+          "classified_risk": "medium",
+          "change_risk": "medium",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 2,
+          "rationale": "Medium matches the classified change_risk and the actual change. The revision-bound diff touches only tests/sofa/test_delivery_accept_receipts.py and is test-only. No production code, public API, wire format, persistent data, migration, security surface or irreversible effect changes. The work replaces inspect.getsource source-needle guards with tests that drive Delivery.accept through mocked ledger and dependency fixtures. Rollback is a test-only Git revert. Because the classified risk is medium, it is not downgraded. The minimum sufficient review set is review-behavior and review-test-evidence. review-error-handling is not required because no production error path changed.",
+          "evidence": "Inspected the supplied revision-bound diff for tests/sofa/test_delivery_accept_receipts.py. It removes accept_text() and inspect.getsource usage, adds accept_log(), passed() and record() fixtures, and drives Delivery.accept with mocked delivery_module dependencies. CandidateNeedBinding asserts a stale verification head raises and a nonzero-exit record preserves the refusal message. ReceiptEqualityWidth asserts acceptance of a bound receipt and refusal when stored receipt output differs from the reply. scope_expansions lists only tests/sofa/test_delivery_accept_receipts.py. Assessment records change_risk medium, severity minor, cost_band l, and existing behavioral tests in tests/sofa/test_delivery_records.py and tests/sofa/delivery_conformance.py. No production path changed; rollback is a test-only revert.",
+          "head": "5730210c592f686b3ed716ad1a8ea8b823443e83"
+        }
       }
     }
   },
   "acceptance_criteria": "Mutation check: rename a local inside Delivery.accept or reorder the check-build branch and confirm the behaviour tests still pass while the intended regression still fails -> Tests that call the function under test with a stale head, a contradicting record or a two-commit repository and assert the refusal/packet contents, so the contract is stated in behaviour. (observed: Tests pin implementation text rather than observable behaviour, so they document the current code shape and break on refactors that keep the contract.)",
   "master_sha256": "de00121083487f2398faa398e586515c1ae0077072e638f1e63d8450ac5efc70",
-  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
 }

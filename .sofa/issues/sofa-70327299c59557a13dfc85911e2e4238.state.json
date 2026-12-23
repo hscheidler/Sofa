@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-70327299c59557a13dfc85911e2e4238",
-  "rev": 12,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6e8e31dde69f2abd47a66379",
-    "expires": 1797996267.3956833
+    "token": "36f9a70ee717e250a38fd98c",
+    "expires": 1797997084.033947
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-70327299c59557a13dfc85911e2e4238",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T02:25:33Z",
+  "updated": "2026-12-23T02:40:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +26,7 @@
       "base": "d1e9e79a3c27f1d13028b9814cb57f9296c9e1b3",
       "work_class": "operations",
       "assessment": {
-        "basis": "gateway_admin.py:74-88 refuses changed config under a running gateway with a cause-free message; gateway_admin.py:163-165 status exposes endpoint/state/models only; report notes catalog edit inert until down/up.",
+        "basis": "src/sofa/gateway_admin.py:write_config raises Refused('gateway config changed at {path}; stop the gateway or pass --force') with no catalog source and no restart command. src/sofa/gateway_admin.py:status returns only endpoint/state/models; never compares on-disk materialized config to build_config(binding). up() computes changed = write_config(...) but returns no drift prior to start. src/sofa/project.py:gateway_command prints status JSON verbatim. Runner observation: no check that materialized gateway config matches installed catalog; no diagnostic says running proxy holds old cap until 'sofa gateway down && sofa gateway up'. Likelihood regular (every catalog edit under running gateway). Impact indirect: diagnostic only, no request-path harm. Severity minor: missing/wrong diagnostic message with local blast radius. Risk medium not low: status/up JSON output gains new keys (additive contract), local rollback. Cost s: two touchpoints in src/sofa/gateway_admin.py plus test extension in tests/sofa/test_gateway_admin.py; no API signature change. Priority normal: operations class default, real operator diagnostic value, low effort, low risk; not high because no primary workflow is blocked by this diagnostic alone. Disposition assessed, not not-worth-it: one YAML build plus string compare; expected diagnostic benefit above the measured median overhead floor (median_cost_usd 0.04364). performance_only false, measurement null: change adds a diagnostic, not a speedup. Rejected alternative: not-worth-it due to small runtime impact; rejected because the failure it surfaces (silent stale catalog under running gateway) is repeated and the implementation is small.",
         "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
@@ -37,11 +37,12 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Drop the drift field and the extended message; status and up return their previous shape.",
+        "rollback": "Remove the added drift/next-action field and extended refusal text in src/sofa/gateway_admin.py; status() and up() return the prior JSON shape. No persisted data or migration changed.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Operator sees a stale-cap gateway and the exact restart command before routing fails."
+        "value": "Operator sees a stale-cap gateway plus exact restart command before routing fails.",
+        "measurement": "Runner observation, gateway_admin diagnostic gap: no check that materialized gateway config matches installed catalog; no diagnostic says running proxy holds old cap until 'sofa gateway down && sofa gateway up'."
       },
       "pool": "chufu",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
@@ -95,7 +96,7 @@
         "tests/sofa/test_gateway_admin.py",
         "tests/sofa/test_gateway_catalog_invariants.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "534391594b284813b18607cd8c0c8ae2",
       "approval_required": false,
       "source": {
@@ -218,9 +219,10 @@
       },
       "step_runs": [
         "0c07dba54d494c3a9335137ab00a8f5f",
-        "aea1b9e50cf1431f83ae99585ca1ba5d"
+        "aea1b9e50cf1431f83ae99585ca1ba5d",
+        "789159e06e9e41d5a3b94af30d40b486"
       ],
-      "last_step_run": "e4f33a5261574143bf5391addad9faa9",
+      "last_step_run": "05219af9cc0c49bab1d08b05fed6b559",
       "grouped_tasks": [
         {
           "id": "sofa-17fdb17bc0b04f167da5d86665de0cdf",
@@ -279,7 +281,8 @@
           "sofa-17fdb17bc0b04f167da5d86665de0cdf"
         ],
         "run": "e4f33a5261574143bf5391addad9faa9"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Write a materialized litellm.yaml from build_config, then change the catalog's glm max_price and call gateway_admin.status(binding) with the gateway stopped. -> status reports config_changed=True, names config/gateway/strata.yaml as the source and includes 'sofa gateway down && sofa gateway up' as the action.\nWith equal catalog and materialized config, call status() again. -> config_changed=False and no restart action, so a clean gateway is not permanently flagged.",

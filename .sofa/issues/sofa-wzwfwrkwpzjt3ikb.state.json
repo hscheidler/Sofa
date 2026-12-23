@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-wzwfwrkwpzjt3ikb",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "98fbf244952f6fde0f645f5e",
+    "expires": 1797997038.1865485
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:26:08Z",
+  "updated": "2026-12-23T02:39:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Add a test that launches two threads/processes writing the same path 100 times and asserts no exceptions and valid final JSON; assert mode 0600 for binding/cache. Run python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_gateway_optimizer plus the new concurrency test.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Three writers implement atomic replace independently and disagree on temp naming and permissions. Fixed temp names make concurrent writers race on the same path; only save_binding chmods 0600 after replace, and a crash between replace and chmod leaves the binding with default mode."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item asks to unify three independent atomic-replace recipes into one helper. All claims verified at revision f80fa52.\n- src/sofa/provider_budget.py:92 `remember` uses `path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)`, `temp = path.with_name(path.name + \".new\")`, write_text, os.replace; fixed temp name, no chmod, no temp cleanup.\n- src/sofa/gateway_admin.py:180 `write_config` uses `tmp = path.with_name(\".\" + path.name + \".new\")`, write_text, os.replace; no chmod, no cleanup.\n- src/sofa/gateway_admin.py:233 `save_binding` uses same `\".\" + path.name + \".new\"` temp, os.replace, then `os.chmod(path, 0o600)` after replace (comment: binding carries master key); no cleanup. Fixed temp name means two concurrent writers to the same path open/write the same temp file, then second os.replace raises FileNotFoundError. Three recipes indeed differ in temp naming and permissions.\n- Precedent already exists in repo: src/sofa/project_config.py:263 `write_json` uses tempfile.NamedTemporaryFile(dir=path.parent, delete=False), chmods temp to mode before replace, unlinks in finally; docstring explicitly describes the pre-replace chmod rationale. So the requested pattern already has a project convention.\n- Callers: src/sofa/controller.py:1366 calls `remember(self.repo, budget)`; src/sofa/gateway_admin.py:282/288 call save_binding/write_config; src/sofa/project.py:361 calls gateway_admin.save_binding. Closing/restarting isn't the only concurrent writer path; controller is the sole caller of remember found.\n- Existing tests: tests/sofa/test_gateway_admin.py `ConfigTests.test_write_config_is_idempotent_and_refuses_drift` and `BindingTests.test_binding_round_trips_under_the_machine_home` (asserts mode 0600). Ran `python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_provider_budget` -> 21 tests OK (does not test concurrency or pre-replace mode). Discrepancies in item's sensor: `tests/sofa/test_gateway_optimizer.py` does not exist; budget cache tests live in tests/sofa/test_provider_budget.py, which has no test of `remember`. No test asserts mode of provider-budget cache or concurrency.\n- Behavior change: requested concurrency-safe unique temp files and pre-replace permissions are observable robustness fixes, but the item's stated intent and class is structural refactoring of duplicated internal write recipes; the main observable contract (file contents, 0600 on binding) is unchanged. So refactoring holds, with the concurrency bug as the motivating defect.",
+      "step_runs": [
+        "dc1a9b1a821b4c13a76640d191421e52"
+      ],
+      "last_step_run": "1969b6e3ffdd4d0b97913f19c4afbf80",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "87180825e1225f7e94a74e34c85b188928bad7712dad24daf56aa26368226730"

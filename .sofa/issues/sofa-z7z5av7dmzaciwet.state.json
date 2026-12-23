@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-z7z5av7dmzaciwet",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3c36b08cc4f87a8f6e604840",
+    "expires": 1797996922.7451649
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:25:11Z",
+  "updated": "2026-12-23T02:36:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add tests/sofa/test_gateway_bridge_state.py covering second-request refusal, single error propagation, and heartbeat thread join after success/failure; run python -m unittest tests.sofa.test_gateway_bridge_state.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "bridge uses state = {'used': False, 'charged': False, 'error': None} shared across bridge(), Handler.do_POST, and _completion; Handler also sets self.response_started. The same dict carries single-use, charging, and error state, so no writer is constrained and the finally block re-raises whatever the last writer set. Heartbeat-thread and server lifecycle are nested in the same contextmanager."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter's claims verified in src/sofa/gateway.py at revision f80fa52. bridge() line 713 defines `state = {\"used\": False, \"charged\": False, \"error\": None}`; Handler.do_POST (line 737) sets `self.response_started = False`, checks/sets `state[\"used\"]`, and except sets `state[\"error\"] = exc`; _completion (line 538) takes `state` param and sets `state[\"charged\"] = True` at line 649; bridge finally (line ~838) reads `state[\"error\"]` and re-raises. Handler also uses self.response_started without class-level declaration. Nested Handler, heartbeat() closure (line 771), Server subclass, server lifecycle, and shutdown/thread.join are all inside bridge contextmanager. Existing callers: src/sofa/runner.py:1091 and src/sofa/delivery.py:642 unpack `(url, turn)` from bridge; tests in tests/sofa/test_runner.py (lines 1717, 1796, 1844, 1874, 1999, 2022, 2048) and tests/sofa/test_research_issue_detail.py:269 also use bridge; existing tests cover gateway behavior in tests/sofa/test_gateway_*.py (no test_gateway_bridge_state.py). Item is internal structure/quality change without behavior change: refactoring. Intent and code facts are clear from evidence; no human scope decision needed. Not run: the proposed new test file does not exist; no behavior reproduction was needed for classification, and running existing tests is not necessary to route.",
+      "step_runs": [
+        "cdf95c9854484fc2b98336e604dd4323"
+      ],
+      "last_step_run": "fb0809bd0d264e4994806c0bd198ad28",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "1713129c6a77f8500d65315bab54952607f072e9f35f9f941661f57ebf6cf829"
