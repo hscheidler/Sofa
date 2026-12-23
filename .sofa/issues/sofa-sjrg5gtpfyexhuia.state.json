@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-sjrg5gtpfyexhuia",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ad06202da26aab6e90d5ec63",
+    "expires": 1797988540.8433437
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:54:56Z",
+  "updated": "2026-12-23T00:16:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "7dd5d90352c0fc51a496e0f630b96b0d6ddbda7b024add13a5d3c2852ed9aaa7"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +64,15 @@
         "command": "Raise an exception in the child before `stop_here()` and run `python -m unittest tests.sofa.delivery_conformance.ReviewResumeAfterKill -v`; the failure must name the original exception (today: generic RuntimeError), and a deliberately hanging child must fail within a bounded time instead of blocking.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The fork-based replay fixture loses the failing error and has no parent-side timeout. The child swallows BaseException, prints a traceback and exits 88; the parent only raises a generic RuntimeError, so a production defect inside the child surfaces as a fixture-boundary failure with no original exception or traceback attached to the test result. Because only the child sets `signal.alarm(90)` and the parent's `waitpid(pid, os.WUNTRACED)` has no deadline, a child that hangs or stops before `stop_here()` leaves the suite blocked, turning an error-path regression into an unbounded hang for the whole run."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 tests/sofa/delivery_conformance.py: stopped_child (around line 283) forks a child that wraps action() in try/except BaseException, prints traceback, and calls os._exit(88); the parent has no channel to recover that exception. Parent does a single `_, status = os.waitpid(pid, os.WUNTRACED)` before raising `RuntimeError(\"fixture child missed interruption point: \" + str(status))`; only the child sets `signal.alarm(90)`, so a child that never reaches stop_here() blocks the parent indefinitely. Both recorded observations match the source; the suggested change (inherited pipe/file for child traceback re-raised in parent, deadline loop with SIGKILL and timeout diagnosis) is a concrete defect fix. The item is not merely internal restructuring because the helper's observable behavior on error and on hang is wrong. Sensor command `python -m unittest tests.sofa.delivery_conformance.ReviewResumeAfterKill -v` was not executed here; the code inspection alone establishes the missing error propagation and missing parent deadline.",
+      "step_runs": [
+        "5d569781bcea41d78278b3417f716d8e"
+      ],
+      "last_step_run": "87c4119d919443f8a2db0bcd8283ab60",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "75d624b0fab39fb9e2bbaf499ed7ad80f12e70abd5dc9f9743813f7fd86fbfcd"

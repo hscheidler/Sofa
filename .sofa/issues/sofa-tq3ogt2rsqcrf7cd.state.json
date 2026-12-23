@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-tq3ogt2rsqcrf7cd",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ef0581f62b0de91f13403331",
+    "expires": 1797988786.3324268
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:55:29Z",
+  "updated": "2026-12-23T00:22:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Run the conformance suite with the merge mount renamed (or /proc mountinfo hidden from the child) and observe that the merge-check failure case still reports pass; after the fix it must fail loudly.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The compiled conformance fixture proves the merge-check failure path by failing only when a line of `/proc/self/mountinfo` contains `/merge-`. If /proc is unavailable, the mountinfo read fails, or the runner's merge mount is named differently, the injected failure never fires and the scenario that is supposed to exercise the failing merge check quietly becomes a passing scenario \u2014 a misleading success at the exact place the suite claims to test error handling."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source (revision f80fa52). tests/sofa/delivery_conformance.py PROJECT['test/unit.cpp'] (lines 32-51) compiles a fixture that reads \"/proc/self/mountinfo\" and sets ok=false only when a line contains \"/merge-\" and value()==1; comment: \"Controlled fault injection: this value fails only in the runner's merge-check mount.\" The trigger comes from src/sofa/candidate_checks.py:_run_checks line 122 `out = tree.parent / (phase + \"-\" + uuid.uuid4().hex)` (phase \"merge\" -> merge-<hex>), surfaced to the child via ISOLATE `mount --mount-proc` plus `mount --bind \"$out/build\" \"$tree/build\"`; ISOLATE also grants read on /proc. So the injection depends on /proc availability and the merge mount path containing \"/merge-\", not on a runner-owned signal. Grep over src/tests/docs finds no other consumer of mountinfo or \"/merge-\"; no test asserts \"failed merge checks\" (grep in tests/sofa/*.py returned no hits), and delivery_conformance.py exercises the merge step expecting \"closed-successful\" (line 239), so the merge-check failure branch in src/sofa/delivery.py:1070-1075 is only covered through this heuristic. PROJECT is also imported by tests/sofa/experiment_conformance.py and tests/sofa/recovery_conformance.py, so changing the fixture's trigger contract touches those consumers. Not run: the conformance suite itself (only source inspection); no code changed.",
+      "step_runs": [
+        "e900872224d0466aaf0dbd5ccc0f5cb2"
+      ],
+      "last_step_run": "ce9a6298a00848e0aca6bc2a1cf1795a",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "0c8dc66dc6c043605f5d3a86476702027db3b81a2c76d0a0733747c634372993"

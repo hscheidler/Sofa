@@ -1,19 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ibia5kfs63x2hasw",
-  "rev": 3,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d4f7c42a7a5eb93534fdb333",
-    "expires": 1797988108.1190577
+    "token": "dd7ea40d754d6ce28f0cb8cf",
+    "expires": 1797988295.276853
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T00:08:28Z",
+  "updated": "2026-12-23T00:12:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,8 +67,18 @@
       },
       "duplicate_sources": {
         "sofa-chekzmphxuy3hwlx": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records_guards.py:VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification\nObserved: A wrong keyword or a differently shaped correct call can pass; the guard does not pin the exact three-argument gate call or its behavior.\nExpected: The guard should assert the exact `records=records` argument, or better, execute verify-done and observe correct/park routing.\nEvidence: The file contains `calls = re.findall(r\"check_verification\\(([^)]*)\\)\", block)` and `any(\"records=\" in call for call in calls)`. The recorded observation states this accepts `criterion_records=records` and truncates a correct nested call at the first `)`.\nSuggested change: Replace the regex/substring check with an exact AST/text assertion for `check_verification(out, defined, records=records)`, and add a behavioral verify-done case that fails when records are not forwarded.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Mutate the call in Delivery._advance to `check_verification(out, defined, criterion_records=records)` and run `python -m unittest tests.sofa.test_delivery_records_guards.VerifyDoneForwardsRecords`; it should fail but currently passes.\nAffected paths: tests/sofa/test_delivery_records_guards.py, src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe guard uses a regex that stops at the first `)` and checks only for substring `records=`. It will pass a `criterion_records=records` call, the exact wrong wiring, and can truncate a correct nested `check_verification(out, criteria(m[\"done_criteria\"]), records=records)` call. This makes the sensor unreliable for the promised records forwarding.\nFinding key: verify-records-regex-guard"
-      }
+      },
+      "research_carry": "- `cd /source && sed -n '1,240p' tests/sofa/test_delivery_records_guards.py` -> \"\"\"Regression sensors for the criterion-records wiring (sofa-b9ace7665538953c45f7b35d9aa9a27c). The delivery change promises two caller-visible facts. check-build runs the kind=executable done criteria through ``checks.run_criteria`` and stores ``d[\"criterion_records\"]`` bound to the head that ran them. verify-done forwards those stored records to ``check_verification``, so a verdict contradicted \n- `cd /source && grep -n \"criterion_records\\|check_verification\\|records=records\" tests/sofa/test_delivery_records.py | head -50` -> 1:\"\"\"Guards for the records cross-check on check_verification (sofa-6c6de146fd2b718cb769788cb113e835). 3:The change adds a keyword argument ``records`` to ``check_verification``: it maps 21:from sofa.delivery import Delivery, check_verification, digest 23:ACCEPTS_RECORDS = \"records\" in inspect.signature(check_verification).parameters 51: self.assertRegex(block, r'criterion_records\"\\] = \\{\"head\": h\n- `cd /source && grep -n \"check_verification\" src/sofa/delivery.py | head -20 && sed -n '60,100p' tests/sofa/test_delivery_records.py` -> 315:def check_verification(output, defined, records=None): 741: and check_verification(d[\"verification\"], criteria(m[\"done_criteria\"]), records.get(\"records\")) 983: if not check_verification(out, defined, records=records): self.assertLess(block.index(\"rows = run_criteria(tree\"), block.index('criterion_records\"]'), \"the records are stored after the run that produced them\") self.assertIn('\"head\": he\n- `cd /source && python - <<'EOF'\nimport re\nblock = '''        if step == \"verify-done\":\n            out = {\"a\": 1}\n            defined = {\"c1\"}\n            records = (d.get(\"criterion_records\") or {}).get(\"records\")\n            if check_verification(out, defined, records=records):\n                return \"verify-quality\"\n'''\nprint(re.findall(r\"check_verification\\(([^)]*)\\)\", block))\nblock2 = block.replace(\"records=records\", \"criterion_records=records\")\ncalls = re.findall(r\"check_verification\\(([^)]*)\\)\", block2)\nprint(calls, any(\"records=\" in c for c in calls))\nblock3 = block.replace(\"out, defined, records=records\", 'out, criteria(m[\"done_criteria\"]), records=records')\ncalls3 = re.findall(r\"check_verification\\(([^)]*)\\)\", block3)\nprint(calls3, any(\"records=\" in c for c in calls3))\nEOF` -> ['out, defined, records=records'] ['out, defined, criterion_records=records'] True ['out, criteria(m[\"done_criteria\"]'] False",
+      "disposition": "assessed",
+      "evidence": "Verified at /source (revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933). `tests/sofa/test_delivery_records_guards.py` `VerifyDoneForwardsRecords.test_verify_done_forwards_stored_records_to_check_verification` extracts the `step == \"verify-done\"` branch of `Delivery._advance` and uses `calls = re.findall(r\"check_verification\\(([^)]*)\\)\", block)` then `self.assertTrue(any(\"records=\" in call for call in calls), ...)`. I re-ran the same regex logic on synthetic branches: a call `check_verification(out, defined, criterion_records=records)` yields `['out, defined, criterion_records=records']` and `any(\"records=\" ...)` is True (false pass); a correct nested call `check_verification(out, criteria(m[\"done_criteria\"]), records=records)` yields `['out, criteria(m[\"done_criteria\"]']` and `any(...)` is False (false fail). Real call site `src/sofa/delivery.py:983` is `if not check_verification(out, defined, records=records):`, so the nested-call variant is hypothetical but the false-pass is real. Sibling `tests/sofa/test_delivery_records.py` `VerifyDoneWiring` already documents the contract: module/comment states the gate call \"must carry the records as its own argument and never match by accident inside ``criterion_records=records``\" and pins `assertIn(\"check_verification(out, defined, records=records)\", block)` plus `assertEqual(len(re.findall(r\"check_verification\\(out, defined, records=records\\)\", block)), 1, ...)`. Running `python -m unittest tests.sofa.test_delivery_records_guards -v` passes both cases today; I did not run the mutation check (swap to `criterion_records=records`) because /source is read-only, but the regex simulation reproduces the false pass. Issue is a weak test assertion with unchanged intended behavior, so class `refactoring`; scope is clear and evidence is full, so `assessed`.",
+      "step_runs": [
+        "d9e43a92574a4405994b784d284aebee"
+      ],
+      "last_step_run": "ac045fd752e84dee8ed85536fc9d9b73",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "e9e4b1eb34c53a9fef9d071827a6018d0e0e88ca6a79990d6e75cf6c55c64c1c"
+  "master_sha256": "e9e4b1eb34c53a9fef9d071827a6018d0e0e88ca6a79990d6e75cf6c55c64c1c",
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

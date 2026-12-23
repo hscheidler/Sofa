@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-its6i2xxeevr4z5x",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "699bd255db7674de5611d8b7",
+    "expires": 1797988452.11952
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:54:39Z",
+  "updated": "2026-12-23T00:15:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Mutate the accept refusal to `raise KeyError(...)` or to a bare `return False` and run `python -m unittest tests.sofa.test_delivery_records -v`; the current assertion must be shown to stay green before the fix and red after.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The contradicted-pass guard at accept builds a Delivery with `object.__new__` and stubbed ledger/Db/Tx, then asserts with `assertRaises(Exception)` and a substring of the refusal message. Any exception type whose text contains the needle passes, and the message is the only discriminator, so an AttributeError/TypeError produced by the hand-built fixture is scored as the intended refusal and a change of refusal type (e.g. KeyError from an unguarded state read) is invisible."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source: tests/sofa/test_delivery_records.py AcceptBehaviour.test_contradicted_pass_is_refused_at_accept uses `with self.assertRaises(Exception) as caught:` then asserts only `\"missing independent verification\" in str(caught.exception)`. The fixture `_accept` builds `worker = object.__new__(Delivery)` with stubbed Db/Tx/Ledger classes and mock.patch of delivery_module clean/files_at/criteria/inventory/checks_pass/git, so any AttributeError/TypeError/KeyError carrying that substring would pass. Delivery.accept in src/sofa/delivery.py calls `need(base != head and ... check_verification(...), \"missing independent verification, protected sensor or LGTM on this candidate\")`; `need` in src/sofa/planning.py:153 raises `Refused(message)`, and `diwan.Refused` MRO is RuntimeError -> Exception (checked by python). tests/sofa/test_delivery_accept_receipts.py only pins source text (`inspect.getsource(Delivery.accept)`, candidate need clauses and the message string), no execution. Other accept tests in tests/sofa/test_delivery*.py: only this AcceptBehaviour calls `worker.accept`; no test asserts `Refused` for accept. Ran `python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour -v`: both cases pass today. Gap described by reporter is accurate; behavior contract itself is unchanged by the fix (test-only), so refactoring. The proposed mutant (KeyError / bare return False) was not run; left for implementation evidence.",
+      "step_runs": [
+        "ce0bb7e9263e40e18ca5c86fec3a493e"
+      ],
+      "last_step_run": "3873938a33b24649bd9c82cc13bc7f20",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d3e46736de17043939645962ddcceaff6731148f6a5412a83a40cca50d912fe0"

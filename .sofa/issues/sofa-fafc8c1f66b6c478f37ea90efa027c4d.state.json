@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-  "rev": 117,
+  "rev": 123,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "bd14c29827168c464610470b",
-    "expires": 1797988072.551039
+    "token": "dc6906160dc3c45b99c64e48",
+    "expires": 1797988669.8930004
   },
   "priority": 2,
   "labels": [
@@ -18,7 +18,7 @@
     "sofa:deferred:implement.protect-tests:2",
     "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T00:07:52Z",
+  "updated": "2026-12-23T00:17:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -2829,7 +2829,82 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "C6-tree-wiring-guards-green",
+            "path": "tests/sofa/test_runner_tree_wiring.py",
+            "case": "tests.sofa.test_runner_tree_wiring.TreeWiringGuard.test_validate_step_callers_without_a_tree_stay_green",
+            "wrong_change": "validate_step loses the tree=None default and makes tree required, so the existing five-argument caller raises TypeError.",
+            "evidence": "src/sofa/runner.py:validate_step has signature `def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):`; tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard calls `validate_step(PIN, ITEM, BUNDLE, CONTEXT, TEXT)` with sofa.planning.checked_output patched and expects {\"design\": \"ok\"}. The mutation removes the tree=None default, so that five-argument call raises TypeError and the case fails; at head it passes.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):",
+              "new": "def validate_step(pin, item, bundle, context, text, tree, *, checked_output=None):"
+            }
+          },
+          {
+            "criterion": "C7-dispatch-tree-cases-green",
+            "path": "tests/sofa/test_runner_tree_wiring.py",
+            "case": "tests.sofa.test_runner_tree_wiring.DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree",
+            "wrong_change": "the dispatch validate closure stops forwarding the mounted snapshot as tree=answer_tree, so checked_output receives None and the citation gate runs without a tree.",
+            "evidence": "src/sofa/runner.py:dispatch closure returns `validate_step(pin, item, bundle, context, text, tree=answer_tree, checked_output=resolved[\"checked_output\"])`. tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard records the mounted snapshot path and asserts calls[0] equals it; the mutation drops tree=answer_tree so calls[0] is None and the assertion fails; at head it passes.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "            return validate_step(pin, item, bundle, context, text, tree=answer_tree,\n                                 checked_output=resolved[\"checked_output\"])",
+              "new": "            return validate_step(pin, item, bundle, context, text,\n                                 checked_output=resolved[\"checked_output\"])"
+            }
+          },
+          {
+            "criterion": "C8-gate-cases-green",
+            "path": "tests/sofa/test_gates.py",
+            "case": "tests.sofa.test_gates.RunnerDoesNotReopenGateTests.test_runner_does_not_reopen_gate_for_answered_thread",
+            "wrong_change": "the new seam is made a required keyword-only parameter of dispatch, breaking existing positional callers such as tests/sofa/test_gates.py.",
+            "evidence": "src/sofa/runner.py:dispatch keeps the existing positional order and adds only keyword-only collaborators=None; tests/sofa/test_gates.py:RunnerDoesNotReopenGateTests calls runner_module.dispatch with bundle positional and routes/output_cap/checkout/state/transport/owned keywords. Mutation adds a required keyword-only parameter, so this unchanged caller raises TypeError and the case fails; at head the case passes.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "             classifier_slot=None, collaborators=None):",
+              "new": "             classifier_slot=None, collaborators=None, required_seam):"
+            }
+          },
+          {
+            "criterion": "C9-signature-and-callers-unchanged",
+            "path": "tests/sofa/test_runner_collaborators_seam.py",
+            "case": "tests.sofa.test_runner_collaborators_seam.ValidateStepInjectionGuard.test_validate_step_uses_the_injected_checked_output",
+            "wrong_change": "validate_step does not accept or honor the keyword-only checked_output injection and always resolves the ambient planning.checked_output.",
+            "evidence": "src/sofa/runner.py:validate_step adds keyword-only checked_output=None; tests/sofa/test_runner_collaborators_seam.py:ValidateStepInjectionGuard patches sofa.planning.checked_output to raise AssertionError, passes checked_output=injected, and expects out {\"design\": \"injected\"} with calls [ANSWER]. On base 5bf4667a validate_step has no checked_output keyword, so the call raises TypeError; at head the injected function runs, the ambient double is never called, and the case passes."
+          },
+          {
+            "criterion": "C10-lint-gate",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "runner.py gains an unused import that the pinned ruff F401 rule rejects.",
+            "evidence": "pyproject.toml [tool.ruff.lint] select = [\"E4\", \"E9\", \"F\"]; tests/sofa/test_lint_rule_set_guard.py:TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check runs the pinned ruff check over the repository and expects exit 0. Mutation adds unused_marker_import in src/sofa/runner.py, which ruff reports as F401, so the case fails; at head it passes.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "from .planning import planning_input, structured_text",
+              "new": "from .planning import planning_input, structured_text, unused_marker_import"
+            }
+          },
+          {
+            "criterion": "C11-mypy-gate",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "runner.py gains a module-level annotated int bound to a string, so mypy reports an incompatible assignment.",
+            "evidence": "pyproject.toml [tool.mypy] files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"] and allow_untyped_globals = true; annotated globals are still type-checked. tests/sofa/test_mypy_config_guard.py:MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check runs the pinned mypy check and expects exit 0. Mutation adds `_MYPY_PROBE: int = \"not an int\"` in src/sofa/runner.py, so mypy reports an incompatible assignment and the case fails; at head it passes.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "from .planning import planning_input, structured_text",
+              "new": "from .planning import planning_input, structured_text\n\n_MYPY_PROBE: int = \"not an int\""
+            }
+          },
+          {
+            "criterion": "C12-full-suite",
+            "path": "tests/sofa/test_runner_collaborators_seam.py",
+            "case": "tests.sofa.test_runner_collaborators_seam.DispatchCollaboratorsGuard.test_dispatch_honors_the_injected_collaborators",
+            "wrong_change": "dispatch ignores the keyword-only collaborators injection or fails to forward the injected checked_output through both validate_step hops, so injected collaborators never win over ambient module attributes.",
+            "evidence": "src/sofa/runner.py:dispatch builds resolved from module attributes then applies `if collaborators: resolved.update(collaborators)`, and both validate_step hops receive checked_output=resolved[\"checked_output\"]. tests/sofa/test_runner_collaborators_seam.py:DispatchCollaboratorsGuard patches sofa.planning.checked_output to raise, injects checked_output=injected, stubs bridge, and asserts run == \"run-1\", one stub use, planning_input reached, and resolved == [DESIGN, DESIGN]. At base 5bf4667a dispatch has no collaborators keyword, so the call raises TypeError; at head it passes."
+          }
+        ],
         "implement_head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
         "corrections": 2,
         "referee_rounds": 3,
@@ -2947,41 +3022,46 @@
         "guard_proofs": [],
         "guard_rejections": [],
         "acknowledgement": {
-          "criteria": [
+          "noop": [
             {
               "id": "C6-tree-wiring-guards-green",
               "path": "tests/sofa/test_runner_tree_wiring.py",
-              "evidence": "class TreeWiringGuard(unittest.TestCase):; src/sofa/runner.py keeps def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None): and _tree_checked_output(checked_output, ...) call; prior verify-done at head cd8d519c recorded exit 0, Ran 4 tests OK."
+              "excerpt": "class TreeWiringGuard(unittest.TestCase):"
             },
             {
               "id": "C7-dispatch-tree-cases-green",
               "path": "tests/sofa/test_runner_tree_wiring.py",
-              "evidence": "class DispatchTreeGuard(unittest.TestCase):; src/sofa/runner.py dispatch forwards tree=answer_tree on closure hop and on in-block validate_step(pin, item, bundle, context, text, tree=answer_tree, checked_output=resolved[\"checked_output\"]); prior record exit 0, Ran 3 tests OK."
+              "excerpt": "class DispatchTreeGuard(unittest.TestCase):"
             },
             {
               "id": "C8-gate-cases-green",
               "path": "tests/sofa/test_gates.py",
-              "evidence": "class RunnerDoesNotReopenGateTests(unittest.TestCase): and class OpenDecisionConstructionGuard; file untouched by head diff; prior record exit 0, Ran 5 tests OK."
+              "excerpt": "class RunnerDoesNotReopenGateTests(unittest.TestCase):"
             },
             {
               "id": "C9-signature-and-callers-unchanged",
               "path": "src/sofa/runner.py",
-              "evidence": "dispatch ends 'classifier_slot=None, collaborators=None):' (keyword-only with default); validate_step head 'def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):'; no edit in src/sofa/decisions.py, src/sofa/project_planner.py:plan, tests/sofa/planning_conformance.py or tests/sofa/test_gates.py dispatch call."
+              "excerpt": "def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):"
+            },
+            {
+              "id": "C9-signature-and-callers-unchanged",
+              "path": "src/sofa/runner.py",
+              "excerpt": "def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,\n             observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,\n             classifier_slot=None, collaborators=None):"
             },
             {
               "id": "C10-lint-gate",
               "path": "pyproject.toml",
-              "evidence": "[tool.ruff.lint] select = [\"E4\", \"E9\", \"F\"]; prior record 'python -m ruff check .' exit 0, All checks passed."
+              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
             },
             {
               "id": "C11-mypy-gate",
               "path": "pyproject.toml",
-              "evidence": "[tool.mypy] files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]; prior record exit 0, Success: no issues found in 64 source files."
+              "excerpt": "files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]"
             },
             {
               "id": "C12-full-suite",
               "path": "config/process/process.sofa.yaml",
-              "evidence": "cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\"; previous exit 1 from environment only: ModuleNotFoundError: No module named 'yaml' and '[Errno 28] no space left on device' in tests.ottoman/tests.install; no source edit can add PyYAML or disk; head diff touches only runner.py, tests/sofa/test_runner.py and tests/sofa/test_runner_collaborators_seam.py; rerun needed in devtools container with PyYAML and free space."
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
             }
           ]
         },
@@ -2989,17 +3069,22 @@
           {
             "id": "C6-tree-wiring-guards-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
-            "excerpt": "class TreeWiringGuard(unittest.TestCase):\n    def test_validate_step_callers_without_a_tree_stay_green(self):"
+            "excerpt": "class TreeWiringGuard(unittest.TestCase):"
           },
           {
             "id": "C7-dispatch-tree-cases-green",
             "path": "tests/sofa/test_runner_tree_wiring.py",
-            "excerpt": "    def dispatch_once(self, charged=True, text=TEXT):\n        import hashlib\n        import os\n        import subprocess\n        import tempfile"
+            "excerpt": "class DispatchTreeGuard(unittest.TestCase):"
           },
           {
             "id": "C8-gate-cases-green",
             "path": "tests/sofa/test_gates.py",
-            "excerpt": "class RunnerDoesNotReopenGateTests(unittest.TestCase):\n    \"\"\"C12: dispatch consumes an approved decision; it never re-gates the thread."
+            "excerpt": "class RunnerDoesNotReopenGateTests(unittest.TestCase):"
+          },
+          {
+            "id": "C9-signature-and-callers-unchanged",
+            "path": "src/sofa/runner.py",
+            "excerpt": "def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):"
           },
           {
             "id": "C9-signature-and-callers-unchanged",
@@ -3018,8 +3103,8 @@
           },
           {
             "id": "C12-full-suite",
-            "path": "tests/sofa/test_runner_collaborators_seam.py",
-            "excerpt": "class DispatchCollaboratorsGuard(unittest.TestCase):\n    \"\"\"C9 sensor: dispatch drives the injected collaborators through both hops."
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
           }
         ],
         "verification": {
@@ -3100,13 +3185,68 @@
             "at": "2026-12-23T00:05:59Z"
           }
         ],
-        "last_correction": "verify-done failed: C12-full-suite fail: Executed criterion record for `PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'` has exit 1. Output shows `ModuleNotFoundError: No module named 'yaml'` in tests/install/test_install.py, tests/install/test_install_models_registry.py, tests/ottoman/test_atomic_write_fsync.py and `install: gateway venv could not be created ([Errno 28] no space left on device)`. The runner `checks` block reports unit-tests exit 0 with 2516/2516 passed, but the executed C12 record exit 1 refus",
-        "referee_directive": {
-          "root_cause": "C12 is the only bound criterion whose command invokes `python3`; C6, C7, C8, C10, C11 and the runner `unit-tests` check all invoke `python`.\nC12 executed record exit 1: `ModuleNotFoundError: No module named 'yaml'` in tests/install/test_install.py, tests/install/test_install_models_registry.py, tests/ottoman/test_atomic_write_fsync.py.\nSame record also reports `install: gateway venv could not be created ([Errno 28] no space left on device)`.\nRunner head checks at cd8d519c: unit-tests exit 0, 2516/2516 passed; lint exit 0; types exit 0.\nguard_proofs 9/9 pass; C6/C7/C8/C10/C11 executed records exit 0; C9 diff review pass.\nRoot cause: C12 binding selects the wrong interpreter (`python3`, lacking PyYAML) instead of the verified `python`, plus transient verify-sandbox disk exhaustion; source diff is not implicated.",
-          "instruction": "Re-run C12 with the amended command `cd \"$(git rev-parse --show-toplevel)\" && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` (python, not python3) in a checkout with importable PyYAML and free disk space; no source change is needed.",
-          "decision": "retry",
-          "paths": []
-        }
+        "criterion_records": {
+          "head": "cd8d519c9bd42bb26e1e7eea6030daef5125e89d",
+          "records": {
+            "C6-tree-wiring-guards-green": {
+              "id": "C6-tree-wiring-guards-green",
+              "command": "cd \"$(git rev-parse --show-toplevel)\" && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.TreeWiringGuard",
+              "exit": 0,
+              "output": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.002s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C7-dispatch-tree-cases-green": {
+              "id": "C7-dispatch-tree-cases-green",
+              "command": "cd \"$(git rev-parse --show-toplevel)\" && PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring.DispatchTreeGuard",
+              "exit": 0,
+              "output": "...\n----------------------------------------------------------------------\nRan 3 tests in 0.207s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C8-gate-cases-green": {
+              "id": "C8-gate-cases-green",
+              "command": "cd \"$(git rev-parse --show-toplevel)\" && PYTHONPATH=src python -m unittest tests.sofa.test_gates",
+              "exit": 0,
+              "output": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.011s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C10-lint-gate": {
+              "id": "C10-lint-gate",
+              "command": "cd \"$(git rev-parse --show-toplevel)\" && python -m ruff check .",
+              "exit": 0,
+              "output": "All checks passed!\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C11-mypy-gate": {
+              "id": "C11-mypy-gate",
+              "command": "cd \"$(git rev-parse --show-toplevel)\" && python -m mypy $(sed -n '/^\\[tool.mypy\\]/,/^\\[/p' pyproject.toml | grep -oE '^[a-z][a-z0-9_]*(/[a-z][a-z0-9_]*)+' | tr '\\n' ' ')",
+              "exit": 0,
+              "output": "src/sofa/failure.py:295: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:106: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:612: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:381: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:492: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:297: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:298: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:420: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:908: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1180: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:846: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:169: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:290: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1758: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1752: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1760: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1764: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 64 source files\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C12-full-suite": {
+              "id": "C12-full-suite",
+              "command": "cd \"$(git rev-parse --show-toplevel)\" && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "report\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. reg/cls\n  2. reg/impl\n  3. reg/ver\nOn launch, send issue text and evidence from committed source/tests and Git history to reg/impl (implementer) and reg/ver (verifier) at http://127.0.0.1:4123/v1, and classifications to reg/cls for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n/fast/tmpsoeauk4c/out/heatmap.html\n........install: gateway present: /fast/tmp22xvq8z_/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpjkzpay7g/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpjkzpay7g/prefix/lib/sofa/venvs/gateway/bin/litellm\n...................install: creating the LiteLLM gateway venv: /fast/tmp4to7wiyv/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\ninstall: creating the LiteLLM gateway venv: /fast/tmp4to7wiyv/prefix/lib/sofa/venvs/gateway\ninstall: gateway venv could not be created ([Errno 28] no space left on device)\n................................................................................................................................................................................................implement.carry_discarded reason=no_entry key=k-new\n.......................................................................................................................................................................{\"time\":\"2026-12-23T00:09:02.986171+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T00:09:02.986591+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n.{\"time\":\"2026-12-23T00:09:02.987097+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"TypeError: unsupported operand type(s) for /: 'str' and 'str'\"}\n....................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b40113f0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b36c3100>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n............................................................................................................................................................................{\"time\":\"2026-12-23T00:09:12.111513+00:00\",\"event\":\"deploy.status_unavailable\",\"reason\":\"probe fault\"}\n.{\"time\":\"2026-12-23T00:09:12.113579+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/tmpqpnr2vq5/.sofa/project.json\"}\n...................................................................................................................................................................................................................................................adversarial-review.carry_discarded reason=no_entry key=853be53472c1ccab69679a1fa0f56aa2303d81e863be36fb36ea63388c26e60f\n.........................................................................................................................................................................{\"time\":\"2026-12-23T00:09:17.986140+00:00\",\"event\":\"controller.started\",\"pid\":3164,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-23T00:09:17.986893+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-qmm9pxuc/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T00:09:17.987482+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-qmm9pxuc/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T00:09:17.987773+00:00\",\"event\":\"review.schedule_failed\",\"error\":\"ValueError: missing or linked configuration resource: /fast/sofa-guard-ctrl-qmm9pxuc/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T00:09:17.988070+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-jkfmndfb/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-23T00:09:17.988216+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-23T00:09:18.138425+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-qmm9pxuc/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T00:09:18.138801+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-23T00:09:18.339653+00:00\",\"event\":\"controller.stopped\",\"pid\":3164,\"error\":null}\n.......................................................................................................................................{\"time\":\"2026-12-23T00:09:20.859810+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp51u0ko58/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-23T00:09:20.860248+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpglvo6f4g/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-23T00:09:20.860470+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpglvo6f4g/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................chufu.registry_unavailable: config/models/models.yaml is not readable YAML: while parsing a flow sequence\n  in \"<byte string>\", line 1, column 9:\n    models: [unclosed\n            ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<byte string>\", line 2, column 1:\n    \n    ^; delivery freeze falls back to the implementer alias\n....chufu.registry_unavailable: missing; delivery freeze falls back to the implementer alias\n........................................................................................adversarial-review.carry_discarded reason=no_entry key=3729ab5673e15e476e6c6528c934a9375c1d7578b10a559e908273cbf7cdd2f0\n..adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n............................................................................................................adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n..........................................adversarial-review.carry_discarded reason=no_entry key=b55f10fde57f55f570de3b73f6ffa42bc9dd9f563afb4d4ba3315a5ee81e1901\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n..adversarial-review.carry_discarded reason=no_entry key=c9736fd481f19196231be200d8ddb49cc10348ed0f11ec04727ffd10934246cc\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n.adversarial-review.carry_discarded reason=no_entry key=44fb719b36083b78f7530240ee9eb6970dcdc85efe9d307974ddac858b5e00c8\n......adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=f6100e8c79120295a112dda9219d8931cf4e0d2ace4cfafac47cd01ed97743ee\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=98ff8523f620b6bb293ba175658a822ffe8b7398dd824b6b2da5d2a2b5e7e04b\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n.adversarial-review.carry_discarded reason=no_entry key=676697a64828a2fa638c60d9f4e1687d5da2d45c3b971e2e4e7c5d99f5851d3d\n...............adversarial-review.carry_discarded reason=no_entry key=723be621dd71129905ba1b01a88269480c1398305b18ad7143e04aaddae91253\n..adversarial-review.carry_discarded reason=no_entry key=7af4968a0c3f108a3c8662d400a7781ef51db84007e63d1ab3c1a0a635742b0c\n.................................................................................quality html: no quality heatmap snapshot found under /fast/tmp08puiqd7; run `sofa quality scan` first\n............................................................................................/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b29b8a90>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b29ba200>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b29ba5c0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b29ba6b0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b38904f0>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:286: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b39db100>\n  for level in list(self.possible_simple_keys):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b11588b0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b1158a90>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b1159b70>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7023b1158c70>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n",
+              "truncated": true,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "a89654b4bf40b851d195a7a37326360b87dd7efb09d4394b6e1cb265dfec922d"
+        ]
       }
     }
   },
