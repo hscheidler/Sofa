@@ -52,12 +52,12 @@ class CheckSandboxBoundaryGuards(unittest.TestCase):
             project_planner.check_research({})
         # A failing sandbox check still surfaces as diwan.Refused through
         # check_research, so the controller defers and retires the attempt
-        # instead of crashing. Patched at the seam: no sandbox is spawned.
-        with mock.patch.object(
-            project_planner,
-            "check_sandbox",
-            side_effect=diwan.Refused("offline shell check failed"),
-        ) as mock_check:
+        # instead of crashing. Patched at both seams so the case does not
+        # depend on whether project_planner binds check_sandbox at module
+        # level or imports it locally: no sandbox is spawned.
+        mock_check = mock.Mock(side_effect=diwan.Refused("offline shell check failed"))
+        with mock.patch.object(research, "check_sandbox", new=mock_check), \
+                mock.patch.object(project_planner, "check_sandbox", new=mock_check, create=True):
             with self.assertRaises(diwan.Refused) as caught:
                 project_planner.check_research({"source_research": "offline-read-only-history"})
         self.assertEqual(mock_check.call_count, 1)

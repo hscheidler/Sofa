@@ -456,10 +456,12 @@ def check_sandbox():
                            text=True, timeout=5, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired as exc:
         seconds = 5 if exc.timeout is None else exc.timeout
-        raise Refused(f"sandbox probe timed out after {seconds} s; probe: {probe}") from exc
+        raise Refused(f"offline shell check failed: sandbox probe timed out after {seconds} s; "
+                      f"probe: {probe}") from exc
     except OSError as exc:
         binary = exc.filename or probe[0]
-        raise Refused(f"sandbox probe failed to spawn {binary}: {exc.strerror or exc}") from exc
+        raise Refused(f"offline shell check failed: sandbox probe failed to spawn {binary}: "
+                      f"{exc.strerror or exc}") from exc
     if p.returncode:
         raise Refused("offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, "
                       f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
