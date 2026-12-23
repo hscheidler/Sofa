@@ -5,7 +5,6 @@ input never matched the stored description and every dispatch refused the item a
 """
 
 import hashlib
-import inspect
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -100,9 +99,38 @@ class FileIssueTests(unittest.TestCase):
                              hashlib.sha256(saved["description"].encode()).hexdigest())
 
     def test_the_create_path_keeps_one_write_without_the_corrective_block(self):
-        # C7: the create path stays one store.create write; the stored-body read-back plus
-        # corrective store.update block stays deleted from file_issue.
-        source = inspect.getsource(file_issue)
-        self.assertNotIn("store.update(", source)
-        self.assertNotIn('store.issue(saved["id"])', source)
-        self.assertIn("store.create(", source)
+        # C7: the one-write contract is pinned behaviorally: exactly one store.create call and
+        # zero corrective store.update calls, so a crash after the write leaves a correct digest.
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / ".sofa").mkdir()
+            store = Store(repo)
+            creates, updates = [], []
+            real_create, real_update = store.create, store.update
+
+            def recording_create(*args, **kwargs):
+                creates.append((args, kwargs))
+                return real_create(*args, **kwargs)
+
+            def recording_update(*args, **kwargs):
+                updates.append((args, kwargs))
+                return real_update(*args, **kwargs)
+
+            store.create = recording_create
+            store.update = recording_update
+
+            @contextmanager
+            def fake_serving(_repo, _env):
+                yield store
+
+            with patch("sofa.project_config.load_workflow", return_value=(None, {"profile": "sofa"}, None)), \
+                    patch("sofa.profile.load_profile", return_value=({"source": {"path": "internal"}}, None)), \
+                    patch("sofa.project.command", return_value="deadbeef"), \
+                    patch("sofa.project.serving", fake_serving):
+                made = file_issue(repo, {}, "Title", "x  \t\n")
+
+            saved = store.issue(made["id"])
+            self.assertEqual(len(creates), 1)   # the single create write
+            self.assertEqual(updates, [])   # no corrective update after the create
+            self.assertEqual(saved["metadata"]["sofa"]["source"]["entry_sha256"],
+                             hashlib.sha256(saved["description"].encode()).hexdigest())
