@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-m4kd7shnrskyjm7e",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8d7a0f41850a700252329d2a",
+    "expires": 1798045570.2622495
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:35:15Z",
+  "updated": "2026-12-23T16:09:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add tests that place `{}` and `{\"schema\": 999}` in `heatmaps/` and `latest.json` and assert report/statistics paths raise a clear `QualityError` or emit an incompatibility warning; add a wrong-field-type case for `components`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The generic JSON reader only verifies that the value is a dict. Snapshots carry `schema` and `scoring` versions and a nested shape that report, statistics and HTML consumers dereference, but malformed or unsupported snapshots are not visibly rejected with a clear durability error."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "I inspected src/sofa/quality.py and tests/sofa/test_quality.py at revision f80fa52. The reporter's observation holds. `_read_json` (src/sofa/quality.py:231) only raises `QualityError` on OSError/JSON parse failure or when the top-level value is not a dict. `SCHEMA = 1` and `SCORING_VERSION = 1` are written by `_score_snapshot` in the `schema` and `scoring.version`/`family_weights` fields. No reader checks them. `schema` appears only in writer code (lines 758, 785, 1255, 1467, 2067-2076), never in a reader check. `_load_history` (line 1280) catches `QualityError` and silently skips bad files. `latest_snapshot` (line 1513) returns `_read_json(path)` directly. `statistics_for_review` (line 1527) and `render_report` (line 1381) dereference `components`, `scoring`, `revision`, `component_map` and `scan`. `_compatible` (line 1294) compares only `previous.get(\"scoring\") == current.get(\"scoring\")` and ignores `schema`. My own check ran the module from src with temp `.sofa/quality` fixtures. `latest.json` = `{\"schema\": 1}` was accepted by `latest_snapshot` and `statistics_for_review` returned no error, with `heatmap` = `{\"schema\": 1}`. `_load_history` accepted `{}`, `{\"schema\": 999}` and `{\"components\": \"oops\"}` without error. `render_report` with malformed history raised `TypeError: string indices must be integers`, not `QualityError`. `review_tasks({\"components\": \"oops\"})` raised `AttributeError: 'str' object has no attribute 'get'`. Test gap is confirmed. tests/sofa/test_quality.py has no malformed-schema, truncated-snapshot or wrong-type snapshot tests, and no `QualityError` assertions. The only snapshot-like fixture is a scan-status dict with `\"schema\": 1` in `test_controller_status_reports_an_active_command_line_quality_scan`. The cited `test_quality_html.py` does not exist in this revision, and there is no HTML quality reader in src/sofa here. Unknown: whether any external consumer writes snapshots at a different schema. Within this repo only `_save_snapshot` writes `SCHEMA = 1`, and no migration code exists. Class: refactoring. The request hardens internal snapshot loading with schema/shape validation, explicit `QualityError` and tests, and asks for no new user-facing capability and no product decision. Disposition: assessed, since the code facts are directly verifiable and the change is actionable.",
+      "step_runs": [
+        "d8ac47cc57364e6daec7d682e72ebe8d"
+      ],
+      "last_step_run": "a46df9f66af64b8c81467918f6b1ffcf",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "0f48cf266dfa5ec0f00174797be5607da26472adf34725246591d6346d0d37aa"
