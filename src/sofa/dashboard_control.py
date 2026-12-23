@@ -35,6 +35,7 @@ class ControlSurface:
         record_guidance: Any = None,
         request_retrospective: Any = None,
         deploy_latest: Any = None,
+        file_issue: Any = None,
     ) -> None:
         self.repo = Path(repo)
         self.env = dict(env or {})
@@ -48,6 +49,7 @@ class ControlSurface:
         self._record_guidance = record_guidance
         self._request_retrospective = request_retrospective
         self._deploy_latest = deploy_latest
+        self._file_issue = file_issue
 
     def _ledger(self) -> Any:
         if self._ledger_factory is not None:
@@ -143,10 +145,27 @@ class ControlSurface:
         return result if isinstance(result, dict) else {
             "soft_usd": float(amount), "hard_usd": float(amount)}
 
+    def set_pool_parallel_tasks(self, pool: str, tasks: Any, actor: str = "operator") -> dict[str, Any]:
+        """Persist one editable model pool's parallel task setting in today's operator binding."""
+        from . import pool_settings
+        result = pool_settings.set_parallel_tasks(self.repo, pool, tasks)
+        return result if isinstance(result, dict) else {"pool": pool, "parallel_tasks": result}
+
     def set_gateway_optimizer(self, optimizer: Any, actor: str = "operator") -> dict[str, Any]:
         """Persist the project's speed/cost gateway optimizer setting."""
         from . import gateway_optimizer
         return gateway_optimizer.set_optimizer(self.repo, optimizer)
+
+    def create_issue(self, title: Any, description: Any, actor: str = "operator") -> dict[str, Any]:
+        """File one trusted internal issue for intake through the CLI's filing entry point."""
+        issue_title = self._operator_text(title, "title").strip()
+        issue_description = self._operator_text(description, "description").strip()
+        if self._file_issue is not None:
+            result = self._file_issue(self.repo, self.env, issue_title, issue_description)
+        else:
+            from . import project as project_module
+            result = project_module.file_issue(self.repo, self.env, issue_title, issue_description)
+        return result if isinstance(result, dict) else {"id": str(result)}
 
     def start(self, reason: str) -> dict[str, Any]:
         self._controller_reason(reason)

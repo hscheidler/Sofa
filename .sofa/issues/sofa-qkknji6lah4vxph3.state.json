@@ -1,21 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-qkknji6lah4vxph3",
-  "rev": 4,
+  "rev": 17,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "f83c41ab9e99cec24775837d",
-    "expires": 1797987979.7602532
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:imported-refactoring.classify-indirect:2"
   ],
-  "updated": "2026-12-23T00:07:26Z",
+  "updated": "2026-12-23T02:16:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,12 +70,93 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933.\nsrc/sofa/delivery.py:544 Delivery.__init__ runs CREATE TABLE IF NOT EXISTS deliveries(...).\nsrc/sofa/delivery.py:560 claim reads SELECT paused FROM pool.\nsrc/sofa/delivery.py:562 claim reads SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled').\nsrc/sofa/delivery.py:608-610 Delivery.model reads runs via json_extract(pin,'$.delivery_key').\nsrc/sofa/delivery.py:766 accept reads SELECT * FROM deliveries WHERE item=?.\nsrc/sofa/delivery.py:774 accept inserts delivery row.\nsrc/sofa/delivery.py:778 accept calls git(repo, \"update-ref\", REF, head, base); line 779 updates deliveries state.\nsrc/sofa/delivery.py:794 _advance reads SELECT paused FROM pool.\nsrc/diwan/__init__.py Ledger.create defines pool, runs, requests, corrections, events and CONCURRENCY_INDEXES; Ledger.__init__ creates holds and migrates runs only.\nNo deliveries table or delivery API exists in Ledger, so delivery owns that DDL and splits pool/runs/deliveries storage knowledge.\nAccepted by existing tests tests/sofa/test_delivery.py, test_delivery_pin_actor.py, test_delivery_accept_receipts.py, test_delivery_records.py; tests/diwan currently has only test_ledger_max_input_units.py.\nThis is internal structure with unchanged behavior, so refactoring.\nFull test suite not run; source inspection only.",
       "step_runs": [
-        "92a1e9283bd84301b4b9b663712c0ac5"
+        "92a1e9283bd84301b4b9b663712c0ac5",
+        "c84c49630dca4c2f8754fc0b398cc0ca",
+        "17ddc937c2cf4160a7722f7b460abf37"
       ],
-      "last_step_run": "f134d894f2884363bd25822d2ae1c302",
+      "last_step_run": "e1a0c61078b04b0e8d2111eb631675db",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Search: search_issues queries 'delivery.py ledger SQL CREATE TABLE deliveries update-ref' (8 hits) and 'delivery-ledger-sql-intimacy' (8 hits); pool covers open plus closed within window. Source at revision f80fa52: src/sofa/delivery.py:544 CREATE TABLE IF NOT EXISTS deliveries; :560 SELECT paused FROM pool; :562 SELECT 1 FROM runs WHERE state NOT IN (...); :608-610 runs json_extract delivery_key; :766 SELECT * FROM deliveries WHERE item=?; :778 git(repo, 'update-ref', REF, head, base); :794 SELECT paused FROM pool. src/diwan/__init__.py:92-102 Ledger.create owns pool/runs/requests/corrections/events; :659 reads deliveries only if table exists. Same-work candidates already closed as duplicates of this item: sofa-2w7akzmcnxojl6va, sofa-7bdkhyyvupuynoh2, sofa-eccpvkgqwkk3h2e5, sofa-r4hl5cgvqczrflrz (all link duplicates -> sofa-qkknji6lah4vxph3), so this item is the original, not a duplicate. Other candidates rejected as different root problems: sofa-iyazfzbio5iuwmzd (non-atomic pause/in-flight check; atomic admission fix, not schema ownership), sofa-2anmvpmxlwralm43 (no crash recovery boundary between ref, ledger row, task metadata), sofa-kg6l5hs62e2o5ilo (performance: unindexed json_extract scan plus per-instance DDL), sofa-l23gyitstdwc2ase (documentation only), sofa-efkncu4mpyydgyxe/sofa-b6xwfwfvwrzsy6vt/sofa-cyqnah7m456b5afk (gateway spend-log SQL, different component), sofa-4kbhpofhmnaooo3y (candidate_checks artifact layout, different boundary). No other item describes the same delivery-to-ledger/ref interface extraction.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-b6xwfwfvwrzsy6vt",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-cyqnah7m456b5afk",
+          "sofa-efkncu4mpyydgyxe",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-odrflvzxpu6y3ddk"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept",
+          "sensor": "grep -n 'db.execute\\|CREATE TABLE' src/sofa/delivery.py should drop to zero; ledger-level tests (python -m unittest tests.diwan) plus tests.sofa.test_delivery cover the displaced operations",
+          "expected": "Delivery calls named ledger/acceptance operations; the deliveries/pool/runs schema and the ref update are owned by one component.",
+          "observed": "Raw SQL against ledger tables and a direct ref write sit inside the delivery workflow code, with no interface marking the boundary.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Delivery creates and queries ledger tables and mutates the experiment ref directly, so reading claim()/accept() requires knowing the pool, runs and deliveries schemas while reading a workflow module. The storage knowledge also makes the module's navigation misleading: the reader cannot tell where delivery state actually lives. An explicit ledger/store API (create/read delivery rows, ask whether the pool is paused, whether active runs exist, record the accepted ref) would keep the schema in one place."
+        }
+      },
+      "research_carry": "- `cd /source && git rev-parse HEAD && wc -l src/sofa/delivery.py src/diwan/__init__.py && grep -n 'CREATE TABLE\\|SELECT paused FROM pool\\|SELECT 1 FROM runs\\|FROM deliveries\\|update-ref\\|json_extract' src/sofa/delivery.py && echo ---- && grep -n 'deliveries' src/diwan/__init__.py src/sofa/project_gc.py | head -20 && echo ---- && grep -n 'Delivery' src/sofa/chufu.py tests/sofa/experiment_conformance.py | head` -> f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 1087 src/sofa/delivery.py 694 src/diwan/__init__.py 1781 total 544: db.execute(\"CREATE TABLE IF NOT EXISTS deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,\" 560: paused, = db.execute(\"SELECT paused FROM pool\").fetchone() 562: need(not db.execute(\"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\").fetchone(), 608: old = db.exec\n- `cd /source && sed -n '536,570p' src/sofa/delivery.py && echo ---- && sed -n '600,616p' src/sofa/delivery.py && echo ---- && sed -n '760,800p' src/sofa/delivery.py && echo ---- && ls tests/diwan tests/sofa | grep -i -E 'deliver|diwan|ledger' && grep -n \"accepted\" tests/sofa/test_delivery_records.py | head -8` -> self.bundles, self.gateway, self.traces = bundles, gateway, traces self.transport, self.select_route = transport, select_route need(type(output_cap) is int and output_cap > 0, \"expected positive output token cap\") self.output_cap = output_cap self.rules = dict(allow_crc_skip=allow_crc_skip, approval_paths=list(approval_paths), approval_lines=approval_lines) need(approval_lines is None or type(appr",
+      "assessment": {
+        "basis": "Item source: quality review finding delivery-ledger-sql-intimacy at src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Statistic that named it: heatmap component score 27.21 (status provisional, coverage 0.7575), no numeric failure threshold supplied; grep sensor threshold is zero occurrences. Measured at /source: grep 'db.execute|CREATE TABLE' returns 10 matching lines (CREATE TABLE at :544; db.execute at :544, :560, :562, :608, :610, :766, :774, :779, :794); git update-ref returns 1 (:778); two runs json_extract queries at :608-610. Ledger.create in src/diwan/__init__.py:84-105 defines pool, runs, requests, corrections, events; deliveries is absent and defined only in Delivery.__init__. Delivery callers: src/sofa/chufu.py:231; tests/sofa/experiment_conformance.py:70; tests/sofa/delivery_conformance.py:77, 341, 413, 491; tests/sofa/recovery_conformance.py:94; tests/sofa/test_recovery.py:33. Test coverage attempt: python -m unittest tests.diwan tests.sofa.test_delivery tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery_accept_receipts tests.sofa.test_delivery_records_guards tests.sofa.test_delivery_sources ran 35 tests with 5 errors caused by sandbox filesystem limits (sqlite disk I/O error and read-only git temp directories), not by source behavior; delivery_records/conformance suites were not run. Severity major matched via indirect_criteria 'repeated defects or blocked changes traced to the same multi-caller component' and major criteria pattern of repeated impact across callers; boundary says match highest evidenced indirect criterion, and no corrupted data or broken customer workflow is claimed. Delay/risk is real maintenance friction but does not block the primary workflow, so priority stays normal rather than high. Alternative rejected: severity minor ('recurring extra work confined to one component with a known workaround') because the same storage knowledge spans two components and multiple callers, which fits major's multi-caller pattern better. Alternative rejected: priority high; no blocked workflow or urgent defect is evidenced. Alternative rejected: backlog; the same interface split recurs in 15 dedupe candidates and delivery is changed frequently. Risk judged high rather than low/medium because the change spans src/sofa/delivery.py, src/diwan/__init__.py and several test fakes, and test fakes pin current raw SQL instead of behavior; behavior preservation depends on those tests. Cost band l because several components and test rewrites are likely; scope_changes_cost true because the item lists only source paths while 6 delivery test modules (especially tests/sofa/test_delivery_records.py AcceptBehaviour._accept and its fake Ledger/Db) must change or be extended. performance_only is false: this is maintainability and ownership, not an existing workload speedup.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "{\"stated\": {\"effort\": \"l\", \"impact\": \"medium\", \"confidence\": \"high\", \"component_score\": 27.21, \"coverage\": 0.7575}, \"measured\": {\"delivery_py_lines\": 1087, \"diwan_py_lines\": 694, \"db_execute_or_create_table_lines\": 10, \"update_ref_lines\": 1, \"delivery_test_files\": 6, \"delivery_test_lines\": 1521, \"delivery_test_methods\": 69, \"delivery_callsites\": 9, \"commits_touching_delivery_since_2026_11_23\": 42, \"commits_total_since_2026_11_23\": 2393, \"dedupe_candidates\": 15, \"duplicates_closed_into_item\": 4}}",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Rollback action: revert the refactor commit or restore the previous src/sofa/delivery.py and src/diwan/__init__.py; rebuild and rerun delivery tests. Affected data/consumers: deliveries table rows (item, base, head, repo, state, evidence) and experiment ref are not migrated or reshaped, so existing databases remain readable. Consumers of the same tables include src/sofa/project_gc.py (_deliveries, SELECT item, head FROM deliveries), src/sofa/recovery.py:261 (SELECT * FROM deliveries ORDER BY rowid) and src/sofa/experiment.py:254-255. Recovery evidence: pure Python code change with no persistent format change; Git revert restores behavior, and tests pin acceptance/claim behavior (tests/sofa/test_delivery.py, test_delivery_records.py AcceptBehaviour, test_delivery_pin_actor.py, tests/sofa/delivery_conformance.py). Residual effects: none expected beyond reverting test fake changes; the only risk is a partial deployment where delivery.py and diwan API diverge, which a coordinated revert of both files resolves. If ref update is moved into a helper, the rollback must also revert that helper so no caller mutates the ref through a half-removed API.",
+        "scope_changes_cost": true,
+        "severity": "major",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: worse today. Reading Delivery.claim/accept requires pool, runs and deliveries schemas plus ref update discipline. Inline SQL sits in src/sofa/delivery.py:544, 560, 562, 608-610, 766, 774, 779, 794 and ref write at :778. Named ledger operations would confine schema to src/diwan/__init__.py. how much later work gets cheaper: high. Delivery is the live implementation/review/merge path (instantiated at src/sofa/chufu.py:231; also tests/sofa/experiment_conformance.py:70, tests/sofa/delivery_conformance.py:77, tests/sofa/test_recovery.py:33). 42 commits touched src/sofa/delivery.py in the last month out of 2393 total. Future schema or ref-policy changes require finding and updating delivery.py as well as diwan. how much development the component carries: high. 1087-line src/sofa/delivery.py; 6 delivery test modules totaling 1521 lines and 69 test methods; projects other components read the same tables: src/sofa/project_gc.py:121-132 reads deliveries, src/sofa/recovery.py:261 reads deliveries, src/sofa/experiment.py:254-255 reads deliveries. Metric on dependency weight is unknown, only call sites counted. confusion cost: moderate. No suite defect is proven from this smell alone, but 15 dedupe candidates describe the same delivery/ledger/ref boundary; 4 were closed as duplicates of this item. Likelihood that a future edit misreads ownership is regular. spread: moderate. The pattern could be copied into any workflow touching ledger.db; src/sofa/delivery.py is the only delivery owner of a CREATE TABLE besides diwan's Ledger.create, while controller.py also reads pool directly. fix risk: medium. Behavior is covered by existing delivery tests, but fakes assert raw SQL: tests/sofa/test_delivery_records.py AcceptBehaviour._accept (lines 594-699) supplies a fake Ledger.transaction/Db and asserts sql contains \"'accepted'\", so moving SQL changes tests as well as code. No public API or persisted row format change is needed."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Delivery calls named ledger/acceptance operations; the deliveries/pool/runs schema and the ref update are owned by one component.\",\"location\":\"src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept\",\"observed\":\"Raw SQL against ledger tables and a direct ref write sit inside the delivery workflow code, with no interface marking the boundary.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Delivery creates and queries ledger tables and mutates the experiment ref directly, so reading claim()/accept() requires knowing the pool, runs and deliveries schemas while reading a workflow module. The storage knowledge also makes the module's navigation misleading: the reader cannot tell where delivery state actually lives. An explicit ledger/store API (create/read delivery rows, ask whether the pool is paused, whether active runs exist, record the accepted ref) would keep the schema in one place.\",\"sensor\":\"grep -n 'db.execute\\\\|CREATE TABLE' src/sofa/delivery.py should drop to zero; ledger-level tests (python -m unittest tests.diwan) plus tests.sofa.test_delivery cover the displaced operations\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "grep -n 'db.execute\\|CREATE TABLE' src/sofa/delivery.py should drop to zero; ledger-level tests (python -m unittest tests.diwan) plus tests.sofa.test_delivery cover the displaced operations",
+          "expected": "Delivery calls named ledger/acceptance operations; the deliveries/pool/runs schema and the ref update are owned by one component. (observed: Raw SQL against ledger tables and a direct ref write sit inside the delivery workflow code, with no interface marking the boundary.)",
+          "artifact": "grep"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Move delivery's ledger SQL and ref updates behind an owner interface",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component delivery \u00b7 file level\nLocation: src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept\nObserved: Raw SQL against ledger tables and a direct ref write sit inside the delivery workflow code, with no interface marking the boundary.\nExpected: Delivery calls named ledger/acceptance operations; the deliveries/pool/runs schema and the ref update are owned by one component.\nEvidence: Delivery.__init__ runs `CREATE TABLE IF NOT EXISTS deliveries(...)`; claim reads `SELECT paused FROM pool` and `SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')`; accept reads `SELECT * FROM deliveries WHERE item=?` and updates the ref with `git(repo, \"update-ref\", REF, head, base)`.\nSuggested change: Add ledger methods (ensure_delivery_table/delivery_row, pool_paused, active_run_exists, record_acceptance) and call them from Delivery; keep the ref update in the acceptance unit rather than inside the workflow class.\nImpact: medium \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: grep -n 'db.execute\\|CREATE TABLE' src/sofa/delivery.py should drop to zero; ledger-level tests (python -m unittest tests.diwan) plus tests.sofa.test_delivery cover the displaced operations\nAffected paths: src/sofa/delivery.py, src/diwan/__init__.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery creates and queries ledger tables and mutates the experiment ref directly, so reading claim()/accept() requires knowing the pool, runs and deliveries schemas while reading a workflow module. The storage knowledge also makes the module's navigation misleading: the reader cannot tell where delivery state actually lives. An explicit ledger/store API (create/read delivery rows, ask whether the pool is paused, whether active runs exist, record the accepted ref) would keep the schema in one place.\nFinding key: delivery-ledger-sql-intimacy\n\nPinned intake evidence: {\"expected\":\"Delivery calls named ledger/acceptance operations; the deliveries/pool/runs schema and the ref update are owned by one component.\",\"location\":\"src/sofa/delivery.py:Delivery.__init__, Delivery.claim, Delivery.accept\",\"observed\":\"Raw SQL against ledger tables and a direct ref write sit inside the delivery workflow code, with no interface marking the boundary.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Delivery creates and queries ledger tables and mutates the experiment ref directly, so reading claim()/accept() requires knowing the pool, runs and deliveries schemas while reading a workflow module. The storage knowledge also makes the module's navigation misleading: the reader cannot tell where delivery state actually lives. An explicit ledger/store API (create/read delivery rows, ask whether the pool is paused, whether active runs exist, record the accepted ref) would keep the schema in one place.\",\"sensor\":\"grep -n 'db.execute\\\\|CREATE TABLE' src/sofa/delivery.py should drop to zero; ledger-level tests (python -m unittest tests.diwan) plus tests.sofa.test_delivery cover the displaced operations\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-28d6d67559f0d95fc1c599f37127ab50"
+      ]
     }
   },
-  "master_sha256": "534416e313d7f60dce3d94cfef4c01719052908396bea90f95f6aaacd7dcc428"
+  "master_sha256": "534416e313d7f60dce3d94cfef4c01719052908396bea90f95f6aaacd7dcc428",
+  "notes": "Planning paused: ValueError: cited symbol not defined: src/sofa/project_gc.py:22/:31; deferred 1; no retry charged\nSofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: ValueError: cited path absent at base revision: diwan/__init__.py; deferred 2; no retry charged"
 }

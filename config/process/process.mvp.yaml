@@ -26,8 +26,8 @@ source:
   file: TODO.md
 classification:
   dispositions:
-    clarification-needed: Two plausible intents, contracts, or scopes change a rating or whether work exists. Record the deciding question and withhold only the affected ratings.
-    evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. Record the check, not a speculative rating.
+    clarification-needed: Only an operator-owned intent, contract, or product-scope choice that repository evidence and project rules cannot settle. Code facts, measurements, test coverage, cost-band tradeoffs and internal design choices are resolved by the model itself; record the best-supported assessment and the rejected alternative.
+    evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. The model runs the check itself when it has the tools; record the check and result, never a speculative rating.
     assessed: The evidence supports the triage decision for the stated scope. This does not make the item ready for implementation.
     context-only: Historical explanation or context with no standalone change or open decision. Record the reason and leave priority unknown.
   # Export "<rank>-<localized display>"; never persist these strings as vocabulary keys.
@@ -225,7 +225,6 @@ processes:
     out: ready-for-implementation
     routes:
       reproduce: { not-reproduced: unreproducible-defects }
-      classify: { clarification-needed: human-gate }
   - name: unreproducible               # 1d without an external reporter
     in: unreproducible-defects
     graph: diagnostic-coverage
@@ -233,20 +232,14 @@ processes:
   - name: enhancement
     in: internal-enhancements
     graph: classify -> define-done -> plan-tasks
-    routes:
-      classify: { clarification-needed: human-gate }
     out: ready-for-implementation
   - name: imported-refactoring
     in: refactoring
     graph: classify-indirect -> define-done -> plan-tasks
-    routes:
-      classify-indirect: { clarification-needed: human-gate }
     out: ready-for-implementation
   - name: imported-ktlo                # a directly filed ktlo item: same processing as refactoring
     in: ktlo
     graph: classify-indirect -> define-done -> plan-tasks
-    routes:
-      classify-indirect: { clarification-needed: human-gate }
     out: ready-for-implementation
   - name: operations-planning          # diagnostic tasks: dedupe, group, prioritize, define done
     in: operations
@@ -254,7 +247,6 @@ processes:
     out: ready-for-implementation
     routes:
       dedupe: { duplicate: closed-duplicate, unresolved: human-gate }
-      classify: { clarification-needed: human-gate }
   - name: implement                    # 1f
     in: [ready-for-implementation, rework]
     graph: worktree -> related-tasks -> protect-tests -> implement -> check-build

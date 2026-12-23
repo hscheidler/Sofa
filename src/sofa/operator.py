@@ -14,7 +14,7 @@ BINDINGS = {"soft_limit_usd", "hard_limit_usd", "budget_classes", "copilot_varia
 # Optional keys may be absent from BINDINGS: accepted, never required, validated below.
 # design_revision_limit is optional: a deployment that omits it has no cap, and a required binding must
 # be referenced by every profile, which the cap is not (it rides on the item, not on the process graph).
-OPTIONAL_BINDINGS = {"layout", "project_retention", "design_revision_limit"}
+OPTIONAL_BINDINGS = {"layout", "project_retention", "design_revision_limit", "pool_parallel_tasks"}
 REQUIRED_BINDINGS = BINDINGS - OPTIONAL_BINDINGS
 
 
@@ -202,6 +202,11 @@ def blockers(profile, settings, capacity):
               uri.username is None and uri.password is None and not uri.query and
               uri.hostname not in {"localhost", "127.0.0.1", "::1"},
               "recovery_limits.backup_destination: expected off-instance URI")
+    if "pool_parallel_tasks" in settings:
+        tasks = mapping("pool_parallel_tasks")
+        for name, value in tasks.items():
+            check(isinstance(name, str) and bool(name) and positive_int(value),
+                  "pool_parallel_tasks." + str(name))
     if "project_retention" in settings:
         retention = settings["project_retention"]
         if retention is not None:

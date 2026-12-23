@@ -296,10 +296,10 @@ def release_operations_task(store: Any, iid: str, run: str, policy: dict[str, An
     """Release a planned operations task into ``ready-for-implementation``.
 
     The diagnostic task keeps its original parent/run identity: ``released_by`` must equal ``origin_run``
-    for the delivery validator. Approval required by the final classification opens (or reuses an already
-    approved) gate before the task reaches the implementation queue.
+    for the delivery validator. Approval required by the final classification routes through the independent
+    referee before the task reaches the implementation worktree.
     """
-    from .decisions import open_decision
+    from .decisions import route_risk_approval
     from .planning import cursor_labels, need, persist, plannable
 
     task = store.issue(iid)
@@ -315,10 +315,7 @@ def release_operations_task(store: Any, iid: str, run: str, policy: dict[str, An
     already_approved = (existing.get("state") == "approved" and existing.get("resume") == "worktree")
     remove = [*cursor_labels(task), "sofa:step-pending"]
     if approval and not already_approved:
-        open_decision(store, task, run, "Approve " + assessment["change_risk"] + " risk for " + task["title"] +
-                      "? Rollback: " + assessment["rollback"], policy, "ready-for-implementation", "worktree")
-        m["next_step"] = "human-gate"
-        persist(store, task, add=["sofa:waiting"], remove=remove)
+        route_risk_approval(store, task, "ready-for-implementation", remove=remove)
         return
     m["next_step"] = "worktree"
     persist(store, task, add=["sofa:q-ready-for-implementation"], remove=[*remove, "sofa:waiting"])

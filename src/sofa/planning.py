@@ -28,7 +28,12 @@ CLASSIFY = ("Return assessment with keys impact, likelihood, severity, change_ri
             "ONLY benefit is making an EXISTING workload faster or preserving its throughput. A new way to "
             "measure or report performance is a capability, not a claim that the workload will get faster. "
             "Distinguish the two before applying the backlog override. Cite supplied observations in basis. "
-            "If unclear, add question.")
+            "Resolve every factual or implementation-choice question yourself from the work item, repository, "
+            "tests, history, project memory and project rules. Pick the best-supported ratings and scope, and "
+            "record the rejected alternative and why it lost in basis or evidence. Return disposition assessed "
+            "(or not-worth-it when the measured-value rule applies); do not return clarification-needed or "
+            "evidence-needed. Those are only for an operator-owned product decision, never for code facts, "
+            "test coverage, cost-band tradeoffs, or internal design choices.")
 # The finding shape shared by the self-improvement steps: one array the projection turns into one item per
 # distinct finding (keyed by kind and key), so neither step invents its own vocabulary.
 FINDING_SHAPE = ("Return findings: array, possibly empty; each has kind, step, key, title, body, evidence and "
@@ -151,6 +156,8 @@ RUNNER_OWNED = frozenset({
     "done_criteria", "design", "design_revisions", "assessment", "classification_observation",
     "reproduction", "work_class", "disposition", "evidence", "scope_check", "problem", "research_carry",
     "operator_guidance", "operator_retrospective", "grouping", "grouped_tasks", "grouped_into",
+    "classification_referee_question", "classification_referee_resume", "classification_referee_rounds",
+    "classification_referee_history",
 })
 
 
@@ -516,13 +523,10 @@ def assessment(policy, cls, data):
     elif cls == "defect":
         need(a["severity"] != "not-applicable", "defect severity is applicable")
     if a["severity"] == "unknown":
-        # "unknown" is never plannable, so an "assessed" assessment carrying it is forwarded to define-done
-        # only to be refused there ("unassessed work cannot define done") and wedge. Severity rates a defect;
-        # for any other class an unrated severity is the not-applicable sentinel. A defect whose severity is
-        # genuinely unrated is not a completed assessment, so it routes to clarification instead.
-        if cls == "defect":
-            a.update(disposition="clarification-needed", cost_band="unknown")
-        else:
+        # "unknown" rates nothing; for any non-defect class it is the not-applicable sentinel. For a defect the
+        # classifier must reason a severity from impact and likelihood instead of forwarding an unplannable
+        # assessment to a human gate.
+        if cls != "defect":
             a["severity"] = "not-applicable"
     risk = a["change_risk"]
     floor = {"coordinated": "high", "one-way": "extreme"}.get(a["reversibility"])
@@ -532,8 +536,8 @@ def assessment(policy, cls, data):
     # floor would replace that judgement with an expression and pin every nit at the same band as a feature.
     if cls == "enhancement" and a["performance_only"] and not a["measurement"]:
         a["priority"] = "backlog"
-    if a["scope_changes_cost"]:
-        a.update(disposition="clarification-needed", cost_band="unknown")
+    # scope_changes_cost is evidence the model weighed in choosing its own band; it is not a reason to hand an
+    # internal cost/design tradeoff to the operator. Keep the model's disposition and ratings.
     # A missing deciding question and a literal "none" are the same thing: the report blocks normalize a blank to
     # "none", and a model that has no question writes the placeholder because the schema requires the field. Both
     # normalize to an empty string, so the projection supplies its evidence question instead of opening a gate on
@@ -862,6 +866,16 @@ def checked_output(pin, item, output, ctx, *, tree=None):
                     text(measured.get(k), "benchmark " + k)
                 need(raw["measurement"] == measured["reference"], "unmatched performance evidence reference")
         output["assessment"] = assessment(policy, m["work_class"], raw)
+        assessed = output["assessment"]
+        need(assessed["disposition"] not in ("clarification-needed", "evidence-needed"),
+             "classification must resolve facts and internal tradeoffs itself: choose the best-supported "
+             "ratings and scope from the repository, tests, history, memory and project rules, record the "
+             "rejected alternative in basis, and return disposition assessed or not-worth-it; do not ask the "
+             "operator")
+        need(plannable(assessed) or assessed["disposition"] == "not-worth-it",
+             "classification must return complete ratings with disposition assessed (or not-worth-it): "
+             "decide every unknown from the available evidence and record the alternative in basis; do not "
+             "withhold a rating for the operator")
         if "observation" in ctx:
             observed = ctx["observation"]
             if observed.get("independent_value"):
@@ -1209,6 +1223,31 @@ def _project_operations_duplicate(store, original, item):
         pass
 
 
+def _classification_referee(m, question, step):
+    """Route a non-plannable classification back through the model, never a waiting operator gate.
+
+    An approved prior answer that is asked again parks instead of re-gating. Otherwise the first two
+    deferrals become a binding referee brief for the same classification step; the third parks for review
+    so bounded spend never becomes an endless retry or an operator question. Returns (park, retry_step).
+    """
+    answered = approved_questions(m)
+    if answered and restates(question, answered):
+        return ("classification repeated an answered question without applying the answer: " + question), None
+    rounds = int(m.get("classification_referee_rounds") or 0)
+    history = list(m.get("classification_referee_history") or [])
+    if rounds >= 2:
+        m["classification_referee_question"] = None
+        m["classification_referee_resume"] = None
+        label = "classification" if step.startswith("classify") else step
+        return (f"{label} referee could not settle the question after "
+                f"{rounds + 1} passes: {question}"), None
+    m["classification_referee_rounds"] = rounds + 1
+    m["classification_referee_question"] = question
+    m["classification_referee_resume"] = step
+    m["classification_referee_history"] = [*history[-4:], question]
+    return None, step
+
+
 def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):
     """Apply the settled step's own branch of the planning ladder and report what it decided.
 
@@ -1238,7 +1277,10 @@ def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):
                 # the action, so it lives in the close reason with the decision.
                 reason += " | Reversal accepted: " + str(m.get("operator_answer") or "no reason recorded")
         elif decision == "unresolved":
-            question = out["question"]
+            park, referee = _classification_referee(m, out["question"], step)
+            if referee:
+                nxt = resume = referee
+            question = None
         elif pin.get("process") == "operations-planning":
             q, nxt = pin["queue"], pin["next"]
         else:
@@ -1402,12 +1444,11 @@ def _project_classify(m, out, q, nxt, step, store, item, run, pin, policy):
                     nxt = "planned"
         if a["disposition"] != "not-worth-it" and not plannable(a):
             question = a.get("question") or "Supply the missing classification evidence: " + a["basis"]
-            answered = approved_questions(m)
-            if answered and restates(question, answered):
-                # The operator already answered this; re-asking it means the answer was not applied, not
-                # that a new ambiguity exists. Never repeat a question: fail visibly for the operator.
-                park = "classification repeated an answered question without applying the answer: " + question
-                question = None
+            park, referee = _classification_referee(m, question, step)
+            # Park when it repeated an answered question; otherwise let the referee answer it.
+            if referee:
+                nxt = resume = referee
+            question = None
     elif step == "define-done":
         m.update(design=out["design"], done_criteria=out["criteria"])
         if pin.get("process") == "operations-planning":

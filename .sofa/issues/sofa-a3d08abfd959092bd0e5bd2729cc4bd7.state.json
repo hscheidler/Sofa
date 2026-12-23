@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
-  "rev": 58,
+  "rev": 67,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -12,7 +12,7 @@
     "sofa:deferred:implement.implement:1",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T00:32:23Z",
+  "updated": "2026-12-23T04:04:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -1452,112 +1452,69 @@
             "criterion": "c1",
             "path": "tests/sofa/test_project_config_write_json_fsync.py",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_json_fsyncs_temp_file_before_replace",
-            "wrong_change": "write_json replaces the target without flushing and fsyncing the temp file first, so a host interruption can leave the target holding bytes the OS never made durable",
-            "evidence": "Registered inventory case, green in the 1149/1149 head run. Spies os.fsync/os.replace; asserts 'fsync' present, exactly one 'replace', fsync ordered before replace, payload round-trips. Recorded red at base 6d0c9ea: 'fsync' not found in ['replace']. Mutation old matches head 75312c78 exactly once; its removal leaves calls without 'fsync', so the case is red reverted and green at head.",
-            "mutation": {
-              "path": "src/sofa/project_config.py",
-              "old": "            f.write(\"\\n\")\n            # Flush and fsync the temp file before the rename: a completed write must survive a host\n            # interruption, and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())",
-              "new": "            f.write(\"\\n\")"
-            }
+            "wrong_change": "write_json replaces the target without flushing and fsyncing the temp file first, so a completed write is not durable across a host interruption.",
+            "evidence": "Registered inventory case. Spies os.fsync and os.replace; asserts fsync is present, exactly one replace occurs, fsync is ordered before replace, and the payload round-trips. Supplied head checks pass 1149/1149; supplied base/prior proof records red with 'fsync' not found in ['replace']."
           },
           {
             "criterion": "c3",
             "path": "tests/sofa/test_project_config_write_json_fsync.py",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_jsonl_fsyncs_temp_file_before_replace",
-            "wrong_change": "write_jsonl left without the mirrored flush+fsync-before-replace, so per-run record lines can be lost after a replace that already reported success",
-            "evidence": "Registered inventory case, green at head. Spies os.fsync/os.replace for write_jsonl, asserts fsync before the single replace and round-trips both record lines. Mutation old anchors on the write_jsonl-only loop line plus the 'Same durability rule' comment, matches head exactly once; removal leaves calls without 'fsync' so the ordering assertion goes red under the mutation. Differential proof backs it: base 42537d49 write_jsonl has no fsync.",
-            "mutation": {
-              "path": "src/sofa/project_config.py",
-              "old": "                f.write(json.dumps(record) + \"\\n\")\n            # Same durability rule as write_json: flush and fsync the temp file before the rename.\n            f.flush()\n            os.fsync(f.fileno())",
-              "new": "                f.write(json.dumps(record) + \"\\n\")"
-            }
+            "wrong_change": "write_jsonl omits the mirrored flush-and-fsync-before-replace sequence, so per-run record lines can be lost after the replace already reported success.",
+            "evidence": "Registered inventory case. Spies os.fsync/os.replace around write_jsonl; asserts fsync is present, exactly one replace occurs, fsync precedes replace, and both record lines round-trip. Supplied head checks pass 1149/1149; supplied prior proof records mutation proof pass at head."
           },
           {
             "criterion": "c4",
             "path": "tests/sofa/test_project_config_pair_guard.py",
             "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
-            "wrong_change": "write_json stops persisting the payload (tmp.replace dropped or the write mangled), so initialize_config's operator.json/project.json pair never lands and every caller round-trip breaks",
-            "evidence": "No new test: the caller sensors c4 names (test_project_config_pair_guard, test_project_config_pair_order, test_triggers, test_controller_planner_blocker) are registered inventory cases; c4's command runs them before and after the change. Mutation old anchors on the write_json-only comment tail, matches head exactly once; dropping tmp.replace makes finally-unlink remove the temp, operator.json and project.json never appear, and assertTrue(self.operator.is_file()) goes red under the mutation. Symlink refusal, indent rule, trailing newline untouched by the planned change, so the four-module regression run stays the pin. Proof already recorded pass at head 75312c78.",
-            "mutation": {
-              "path": "src/sofa/project_config.py",
-              "old": "            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()\n            tmp.replace(path)",
-              "new": "            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()"
-            }
+            "wrong_change": "write_json stops persisting the payload, such as by dropping tmp.replace or mangling the write, so initialize_config never lands the operator.json/project.json pair and caller round-trips break.",
+            "evidence": "Registered caller regression case. It exercises initialize_config through write_json and asserts both operator.json and project.json exist afterward. Supplied prior proof records mutation proof pass at head 75312c78; the c4 caller suites named in the task remain registered and runnable."
           },
           {
             "criterion": "c5",
             "path": "tests/sofa/test_project_config_write_json_fsync.py",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_fsync_failure_propagates_and_leaves_target_untouched",
-            "wrong_change": "a failed fsync is swallowed and the replace still runs, reporting a write that never became durable and clobbering the target's previous bytes",
-            "evidence": "Registered inventory case, green at head. Stubs os.fsync to raise OSError over an existing target holding '{\"previous\": true}'; asserts OSError propagates, the target keeps its previous bytes, and the folder holds only cfg.json. Mutation old matches head exactly once; under it the stubbed OSError is swallowed, replace runs, the target is overwritten, so assertRaises(OSError) and the byte-preservation assertion both fire red for exactly this wrong change. Proof recorded pass at head 75312c78.",
-            "mutation": {
-              "path": "src/sofa/project_config.py",
-              "old": "            f.write(\"\\n\")\n            # Flush and fsync the temp file before the rename: a completed write must survive a host\n            # interruption, and a failed fsync raises OSError instead of reporting a durable write\n            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()",
-              "new": "            f.write(\"\\n\")\n            f.flush()\n            try:\n                os.fsync(f.fileno())\n            except OSError:\n                pass\n            f.close()"
-            }
+            "wrong_change": "A failed fsync is swallowed and the replace still runs, reporting a durable write while clobbering the target's previous bytes.",
+            "evidence": "Registered inventory case. Stubs os.fsync to raise OSError over an existing target; asserts OSError propagates, target bytes stay unchanged, and the temp file is removed. Supplied head checks pass; supplied prior proof records mutation proof pass at head."
           },
           {
             "criterion": "c6",
             "path": "tests/sofa/test_lint_rule_set_guard.py",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "the implementation adds an unused import or other diagnostic to project_config.py, so the pinned ruff guard or the full suite goes red",
-            "evidence": "No new test: the pinned analyzer sensors are registered (test_lint_rule_set_guard ruff case, test_mypy_config_guard mypy case) and c6's command runs the full suite, now 1149 cases with the guard file included. Proof recorded pass by mutation at head 75312c78; preimage carried forward unchanged. The planned change imports nothing new (os already imported at the top of project_config.py), so no new diagnostic is expected at head.",
-            "mutation": {
-              "path": "src/sofa/project_config.py",
-              "old": "import getpass\n",
-              "new": "import getpass\nimport statistics\n"
-            }
+            "wrong_change": "The implementation adds an unused import or another analyzer diagnostic to project_config.py, turning the pinned ruff guard or the full unit suite red.",
+            "evidence": "No new test needed: the repository suite includes the pinned ruff and mypy guards. Supplied head checks report unittest passed=1149 total=1149, ruff exit 0, mypy exit 0. Supplied prior proof records mutation proof pass at head."
           }
         ],
         "implement_head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
         "guard_proof_carry": {
           "head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
-          "digest": "0bda57ee88ebcf950e4924c0726ed320773fa3819918ee2b842e28d4ace50a67",
+          "digest": "4dc2aff836ff441034cf3eb6c5cd2cae2eea1c119793a5fd7487994ad2d2610c",
           "proofs": [
             {
               "criterion": "c1",
               "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_json_fsyncs_temp_file_before_replace",
-              "path": "src/sofa/project_config.py",
+              "path": null,
+              "head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 42537d497c76"
             },
             {
               "criterion": "c3",
               "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_jsonl_fsyncs_temp_file_before_replace",
-              "path": "src/sofa/project_config.py",
+              "path": null,
+              "head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
-            },
-            {
-              "criterion": "c4",
-              "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
-              "path": "src/sofa/project_config.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 42537d497c76"
             },
             {
               "criterion": "c5",
               "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_fsync_failure_propagates_and_leaves_target_untouched",
-              "path": "src/sofa/project_config.py",
+              "path": null,
+              "head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
-            },
-            {
-              "criterion": "c6",
-              "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-              "path": "src/sofa/project_config.py",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 42537d497c76"
             }
           ]
         },
@@ -1565,47 +1522,47 @@
           {
             "criterion": "c1",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_json_fsyncs_temp_file_before_replace",
-            "path": "src/sofa/project_config.py",
+            "path": null,
+            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 42537d497c76"
           },
           {
             "criterion": "c3",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_jsonl_fsyncs_temp_file_before_replace",
-            "path": "src/sofa/project_config.py",
+            "path": null,
+            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 42537d497c76"
           },
           {
             "criterion": "c4",
             "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
-            "path": "src/sofa/project_config.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
+            "path": null,
+            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           },
           {
             "criterion": "c5",
             "case": "tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_fsync_failure_propagates_and_leaves_target_untouched",
-            "path": "src/sofa/project_config.py",
+            "path": null,
+            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 42537d497c76"
           },
           {
             "criterion": "c6",
             "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "path": "src/sofa/project_config.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b"
+            "path": null,
+            "head": "75312c78d9cb56d308b9a5367c30ad394213c06b",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           }
         ],
         "corrections": 2,
@@ -1617,7 +1574,7 @@
               "id": "c1",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_write_json_fsync.WriteJsonDurabilityGuard.test_write_json_fsyncs_temp_file_before_replace",
               "exit": 0,
-              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.001s\n\nOK\n",
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -1626,7 +1583,7 @@
               "id": "c4",
               "command": "PYTHONPATH=src python -m unittest tests.sofa.test_project_config_pair_guard tests.sofa.test_project_config_pair_order tests.sofa.test_triggers tests.sofa.test_controller_planner_blocker",
               "exit": 0,
-              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n...................................\n----------------------------------------------------------------------\nRan 35 tests in 0.061s\n\nOK\n",
+              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n...................................\n----------------------------------------------------------------------\nRan 35 tests in 0.052s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -1635,7 +1592,7 @@
               "id": "c6",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'; python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan",
               "exit": 0,
-              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\nAll checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:266: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:268: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:241: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:242: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:294: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:520: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:117: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:843: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:851: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:855: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 52 source files\n..install: gateway present: /fast/tmp18l977bd/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmp6ltrs7gw/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmp6ltrs7gw/prefix/lib/sofa/venvs/gateway/bin/litellm\n.....................................................................................implement.carry_discarded reason=no_entry key=k-new\n.............................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:494: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51dd455d0>\n  __dict__['_mock_mock_calls'] = _CallList()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51d90ba60>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...........................................................................................................................................................................................................................................{\"time\":\"2026-12-22T23:32:34.379033+00:00\",\"event\":\"controller.started\",\"pid\":971,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-22T23:32:34.379731+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-o1xqgxwp/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-22T23:32:34.380192+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-o1xqgxwp/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-22T23:32:34.380623+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-dyhpnf35/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-22T23:32:34.380703+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-22T23:32:34.531639+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-o1xqgxwp/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-22T23:32:34.531700+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-22T23:32:34.733048+00:00\",\"event\":\"controller.stopped\",\"pid\":971,\"error\":null}\n...................................................................................{\"time\":\"2026-12-22T23:32:35.670950+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmp8mhires0/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-22T23:32:35.671399+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpb_zre5bp/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-22T23:32:35.671610+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpb_zre5bp/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................................................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/tests/sofa/test_research_search_filters.py:77: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdf97b0>\n  pool = [row(f\"match-{i:03d}\", \"Flush WAL durability\", \"durable \" * 900)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................./home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfb010>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfae30>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfaa70>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfab60>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfa890>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfb6a0>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................../usr/lib/python3.13/unittest/mock.py:663: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfbe20>\n  def configure_mock(self, /, **kwargs):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:663: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfac50>\n  def configure_mock(self, /, **kwargs):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:663: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfab60>\n  def configure_mock(self, /, **kwargs):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:663: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7ab51cdfae30>\n  def configure_mock(self, /, **kwargs):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................................................................................................./home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n.....................................\n----------------------------------------------------------------------\nRan 1149 tests in 28.949s\n\nOK\n",
+              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\nAll checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:266: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:268: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:241: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:242: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:294: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:520: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:117: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:843: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:851: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:855: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 52 source files\n..install: gateway present: /fast/tmpyo0zwf97/prefix/lib/sofa/venvs/gateway/bin/litellm\n..install: creating the LiteLLM gateway venv: /fast/tmpv_yy9gsy/prefix/lib/sofa/venvs/gateway\ninstall: gateway present: /fast/tmpv_yy9gsy/prefix/lib/sofa/venvs/gateway/bin/litellm\n.....................................................................................implement.carry_discarded reason=no_entry key=k-new\n.............................................................................................................................................................../usr/lib/python3.13/unittest/mock.py:496: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8589e395d0>\n  __dict__['method_calls'] = _CallList()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8589a0fa60>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...........................................................................................................................................................................................................................................{\"time\":\"2026-12-23T03:05:00.940883+00:00\",\"event\":\"controller.started\",\"pid\":972,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-23T03:05:00.941328+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-gvfo2zvl/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T03:05:00.941717+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-gvfo2zvl/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T03:05:00.942124+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-ng70gou_/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-23T03:05:00.942234+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-23T03:05:01.092572+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-gvfo2zvl/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T03:05:01.092634+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-23T03:05:01.293344+00:00\",\"event\":\"controller.stopped\",\"pid\":972,\"error\":null}\n...................................................................................{\"time\":\"2026-12-23T03:05:02.014729+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpbrzrei48/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-23T03:05:02.015136+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpfuy2tn7o/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-23T03:05:02.015331+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpfuy2tn7o/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n..................................................................................................................................................................................................................................................................................................................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/tests/sofa/test_research_search_filters.py:77: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f557b0>\n  pool = [row(f\"match-{i:03d}\", \"Flush WAL durability\", \"durable \" * 900)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n........................................................./home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f57010>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f56e30>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f56a70>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f56b60>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f56890>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/src/sofa/gateway.py:573: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f576a0>\n  bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................../usr/lib/python3.13/unittest/mock.py:663: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f57e20>\n  def configure_mock(self, /, **kwargs):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:663: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f56a70>\n  def configure_mock(self, /, **kwargs):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:663: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f56c50>\n  def configure_mock(self, /, **kwargs):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:663: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f8588f56e30>\n  def configure_mock(self, /, **kwargs):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................................................................................................./home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a3d08abfd959092bd0e5bd2729cc4bd7/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n.....................................\n----------------------------------------------------------------------\nRan 1149 tests in 26.806s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
@@ -1646,51 +1603,41 @@
           "b8cb4549c3692ee6ebbfe63f00d1ad90ecbe7840082184732647857b116e95c0",
           "5e93499fcf5092603f3cd91b8e9ffb7a1e3b186b861beb4e908b06903d138f5c",
           "30dc092c2b51e37a9e2fc496dde3b29a9c65f8e7ea01d8566e3dac06ef67e624",
-          "eecd1e9eeaa6df6ecc0c7567b6326c411fc1d0ded34cca96c8b3797d12040ac5"
+          "eecd1e9eeaa6df6ecc0c7567b6326c411fc1d0ded34cca96c8b3797d12040ac5",
+          "96a046e135a5ab2863fc51aa075e616e3c5692b4ec8017dc4c5205cec9fee455",
+          "f41b019ecc7aeca35f473c9f6ecc5b0d884c9e18b45d3015e4b421ad6a0d4be9"
         ],
         "acknowledgement": {
           "noop": [
             {
               "id": "c1",
               "path": "tests/sofa/test_project_config_write_json_fsync.py",
-              "excerpt": "        self.assertLess(calls.index(\"fsync\"), calls.index(\"replace\"),\n                        \"the fsync must be ordered before the single replace\")",
-              "line": 52,
-              "reason": "Protected sensor present in head and unchanged; spies os.fsync/os.replace and requires fsync before the single replace."
+              "excerpt": "def test_write_json_fsyncs_temp_file_before_replace(self):"
             },
             {
               "id": "c2",
               "path": "src/sofa/project_config.py",
-              "excerpt": "            f.flush()\n            os.fsync(f.fileno())\n            f.close()\n            tmp.replace(path)",
-              "line": 157,
-              "reason": "write_json already flushes and fsyncs the temp descriptor between json.dump/close and tmp.replace; no fsync after close."
+              "excerpt": "            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()\n            tmp.replace(path)"
             },
             {
               "id": "c3",
               "path": "src/sofa/project_config.py",
-              "excerpt": "            # Same durability rule as write_json: flush and fsync the temp file before the rename.\n            f.flush()\n            os.fsync(f.fileno())",
-              "line": 181,
-              "reason": "write_jsonl carries the identical flush+fsync-before-replace sequence as write_json; no divergence."
+              "excerpt": "            # Same durability rule as write_json: flush and fsync the temp file before the rename.\n            f.flush()\n            os.fsync(f.fileno())"
             },
             {
               "id": "c4",
               "path": "src/sofa/project_config.py",
-              "excerpt": "    if path.is_symlink():\n        raise ValueError(f\"refusing linked configuration: {path}\")",
-              "line": 151,
-              "reason": "Symlink refusal still first in both writers; signatures write_json(path, value) / write_jsonl(path, records) unchanged, so pair/trigger/planner callers keep working."
+              "excerpt": "def write_json(path, value):\n    if path.is_symlink():\n        raise ValueError(f\"refusing linked configuration: {path}\")"
             },
             {
               "id": "c5",
-              "path": "tests/sofa/test_project_config_write_json_fsync.py",
-              "excerpt": "        with mock.patch(\"os.fsync\", side_effect=OSError(\"disk unavailable\")):\n            with self.assertRaises(OSError):",
-              "line": 64,
-              "reason": "Failure path pinned: OSError propagates, finally tmp.unlink(missing_ok=True) removes temp, tmp.replace never runs, target keeps previous bytes."
+              "path": "src/sofa/project_config.py",
+              "excerpt": "            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()\n            tmp.replace(path)\n        finally:\n            tmp.unlink(missing_ok=True)"
             },
             {
               "id": "c6",
-              "path": "src/sofa/project_config.py",
-              "excerpt": "            f.flush()\n            os.fsync(f.fileno())",
-              "line": 157,
-              "reason": "Only src change is that flush+fsync pair already in head; callers, configs and pins untouched, so the three configured checks keep base state."
+              "path": "tests/sofa/test_project_config_write_json_fsync.py",
+              "excerpt": "\"\"\"The temp file is fsynced before it replaces the target, and failures propagate.\"\"\""
             }
           ]
         },
@@ -1698,47 +1645,35 @@
           {
             "id": "c1",
             "path": "tests/sofa/test_project_config_write_json_fsync.py",
-            "excerpt": "        self.assertLess(calls.index(\"fsync\"), calls.index(\"replace\"),\n                        \"the fsync must be ordered before the single replace\")",
-            "line": 52,
-            "reason": "Protected sensor present in head and unchanged; spies os.fsync/os.replace and requires fsync before the single replace."
+            "excerpt": "def test_write_json_fsyncs_temp_file_before_replace(self):"
           },
           {
             "id": "c2",
             "path": "src/sofa/project_config.py",
-            "excerpt": "            f.flush()\n            os.fsync(f.fileno())\n            f.close()\n            tmp.replace(path)",
-            "line": 157,
-            "reason": "write_json already flushes and fsyncs the temp descriptor between json.dump/close and tmp.replace; no fsync after close."
+            "excerpt": "            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()\n            tmp.replace(path)"
           },
           {
             "id": "c3",
             "path": "src/sofa/project_config.py",
-            "excerpt": "            # Same durability rule as write_json: flush and fsync the temp file before the rename.\n            f.flush()\n            os.fsync(f.fileno())",
-            "line": 181,
-            "reason": "write_jsonl carries the identical flush+fsync-before-replace sequence as write_json; no divergence."
+            "excerpt": "            # Same durability rule as write_json: flush and fsync the temp file before the rename.\n            f.flush()\n            os.fsync(f.fileno())"
           },
           {
             "id": "c4",
             "path": "src/sofa/project_config.py",
-            "excerpt": "    if path.is_symlink():\n        raise ValueError(f\"refusing linked configuration: {path}\")",
-            "line": 151,
-            "reason": "Symlink refusal still first in both writers; signatures write_json(path, value) / write_jsonl(path, records) unchanged, so pair/trigger/planner callers keep working."
+            "excerpt": "def write_json(path, value):\n    if path.is_symlink():\n        raise ValueError(f\"refusing linked configuration: {path}\")"
           },
           {
             "id": "c5",
-            "path": "tests/sofa/test_project_config_write_json_fsync.py",
-            "excerpt": "        with mock.patch(\"os.fsync\", side_effect=OSError(\"disk unavailable\")):\n            with self.assertRaises(OSError):",
-            "line": 64,
-            "reason": "Failure path pinned: OSError propagates, finally tmp.unlink(missing_ok=True) removes temp, tmp.replace never runs, target keeps previous bytes."
+            "path": "src/sofa/project_config.py",
+            "excerpt": "            # (same sequence as ottoman.store._atomic_write_bytes).\n            f.flush()\n            os.fsync(f.fileno())\n            f.close()\n            tmp.replace(path)\n        finally:\n            tmp.unlink(missing_ok=True)"
           },
           {
             "id": "c6",
-            "path": "src/sofa/project_config.py",
-            "excerpt": "            f.flush()\n            os.fsync(f.fileno())",
-            "line": 157,
-            "reason": "Only src change is that flush+fsync pair already in head; callers, configs and pins untouched, so the three configured checks keep base state."
+            "path": "tests/sofa/test_project_config_write_json_fsync.py",
+            "excerpt": "\"\"\"The temp file is fsynced before it replaces the target, and failures propagate.\"\"\""
           }
         ],
-        "last_correction": "criterion c2 has no executed guard proof"
+        "last_correction": "guard proof failed: c4 (tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken | and 1 more line(s) | criterion c2 has no executed guard proof"
       }
     }
   },

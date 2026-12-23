@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-v4okefxhfilyraqp",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:51:22Z",
+  "updated": "2026-12-23T05:40:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +61,15 @@
         "command": "Inject an exception into write_text/os.replace and assert no `*.new` remains; call save_binding and check the file mode before/after replace; run `python -m unittest tests.sofa.test_gateway_admin`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "write_config, save_binding and provider_budget.remember each re-implement mkdir + write temp + os.replace with diverging details: temp names differ, only save_binding applies chmod 0o600 (after os.replace, leaving a window where a secret-bearing file has default permissions), and none unlinks the temp file when write_text or os.replace fails. A fixed copy in one place does not fix the others, and a mid-write failure leaves a stray `.new` artifact next to the real file."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933.\nsrc/sofa/gateway_admin.py:write_config: path.parent.mkdir(mode=0o700, parents=True, exist_ok=True); tmp = path.with_name(\".\" + path.name + \".new\"); tmp.write_text(...); os.replace(tmp, path); no chmod, no try/except cleanup, returns True.\nsrc/sofa/gateway_admin.py:save_binding: same mkdir and \".\"-prefixed temp; write_text(json.dumps(binding, indent=2)+\"\\n\"); os.replace(tmp, path); then if os.name != \"nt\": os.chmod(path, 0o600)  # the binding carries the gateway master key \u2014 post-replace chmod.\nsrc/sofa/provider_budget.py:remember: same mkdir; temp = path.with_name(path.name + \".new\") (no leading dot); temp.write_text(json.dumps({**budget, \"at\": time.time()})+\"\\n\"); os.replace(temp, path); no chmod, no cleanup.\nTemp names diverge (.name.new vs name.new), permission handling diverges (only save_binding chmods, after replace), and none of the three unlinks temp on write_text/os.replace exception.\nExisting tests: tests/sofa/test_gateway_admin.py test_write_config_is_idempotent_and_refuses_drift and binding test (line ~151 asserts mode 0o600 after save_binding); tests/sofa/test_provider_budget.py exists; no test injects write/replace failure or asserts no *.new remains (grep for atomic/.new in those tests found none).\nRunner check: `PYTHONPATH=/source/src python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_provider_budget` -> 21 tests, OK (not re-run with injected failure; the fault-injection sensor is the missing check).\nBehavior contract (config, binding, budget cache contents and file modes) is intended unchanged; the item asks to unify helpers and harden failure/permission handling -> refactoring. Internal feedback: the assistant issued a command line via bash action while tool is inspect_source; inspect_source accepted it, but the mismatch is worth noting.",
+      "step_runs": [
+        "9a21a8af5bfd4bc18faace2ef828c99e"
+      ],
+      "last_step_run": "47f6ba545d314dc38c0f15b42b43c615",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "db6ead351c8608301013edabfae45afde32f1bbdb00b9be4ffb1e30cfba630b2"

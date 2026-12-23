@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-iyazfzbio5iuwmzd",
-  "rev": 3,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "67c9911ae8a334c464943412",
-    "expires": 1797990023.1594799
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T00:43:57Z",
-  "closed": null,
+  "updated": "2026-12-23T01:47:17Z",
+  "closed": {
+    "at": "2026-12-23T01:47:17Z",
+    "reason": "Duplicate of sofa-eqefqhu7wnbfg27r: Original: sofa-eqefqhu7wnbfg27r (open), \"Serialize delivery admission checks with the claim write\". Same root problem, same component: src/sofa/delivery.py Delivery.claim reads `SELECT paused FROM pool` (delivery.py:560) and `SELECT 1 FROM runs WHERE state NOT IN (...)` (delivery.py:562) in a ledger.transaction block that exits before `_claim()` -> `model()` -> `self.ledger.admit` (delivery.py:628). Those pause and single-in-flight-run checks are therefore separate from the admission write, matching sofa-eqefqhu7wnbfg27r exactly (\"Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert\"). One fix (atomic admission in the ledger transaction, e.g. conditional insert/lock with pause + active-run checks) resolves both. Checked src/diwan/__init__.py Ledger.admit (214-269): it re-reads `pool` paused inside its own BEGIN transaction, but only rejects an active run for the same item (`item already has an active run`), so the single-in-flight Chufu rule remains outside admission; this supports the shared root rather than refuting it. Distinct detail to merge into sofa-eqefqhu7wnbfg27r: raw ledger SQL ownership also appears here (`CREATE TABLE IF NOT EXISTS deliveries` in Delivery.__init__, `SELECT * FROM deliveries WHERE item=?` and `INSERT INTO deliveries` in Delivery.accept, and the separate `UPDATE deliveries SET state='accepted'`) and the `SELECT paused FROM pool` in `_advance` (delivery.py:794), plus optional ledger API owning pause/in-flight checks and deliveries rows; source guard test idea. Related non-duplicate candidates rejected: sofa-qkknji6lah4vxph3 (raw SQL/ref ownership refactor, not the admission race), sofa-kg6l5hs62e2o5ilo (replay lookup index), sofa-2anmvpmxlwralm43 (accept crash recovery), sofa-odrflvzxpu6y3ddk (split Delivery facets), sofa-cbomak2jsqnegu2z (cancel state race), sofa-nexezlhdk75wqi7f (runner prior session SQL), sofa-efkncu4mpyydgyxe / sofa-b6xwfwfvwrzsy6vt (gateway spend log), sofa-6vzkkzpovmtpamzd (publish race), sofa-4hrtfc3qvvpcuri6 (pin key exposure), sofa-l23gyitstdwc2ase (docs). Search coverage: search_issues query \"delivery ledger SQL pause in-flight non-atomic admission\" (8 hits), search_issues path src/sofa/delivery.py (0 hits), grep over src/tests for pause/admission SQL. No closed duplicate within window identified."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -69,12 +66,35 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/delivery.py:543-545 Delivery.__init__ executes \"CREATE TABLE IF NOT EXISTS deliveries(...)\"; Delivery.claim (555-566) opens its own ledger.transaction and runs raw \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\", then releases the transaction before _claim(); Delivery.model (607-610) queries runs directly and calls self.ledger.admit at 628; Delivery.accept (765-779) reads/inserts/updates deliveries directly and runs git(repo,\"update-ref\",REF,head,base) at 778; _advance (790-795) again reads \"SELECT paused FROM pool\" in a separate transaction. src/diwan/__init__.py Ledger.admit (214-269) does re-check \"SELECT * FROM pool\" paused inside its own BEGIN IMMEDIATE transaction, so the pause flag is re-asserted at admission, but admit only rejects an active run for the same item (\"item already has an active run\"), not any other active run; the single-in-flight Chufu rule lives only in Delivery.claim's non-atomic read. The ledger schema (pool, runs, requests, events) is owned by src/diwan/__init__.py; delivery also owns the deliveries table, while src/diwan/__init__.py:659 report() and src/sofa/recovery.py:261 read it. Evidence of existing tests: tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py cover claim/merge paths but no concurrency/pause-between-read-and-admit test and no source guard against raw SQL. Internal structure plus a race in the existing exclusivity/pause guard: refactoring (broken modularization with a behavior-preserving intent to move checks into the ledger); the to-be-fixed race is a concrete, reproducible defect inside that refactor, not a new capability. Scope is fully determinable from source, so assessed rather than clarification-needed.",
       "step_runs": [
-        "d2611e2a0d0944418f704769c33400df"
+        "d2611e2a0d0944418f704769c33400df",
+        "0da65cd964604c8d94ae2bce739e0c4e"
       ],
-      "last_step_run": "963e7b210027435f827514d525d6025e",
+      "last_step_run": "5b1f5e8a67f94b0ead20d86f40919be7",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Original: sofa-eqefqhu7wnbfg27r (open), \"Serialize delivery admission checks with the claim write\". Same root problem, same component: src/sofa/delivery.py Delivery.claim reads `SELECT paused FROM pool` (delivery.py:560) and `SELECT 1 FROM runs WHERE state NOT IN (...)` (delivery.py:562) in a ledger.transaction block that exits before `_claim()` -> `model()` -> `self.ledger.admit` (delivery.py:628). Those pause and single-in-flight-run checks are therefore separate from the admission write, matching sofa-eqefqhu7wnbfg27r exactly (\"Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert\"). One fix (atomic admission in the ledger transaction, e.g. conditional insert/lock with pause + active-run checks) resolves both. Checked src/diwan/__init__.py Ledger.admit (214-269): it re-reads `pool` paused inside its own BEGIN transaction, but only rejects an active run for the same item (`item already has an active run`), so the single-in-flight Chufu rule remains outside admission; this supports the shared root rather than refuting it. Distinct detail to merge into sofa-eqefqhu7wnbfg27r: raw ledger SQL ownership also appears here (`CREATE TABLE IF NOT EXISTS deliveries` in Delivery.__init__, `SELECT * FROM deliveries WHERE item=?` and `INSERT INTO deliveries` in Delivery.accept, and the separate `UPDATE deliveries SET state='accepted'`) and the `SELECT paused FROM pool` in `_advance` (delivery.py:794), plus optional ledger API owning pause/in-flight checks and deliveries rows; source guard test idea. Related non-duplicate candidates rejected: sofa-qkknji6lah4vxph3 (raw SQL/ref ownership refactor, not the admission race), sofa-kg6l5hs62e2o5ilo (replay lookup index), sofa-2anmvpmxlwralm43 (accept crash recovery), sofa-odrflvzxpu6y3ddk (split Delivery facets), sofa-cbomak2jsqnegu2z (cancel state race), sofa-nexezlhdk75wqi7f (runner prior session SQL), sofa-efkncu4mpyydgyxe / sofa-b6xwfwfvwrzsy6vt (gateway spend log), sofa-6vzkkzpovmtpamzd (publish race), sofa-4hrtfc3qvvpcuri6 (pin key exposure), sofa-l23gyitstdwc2ase (docs). Search coverage: search_issues query \"delivery ledger SQL pause in-flight non-atomic admission\" (8 hits), search_issues path src/sofa/delivery.py (0 hits), grep over src/tests for pause/admission SQL. No closed duplicate within window identified.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-6vzkkzpovmtpamzd",
+          "sofa-b6xwfwfvwrzsy6vt",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-efkncu4mpyydgyxe",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-lptk24a2dn47zlsu",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-xceedq2t24q3s55l"
+        ]
+      },
+      "duplicate_of": "sofa-eqefqhu7wnbfg27r"
     }
   },
-  "master_sha256": "535f2a451d761dd5224d729142054125b493bc960c591f1e3f005c73e9bc9bc7"
+  "master_sha256": "276273bf55905da13a1a5dd55e644c4922ed7ac7e82b9cbd3af6ffd39c028dc9"
 }

@@ -1,20 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
-  "rev": 60,
+  "rev": 94,
   "status": "open",
   "assignee": null,
-  "lease": null,
-  "priority": 2,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8bf1f725dee860329f84c4fb",
+    "expires": 1798014842.9660277
+  },
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
-    "sofa:deferred:implement.protect-tests:1",
+    "sofa:deferred:validate-and-merge.adversarial-review:8",
+    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:q-pull-request",
-    "sofa:next-adversarial-review",
-    "sofa:needs-inspection"
+    "sofa:next-protect-tests",
+    "sofa:deferred:implement.protect-tests:3"
   ],
-  "updated": "2026-12-21T08:59:48Z",
+  "updated": "2026-12-23T07:40:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -98,7 +102,7 @@
         "tests/sofa/test_project_usage_metavar.py, tests/sofa/test_project_help_listing_guard.py (read-only)",
         "src/sofa/project.py"
       ],
-      "next_step": "adversarial-review",
+      "next_step": "protect-tests",
       "released_by": "caf8265cd252462cbc3053b90cd73bfd",
       "approval_required": true,
       "decision": {
@@ -134,7 +138,7 @@
         "base": "c1e1659e7f844c206438bde9d148dfa50d1cff27",
         "branch": "sofa/task-sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
-        "head": "0715862680ea384ab355afcb967e4685418acc42",
+        "head": "ec8335c81377117459ad669b3dc3b043468a64d7",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -251,17 +255,31 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "ERROR: test_table_path_reads_the_store_without_writing (tests.sofa.test_list_table.ListTableTests.test_table_path_reads_the_store_without_writing)",
+                "KeyError: 'type'",
+                "FAIL: test_subprocess_table_path_matches_real_build_queue (tests.sofa.test_list_table.ListTableTests.test_subprocess_table_path_matches_real_build_queue)",
+                "AssertionError: 1 != 0 : <frozen runpy>:128: RuntimeWarning: 'sofa.project' found in sys.modules after import of package 'sofa', but prior to execution of 'sofa.project'; this may result in unpredictable behaviour",
+                "KeyError: 'type'",
+                "FAILED (failures=1, errors=1)",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 2534,
-                "passed": 2534
+                "total": 2537,
+                "passed": 2535,
+                "failed": 2
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_table_path_reads_the_store_without_writing",
+                "test_subprocess_table_path_matches_real_build_queue"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -2878,7 +2896,7 @@
             "evidence": "new case added this round (previous attempt failed: C10 had no executed proof): drives both protected invocation shapes as subprocesses on the no-workflow fixture and asserts the protected contract \u2014 exit 0, `sofa-a` on stdout, no Traceback \u2014 plus the head-only stderr note `no workflow configured; listing issue ids`; the note is absent at reverted base c1e1659e7f84 (base prints bare stems with silent stderr), so the case fails on revert and passes at head, and every dispatch regression that breaks the protected cases fails the same assertions the C10 check runs; not a duplicate of the C9 case \u2014 carries the protected invocation shapes (default cwd included) and the no-Traceback pin, not the read-only snapshot"
           }
         ],
-        "corrections": 2,
+        "corrections": 3,
         "scope_expansions": [
           {
             "path": "src/sofa/project.py",
@@ -2900,9 +2918,16 @@
             "step": "protect-tests",
             "head": "90f212942fe5e51abb56df2938a066b43fba2aad",
             "at": "2026-12-21T07:24:17Z"
+          },
+          {
+            "path": "tests/sofa/test_list_table.py",
+            "reason": "Declared task touchpoint; rework edits add C8 source scan, real build_queue subprocess parity, and --count coverage without weakening existing assertions",
+            "step": "implement",
+            "head": "0715862680ea384ab355afcb967e4685418acc42",
+            "at": "2026-12-23T06:13:27Z"
           }
         ],
-        "implement_head": "56763bb8239ed3af6f19701fadc731bc55238012",
+        "implement_head": "ec8335c81377117459ad669b3dc3b043468a64d7",
         "criterion_records": {
           "head": "0715862680ea384ab355afcb967e4685418acc42",
           "records": {
@@ -3517,11 +3542,247 @@
           "rationale": "Classified high. No downgrade. 'sofa list' stdout: bare ids -> table. Caller-visible contract change; low impossible by boundary. Not extreme: no on-disk format, no layer boundary, no new component dependency; revert single commit restores state. Actual diff: src/sofa/project.py build_parser --count, main() list branch; tests/sofa/test_list_table.py new. One component. Tests pin behavior: C1, C2 table, C9 fallback, C8 read-only, C10 protected contract. Keep three perspectives. Error-handling kept: fallback is nested try/except around selection and workflow; exception surface not pinned by tests. Drop readability, component-design, state-resources, data-durability, architecture: output shape pinned by new tests, no persistence change. Reviewers 2 of cap 3: one behavior+test-evidence, one error path.",
           "evidence": "Read diff head 07158626 vs base c1e1659e. project.py hunk @@ -520: listing.add_argument('--count', type=int, default=0). project.py hunk @@ -655: try around project_config.selection(repo)[1]; json.loads project.json fallback; except (ValueError, OSError) prints 'no workflow configured; listing issue ids'; then tasklist.render_table(tasklist.build_queue(Store(repo), steps, args.count)). New tests/sofa/test_list_table.py: five cases; subprocess _run; mock.patch controller.workflow and tasklist.build_queue; C8 byte-snapshot equality; C10 protected list cases. Scope expansions declared: src/sofa/project.py, tests/sofa/test_list_table.py. Touchpoints test_project_list_command.py, test_project_usage_metavar.py, test_project_help_listing_guard.py read-only, absent from diff. Assessment named tasklist.py, storage.py as touched; diff touches neither, functions used via lazy import. Not run here: suite, C1-C10 sensors.",
           "head": "0715862680ea384ab355afcb967e4685418acc42"
+        },
+        "criterion_staleness": {
+          "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-51af0ca5d6ef242a13d1d228a1e2c9f7",
+          "notes": [],
+          "checked": 6,
+          "skipped": [
+            {
+              "path": ".update/.claim",
+              "criterion": "C8",
+              "reason": "cited path absent at base revision: .update/.claim"
+            }
+          ]
+        },
+        "adversarial_review": {
+          "head": "0715862680ea384ab355afcb967e4685418acc42",
+          "base": "c1e1659e7f844c206438bde9d148dfa50d1cff27",
+          "decision": "rework",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "reject",
+            "review-error-handling": "LGTM"
+          },
+          "findings": {
+            "list-table-tests-mock-the-row-producing-build-queue": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_list_table.py: ListTableTests.test_list_renders_the_claimable_table_for_a_resolved_workflow, test_table_path_reads_the_store_without_writing, test_table_row_carries_the_six_requested_columns; src/sofa/project.py main() `if args.action == \"list\":`",
+              "scenario": "Run `python -m sofa.project list <repo>` on a repository whose `.sofa/project.json` resolves to a workflow and whose store contains a controller-claimable task.",
+              "expected": "The dispatch resolves the workflow, calls the real `tasklist.build_queue(Store(repo), steps, args.count)`, and prints exactly the controller-claimable rows: C1 requires one row per `controller.ready` union across configured steps and a subprocess invocation; C2 requires each row to carry the six requested columns.",
+              "observed": "Every table-path test patches `tasklist.build_queue` to `[dict(ROW)]` and `controller.workflow` to `STEPS`; the fixture store contains no claimable task. The only subprocess tests exercise the no-workflow fallback. The new three-argument `build_queue` call and the `args.count` forwarding are never executed.",
+              "evidence": "Diff tests/sofa/test_list_table.py: `with mock.patch.object(controller, \"workflow\", return_value=dict(STEPS)), mock.patch.object(tasklist, \"build_queue\", return_value=[dict(ROW)]) as queue:`. C1 check text requires `Subprocess python -m sofa.project list <repo>` and `row count equals controller.ready union across configured steps`; C2 requires a fixture-repo test. Runner checks: lint exit 0, types exit 0, unit-tests 2534/2534 exit 0; the five guard_proofs pass only against this mocked table case.",
+              "impact": "A wrong argument order or shape in `tasklist.build_queue(Store(repo), steps, args.count)`, a wrong step collection, or a queue that yields no or wrong rows would leave the suite green while the primary `sofa list` workflow prints an empty or incorrect table.",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add a subprocess table-path test that creates a real claimable task in the fixture store, stubs only the unresolvable workflow resolution allowed by the task where necessary, lets the real `tasklist.build_queue` run, and asserts the table rows equal the controller-claimable tasks including row count; assert `--count` reaches `build_queue`.",
+              "cause": "list-table-tests-mock-the-row-producing-build-queue",
+              "signature": "acc3c7cb5887167c4c5cd62ca7aa043ce30ce4774a61afe4e875e9c33f41edcf"
+            },
+            "list-readonly-snapshot-starts-after-a-priming-run-and-omits-source-scan": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_list_table.py: ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note, test_table_path_reads_the_store_without_writing",
+              "scenario": "The first `sofa list` invocation writes under `.sofa/issues` (for example store initialization or a dormant update/claim branch), or the table path performs a write that the mocked `build_queue` never reaches.",
+              "expected": "C8: the store snapshot is unchanged from before the `sofa list` invocation, and the list path source contains no `.update(`/`.claim(`.",
+              "observed": "Each read-only test runs `_run(\"list\", str(repo), cwd=repo)` once and discards the result, then takes `before = _issues_bytes(repo)`; only the second run is compared. The table-path test still mocks `build_queue`, so no real table read/write path runs. No test scans the list-path source for `.update(`/`.claim(`.",
+              "evidence": "Diff tests/sofa/test_list_table.py: `_run(\"list\", str(repo), cwd=repo)  # prime store construction` followed by `before = _issues_bytes(repo)`. Task description requires `store snapshot equality before/after (C8) plus no \".update(\"/\".claim(\" on the list path source`; tests/sofa/test_list_table.py contains no such source assertion.",
+              "impact": "A write performed on the first list invocation, or by the real `build_queue` path, would not fail the suite; the read-only guarantee for the main table path is not proven.",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Take the byte snapshot before any `sofa list` invocation or assert the first invocation too, add the required source-level assertion that the list dispatch path contains no `.update(`/`.claim(`, and run the snapshot against the real table path.",
+              "cause": "list-readonly-snapshot-starts-after-a-priming-run-and-omits-source-scan",
+              "signature": "5bc2d25a4eb7b843f1b263851c0d5b3225e60abfb94362f28701b6cd05a7d2fc"
+            },
+            "new-count-option-is-not-exercised": {
+              "attribution": "introduced",
+              "location": "src/sofa/project.py build_parser `listing.add_argument(\"--count\", ...)`; tests/sofa/test_list_table.py",
+              "scenario": "Run `python -m sofa.project list <repo> --count 1` or `--count 0` when the queue has more than one row.",
+              "expected": "The parsed `args.count` reaches `tasklist.build_queue(Store(repo), steps, args.count)`, the table is capped to `count` rows, and the default 0 prints all claimable rows; the new user-facing option is covered by a test.",
+              "observed": "No test invokes `--count`, and the table tests patch `build_queue`, so they cannot observe the third argument. The new flag is only covered by parser/help guards.",
+              "evidence": "Parser hunk adds `listing.add_argument(\"--count\", type=int, default=0, metavar=\"N\", help=\"cap the listed rows (default: every claimable task)\")`. All test invocations in tests/sofa/test_list_table.py use `[\"sofa\", \"list\", str(repo)]`; `queue.call_args.args[:2]` checks only the first two `build_queue` arguments, and no test passes `--count`.",
+              "impact": "The new `--count` option can be broken or silently ignored while the suite remains green; users asking for a capped listing get the wrong output.",
+              "likelihood": "once",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add a test with a queue of at least two rows that passes `--count` and asserts the printed row count, and assert that the parsed count reaches `tasklist.build_queue`.",
+              "cause": "new-count-option-is-not-exercised",
+              "signature": "eac97b3a8ba98ce4117f3144c61e89ab1433792fa6d680bf0ce01885ca03203b"
+            }
+          },
+          "open": {
+            "list-table-tests-mock-the-row-producing-build-queue": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_list_table.py: ListTableTests.test_list_renders_the_claimable_table_for_a_resolved_workflow, test_table_path_reads_the_store_without_writing, test_table_row_carries_the_six_requested_columns; src/sofa/project.py main() `if args.action == \"list\":`",
+              "scenario": "Run `python -m sofa.project list <repo>` on a repository whose `.sofa/project.json` resolves to a workflow and whose store contains a controller-claimable task.",
+              "expected": "The dispatch resolves the workflow, calls the real `tasklist.build_queue(Store(repo), steps, args.count)`, and prints exactly the controller-claimable rows: C1 requires one row per `controller.ready` union across configured steps and a subprocess invocation; C2 requires each row to carry the six requested columns.",
+              "observed": "Every table-path test patches `tasklist.build_queue` to `[dict(ROW)]` and `controller.workflow` to `STEPS`; the fixture store contains no claimable task. The only subprocess tests exercise the no-workflow fallback. The new three-argument `build_queue` call and the `args.count` forwarding are never executed.",
+              "evidence": "Diff tests/sofa/test_list_table.py: `with mock.patch.object(controller, \"workflow\", return_value=dict(STEPS)), mock.patch.object(tasklist, \"build_queue\", return_value=[dict(ROW)]) as queue:`. C1 check text requires `Subprocess python -m sofa.project list <repo>` and `row count equals controller.ready union across configured steps`; C2 requires a fixture-repo test. Runner checks: lint exit 0, types exit 0, unit-tests 2534/2534 exit 0; the five guard_proofs pass only against this mocked table case.",
+              "impact": "A wrong argument order or shape in `tasklist.build_queue(Store(repo), steps, args.count)`, a wrong step collection, or a queue that yields no or wrong rows would leave the suite green while the primary `sofa list` workflow prints an empty or incorrect table.",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add a subprocess table-path test that creates a real claimable task in the fixture store, stubs only the unresolvable workflow resolution allowed by the task where necessary, lets the real `tasklist.build_queue` run, and asserts the table rows equal the controller-claimable tasks including row count; assert `--count` reaches `build_queue`.",
+              "cause": "list-table-tests-mock-the-row-producing-build-queue",
+              "signature": "acc3c7cb5887167c4c5cd62ca7aa043ce30ce4774a61afe4e875e9c33f41edcf"
+            },
+            "list-readonly-snapshot-starts-after-a-priming-run-and-omits-source-scan": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_list_table.py: ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note, test_table_path_reads_the_store_without_writing",
+              "scenario": "The first `sofa list` invocation writes under `.sofa/issues` (for example store initialization or a dormant update/claim branch), or the table path performs a write that the mocked `build_queue` never reaches.",
+              "expected": "C8: the store snapshot is unchanged from before the `sofa list` invocation, and the list path source contains no `.update(`/`.claim(`.",
+              "observed": "Each read-only test runs `_run(\"list\", str(repo), cwd=repo)` once and discards the result, then takes `before = _issues_bytes(repo)`; only the second run is compared. The table-path test still mocks `build_queue`, so no real table read/write path runs. No test scans the list-path source for `.update(`/`.claim(`.",
+              "evidence": "Diff tests/sofa/test_list_table.py: `_run(\"list\", str(repo), cwd=repo)  # prime store construction` followed by `before = _issues_bytes(repo)`. Task description requires `store snapshot equality before/after (C8) plus no \".update(\"/\".claim(\" on the list path source`; tests/sofa/test_list_table.py contains no such source assertion.",
+              "impact": "A write performed on the first list invocation, or by the real `build_queue` path, would not fail the suite; the read-only guarantee for the main table path is not proven.",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Take the byte snapshot before any `sofa list` invocation or assert the first invocation too, add the required source-level assertion that the list dispatch path contains no `.update(`/`.claim(`, and run the snapshot against the real table path.",
+              "cause": "list-readonly-snapshot-starts-after-a-priming-run-and-omits-source-scan",
+              "signature": "5bc2d25a4eb7b843f1b263851c0d5b3225e60abfb94362f28701b6cd05a7d2fc"
+            },
+            "new-count-option-is-not-exercised": {
+              "attribution": "introduced",
+              "location": "src/sofa/project.py build_parser `listing.add_argument(\"--count\", ...)`; tests/sofa/test_list_table.py",
+              "scenario": "Run `python -m sofa.project list <repo> --count 1` or `--count 0` when the queue has more than one row.",
+              "expected": "The parsed `args.count` reaches `tasklist.build_queue(Store(repo), steps, args.count)`, the table is capped to `count` rows, and the default 0 prints all claimable rows; the new user-facing option is covered by a test.",
+              "observed": "No test invokes `--count`, and the table tests patch `build_queue`, so they cannot observe the third argument. The new flag is only covered by parser/help guards.",
+              "evidence": "Parser hunk adds `listing.add_argument(\"--count\", type=int, default=0, metavar=\"N\", help=\"cap the listed rows (default: every claimable task)\")`. All test invocations in tests/sofa/test_list_table.py use `[\"sofa\", \"list\", str(repo)]`; `queue.call_args.args[:2]` checks only the first two `build_queue` arguments, and no test passes `--count`.",
+              "impact": "The new `--count` option can be broken or silently ignored while the suite remains green; users asking for a capped listing get the wrong output.",
+              "likelihood": "once",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Add a test with a queue of at least two rows that passes `--count` and asserts the printed row count, and assert that the parsed count reaches `tasklist.build_queue`.",
+              "cause": "new-count-option-is-not-exercised",
+              "signature": "eac97b3a8ba98ce4117f3144c61e89ab1433792fa6d680bf0ce01885ca03203b"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {},
+          "survived": {}
+        },
+        "review_pending_key": "5b0ba94e65c05086e48939aae6a4980f1630b6811274cc2ca2bf1d6269a294f3",
+        "review_posted_key": "5b0ba94e65c05086e48939aae6a4980f1630b6811274cc2ca2bf1d6269a294f3",
+        "review_findings_to_address": {
+          "list-table-tests-mock-the-row-producing-build-queue": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_list_table.py: ListTableTests.test_list_renders_the_claimable_table_for_a_resolved_workflow, test_table_path_reads_the_store_without_writing, test_table_row_carries_the_six_requested_columns; src/sofa/project.py main() `if args.action == \"list\":`",
+            "scenario": "Run `python -m sofa.project list <repo>` on a repository whose `.sofa/project.json` resolves to a workflow and whose store contains a controller-claimable task.",
+            "expected": "The dispatch resolves the workflow, calls the real `tasklist.build_queue(Store(repo), steps, args.count)`, and prints exactly the controller-claimable rows: C1 requires one row per `controller.ready` union across configured steps and a subprocess invocation; C2 requires each row to carry the six requested columns.",
+            "observed": "Every table-path test patches `tasklist.build_queue` to `[dict(ROW)]` and `controller.workflow` to `STEPS`; the fixture store contains no claimable task. The only subprocess tests exercise the no-workflow fallback. The new three-argument `build_queue` call and the `args.count` forwarding are never executed.",
+            "evidence": "Diff tests/sofa/test_list_table.py: `with mock.patch.object(controller, \"workflow\", return_value=dict(STEPS)), mock.patch.object(tasklist, \"build_queue\", return_value=[dict(ROW)]) as queue:`. C1 check text requires `Subprocess python -m sofa.project list <repo>` and `row count equals controller.ready union across configured steps`; C2 requires a fixture-repo test. Runner checks: lint exit 0, types exit 0, unit-tests 2534/2534 exit 0; the five guard_proofs pass only against this mocked table case.",
+            "impact": "A wrong argument order or shape in `tasklist.build_queue(Store(repo), steps, args.count)`, a wrong step collection, or a queue that yields no or wrong rows would leave the suite green while the primary `sofa list` workflow prints an empty or incorrect table.",
+            "likelihood": "regular",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "major",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add a subprocess table-path test that creates a real claimable task in the fixture store, stubs only the unresolvable workflow resolution allowed by the task where necessary, lets the real `tasklist.build_queue` run, and asserts the table rows equal the controller-claimable tasks including row count; assert `--count` reaches `build_queue`.",
+            "cause": "list-table-tests-mock-the-row-producing-build-queue",
+            "signature": "acc3c7cb5887167c4c5cd62ca7aa043ce30ce4774a61afe4e875e9c33f41edcf",
+            "head_location": "tests/sofa/test_list_table.py: ListTableTests.test_list_renders_the_claimable_table_for_a_resolved_workflow, test_table_path_reads_the_store_without_writing, test_table_row_carries_the_six_requested_columns; src/sofa/project.py main() `if args.action == \"list\":`",
+            "head_revision": "0715862680ea384ab355afcb967e4685418acc42"
+          },
+          "list-readonly-snapshot-starts-after-a-priming-run-and-omits-source-scan": {
+            "attribution": "introduced",
+            "location": "tests/sofa/test_list_table.py: ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note, test_table_path_reads_the_store_without_writing",
+            "scenario": "The first `sofa list` invocation writes under `.sofa/issues` (for example store initialization or a dormant update/claim branch), or the table path performs a write that the mocked `build_queue` never reaches.",
+            "expected": "C8: the store snapshot is unchanged from before the `sofa list` invocation, and the list path source contains no `.update(`/`.claim(`.",
+            "observed": "Each read-only test runs `_run(\"list\", str(repo), cwd=repo)` once and discards the result, then takes `before = _issues_bytes(repo)`; only the second run is compared. The table-path test still mocks `build_queue`, so no real table read/write path runs. No test scans the list-path source for `.update(`/`.claim(`.",
+            "evidence": "Diff tests/sofa/test_list_table.py: `_run(\"list\", str(repo), cwd=repo)  # prime store construction` followed by `before = _issues_bytes(repo)`. Task description requires `store snapshot equality before/after (C8) plus no \".update(\"/\".claim(\" on the list path source`; tests/sofa/test_list_table.py contains no such source assertion.",
+            "impact": "A write performed on the first list invocation, or by the real `build_queue` path, would not fail the suite; the read-only guarantee for the main table path is not proven.",
+            "likelihood": "regular",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Take the byte snapshot before any `sofa list` invocation or assert the first invocation too, add the required source-level assertion that the list dispatch path contains no `.update(`/`.claim(`, and run the snapshot against the real table path.",
+            "cause": "list-readonly-snapshot-starts-after-a-priming-run-and-omits-source-scan",
+            "signature": "5bc2d25a4eb7b843f1b263851c0d5b3225e60abfb94362f28701b6cd05a7d2fc",
+            "head_location": "tests/sofa/test_list_table.py: ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note, test_table_path_reads_the_store_without_writing",
+            "head_revision": "0715862680ea384ab355afcb967e4685418acc42"
+          },
+          "new-count-option-is-not-exercised": {
+            "attribution": "introduced",
+            "location": "src/sofa/project.py build_parser `listing.add_argument(\"--count\", ...)`; tests/sofa/test_list_table.py",
+            "scenario": "Run `python -m sofa.project list <repo> --count 1` or `--count 0` when the queue has more than one row.",
+            "expected": "The parsed `args.count` reaches `tasklist.build_queue(Store(repo), steps, args.count)`, the table is capped to `count` rows, and the default 0 prints all claimable rows; the new user-facing option is covered by a test.",
+            "observed": "No test invokes `--count`, and the table tests patch `build_queue`, so they cannot observe the third argument. The new flag is only covered by parser/help guards.",
+            "evidence": "Parser hunk adds `listing.add_argument(\"--count\", type=int, default=0, metavar=\"N\", help=\"cap the listed rows (default: every claimable task)\")`. All test invocations in tests/sofa/test_list_table.py use `[\"sofa\", \"list\", str(repo)]`; `queue.call_args.args[:2]` checks only the first two `build_queue` arguments, and no test passes `--count`.",
+            "impact": "The new `--count` option can be broken or silently ignored while the suite remains green; users asking for a capped listing get the wrong output.",
+            "likelihood": "once",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "confirmed-in-code",
+            "severity": "minor",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Add a test with a queue of at least two rows that passes `--count` and asserts the printed row count, and assert that the parsed count reaches `tasklist.build_queue`.",
+            "cause": "new-count-option-is-not-exercised",
+            "signature": "eac97b3a8ba98ce4117f3144c61e89ab1433792fa6d680bf0ce01885ca03203b",
+            "head_location": "src/sofa/project.py build_parser `listing.add_argument(\"--count\", ...)`; tests/sofa/test_list_table.py",
+            "head_revision": "0715862680ea384ab355afcb967e4685418acc42"
+          }
+        },
+        "last_correction": "check-build failed: unit-tests: ERROR: test_table_path_reads_the_store_without_writing (tests.sofa.test_list_table.ListTableTests.test_table_path_reads_the_store_without_writing) | KeyError: 'type' | FAIL: test_subprocess_table_path_matches_real_build_queue (tests.sofa.test_list_table.ListTableTests.test_subprocess_table_path_matches_real_build_queue)",
+        "review_responses": {
+          "5bc2d25a4eb7b843f1b263851c0d5b3225e60abfb94362f28701b6cd05a7d2fc": "Snapshots precede first invocation; real table path snapshotted; source scan asserts no .update(/.claim(.",
+          "acc3c7cb5887167c4c5cd62ca7aa043ce30ce4774a61afe4e875e9c33f41edcf": "Added subprocess table test with real build_queue and controller.ready parity, stubbing workflow only.",
+          "eac97b3a8ba98ce4117f3144c61e89ab1433792fa6d680bf0ce01885ca03203b": "Added --count 1/default test asserting third build_queue arg and capped versus full row count."
+        },
+        "guard_repair_seen": [
+          "a063832f139360a3dca07b1187868156899a64231918527bf76e06a3c30e29d0"
+        ]
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "5b0ba94e65c05086e48939aae6a4980f1630b6811274cc2ca2bf1d6269a294f3",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Assigned perspective review-behavior on sofa-51af0ca5d6ef242a13d1d228a1e2c9f7 at head 0715862680ea384ab355afcb967e4685418acc42 against base c1e1659e7f844c206438bde9d148dfa50d1cff27. Scope read: the supplied diff (src/sofa/project.py build_parser and main() list branch; new tests/sofa/test_list_table.py), plus the real head files src/sofa/project.py, src/sofa/project_config.py (selection), src/sofa/controller.py (workflow), src/sofa/tasklist.py (build_queue, render_table), and tests/sofa/test_project_list_command.py. Runner-executed evidence supplied: lint exit 0, types exit 0, unit-tests exit 0 with 2534/2534 passed, and five differential guard proofs (C1, C2, C8, C9, C10) that fail with the implementation reverted to c1e1659e and pass at head. All five criteria C1, C2, C8, C9, C10 hold on the read code and evidence. I found no defect in this change: no open in-scope finding. C8 staleness note: its cited '.update/.claim' path was absent at base, so the staleness scanner skipped it; the read-only substance is still pinned by the byte-snapshot guard case. Minor observation only (not blocking): the fallback reads project.json only after selection already failed, and calls controller.workflow with the declared name; when no workflow file resolves the call raises OSError/ValueError, which is caught by the outer handler and yields the bare-id fallback with the stderr note, as C9 proves. The list path constructs Store(repo) after project_store(repo, env, initialize=False); both resolve the same repo-root store and no write call (.update/.claim) exists on the path, as C8 confirms. --count defaults to 0 (no cap) and is forwarded to tasklist.build_queue as its third argument; render_table output feeds print(..., end='') so the table has exactly one trailing newline. No unreviewed behavior in my perspective's scope; the protected test tests/sofa/test_project_list_command.py is untouched and green (C10).\", \"findings\": [], \"retrospective\": {\"fit\": \"Well-sized: one dispatch change in src/sofa/project.py plus one new test module, all five criteria evidenced by runner-executed guard proofs and a green full suite.\", \"missing\": \"No shell was available to me for independent execution; I relied on the supplied runner-executed checks, guard proofs and the test inventory.\", \"wanted\": \"The supplied evidence already includes lint, types, the full unfiltered suite and differential proofs per criterion, so nothing further was needed.\", \"cost\": \"All effort went to reading the diff, the head source of project.py/project_config.py/controller.py/tasklist.py and the test module, and matching each criterion to its guard proof.\", \"friction\": \"Criterion C8 cites the path '.update/.claim' which is absent at base; the staleness scanner skipped it. The substance is still covered by the byte-snapshot guard case.\", \"cheaper\": \"unsure\", \"notes\": \"Review-behavior perspective only; C1/C2/C8/C9/C10 all pass with no open finding, so the verdict is LGTM. Distinguishing fallback-side behavior depends on controller.workflow raising ValueError/OSError, which is exercised by the C9 differential proof.\"}, \"handover\": {\"done\": \"Review-behavior review of sofa-51af0ca5d6ef242a13d1d228a1e2c9f7 at head 0715862680ea384ab355afcb967e4685418acc42 complete: verdict LGTM, change_risk medium, zero findings. Checks C1, C2, C8, C9, C10 all confirmed against the supplied diff, head source and runner-executed guard proofs.\", \"remains\": \"The runner routes on the verdict JSON; there are no open findings to fix. If other assigned perspectives report findings, the coordinator merges them by cause before the final decision.\", \"next\": \"Proceed with the next review perspective or the bounded polish pass; no implementer action is demanded from review-behavior.\", \"decided\": \"Verdict LGTM because the open finding set is empty. Rejected 'reject' because no in-scope defect was found and every new-behavior path is executed by a guard case (C1/C2/C8/C9/C10) with valid differential proofs. Rejected 'blocked' because the required runner checks (lint, types, full suite) and guard proofs were all supplied and passed.\", \"invariants\": \"Head 0715862680ea384ab355afcb967e4685418acc42; base c1e1659e7f844c206438bde9d148dfa50d1cff27. Full suite command stays PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (unfiltered, 2534/2534). tests/sofa/test_project_list_command.py untouched. Usage metavar and help listing guards remain green.\", \"verified\": \"Runner-executed: lint exit 0, types exit 0, unit-tests exit 0 (2534/2534), five differential guard proofs pass (ListTableTests cases for C1, C2, C8, C9, C10). Inspected head source files for the list branch, selection(), controller.workflow(), tasklist.build_queue/render_table and the new test module.\", \"assumed\": \"The supplied runner-executed check output and guard proofs reflect head 0715862680ea384ab355afcb967e4685418acc42; I did not re-run them because no shell was available. I assume build_queue/render_table behavior already pinned by tests.sofa.test_list_order, test_list_columns and test_list_table_render remains green in the reported full suite.\"}}",
+            "review-test-evidence": "{\"verdict\": \"reject\", \"change_risk\": \"high\", \"evidence\": \"Assigned perspective: review-test-evidence. Round: first review round (previous_findings is empty); no prior signatures exist. Convergence: not converged; F1-F3 are new signatures, so this round is divergent under the round rule. change_risk basis: user-visible `sofa list` output changes from bare issue ids to a table and a new `--count` CLI option is added, a public CLI contract change; rollback is a revert but the contract changes. Checked scope: supplied base c1e1659e7f844c206438bde9d148dfa50d1cff27 -> head 0715862680ea384ab355afcb967e4685418acc42 diff for src/sofa/project.py and tests/sofa/test_list_table.py; criteria C1, C2, C8, C9, C10; promises about unchanged usage metavar/help, fallback, read-only behavior, and sanctioned --count. Runner-executed checks: lint `python -m ruff check .` exit 0 with no diagnostics; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0 with no diagnostics; unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 2534/2534 passed. Guard proofs: C1, C2, C8, C9, C10 all differential pass (guard case fails reverted to c1e1659e7f84, passes at head). C9 fallback and C10 protected invocations are exercised as subprocesses and pass; render_table is exercised on a synthetic row. Missing/unreviewed evidence: no subprocess table path with a resolvable workflow and real tasklist.build_queue, no pre-first-invocation read-only snapshot, no --count test; I had no shell to re-run commands and did not inspect tasklist.build_queue/controller.workflow bodies or storage internals behind mocks.\", \"findings\": [{\"id\": \"F1\", \"signature\": \"review-test-evidence:list-table-tests-mock-the-row-producing-build-queue\", \"cause\": \"list-table-tests-mock-the-row-producing-build-queue\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_list_table.py: ListTableTests.test_list_renders_the_claimable_table_for_a_resolved_workflow, test_table_path_reads_the_store_without_writing, test_table_row_carries_the_six_requested_columns; src/sofa/project.py main() `if args.action == \\\"list\\\":`\", \"scenario\": \"Run `python -m sofa.project list <repo>` on a repository whose `.sofa/project.json` resolves to a workflow and whose store contains a controller-claimable task.\", \"expected\": \"The dispatch resolves the workflow, calls the real `tasklist.build_queue(Store(repo), steps, args.count)`, and prints exactly the controller-claimable rows: C1 requires one row per `controller.ready` union across configured steps and a subprocess invocation; C2 requires each row to carry the six requested columns.\", \"observed\": \"Every table-path test patches `tasklist.build_queue` to `[dict(ROW)]` and `controller.workflow` to `STEPS`; the fixture store contains no claimable task. The only subprocess tests exercise the no-workflow fallback. The new three-argument `build_queue` call and the `args.count` forwarding are never executed.\", \"evidence\": \"Diff tests/sofa/test_list_table.py: `with mock.patch.object(controller, \\\"workflow\\\", return_value=dict(STEPS)), mock.patch.object(tasklist, \\\"build_queue\\\", return_value=[dict(ROW)]) as queue:`. C1 check text requires `Subprocess python -m sofa.project list <repo>` and `row count equals controller.ready union across configured steps`; C2 requires a fixture-repo test. Runner checks: lint exit 0, types exit 0, unit-tests 2534/2534 exit 0; the five guard_proofs pass only against this mocked table case.\", \"impact\": \"A wrong argument order or shape in `tasklist.build_queue(Store(repo), steps, args.count)`, a wrong step collection, or a queue that yields no or wrong rows would leave the suite green while the primary `sofa list` workflow prints an empty or incorrect table.\", \"likelihood\": \"regular\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"major\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Add a subprocess table-path test that creates a real claimable task in the fixture store, stubs only the unresolvable workflow resolution allowed by the task where necessary, lets the real `tasklist.build_queue` run, and asserts the table rows equal the controller-claimable tasks including row count; assert `--count` reaches `build_queue`.\"}, {\"id\": \"F2\", \"signature\": \"review-test-evidence:list-readonly-snapshot-starts-after-a-priming-run-and-omits-source-scan\", \"cause\": \"list-readonly-snapshot-starts-after-a-priming-run-and-omits-source-scan\", \"attribution\": \"introduced\", \"location\": \"tests/sofa/test_list_table.py: ListTableTests.test_fallback_lists_bare_ids_read_only_with_a_stderr_note, test_table_path_reads_the_store_without_writing\", \"scenario\": \"The first `sofa list` invocation writes under `.sofa/issues` (for example store initialization or a dormant update/claim branch), or the table path performs a write that the mocked `build_queue` never reaches.\", \"expected\": \"C8: the store snapshot is unchanged from before the `sofa list` invocation, and the list path source contains no `.update(`/`.claim(`.\", \"observed\": \"Each read-only test runs `_run(\\\"list\\\", str(repo), cwd=repo)` once and discards the result, then takes `before = _issues_bytes(repo)`; only the second run is compared. The table-path test still mocks `build_queue`, so no real table read/write path runs. No test scans the list-path source for `.update(`/`.claim(`.\", \"evidence\": \"Diff tests/sofa/test_list_table.py: `_run(\\\"list\\\", str(repo), cwd=repo)  # prime store construction` followed by `before = _issues_bytes(repo)`. Task description requires `store snapshot equality before/after (C8) plus no \\\".update(\\\"/\\\".claim(\\\" on the list path source`; tests/sofa/test_list_table.py contains no such source assertion.\", \"impact\": \"A write performed on the first list invocation, or by the real `build_queue` path, would not fail the suite; the read-only guarantee for the main table path is not proven.\", \"likelihood\": \"regular\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Take the byte snapshot before any `sofa list` invocation or assert the first invocation too, add the required source-level assertion that the list dispatch path contains no `.update(`/`.claim(`, and run the snapshot against the real table path.\"}, {\"id\": \"F3\", \"signature\": \"review-test-evidence:new-count-option-is-not-exercised\", \"cause\": \"new-count-option-is-not-exercised\", \"attribution\": \"introduced\", \"location\": \"src/sofa/project.py build_parser `listing.add_argument(\\\"--count\\\", ...)`; tests/sofa/test_list_table.py\", \"scenario\": \"Run `python -m sofa.project list <repo> --count 1` or `--count 0` when the queue has more than one row.\", \"expected\": \"The parsed `args.count` reaches `tasklist.build_queue(Store(repo), steps, args.count)`, the table is capped to `count` rows, and the default 0 prints all claimable rows; the new user-facing option is covered by a test.\", \"observed\": \"No test invokes `--count`, and the table tests patch `build_queue`, so they cannot observe the third argument. The new flag is only covered by parser/help guards.\", \"evidence\": \"Parser hunk adds `listing.add_argument(\\\"--count\\\", type=int, default=0, metavar=\\\"N\\\", help=\\\"cap the listed rows (default: every claimable task)\\\")`. All test invocations in tests/sofa/test_list_table.py use `[\\\"sofa\\\", \\\"list\\\", str(repo)]`; `queue.call_args.args[:2]` checks only the first two `build_queue` arguments, and no test passes `--count`.\", \"impact\": \"The new `--count` option can be broken or silently ignored while the suite remains green; users asking for a capped listing get the wrong output.\", \"likelihood\": \"once\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"minor\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Add a test with a queue of at least two rows that passes `--count` and asserts the printed row count, and assert that the parsed count reaches `tasklist.build_queue`.\"}], \"retrospective\": {\"fit\": \"The review was right-sized: one source file, one new test file and five criteria, all supplied in the step input.\", \"missing\": \"No shell tool was available to re-run checks or inspect files outside the supplied diff; the bodies of tasklist.build_queue, controller.workflow, and tests/sofa/test_project_list_command.py were not supplied.\", \"wanted\": \"Include the relevant source files (tasklist.build_queue signature, controller.workflow error contract, test_project_list_command.py) or allow shell execution so the real table integration can be checked directly.\", \"cost\": \"Effort went to mapping the five criteria to the guard proofs and reading the mocked test setup; no commands were re-run and no retries were needed.\", \"friction\": \"Criteria C1/C2/C8 check fields are prose rather than runnable commands, so scoring depends on interpreting guard cases; C1 demands a subprocess table path that the delivered tests do not exercise.\", \"cheaper\": \"unsure\", \"notes\": \"All three runner checks are green and all five guard proofs pass; the reject is for missing and weakened evidence on the real table path, not for an observed test failure.\"}, \"handover\": {\"done\": \"Reviewed sofa-51af0ca5d6ef242a13d1d228a1e2c9f7 at head 0715862680ea384ab355afcb967e4685418acc42 against base c1e1659e7f844c206438bde9d148dfa50d1cff27 under the review-test-evidence perspective; verdict reject with F1-F3.\", \"remains\": \"Implementer must add real table-path integration coverage (F1), fix the read-only/first-invocation evidence and add the required source scan (F2), and cover the new --count option (F3); then re-run review.\", \"next\": \"Open tests/sofa/test_list_table.py and replace the table tests' `mock.patch.object(tasklist, \\\"build_queue\\\", ...)` with a real `tasklist.build_queue` scenario, then run `PYTHONPATH=src python -m unittest tests.sofa.test_list_table -v` and `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.\", \"decided\": \"Rejected rather than LGTM because C1 requires a subprocess listing with one row per controller-claimable task, and the only table tests mock the row-producing `build_queue`; rejected accepting the verifier's pass because a differential guard proof only proves the mocked case fails on revert, not that the real table data path runs.\", \"invariants\": \"Do not weaken tests/sofa/test_project_list_command.py, tests/sofa/test_project_usage_metavar.py, or tests/sofa/test_project_help_listing_guard.py; keep the fallback message exact (`no workflow configured; listing issue ids`), keep `sofa list` read-only, and keep the usage metavar/help membership unchanged.\", \"verified\": \"From runner-supplied results: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; full unit suite 2534/2534 exit 0. Guard_proofs C1/C2/C8/C9/C10 all pass by differential revert to c1e1659e7f84. By inspection of the supplied diff, the table tests patch both controller.workflow and tasklist.build_queue.\", \"assumed\": \"Assumed the supplied diff and tests/sofa/test_list_table.py are the complete list-path changes at head; no code was executed by me. Assumed existing tasklist.build_queue tests cover the queue itself, since their bodies were not available.\"}}",
+            "review-error-handling": "{\"verdict\": \"LGTM\", \"change_risk\": \"high\", \"evidence\": \"Perspective: review-error-handling. Round: 1; previous_findings and implementer_responses were not supplied, so there is no prior open signature to re-check; round converged with no open findings. Reviewed supplied diff for src/sofa/project.py `build_parser` list parser and `main()` `if args.action == \\\"list\\\":` branch, plus tests/sofa/test_list_table.py and the supplied guard proofs. Error handling matches the requested contract: `project_store(repo, env, initialize=False)` is retained, selection and `controller.workflow(name, repo)` are guarded, ValueError/OSError from workflow resolution prints exactly `no workflow configured; listing issue ids` to stderr, keeps the sorted bare-stem listing, and returns 0; the table path calls `tasklist.render_table(tasklist.build_queue(Store(repo), steps, args.count))` and returns 0. The inner selection fallback reads `.sofa/project.json`; JSON/decode/read failures there are ValueError or OSError and fall through to the outer fallback catch. No cleanup or compensating state is needed because the command is read-only; C8 and the existing tasklist read-only coverage support that. Runner-executed checks: lint `python -m ruff check .` exit 0 no diagnostics; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0 no diagnostics; unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2534/2534. Differential guard proofs for C1, C2, C8, C9 and C10 all passed: each guard case fails with the implementation reverted to c1e1659e7f84 and passes at head 0715862680ea. Evidence gaps/unreviewed areas: no shell was available to probe extra malformed-config or permission-denied cases directly; no installed shared workflow resolves inside a temporary git repo, so the workflow-configured case uses mocked controller.workflow as recorded in the test docstring; the defensive inner selection branch was statically traced but not separately exercised by a real fixture. No blocking finding was established. Change risk is high because `sofa list` output and the new `--count` CLI option are caller-visible public CLI behavior, despite strong new tests and a simple code rollback.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one CLI dispatch branch and one parser flag, with runner-executed guards for all five criteria.\", \"missing\": \"No shell/tool access in this review to execute extra malformed-config and permission-denied probes; no installed shared workflow resolves in a temporary git repo.\", \"wanted\": \"Direct shell execution for the CLI error paths, plus a fixture that exercises an existing .sofa/project.json whose workflow selection fails and a project.json without a workflow key.\", \"cost\": \"Effort went to reading the diff, tracing nested try/except propagation and fallback ordering, and mapping guard proofs to C1/C2/C8/C9/C10.\", \"friction\": \"Criterion check fields are prose rather than executable commands, so per-criterion scoring relied on bound unit guard cases and the supplied suite results.\", \"cheaper\": \"unsure\", \"notes\": \"Round 1 had no previous findings. No defect was confirmed in the changed error paths; the untested defensive branch is a non-blocking evidence gap, not an observed failure.\"}, \"handover\": {\"done\": \"Reviewed sofa-51af0ca5d6ef242a13d1d228a1e2c9f7 at head 0715862680ea384ab355afcb967e4685418acc42 for review-error-handling; verdict LGTM, no open findings; C1, C2, C8, C9 and C10 have passing runner-executed differential guard proofs.\", \"remains\": \"No blocking work remains for this perspective. Non-blocking follow-up coverage could add real-fixture cases for malformed .sofa/project.json and an existing project.json without a workflow key.\", \"next\": \"Open src/sofa/project.py at `main()` `if args.action == \\\"list\\\":` if inspecting the error branches, then route the LGTM review result to the normal promotion/merge step.\", \"decided\": \"Rated change_risk high rather than medium because `sofa list` output changes from bare ids to a table and `--count` adds a caller-visible CLI option, which is public interface behavior; rejected medium because the change is caller-visible, not merely internal behavior.\", \"invariants\": \"The list command must remain read-only (`initialize=False`, no `.update(` or `.claim(` path), preserve the fallback note text and sorted bare-id output on resolution failure, keep tests/sofa/test_project_list_command.py green, and leave the usage metavar and existing help listing unchanged.\", \"verified\": \"Runner executed lint exit 0, types exit 0, and the unfiltered unit suite exit 0 with 2534/2534 passing. Runner differential proofs passed for all five guards. Static trace confirmed ValueError/OSError from the added JSON read are caught by the outer fallback and that no state-changing call appears in the list branch.\", \"assumed\": \"Assumed no additional malformed-config exception type beyond ValueError/OSError/IndexError/KeyError/AttributeError is part of `project_config.selection`'s contract, and assumed `controller.workflow` reports missing or invalid workflow through ValueError/OSError as the task contract states.\"}}"
+          },
+          "complete": false
         }
       }
     }
   },
   "acceptance_criteria": "Subprocess `python -m sofa.project list <repo>` on fixture repo with .sofa/project.json workflow and tasks -> exit 0; stdout first non-empty line is header `taskid  title  priority  type  next step  dependents`, second line all dashes; one row per controller-claimable task. -> exit 0; header and dashes line present; row count equals controller.ready union across configured steps\nNew test tests/sofa/test_list_table.py drives real entry point with a fixture repo; asserts each row is `<taskid> <title> <priority> <type> <next step> <dependents>` with columns correctly populated (e.g. task type `task`, priority 1, step name first). -> exit 0; every row carries the six requested values; no blank type/step columns\nNew test: snapshot store (status,assignee,lease,labels,metadata ordered by id) before and after `sofa list`; identical. No .update/.claim on path. -> store unchanged; command reads only\nNew test: fixture repo with issue store but no .sofa/project.json (or no workflow) -> `sofa list` exit 0, stderr names missing workflow, stdout still prints bare issue ids (fallback preserved). -> exit 0; stderr note `no workflow configured; listing issue ids`; stdout bare ids\nRun existing protected test tests/sofa/test_project_list_command.py (both cases) after change; must stay green (exit 0, `sofa-a` in stdout, no Traceback). -> both list-command tests exit 0 and pass",
   "master_sha256": "5ec3a0620008f2698b8cae94326b97cd147c7a15b34a890b51a639474ca9db0f",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; change_risk: ?; evidence: ?; findings: ?.; deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 4; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 5; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 8; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged"
 }
