@@ -668,11 +668,7 @@ def issue_detail_suppliers(store, ledger, item, run, step_log=None):
             run_id = entry.get("run") if isinstance(entry, dict) else entry
             if not isinstance(run_id, str) or not run_id:
                 continue
-            try:
-                row = ledger.get(run_id)
-            except Exception:
-                # A ledger fault degrades this one row to unknown step and state, never out of the supplier.
-                row = None
+            row = ledger.get(run_id)
             pin = {}
             if isinstance(row, dict) and isinstance(row.get("pin"), str):
                 try:
