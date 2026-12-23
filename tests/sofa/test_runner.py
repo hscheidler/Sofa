@@ -724,13 +724,15 @@ class AccountingTests(unittest.TestCase):
                       msg="the refusal after a manual resume must name budget-exhausted")
 
     def test_an_expired_pause_resumes_and_admits_again(self):
-        # Once the pause's reset time has passed, resume lifts it and the pool admits again.
+        # The pool carries .12 counted spend; only an expired pause whose resume credits that spend
+        # can admit the full CEILING_22 reserve afterward.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled
         when = int(time.time()) + 1
         self.ledger.pause("budget-exhausted", when)
         with patch("diwan.time.time", return_value=when):
             self.ledger.resume()
         self.assertTrue(self.ledger.admit([pin(ceiling=CEILING_22)]),
-                        msg="an expired pause must be lifted and the pool admit again")
+                        msg="an expired pause resume must clear counted spend and admit the full ceiling")
 
     def test_strata_contention_and_independent_counters(self):
         row = pin("implement", ceiling=0, routes=[FREE], iterations=1)

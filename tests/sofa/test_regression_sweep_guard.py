@@ -101,7 +101,8 @@ class SharedPoolSplitGuard(unittest.TestCase):
         ("test_a_reopened_ledger_keeps_the_refusal", "Ledger(self.path)"),
         ("test_a_paused_pool_refuses_resume_with_waiting", "waiting"),
         ("test_manual_resume_keeps_the_settled_spend", "resume(operator="),
-        ("test_an_expired_pause_resumes_and_admits_again", "diwan.time.time"),
+        ("test_an_expired_pause_resumes_and_admits_again",
+         ('self.spend("diagnostic-coverage", 60, 30)', "diwan.time.time")),
     )
 
     UNCHANGED = (
@@ -134,7 +135,9 @@ class SharedPoolSplitGuard(unittest.TestCase):
                 method = getattr(holder, case, None)
                 self.assertIsNotNone(method, msg=f"focused case {case} is missing")
                 source = inspect.getsource(method)
-                self.assertIn(marker, source, msg=f"{case} no longer exercises its behavior")
+                markers = (marker,) if isinstance(marker, str) else marker
+                for needle in markers:
+                    self.assertIn(needle, source, msg=f"{case} no longer exercises its behavior")
                 tree = ast.parse(textwrap.dedent(source))
                 unnamed = [node for node in ast.walk(tree)
                            if isinstance(node, ast.Call)
