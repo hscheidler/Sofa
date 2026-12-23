@@ -340,7 +340,7 @@ class Tracker:
         try:
             return self.history(iid)
         except (OSError, ValueError, TypeError):
-            problems.append(f"unreadable history for {iid}")
+            problems.append(f"unreadable history for {iid}: {iid}.jsonl")
             return None
 
     def _read_history(self, iid):
@@ -706,7 +706,7 @@ class Tracker:
                                 if isinstance(problem, str):
                                     problems.append(problem)
                             elif history is not None and not all(isinstance(row, dict) for row in history):
-                                problems.append(f"unreadable history for {iid}")
+                                problems.append(f"unreadable history for {iid}: {iid}.jsonl")
                     problem = self._park(iid, path.name)
                     if problem:
                         problems.append(problem)
@@ -719,7 +719,9 @@ class Tracker:
             elif not self._state_path(iid).is_file():
                 history = self._history_or_problem(iid, problems)
                 if history is None:
-                    # Reported unreadable; creating or adopting state here would write over evidence.
+                    # Reported unreadable; still name the missing half, then skip: creating or adopting
+                    # state here would write over evidence.
+                    problems.append(f"missing state for {iid}")
                     continue
                 if history:
                     problems.append(f"missing state for {iid}")
@@ -756,7 +758,7 @@ class Tracker:
                         # Reported unreadable; never adopt or drift-check over a damaged log.
                         continue
                     if not all(isinstance(row, dict) for row in history):
-                        problems.append(f"unreadable history for {iid}")
+                        problems.append(f"unreadable history for {iid}: {iid}.jsonl")
                         continue
                     if not history:
                         problem = self._adopt(iid)
