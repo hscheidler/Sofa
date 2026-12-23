@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-k2uvd4fd6epqczsj",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:53:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9fff30d635209d499aa2ea013b18a01b342aae3504999929edd74fa7e140707d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "quality",
+        "level": "function",
+        "location": "src/sofa/quality.py:active_scan_status / scan_project",
+        "finding_key": "quality-scan-status-race"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "quality",
+        "level": "function",
+        "location": "src/sofa/quality.py:active_scan_status / scan_project",
+        "finding_key": "quality-scan-status-race",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "One shared status slot per repository with no ownership identity; two scans overwrite each other's pid, and finishing/crashing one scan can erase or supersede the record of another still-running scan.",
+        "expected": "Record owner/run identity (token plus pid and process start time), ensure only the owning run updates or clears the record, and have status queries report a live scan even when stale records exist.",
+        "evidence": "active_scan_status reads `.sofa/quality/scan-status.json` and returns it only when `_pid_alive(value.get(\"pid\"))`; the status document has no run token or process start time. Tests only cover a single scan: `test_scan_writes_an_active_scan_status_for_status_reporting` asserts pid==os.getpid() mid-scan and None afterwards. The progress path rewrites the same file without a lock/owner token.",
+        "sensor": "Add a unit test that writes a dead-pid record while a live scan is in progress (or interleaves two scans with mocked progress), then asserts `active_scan_status` reports the live scan and that a finishing scan removes only its own record.",
+        "suggested_change": "Include a run token and process start time in the status document, ignore/clean records whose pid+start time is not the current live owner, clear only the caller's own record, and consider per-run status files or a lock.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:active_scan_status / scan_project",
+        "expected": "Record owner/run identity (token plus pid and process start time), ensure only the owning run updates or clears the record, and have status queries report a live scan even when stale records exist.",
+        "observed": "One shared status slot per repository with no ownership identity; two scans overwrite each other's pid, and finishing/crashing one scan can erase or supersede the record of another still-running scan.",
+        "command": "Add a unit test that writes a dead-pid record while a live scan is in progress (or interleaves two scans with mocked progress), then asserts `active_scan_status` reports the live scan and that a finishing scan removes only its own record.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "A single scan-status.json (pid/message/revision) is shared by the on-demand CLI and the scheduled compute worker, and active_scan_status gates solely on the recorded pid. With overlapping scans, the last writer wins: if that writer exits or dies while another scan still runs, status reports no scan; a stale record can similarly mask another live scan, and pid reuse can make a stale record look live. Cleanup/ownership on failure or concurrent runs is not tracked."
+      }
+    }
+  },
+  "master_sha256": "6266cb0080a4fa10af11651810070116972043fa3f7827cbcef1a7504842e59d"
+}

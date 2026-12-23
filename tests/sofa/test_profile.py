@@ -976,15 +976,25 @@ class ProfileTests(unittest.TestCase):
             validate_profile(p, voc)
 
     def test_step_without_signals_stays_exempt(self):
-        '''A step that declares no `signals` keeps accepting its routes. mvp
-        classify routes `clarification-needed` to the human gate; adding a
-        second undeclared outcome still validates because there is no signal
-        set to check against.'''
+        '''A step that declares no `signals` keeps accepting its routes.
+        Adding an undeclared outcome still validates because there is no
+        signal set to check against. Classification itself no longer routes
+        clarification-needed to the human gate.'''
         voc = _vocabulary()
         p, _ = load_profile(name='mvp')
         proc = next(proc for proc in p['processes'] if proc['name'] == 'internal-defect')
-        proc['routes']['classify']['unclassified'] = 'rework'
+        proc['routes']['classify'] = {'clarification-needed': 'human-gate',
+                                      'unclassified': 'rework'}
         validate_profile(p, voc)
+
+    def test_classification_clarification_no_longer_routes_to_the_human_gate(self):
+        for name in ("sofa", "mvp"):
+            with self.subTest(name=name):
+                p, _ = load_profile(name=name)
+                for process in p["processes"]:
+                    for step in ("classify", "classify-indirect"):
+                        route = (process.get("routes") or {}).get(step) or {}
+                        self.assertNotIn("clarification-needed", route)
 
     def test_merge_fail_pin_wins_over_a_declared_signal(self):
         '''The pinned merge.fail route keeps its reviewed target. merge

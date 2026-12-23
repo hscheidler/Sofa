@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-5h3rycazlflewkrh",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d9d597428d1bf79b6ae2d043",
+    "expires": 1798027433.3912241
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T11:07:43Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "7de90d3ddabc9b346097a8e673f0fa98ec3a6c9aedcd1ef261de9fc30012632d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:bridge.Handler.do_POST",
+        "finding_key": "gateway-bridge-heartbeat-race"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:bridge.Handler.do_POST",
+        "finding_key": "gateway-bridge-heartbeat-race",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Two threads can touch the same response writer/state (`wfile`, `response_started`, state dict) without locking; heartbeat thread lifetime is controlled only by contextmanager cleanup after the handler path.",
+        "expected": "Response writes are single-owner or guarded by a lock/event; heartbeat is stopped and joined before final envelope writes; per-request lifecycle state is encapsulated and synchronized.",
+        "evidence": "Smell observations record a background heartbeat thread plus streaming setup in do_POST, `self.response_started` as informal per-request state, and `state = {'used': False, 'charged': False, 'error': None}` written by do_POST/_completion and read by bridge's finally after the server thread joins. No lock or synchronization appears in the supplied bridge/Handler code.",
+        "sensor": "Add a bridge test with a fake wfile and shortened heartbeat interval asserting every emitted SSE frame is well-formed and no write occurs after completion; run `python -m unittest tests.sofa.test_gateway_optimizer tests.sofa.test_gateway_context`.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge.Handler.do_POST",
+        "expected": "Response writes are single-owner or guarded by a lock/event; heartbeat is stopped and joined before final envelope writes; per-request lifecycle state is encapsulated and synchronized.",
+        "observed": "Two threads can touch the same response writer/state (`wfile`, `response_started`, state dict) without locking; heartbeat thread lifetime is controlled only by contextmanager cleanup after the handler path.",
+        "command": "Add a bridge test with a fake wfile and shortened heartbeat interval asserting every emitted SSE frame is well-formed and no write occurs after completion; run `python -m unittest tests.sofa.test_gateway_optimizer tests.sofa.test_gateway_context`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The bridge's heartbeat closure and Handler.do_POST share response state (`self.response_started`) and the socket writer without a lock or ownership handoff. Interleaved heartbeats or trailing writes can corrupt the SSE/JSON envelope or write after the response is closed; the shared state dict also carries lifecycle and error flags across the server thread and context manager. Give one component ownership of response writes and stop/join the heartbeat before final framing."
+      },
+      "disposition": "not-worth-it",
+      "evidence": "Reporter claims heartbeat lifetime handled only after handler path and that writes can interleave or trail. Verified at revision f80fa52: src/sofa/gateway.py bridge Handler.do_POST starts heartbeat only during `_completion` and its `finally` does `quiet.set(); if beat is not None: beat.join()` before envelope construction and `self.deliver(self.wfile.write, data)` (gateway.py:779-817). So heartbeat is stopped and joined before final envelope writes; no trailing/interleaved SSE write. Handler uses single-thread HTTPServer; duplicate POST refused via `state[\"used\"]` (gateway.py:742-747); `self.response_started` touched only on handler thread. `state` dict written in handler thread (`used`, `error`) and `_completion` (`charged`, gateway.py:649), read after `server.shutdown(); thread.join()` in bridge finally (gateway.py:829-832), and exposed as the yielded `turn` dict consumed by tests (tests/sofa/test_runner.py:1726; tests/sofa/test_research_issue_detail.py:283). Existing bridge tests cover stream headers and heartbeat ordering (tests/sofa/test_runner.py:1860, 1998-2003). Item names `tests.sofa.test_gateway_optimizer`, which does not exist; `tests/sofa/test_gateway_context.py` has no bridge/heartbeat tests. Remaining ask (encapsulate three-field state) is cosmetic internal structure with no behavioral benefit; premise of race is not supported.",
+      "step_runs": [
+        "060d02af0fbf4743be3ced08ec679118"
+      ],
+      "last_step_run": "88cc6c577a6141b3b7b9c1e88f196646",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "367696088e27cfa5d0e8a46e69c1187503757b664c235f0034086aec0b2cce0d"
+}

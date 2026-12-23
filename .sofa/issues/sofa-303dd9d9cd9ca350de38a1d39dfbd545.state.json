@@ -1,23 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-303dd9d9cd9ca350de38a1d39dfbd545",
-  "rev": 33,
-  "status": "open",
+  "rev": 44,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "d9a0a61e810dbc22f41fa802",
-    "expires": 1797747325.868915
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-303dd9d9cd9ca350de38a1d39dfbd545",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-risk-audit",
-    "sofa:q-pull-request"
+    "sofa:deferred:validate-and-merge.merge:1"
   ],
-  "updated": "2026-12-20T05:15:33Z",
-  "closed": null,
+  "updated": "2026-12-20T05:27:43Z",
+  "closed": {
+    "at": "2026-12-20T05:27:43Z",
+    "reason": "Merged pull request #421: Re-pin trackers and audit open-only claims"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -91,13 +89,12 @@
         "src/sofa/research.py:43-49",
         "src/sofa/gateway.py:538"
       ],
-      "next_step": "risk-audit",
+      "next_step": "closed-successful",
       "released_by": "f37853d2c4bf494f8ee7d08c0b4f8bdc",
       "approval_required": false,
       "impl": {
         "base": "5b7ff5357d49ed5e39f2da285b0d5b9a7e16d29f",
         "branch": "sofa/task-sofa-303dd9d9cd9ca350de38a1d39dfbd545",
-        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-303dd9d9cd9ca350de38a1d39dfbd545",
         "head": "cf935ab06fd5a41efc4908b094e925037be1520f",
         "candidate_ids": [
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -3267,11 +3264,109 @@
           "opened": true,
           "number": 421,
           "url": "https://codeberg.org/hscheidler/Sofa/pulls/421"
+        },
+        "risk_audit": {
+          "classified_risk": "low",
+          "change_risk": "low",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 1,
+          "rationale": "Classified low. Actual matches low, no raise.\nDiff scope: two prose lines, one new guard file.\nsrc/sofa/research.py SEARCH description: prose only. Tool name, params, return shape untouched.\nsrc/sofa/gateway.py _completion prompt: prose only.\nNo public API or wire-format change. Match key set {id,title,description} intact.\nBehavior pins c3, c4 not edited by diff. c5 predicate and projection outside diff.\nNew tests/sofa/test_pool_never_open_only_guard.py pins both prose sites.\nRollback: git revert single commit. Local, reversible, behavior-preserving, pinned.\nNo caller-visible contract change. Low claim valid.\nPerspectives: full low allowed set; both required inclusions present.\nReviewers: 1, equals low reviewers_max.",
+          "evidence": "Inspected diff base 5b7ff53, head cf935ab:\n- src/sofa/research.py `SEARCH`: one line added, pool-window prose statement.\n- src/sofa/gateway.py `_completion` tracker prompt: one line added, 'The pool is never open-only' prose.\n- tests/sofa/test_pool_never_open_only_guard.py: new, 26 lines, substring assertions on both prose sites.\n- No `status` key added anywhere in diff.\n- src/sofa/planning.py:221-227 pool predicate: absent from diff, byte-identical.\n- src/sofa/runner.py:413-421 search call: absent from diff.\n- tests/sofa/test_shortlist_guards.py, tests/sofa/test_runner.py: absent from diff, consistent with do-not-edit instruction.\n- No migration, persistent format, concurrency, security, or data-loss surface.\n- Line hints (gateway.py:538, research.py:43-49) moved; located by symbol, hunks near 570 and 51.",
+          "head": "cf935ab06fd5a41efc4908b094e925037be1520f"
+        },
+        "adversarial_review": {
+          "head": "cf935ab06fd5a41efc4908b094e925037be1520f",
+          "base": "5b7ff5357d49ed5e39f2da285b0d5b9a7e16d29f",
+          "decision": "accept",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "LGTM"
+          },
+          "findings": {
+            "gateway-half-guard-proof-record-absent": {
+              "attribution": "introduced",
+              "location": "tests/sofa/test_pool_never_open_only_guard.py SearchPoolNeverOpenOnlyGuard.test_the_tracker_prompt_states_the_pool_is_never_open_only (guards the src/sofa/gateway.py _completion tracker sentence; declared touchpoint src/sofa/gateway.py:538, line moved)",
+              "scenario": "Differential proof for the promise guard's gateway half: revert the gateway tracker sentence to base 5b7ff535 while keeping the new guard file, then run the companion case.",
+              "expected": "The companion case reds, because the asserted substring 'The pool is never open-only' exists only at head, demonstrating the guard discriminates a prose revert.",
+              "observed": "No mutation or differential proof record was supplied for this case (guard_proofs covers only the research.py half); the case itself is green at head in the executed full suite (criterion c7, exit 0, 2434/2434) and the asserted sentences are present in the supplied src/sofa/gateway.py.",
+              "evidence": "guard_proofs supply (5 entries, gateway half absent); criterion_records.c7 exit 0; the strengthened sentence quoted in the supplied src/sofa/gateway.py diff hunk.",
+              "impact": "indirect \u2014 none for behavior: the guard is live at head and asserts a head-only substring, so any revert of the sentence reds it in the full unfiltered suite.",
+              "likelihood": "not-applicable",
+              "evidence-strength": "confirmed-by-check",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "addressed",
+              "owner": "none (no implementer action required; the runner's guard-proof pipeline owns any future proof re-record)",
+              "fix": "No code change. Optional: the runner records the companion-case mutation proof at the next guard re-prove.",
+              "cause": "gateway-half-guard-proof-record-absent",
+              "signature": "5b28838df65d5026b6759fb1ad84ec61c65726ae2a6948504363fc4ea2dd4e5e"
+            }
+          },
+          "open": {},
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {}
+        },
+        "review_pending_key": "4e86356de3c4773bd360d53603c133d63a1d8903ba18e0739177a10511ae11a9",
+        "review_posted_key": "4e86356de3c4773bd360d53603c133d63a1d8903ba18e0739177a10511ae11a9",
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2488,
+                "passed": 2488
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "4e86356de3c4773bd360d53603c133d63a1d8903ba18e0739177a10511ae11a9",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Round 1 (first review round for this change; previous_findings is empty, so there is no prior open set to converge against and no restatement obligations \\u2014 nothing diverges). Behavior compared base 5b7ff5357d49ed5e39f2da285b0d5b9a7e16d29f \\u2192 head cf935ab06fd5a41efc4908b094e925037be1520f from the supplied diff and runner-executed records. The change is prose-only: src/sofa/research.py SEARCH description and the src/sofa/gateway.py _completion tracker sentence gain explicit never-open-only statements; new tests/sofa/test_pool_never_open_only_guard.py (2 cases) pins them. No executable logic is touched: src/sofa/planning.py (pool predicate, match projection) and src/sofa/runner.py (tracker_for limit=8/cap=800) are absent from the diff \\u2014 byte-identical, with pass mutation proofs for search limit/cap, the ctx['_shown'] gate, the {id,title,description} row shape, the check-command scope and the never-open-only prose (5/5). Scenarios traced: unfiltered search_issues returns ranked matches from the full pool (open issues plus issues closed within the window) \\u2014 pinned by c3/c4 and the planning pool/window cases green in c7; closed=only narrows to closed issues inside the window \\u2014 the strengthened description stays consistent with that pinned semantics; a model naming a twin it was never shown is still blocked in code by the _shown gate (c4 mutation proof), so stronger prose cannot weaken the dedupe contract. The new prose matches the pinned pool composition and reuses established 'pool window' terminology (test_tracker_prompt_pool_window_guard); the added sentences are purely additive \\u2014 no pinned refusal message, description contract or row shape was removed or weakened, confirmed by the green suite including all research-description and refusal guards. The added surface is executed by checks: both guard cases run in c7, the research half also carries a pass mutation proof, and the gateway half asserts a head-only substring so a differential revert discriminates. Checks at head: lint exit 0, types exit 0, full unfiltered discovery 2434/2434 (baseline 2432/2432 at base; delta is exactly the two added cases). Criteria c3, c4, c5, c7 all pass. No open findings: the verdict is decided by zero open findings, not by absence of observations. Unavailable evidence: the audit grep (`grep -rn 'open issues' src/sofa`) and `git diff --stat` are not re-runnable here (no shell); relied on the supplied diff and guard evidence that the grep held at base with only the two changed sites.\", \"findings\": [{\"id\": \"f1\", \"cause\": \"gateway-half-guard-proof-record-absent\", \"location\": \"tests/sofa/test_pool_never_open_only_guard.py SearchPoolNeverOpenOnlyGuard.test_the_tracker_prompt_states_the_pool_is_never_open_only (guards the src/sofa/gateway.py _completion tracker sentence; declared touchpoint src/sofa/gateway.py:538, line moved)\", \"attribution\": \"introduced\", \"scenario\": \"Differential proof for the promise guard's gateway half: revert the gateway tracker sentence to base 5b7ff535 while keeping the new guard file, then run the companion case.\", \"expected\": \"The companion case reds, because the asserted substring 'The pool is never open-only' exists only at head, demonstrating the guard discriminates a prose revert.\", \"observed\": \"No mutation or differential proof record was supplied for this case (guard_proofs covers only the research.py half); the case itself is green at head in the executed full suite (criterion c7, exit 0, 2434/2434) and the asserted sentences are present in the supplied src/sofa/gateway.py.\", \"evidence\": \"guard_proofs supply (5 entries, gateway half absent); criterion_records.c7 exit 0; the strengthened sentence quoted in the supplied src/sofa/gateway.py diff hunk.\", \"impact\": \"indirect \\u2014 none for behavior: the guard is live at head and asserts a head-only substring, so any revert of the sentence reds it in the full unfiltered suite.\", \"likelihood\": \"not-applicable\", \"evidence-strength\": \"confirmed-by-check\", \"source-trust\": \"confirmed-in-code\", \"severity\": \"trivial\", \"disposition\": \"assessed\", \"status\": \"addressed\", \"owner\": \"none (no implementer action required; the runner's guard-proof pipeline owns any future proof re-record)\", \"fix\": \"No code change. Optional: the runner records the companion-case mutation proof at the next guard re-prove.\"}], \"retrospective\": {\"fit\": \"Right-sized: one behavior perspective over a prose-only diff with executed records and guard proofs supplied; done in one sitting.\", \"missing\": \"No shell: `grep -rn 'open issues' src/sofa` and `git diff --stat` could not be re-run; guard_proofs lacks a record for the gateway-half companion case.\", \"wanted\": \"A runner-recorded mutation/differential proof artifact for tests.sofa.test_pool_never_open_only_guard.SearchPoolNeverOpenOnlyGuard.test_the_tracker_prompt_states_the_pool_is_never_open_only.\", \"cost\": \"Effort went to reading the supplied diff and guard evidence in full and reconciling moved line hints (declared touchpoint src/sofa/gateway.py:538 vs the hunk near line 570). No retries or re-runs.\", \"friction\": \"none\", \"cheaper\": \"unsure\", \"notes\": \"Suite count delta 2432\\u21922434 reconciles exactly with the two added guard cases. Each guarded surface (search limit/cap, _shown gate, shortlist row shape, check-command scope, never-open-only prose) is demonstrated red under its declared mutation or asserts a head-only substring.\"}, \"handover\": {\"done\": \"Behavior-perspective review of task sofa-303dd9d9cd9ca350de38a1d39dfbd545 at head cf935ab06fd5a41efc4908b094e925037be1520f (base 5b7ff5357d49ed5e39f2da285b0d5b9a7e16d29f) complete: criteria c3, c4, c5, c7 all pass; verdict LGTM; one trivial, addressed finding recorded (gateway-half guard proof record absent while the guard case is live and green at head).\", \"remains\": \"Nothing for the implementer. Runner aggregation of the remaining perspectives for this head, then the merge route.\", \"next\": \"Runner collects the other perspective reports for head cf935ab06fd5a41efc4908b094e925037be1520f and routes the change to merge on an aggregate LGTM.\", \"decided\": \"Scored c5 pass despite the gateway.py prose edit beyond the literal 'research.py only' wording: src/sofa/gateway.py:538 is a declared touchpoint and c5's substance (prose-only, planning.py/runner.py byte-identical, no status key added) holds; rejected the alternative of failing the checklist on wording \\u2014 line numbers are hints and the final scope call belongs to review. Marked the companion-proof gap addressed rather than open: the case is live and green at head and asserts a head-only substring, so the differential proof discriminates, and the mutation fast path is optional per the project's own guard-proof tests.\", \"invariants\": \"Do not edit tests/sofa/test_shortlist_guards.py or tests/sofa/test_runner.py. Keep src/sofa/planning.py shortlist/match projection and src/sofa/runner.py tracker_for (limit=8, cap=800) byte-identical. Keep the strengthened never-open-only sentences in src/sofa/research.py SEARCH and the src/sofa/gateway.py _completion tracker sentence.\", \"verified\": \"criterion_records c3/c4/c7 exit 0 at head; baseline suite 2432/2432 at base; five guard mutation proofs pass; the supplied diff read in full; search and pool behavior untouched and pinned by green tests.\", \"assumed\": \"The 'open issues' audit grep held at base with only the two changed sites (per guard evidence; the grep was not re-run \\u2014 no shell).\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-test-evidence of the prose-only diff base 5b7ff535..head cf935ab: src/sofa/research.py SEARCH description and src/sofa/gateway.py _completion tracker sentence strengthened to state the dedupe pool is never open-only, plus new tests/sofa/test_pool_never_open_only_guard.py (2 cases). Coverage: runner-executed lint exit 0, types exit 0, unit-tests 2434/2434; baseline at 5b7ff535 was 2432/2432, so the delta is exactly the two added guard cases - no test removed, renamed or weakened, and the protected pins tests/sofa/test_shortlist_guards.py and tests/sofa/test_runner.py are absent from the diff. Criteria: c3 module run exit 0 (5 tests), c4 exit 0 (120 tests), c7 full unfiltered discovery exit 0 (2434/2434); c5 holds from the supplied diff (src/sofa/planning.py and src/sofa/runner.py absent, so the pool closed-window predicate, the {id,title,description} match projection and the _shown gate are byte-identical; no status key added; the src/sofa/gateway.py prose edit is a declared touchpoint). Guard evidence: five mutation proofs pass, including the promise guard proving the research.py prose case discriminates (replacing the strengthened sentence with 'Only open issues are searchable.' reds it); the gateway-half companion case test_the_tracker_prompt_states_the_pool_is_never_open_only has no recorded mutation proof, but its discriminating power holds by construction - it assertIn-checks strings ('The pool is never open-only', 'a closed issue inside the pool window is searchable too') that exist only at head per the diff, so any prose revert fails it; the case is green in the executed suite. The new prose is consistent with the pinned pool semantics (open issues plus issues closed within the pool window: tests.sofa.test_planning_pool, test_planning_malformed_closed_at, test_search_description_pool_claim_guard, test_tracker_prompt_pool_window_guard all green at head), so the added sentences add emphasis without contradicting pinned behavior or the existing no-open-only prose guards. The new guard test is deterministic and cheap: pathlib resolve from __file__, utf-8 reads of two source files, no network, no state change; it matches the repo's established prose-guard convention. Scenarios checked: prose revert of either site, pool semantics consistency, coverage delta, protected-pin integrity, guard path resolution. Unavailable/unreviewed: no shell here, so the 'grep -rn open issues src/sofa' audit and git diff --stat were not re-run - relied on the supplied diff, guard evidence that the audit grep held at base 5b7ff535, and the executed suite; files outside the supplied set were not read.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: a prose-only change with fully supplied executed evidence, judged in one sitting without re-deriving anything.\", \"missing\": \"No shell in this step: could not re-run the 'grep -rn open issues src/sofa' audit or git diff --stat myself; also no recorded mutation proof for the gateway-half companion case (only the research.py half appears in guard_proofs).\", \"wanted\": \"A runner-run grep artifact for the open-issues audit attached to the verification record, and a companion mutation-proof entry for tests.sofa.test_pool_never_open_only_guard.SearchPoolNeverOpenOnlyGuard.test_the_tracker_prompt_states_the_pool_is_never_open_only.\", \"cost\": \"Most effort went to reconciling the suite count delta 2432 to 2434 and to deriving the gateway-half guard's discriminating power from the diff instead of a proof record; one re-read to reconcile the gateway.py line hint 538 against the diff hunk near 570.\", \"friction\": \"none\", \"cheaper\": \"unsure\", \"notes\": \"First review round: previous_findings is empty, so nothing to restate and no convergence or divergence question arises; the verdict follows from the executed proofs plus the by-construction argument for the companion case.\"}, \"handover\": {\"done\": \"review-test-evidence verdict recorded for task sofa-303dd9d9cd9ca350de38a1d39dfbd545 at head cf935ab06fd5a41efc4908b094e925037be1520f (base 5b7ff5357d49ed5e39f2da285b0d5b9a7e16d29f): LGTM, change_risk low, zero findings. Checked: diff is prose-only in src/sofa/research.py (SEARCH description) and src/sofa/gateway.py (_completion tracker sentence) plus new tests/sofa/test_pool_never_open_only_guard.py; criteria c3, c4, c7 executed exit 0 and c5 holds from the diff; all five guard mutation proofs pass; suite 2434/2434 against baseline 2432/2432 with the delta exactly the two added cases.\", \"remains\": \"The other perspectives of this review round, then the runner merges all perspective reports into the single round verdict; referee only if some finding blocks; then merge per the process order.\", \"next\": \"Runner: merge this report with the other perspective reports for task sofa-303dd9d9cd9ca350de38a1d39dfbd545 - this perspective demands no rework and files no follow-ups.\", \"decided\": \"LGTM with zero findings rather than filing the missing gateway-half mutation proof: the companion case asserts diff-introduced strings, so a prose revert necessarily reds it, and a finding must be actionable rather than a bare observation. Agreed with the prior verification's pass on criterion c5 despite its literal 'research.py only' wording: src/sofa/gateway.py:538 is a declared touchpoint and the prose-only, no-logic-change substance holds; failing on wording alone was the rejected alternative.\", \"invariants\": \"Do not edit tests/sofa/test_shortlist_guards.py or tests/sofa/test_runner.py. Keep src/sofa/planning.py shortlist and src/sofa/runner.py tracker_for byte-identical. Keep the strengthened never-open-only sentences in src/sofa/research.py SEARCH and src/sofa/gateway.py _completion; tests/sofa/test_pool_never_open_only_guard.py pins both sites.\", \"verified\": \"Read the supplied diff in full; reconciled suite counts 2432 at base 5b7ff535 to 2434 at head cf935ab against the two added guard cases; checked the criterion records c3, c4, c7 (exit 0) and all five guard_proofs mutation details; confirmed the strengthened sentences are present in the supplied head of src/sofa/research.py and src/sofa/gateway.py and agree with the pinned open-plus-recently-closed pool semantics.\", \"assumed\": \"That no other prose in src/sofa (including src/sofa/search text) claims an open-only pool: the audit grep was not re-runnable here, so this rests on guard evidence that the audit grep held at base 5b7ff535 and on the registered prose guards being green at head.\"}}"
+          },
+          "complete": false
         }
       }
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_shortlist_guards -> green before and after; tracker search keeps limit=8, cap=800, key set {id,title,description}.\nPYTHONPATH=src python -m unittest tests.sofa.test_runner -> green before and after; test_dedupe_can_search_the_tracker_but_only_name_issues_it_was_shown keeps match key set and `_shown` behaviour.\ngit diff --stat plus grep: only description text changed; no `status` key added; `src/sofa/planning.py:221-226` untouched. -> diff limited to src/sofa/research.py description text (and guard key path); pool predicate and match projection byte-identical.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> full unfiltered suite passes; before fix: 771 passed, 2 failed (the two guard cases), per last_check.",
   "master_sha256": "bbd125df533679299874efe49ef51391dc9b8f7c023c853f3cc1ccfdf2cc2c74",
-  "notes": "Planning paused: Sofa step interrupted: deadline exceeded; deferred 1; no retry charged"
+  "notes": "Planning paused: Sofa step interrupted: deadline exceeded; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged"
 }

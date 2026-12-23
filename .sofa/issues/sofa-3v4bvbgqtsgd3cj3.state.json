@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-3v4bvbgqtsgd3cj3",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:39:07Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "646266a1bbf56074ee84366adcf0fcb2fcdeabdc8916736e28a396c6817ec53e"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "finding_key": "snapshot-schema-implicit-scoring-compat"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "finding_key": "snapshot-schema-implicit-scoring-compat",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Field presence and nullability are undocumented and re-derived at each consumer; a FAMILY_WEIGHTS edit without a SCORING_VERSION bump makes old and new densities compare as like-for-like; schema drift surfaces only at render time.",
+        "expected": "A versioned, validating snapshot schema (with nullability documented per field) and a compatibility rule that cannot be satisfied by changing weights without invalidating numeric deltas.",
+        "evidence": "Smell evidence in _delta_section/_trend_section: `(old.get(\"families\") or {}).get(family).get(\"raw_density\")` and `next((c for c in snap.get(\"components\") or [] if c[\"id\"] == cid), None)`. tests/sofa/test_quality_html.py snapshot()/component() hand-build the schema including `\"raw_density\": None` for not_applicable and `scoring or {\"version\": 1, \"family_weights\": ...}`; test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas shows compatibility is judged from that block. SCORING_VERSION = 1 and FAMILY_WEIGHTS are independent module constants.",
+        "sensor": "python -m unittest tests.sofa.test_quality_html tests.sofa.test_quality -v, plus a test that changes FAMILY_WEIGHTS while keeping SCORING_VERSION and asserts deltas are reported as not comparable.",
+        "suggested_change": "Validate snapshots on load against a documented schema (required keys, nullable raw_density/relative_score), record a weights digest or bump SCORING_VERSION when FAMILY_WEIGHTS changes, and route renderers through accessor helpers rather than chained .get calls.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality_html.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_score_snapshot",
+        "expected": "A versioned, validating snapshot schema (with nullability documented per field) and a compatibility rule that cannot be satisfied by changing weights without invalidating numeric deltas.",
+        "observed": "Field presence and nullability are undocumented and re-derived at each consumer; a FAMILY_WEIGHTS edit without a SCORING_VERSION bump makes old and new densities compare as like-for-like; schema drift surfaces only at render time.",
+        "command": "python -m unittest tests.sofa.test_quality_html tests.sofa.test_quality -v, plus a test that changes FAMILY_WEIGHTS while keeping SCORING_VERSION and asserts deltas are reported as not comparable.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The snapshot document is an implicit dict schema assembled in _score_snapshot and consumed by the Markdown/HTML renderers and review statistics. Consumers navigate it defensively ((old.get(\"families\") or {}).get(family).get(\"raw_density\"), next((c for c in snap.get(\"components\") or [] ...))) and tests rebuild the same 13-field component shape by hand. Numeric-delta compatibility is decided by comparing the `scoring` block, so changing FAMILY_WEIGHTS without bumping SCORING_VERSION silently keeps stale deltas 'comparable'."
+      }
+    }
+  },
+  "master_sha256": "7a7e01b7dac1af7febf5f38accd18f290c8c912f7f8115f02daec0591049876f"
+}

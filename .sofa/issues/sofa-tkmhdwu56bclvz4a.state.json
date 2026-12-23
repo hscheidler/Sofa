@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-tkmhdwu56bclvz4a",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T11:08:49Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "659c61154ed88af2a9809dfdd4068f06c8c3f340965650f4a722299597d38ecd"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge/_completion signatures",
+        "finding_key": "gateway-completion-request-clump"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge/_completion signatures",
+        "finding_key": "gateway-completion-request-clump",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The public-ish completion entry point is a long positional signature whose parameters are a data clump spread across bridge, do_POST, _completion, and tests. Adding or reordering a collaborator is a shotgun edit and easy to mis-bind.",
+        "expected": "A named CompletionRequest/context carries the run, route, ledger, recorder, deadline, reserves, tracker, memory, schema, and validators; bridge passes one object and optional knobs are keyword-only with defaults.",
+        "evidence": "bridge takes 15 parameters (ledger, run, route, model, gateway, cap, record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue); _completion takes 16 parameters including ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue. tests/sofa/test_gateway_context.py:start_step calls _completion positionally with this sequence.",
+        "sensor": "Refactor one caller at a time and verify with `python -m unittest tests.sofa.test_gateway_context tests.sofa.test_gateway_optimizer`; add a test constructing the request object so field wiring is explicit.",
+        "suggested_change": "Introduce a small dataclass for the completion call context and make bridge, Handler.do_POST, _completion, and test helpers accept it instead of parallel positional arguments.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge/_completion signatures",
+        "expected": "A named CompletionRequest/context carries the run, route, ledger, recorder, deadline, reserves, tracker, memory, schema, and validators; bridge passes one object and optional knobs are keyword-only with defaults.",
+        "observed": "The public-ish completion entry point is a long positional signature whose parameters are a data clump spread across bridge, do_POST, _completion, and tests. Adding or reordering a collaborator is a shotgun edit and easy to mis-bind.",
+        "command": "Refactor one caller at a time and verify with `python -m unittest tests.sofa.test_gateway_context tests.sofa.test_gateway_optimizer`; add a test constructing the request object so field wiring is explicit.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "bridge and _completion thread the same 13-16 collaborators through every layer. A new per-run knob must be added to bridge, Handler.do_POST, _completion, and test helpers, and callers must remember positional ordering."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at f80fa52 (HEAD of checkout). `src/sofa/gateway.py` `_completion` (line 538) has 16 positional parameters: ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0, tracker=None, memory=None, schema=None, validate=None, read_issue=None (AST check). `bridge` (line 709) has 6 positional plus 9 keyword-only: record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue; Handler.do_POST (line 737) closes over them and calls `_completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue)` positionally at line 780. Callers: `src/sofa/runner.py:1091` passes all knobs by keyword; `src/sofa/delivery.py:642` passes 6 positional args; `tests/sofa/test_gateway_context.py:start_step` (line 108-112) calls `_completion` positionally with 10 args; `tests/sofa/test_runner.py` has 13 direct `_completion(` calls (lines 444,473,501,536,1926,1971,2077(*args),2084(*args),2108,2174) plus many `bridge(` calls; `tests/sofa/test_research_issue_detail.py:105,269` also call them. No CompletionRequest/dataclass exists in gateway.py. This is purely structural: same behavior, named coupling, no contract change -> refactoring. Test check: `python -m unittest tests.sofa.test_gateway_context tests.sofa.test_gateway_optimizer` in /source runs 18 passing tests then errors: module `tests.sofa.test_gateway_optimizer` does not exist (ls tests/sofa shows test_gateway_admin, test_gateway_context, test_gateway_contract_text_guard, test_gateway_deepseek_headroom, test_gateway_local_json, test_gateway_price_headroom) \u2014 the sensor names a nonexistent module. Actual runner module for `_completion` tests is test_gateway_context; `test_runner.py` and `test_research_issue_detail.py` are the other direct callers. Whether the refactor is worth its cost is not decided here.",
+      "step_runs": [
+        "6420a42237124186b79e7f7b89082fc6"
+      ],
+      "last_step_run": "b75db41816c14520bcaa4e8c502dc4c6",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-bgrfygpl5niikui3": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:bridge and _completion\nObserved: Multiple same-shaped dicts and callbacks are passed by position, and every new per-run knob requires coordinated edits in bridge, do_POST and _completion.\nExpected: A CompletionContext/BridgeContext value object or keyword-only grouped options, with one place to add a run knob and no positional ambiguity.\nEvidence: Smell observations record bridge(ledger, run, route, model, gateway, cap, *, record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue) and _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue); do_POST forwards them positionally and tests/sofa/test_gateway_context.py calls _completion positionally.\nSuggested change: Introduce a context dataclass carrying ledger, run, route, gateway, deadline, tracker, memory, schema, validate and read_issue; pass it as one argument and require keyword-only options for the remaining per-call values.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a signature guard asserting bridge/_completion expose only a small positional prefix and all run-scoped knobs are keyword-only; run tests/sofa/test_gateway_context.py.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nbridge and _completion thread 15-16 positional parameters through three call layers. A new per-run knob must be added to all three signatures and a swapped dict/callable can silently change behavior.\nFinding key: completion-parameter-clump"
+      }
+    }
+  },
+  "master_sha256": "8128fe6986a2874b5648a752471114aa17776e91738465b3c934ebaa3b19bf9d"
+}

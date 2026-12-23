@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-d7pc657wzucpvpw6",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e2da8cc847d71181b2e363db",
+    "expires": 1798027543.554196
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T11:08:25Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "671f2fe63037ad107c6c8f478f6805ba8c7437d2c5b26d6151d99778dcc6970b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:local_json",
+        "finding_key": "gateway-unbounded-http-read"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:local_json",
+        "finding_key": "gateway-unbounded-http-read",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "No maximum body size is enforced before allocation/parsing; the error path stores the complete body.",
+        "expected": "Cap reads (e.g., read(MAX+1)), reject/raise Refused when over the limit, and bound stored error bodies; avoid holding an unbounded raw response.",
+        "evidence": "`raw = response.read()`; in the HTTPError branch `exc.body = exc.read()`; in `src/sofa/provider_budget.py:remaining` `json.loads(response.read().decode('utf-8'))`. `daily_budget_reset` only bounds its fallback read to 65536 and then parses the previously unbounded `exc.body`.",
+        "sensor": "Extend tests/sofa/test_gateway_local_json.py with a fake response whose read(limit) reports more than the cap and assert a named refusal; run `python -m unittest tests.sofa.test_gateway_local_json`.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:local_json",
+        "expected": "Cap reads (e.g., read(MAX+1)), reject/raise Refused when over the limit, and bound stored error bodies; avoid holding an unbounded raw response.",
+        "observed": "No maximum body size is enforced before allocation/parsing; the error path stores the complete body.",
+        "command": "Extend tests/sofa/test_gateway_local_json.py with a fake response whose read(limit) reports more than the cap and assert a named refusal; run `python -m unittest tests.sofa.test_gateway_local_json`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "local_json reads success and HTTPError bodies with unbounded response.read(), and provider_budget.remaining likewise decodes the full OpenRouter body before parsing. A large or malformed upstream response can exhaust memory and retains the whole body in exc.body. Read with a cap and refuse oversized bodies consistently."
+      },
+      "disposition": "assessed",
+      "evidence": "Item sofa-d7pc657wzucpvpw6 (finding gateway-unbounded-http-read) reports no bound on HTTP bodies in gateway clients; metadata labels it refactoring with suggested_change empty, despite item description asking for a cap and new test coverage.\nVerified in source at revision f80fa52: src/sofa/gateway.py:90 `raw = response.read()` in local_json success path; src/sofa/gateway.py:107 `exc.body = exc.read()` in HTTPError branch (unbounded stored error body); src/sofa/gateway.py:51 `raw = exc.read(65536)` is the only bounded read, in daily_budget_reset, which then parses exc.body if present; src/sofa/provider_budget.py:38 `json.loads(response.read().decode(\"utf-8\"))` in remaining() has no cap. No MAX body constant or size check exists in either module.\nVerified in tests: tests/sofa/test_gateway_local_json.py FakeResponse.read(self) takes no limit and GatewayLocalJsonTests covers empty/non-JSON/valid only; tests/sofa/test_provider_budget.py _Response subclasses io.BytesIO and RemainingTests covers budget parsing and OSError only. `python -m unittest tests.sofa.test_gateway_local_json tests.sofa.test_provider_budget` ran 13 tests, OK \u2014 no existing test exercises oversized bodies.\nWork class reasoning: no size limit is a stated contract and no observed failure or reproduction exists; this is a class-level quality-review hardening item found by review-security-memory-concurrency, matching refactoring (internal robustness/quality without behavior change for normal traffic). Rejected alternative: defect, because gateway has no documented max-body contract and the reporter's expected behavior is proposed hardening, not a violated stated contract. Disposition assessed: intent is clear (cap read(MAX+1), refuse over-limit with named Refused, bound exc.body, cap provider_budget.remaining), code facts are settled from source, and the verification check is a new fake response test; no operator intent decision remains. Severity, risk, effort and priority belong to the assessment step. Unknown/not checked: no actual memory-exhaustion reproduction was run; whether a cap is a new security requirement vs. pure hardening is for assessment.",
+      "step_runs": [
+        "ab61fcc648764b878be93633d84d4fcc"
+      ],
+      "last_step_run": "a9f2ad9d9b09440cb931fa8f65a6289d",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "5b9db391be8f8efc3732385b7f87cf9b00f82b4064e0ed139438506e3e46a8a9"
+}
