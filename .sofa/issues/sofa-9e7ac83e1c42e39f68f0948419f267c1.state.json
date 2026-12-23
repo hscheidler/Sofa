@@ -1,16 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-9e7ac83e1c42e39f68f0948419f267c1",
-  "rev": 4,
+  "rev": 13,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fc58eacebaea971369b2dc00",
+    "expires": 1798000991.7384334
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-9e7ac83e1c42e39f68f0948419f267c1",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T02:21:17Z",
+  "updated": "2026-12-23T03:47:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,9 +26,9 @@
       "base": "72493183a237c96c33af9bb8222bd977e60a481f",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/report.py:285 human_gate=sum over issues with sofa:waiting, no status or decision-state filter; the two live cases showed header back 'human-gate 2' with one live gate (reporter statement).",
-        "change_risk": "low",
-        "cost_band": "s",
+        "basis": "Confirmed in checkout: src/sofa/report.py:285 human_gate=sum(1 for r in issues if 'sofa:waiting' in _labels(r)) over every issue from store.list(), no status/decision.state/native-gate filter; header at src/sofa/report.py:332-336 prints internal['human_gate']; report.build(store, ledger_path, log_dir, project) at src/sofa/report.py:251. Decision record shape: src/sofa/decisions.py:29-33 sets metadata.sofa.decision state='waiting', id=gate id; src/sofa/storage.py:178-191 manual_gate creates type='gate' linked by waiter's 'blocks' edge, gates_for finds it via links, resolve_gate closes it; src/sofa/recovery.py:287-289 audits 'gate open iff decision.state == waiting'. Gate records are returned by store.list() (src/ottoman/store.py:246-270 iterates all records), so gate status is available from the already-loaded issues list. Render/test compatibility: tests/sofa/test_report.py:70-85 Store stub has only list()/ready(); render fixtures at tests/sofa/test_report.py:77,94 and protected tests/sofa/test_report_render_normalization.py:24-27 omit stale_waiters, so render must read it with .get. Coverage: grep over tests shows no test invokes build() with sofa:waiting labels; only fabricated render dicts mention human_gate, so pre-change behavioral coverage around this count is absent. Runner-supplied evidence records live stale pairs: sofa-nk2gmhtqflw5ee2l closed as superseded keeps sofa:waiting and open gate sofa-gf3sci5cwcv4mtzs, header showed human-gate 2 with one live gate. Rejected: severity major (report is diagnostic display with manual workaround by reading .sofa/issues/*.state.json; not a blocked primary workflow); likelihood rare (two live cases plus recovery audit show regular drift); change_risk low/medium (low requires an existing test pinning behavior, medium requires working tests pinning the fix; coverage of the human_gate count is missing, and the severity vocabulary's own boundary raises missing protection for a behavioral change to high); cost_band s (band s boundary says use m when tests must be extended beyond local coverage; new fixture must be written from scratch, touching build+render+tests in one component). Priority normal: operations class default normal (priority scale overrides), diagnostic value high because report header is the operator's primary status view and stale waiters were observed live, but fix is small and non-blocking; low/backlog rejected because the defect is observed, not speculative, and has current maintenance value.",
+        "change_risk": "high",
+        "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
         "impact": "indirect",
@@ -31,20 +37,28 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the one expression and drop stale_waiters from the template.",
+        "rollback": ":['Revert the report.py change (restore human_gate=sum(1 for r in issues if \"sofa:waiting\" in _labels(r)) and remove stale_waiters from internal and render; no persisted data, migration or consumer coordination.','Evidence of reversibility: report.build is pure read-only (src/sofa/report.py docstring lines 1-6 \"It never writes\"); output is a dict rendered per invocation.','Remove added test cases from tests/sofa/test_report.py.'],",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Header count matches live questions; stale pairs stop hiding in the same number."
+        "value": "Header count matches live questions; stale sofa:waiting pairs become visible as stale_waiters instead of inflating human_gate.",
+        "measurement": ":"
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_report.py",
           "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report",
           "expected": "a fixture with one live gated waiter and one closed waiter still carrying sofa:waiting renders human_gate 1 and stale_waiters 1",
           "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report.py",
+          "check": "Add a case class exercising the reproduce count with the real `report.build(store, ledger_path, log_dir, project)` seam via a Store stub with `list()` and `ready()` (the pattern at tests/sofa/test_report.py:70-85). Include the closed-entry stale fixture and revert-proof asserts.",
+          "expected": "Suite covers open, mixed and closed reproduce fixtures; all three pass, and removing the filter in report.py makes the closed fixture fail",
+          "id": "d0ea705d-c1-sensor-exists",
           "kind": "executable"
         }
       ],
@@ -54,12 +68,91 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/report.py:internal",
+        "tests/sofa/test_report.py"
+      ],
+      "next_step": "define-done",
       "released_by": "67a53537767e470aabd1fb34451d4f9c",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "72493183a237c96c33af9bb8222bd977e60a481f",
+        "entry_sha256": "09355f11c029231df4a412fe2cca03a89cdddf71cd2f0908434e41c1adcb4a12"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "src/sofa/report.py build() internal still has human_gate=sum(1 for r in issues if 'sofa:waiting' in _labels(r)); no status, decision.state, or native-gate filter and no stale_waiters field. No candidate fixes that field. sofa-0dd69700537a6f305d415230b6ed44a1 is the same closed-item leak but for the separate reproduce field (next_step=='reproduce'); different expression and filter, one patch does not resolve both. sofa-d4a20354f3cb322c0006afb0168f1f89 (count by escalation cause), sofa-08c4b0efbee346c1efdb1eacb13c384a (count per step), and sofa-aee3723ea94843cc474d6ffe8a715c61 (tag question kind) add new gate dimensions and do not define live-waiter vs stale filtering. sofa-3eba9514107a469c7a367435bcaf6714 and sofa-5ea3a104eef23956604fcd98f3543e18 repair or close stale decision/gate state in recovery and close paths, not the report count. sofa-498c21dbfacf40973ffa1bd83b5f5653, sofa-e5bbed172728136af27c3d7e7e7e00b26c, sofa-21d1..., sofa-d3ad..., sofa-8084..., sofa-4461... unrelated targets (provider errors, ref questions, tick guards, reconcile). Search method: search_issues three queries over open plus closed in pool window (human_gate stale_waiters sofa:waiting; report human gate count closed; live questions); returned set 8 unique, candidates union 12; not exhaustive over every issue wording.",
+        "compared": [
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-21d185485ad8b0c29b66979bd7617134",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-e5bbed172728136af27c3d7e7e00b26c"
+        ]
+      },
+      "step_runs": [
+        "7472ac6b78a4427ba469d19a15ae5130",
+        "18c9d560982642aea97de2b71020d0fc",
+        "06f48ae6ace2401f882ef8e88a4b6e7f"
+      ],
+      "last_step_run": "1800d4dcdcc54ea8951dc1af3086ea54",
+      "grouped_tasks": [
+        {
+          "id": "sofa-4645d3b9714aad96fa69e4add0ea705d",
+          "title": "Pin the reproduce count against closed stale entries in tests/sofa/test_report.py",
+          "description": "Extend tests/sofa/test_report.py with the closed-stale-metadata fixture pattern from PR sofa-10cd9b95cdd7abd8e40a27132dd224bf, but for next_step=reproduce, using the four-argument build signature. The reproduction attempt's module (tests/sofa/test_report_reproduce_closed.py) is absent from the checkout and its tests failed with a TypeError on the seam, so its content must not be trusted. Use the existing Store stub pattern in tests/sofa/test_report.py:70-85 so the fixture passes as written.",
+          "parent": "sofa-pjlrml4lp6qtngvc",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_report.py",
+              "check": "Add a case class exercising the reproduce count with the real `report.build(store, ledger_path, log_dir, project)` seam via a Store stub with `list()` and `ready()` (the pattern at tests/sofa/test_report.py:70-85). Include the closed-entry stale fixture and revert-proof asserts.",
+              "expected": "Suite covers open, mixed and closed reproduce fixtures; all three pass, and removing the filter in report.py makes the closed fixture fail",
+              "id": "c1-sensor-exists",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Verified: the checkout has no tests/sofa/test_report_reproduce_closed.py (grep over tests shows only unrelated reproduce references), and tests/sofa/test_report.py:70-85 pins the failed_work line; nothing pins reproduce. The reproduction attempt's test never ran against the real seam (`TypeError: build() missing 3 required positional arguments`, impl.last_check). So the sensor does not exist yet and its absence is proven.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "measurement": "the test passes on a corrected build and fails when the status filter is reverted",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Delete the added test class; no production code changes.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "One committed fixture closes the reproduce variant of the stale-cursor class for good; the PR #162 pattern covered parked only."
+          },
+          "base": "2663395b5317b76a91c3c12429be1312af9d9c62"
+        }
+      ],
+      "grouping": {
+        "evidence": "Both edit report.build internal counts for closed-stale sofa:waiting records. report.py:285 human_gate sums sofa:waiting across all statuses; report.py:286 reproduce sums entries next_step without status filter. Both need same closed-entry filter in report.build internal. Both pin fixtures in tests/sofa/test_report.py Store stub. sofa-08c4, sofa-d4a2, sofa-aee3 add gate schema fields in decisions.py/planning.py/promote.py, distinct area.",
+        "members": [
+          "sofa-4645d3b9714aad96fa69e4add0ea705d"
+        ],
+        "run": "99d0a824a3e94686bcca1d16550519bf"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_report -> a fixture with one live gated waiter and one closed waiter still carrying sofa:waiting renders human_gate 1 and stale_waiters 1",
-  "master_sha256": "e21ba7b5e4a00ed20f435a3f077947127421fb23cfc64747428a4f5ad7330d6f"
+  "master_sha256": "29e6d68e3d44cd6fc0a483a59fcf4add933f562708c9fa0b9f1e5ed526d86e07"
 }

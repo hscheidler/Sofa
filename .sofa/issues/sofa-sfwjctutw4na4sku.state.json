@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "id": "sofa-sfwjctutw4na4sku",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "378458a737e61f779080a75a",
+    "expires": 1798002592.9536185
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T04:13:36Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "df262ff1a1c185d47ebd6a6a7d35327bbd8c73e423d8d972cfd7c4bb28c2a5de"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion:while True",
+        "finding_key": "window-size-accounting"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion:while True",
+        "finding_key": "window-size-accounting",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Admission/compaction and ledger booking can use different accounting for the same message list.",
+        "expected": "One token/window accounting function used by admission, compaction, and booking.",
+        "evidence": "First check: sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64; post-compaction loop: sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64. _window_size is not called at either site.",
+        "sensor": "Run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; add a test asserting both checks call the same helper.",
+        "suggested_change": "Replace both inline formulas with _window_size(messages, output, source=...); add a focused unit test for the source=None and source-set cases.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion:while True",
+        "expected": "One token/window accounting function used by admission, compaction, and booking.",
+        "observed": "Admission/compaction and ledger booking can use different accounting for the same message list.",
+        "command": "Run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; add a test asserting both checks call the same helper.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_window_size is documented as the request window cost, but _completion bypasses it with two inline formulas that differ: the first check uses content-only bytes when source is None, while the post-compaction loop always JSON-dumps messages. The same request can be measured differently before and after compaction."
+      },
+      "duplicate_sources": {
+        "sofa-zt7gx7eh5netspyp": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion vs _window_size\nObserved: Two different accounting formulas for one measurement; the first is source-dependent and can differ from the second for the same messages.\nExpected: A single source-independent _window_size used for every admission and compaction check.\nEvidence: _window_size is documented as the request window cost (serialized size in tokens plus reserved output). _completion computes the first check as sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64 and the post-compaction check as sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64.\nSuggested change: Route both checks through _window_size(messages, output) or one helper that always serializes json.dumps(message); remove the content-only shortcut.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Unit test _window_size and _completion at the threshold with source None and non-None; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_window_size is documented as the single request-window cost function, but _completion bypasses it with two inline formulas that differ. The first check uses content-only serialization when source is None; the post-compaction check always serializes the full message. Booking and compaction can therefore measure different request sizes.\nFinding key: gateway-window-size-duplication",
+        "sofa-ifzgd2mpm6hpw6nb": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion\nObserved: With `source is None`, the first formula counts only message content, while the later formula serializes full message dictionaries; role/tool metadata can be omitted from the admission bound but included later.\nExpected: Admission, compaction, and booking use the same `_window_size`/`token_estimate` computation on the same serialized request.\nEvidence: The first admission check uses `sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`; the post-compaction loop uses `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`; `_window_size` is documented as the request window cost but is bypassed.\nSuggested change: Extract one request-measurement helper and call it for both admission checks and booking; delete the inline content-only shortcut.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a context test with `source=None` and a message carrying tool_calls/metadata; assert the first booked bound equals `_window_size(request)` and equals the post-compaction formula.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`_completion` measures request size with two different formulas and bypasses the documented `_window_size` seam, so the ledger can book a bound that does not match the compaction threshold.\nFinding key: gateway-window-accounting-drift"
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected src/sofa/gateway.py at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (git rev-parse HEAD matches item). `_window_size(size_bytes, output)` wraps `token_estimate(size_bytes) + (output or 0)`. `_completion` line ~603 computes `bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`; compaction loop line ~613 recomputes `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`; both threshold checks at lines ~609 and ~616 call `_window_size(bound, output)`. Compaction branch is guarded by `source is not None`, so whenever threshold comparison runs, line ~603 already uses `json.dumps(m)`; the two formulas do not disagree on a live path before/after compaction. Actual mismatch is source-dependent booking: source=None uses content-only bound, source set uses full JSON bound. Existing context tests use `source=tempfile.mkdtemp()` (`GatewayContextContractTests.start_step`), and their expected raw formula uses `json.dumps(m) + MESSAGE_SLACK`; no focused source=None booking test found in inspected tests. Ran `PYTHONPATH=src python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes` -> Ran 2 tests in 0.002s, OK. Suggested `_window_size(messages, output, source=...)` does not match current signature `_window_size(size_bytes, output)`; changing to a source-independent JSON accounting would alter source=None booked bound, which is an internal implementation choice, not a human scope question. No wrong request outcome was demonstrated; item asks structural consolidation, so refactoring/assessed.",
+      "step_runs": [
+        "1e278f6aeb4843d3aeebd0d137ebc7e4",
+        "09a07e01b8424a47ac4f2599bbf1c05b",
+        "7575ad9f282f41bea1716508f7382b85"
+      ],
+      "last_step_run": "b877fb861fe040c9a050a2a4166ba324",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-fwv7og3fcmuuny77 also cites the two inline bounds in src/sofa/gateway.py:_completion (lines ~603 and ~613) and names the same formulas, but its root is per-round re-serialization cost: expected change is cached per-message byte sizes with a running total, O(appended bytes) per round. This item's root is accounting consistency: source=None bound uses m['content'] bytes while source-set and post-compaction bounds use json.dumps(m), so booking and threshold compare can measure differently. A caching estimator for the performance item could keep both divergent formulas, and replacing both formulas with _window_size (this item's fix) leaves the performance item's re-serialization cost open; different required fixes, so related not duplicate. Other candidates rejected: sofa-wlqigdohbczpyhdo and sofa-bgrfygpl5niikui3 (split/context object for _completion signature), sofa-be2m4wljfxzlndhq (test harness factoring), sofa-wkliv32a26dkcr2z (token-vs-byte window, closed), sofa-uib7r4mghn2goyix (missing req-1 assertion), sofa-z5gkk7nlcuhfdkmq (ledger re-reads per round). Verified revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: _window_size(size_bytes, output) = token_estimate(size_bytes) + output; line ~603 bound is content-only when source is None, line ~613 always json.dumps; both threshold checks call _window_size, and compact branch is guarded by source is not None, so live-path inconsistency is source-dependent booking, not pre/post compaction.",
+        "compared": [
+          "sofa-3trbtq6sxldwlr3f",
+          "sofa-4fu6ih6wg4bghnjv",
+          "sofa-be2m4wljfxzlndhq",
+          "sofa-bgrfygpl5niikui3",
+          "sofa-bmky7n5zdanf7bzm",
+          "sofa-fwv7og3fcmuuny77",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-jic4zlwglirz53im",
+          "sofa-pg75axy7v37mht2v",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-uib7r4mghn2goyix",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zt3wz7z5aidgsumc"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway.py:_completion:while True",
+          "sensor": "Run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; add a test asserting both checks call the same helper.",
+          "expected": "One token/window accounting function used by admission, compaction, and booking.",
+          "observed": "Admission/compaction and ledger booking can use different accounting for the same message list.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "_window_size is documented as the request window cost, but _completion bypasses it with two inline formulas that differ: the first check uses content-only bytes when source is None, while the post-compaction loop always JSON-dumps messages. The same request can be measured differently before and after compaction."
+        }
+      },
+      "assessment": {
+        "basis": ". Item asks structural consolidation. Suggested _window_size signature does not match current signature. source=None bound differs from source-set bound; no request failure observed. Fits refactoring default normal with low effort and good test coverage.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": ". None supplied. Runner value_threshold median_cost_usd 0.040716, median_requests 19.0, median_runs 10.0, sample_items 1066. Item comparable to s-band cleanup.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": ". none",
+        "reversibility": "readily-reversible",
+        "rollback": ". Revert single commit in src/sofa/gateway.py and tests/sofa/test_gateway_context.py. No data migration. Consumers: bridge line 780 and _completion tests. No irreversible state; ledger bookings only future max_input values. Restore prior formulas and rerun sensor tests.",
+        "scope_changes_cost": true,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect maintenance value. One measurement seam (_window_size/token_estimate) in central request path src/sofa/gateway.py._completion. source=None booking bound omits JSON framing bytes while source-set uses it. No demonstrated defect. Low fix risk, small scope, strong local tests."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One token/window accounting function used by admission, compaction, and booking.\",\"location\":\"src/sofa/gateway.py:_completion:while True\",\"observed\":\"Admission/compaction and ledger booking can use different accounting for the same message list.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_window_size is documented as the request window cost, but _completion bypasses it with two inline formulas that differ: the first check uses content-only bytes when source is None, while the post-compaction loop always JSON-dumps messages. The same request can be measured differently before and after compaction.\",\"sensor\":\"Run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; add a test asserting both checks call the same helper.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; add a test asserting both checks call the same helper.",
+          "expected": "One token/window accounting function used by admission, compaction, and booking. (observed: Admission/compaction and ledger booking can use different accounting for the same message list.)",
+          "artifact": "Run"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Use _window_size consistently for booking and compaction thresholds",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion:while True\nObserved: Admission/compaction and ledger booking can use different accounting for the same message list.\nExpected: One token/window accounting function used by admission, compaction, and booking.\nEvidence: First check: sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64; post-compaction loop: sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64. _window_size is not called at either site.\nSuggested change: Replace both inline formulas with _window_size(messages, output, source=...); add a focused unit test for the source=None and source-set cases.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; add a test asserting both checks call the same helper.\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_window_size is documented as the request window cost, but _completion bypasses it with two inline formulas that differ: the first check uses content-only bytes when source is None, while the post-compaction loop always JSON-dumps messages. The same request can be measured differently before and after compaction.\nFinding key: window-size-accounting\n\nPinned intake evidence: {\"expected\":\"One token/window accounting function used by admission, compaction, and booking.\",\"location\":\"src/sofa/gateway.py:_completion:while True\",\"observed\":\"Admission/compaction and ledger booking can use different accounting for the same message list.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_window_size is documented as the request window cost, but _completion bypasses it with two inline formulas that differ: the first check uses content-only bytes when source is None, while the post-compaction loop always JSON-dumps messages. The same request can be measured differently before and after compaction.\",\"sensor\":\"Run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; add a test asserting both checks call the same helper.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/gateway.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-dd877781b283ec0e099587efd0a564f3"
+      ]
+    }
+  },
+  "master_sha256": "db0931f8310156188131ac467eaba86e4a0ef537e912c8c13c18523d742a075c"
+}

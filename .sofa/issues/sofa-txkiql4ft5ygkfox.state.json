@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-txkiql4ft5ygkfox",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "20d9a5ef2a68f9f202394b3c",
+    "expires": 1798001081.0650904
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T03:47:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f211dd7a1e9f23e4b07668d32c6a701684cd06ab2a8f7638a08f4bfe0a2763cc"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:installed_catalog/build_config",
+        "finding_key": "gateway-catalog-upstream-canonical"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:installed_catalog/build_config",
+        "finding_key": "gateway-catalog-upstream-canonical",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "There is no single consumer-facing way to read a row's upstream. The loader and renderer expose different row shapes, and comments say parity checkers read whichever view they were written against.",
+        "expected": "Catalog loading exposes a canonical row/accessor for upstream; rendering emits only LiteLLM keys. Consumers should not need to probe row, litellm_params, and model_info for the same join value.",
+        "evidence": "installed_catalog performs `info.setdefault(\"upstream\", upstream)`, `params.setdefault(\"upstream\", upstream)`, and `row.setdefault(\"upstream\", upstream)`; build_config pops `upstream` from params, row, and model_info. tests/sofa/test_gateway_admin.py:test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it and :test_catalog_upstream_join_values_match_the_route_suffix pin all three views.",
+        "sensor": "Run `python -m unittest tests.sofa.test_gateway_admin` plus the concurrency parity tests after centralizing the accessor; add a test that a parity checker reads one documented accessor and still joins all rows.",
+        "suggested_change": "Represent catalog rows with a typed/normalized upstream accessor and make build_config derive LiteLLM rows from that accessor rather than stripping three duplicated keys.",
+        "affected_paths": [
+          "src/sofa/gateway_admin.py",
+          "tests/sofa/test_gateway_admin.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway_admin.py:installed_catalog/build_config",
+        "expected": "Catalog loading exposes a canonical row/accessor for upstream; rendering emits only LiteLLM keys. Consumers should not need to probe row, litellm_params, and model_info for the same join value.",
+        "observed": "There is no single consumer-facing way to read a row's upstream. The loader and renderer expose different row shapes, and comments say parity checkers read whichever view they were written against.",
+        "command": "Run `python -m unittest tests.sofa.test_gateway_admin` plus the concurrency parity tests after centralizing the accessor; add a test that a parity checker reads one documented accessor and still joins all rows.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "installed_catalog injects the `upstream` join key into the row, litellm_params, and model_info, and build_config removes it from all three. Consumers must know which view the current parity checker or renderer reads, and the same catalog record has different shapes depending on which accessor is used."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/gateway_admin.py: installed_catalog() sets `upstream` in three places: `info.setdefault(\"upstream\", upstream)` on row['model_info'], `params.setdefault(\"upstream\", upstream)` on row['litellm_params'] (gateway_admin.py lines ~68, ~73), and `row.setdefault(\"upstream\", upstream)` (~74); with_upstream() (~123-137) already derives `upstream` for every route-bearing mapping via named_routes()/route_string()/upstream_of(). build_config() (~147-167) deepcopies each row and pops `upstream` from params, row, and model_info before emitting LiteLLM config. No consumer in src/sofa currently reads row['upstream'] (grep of src/sofa shows only gateway_admin itself and model_pools.py:196/215 reading registry-document keys, not catalog rows). Tests pin all three views: tests/sofa/test_gateway_admin.py::test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it (lines ~63-81) and ::test_catalog_upstream_join_values_match_the_route_suffix (~83-92); build_config shape pinned by test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates (`set(row) == {\"model_name\", \"litellm_params\", \"model_info\"}`). Reporter's claim confirmed: same catalog record has three writable copies and no single accessor; tests/sofa/test_concurrency_limit_single_source.py catalog_caps() only reads model_name and litellm_params, not upstream, so the parity-checker claim is not exercised by that test. `python -m unittest tests.sofa.test_gateway_admin` passed (15 tests, OK) on current checkout.",
+      "step_runs": [
+        "2c3901f039d141c6842ce0ab09d00d82"
+      ],
+      "last_step_run": "4c35585480cc46b48f48bb5826047afd",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "7234e0ee6eeee2f0b9b0f334ba56cd6ebd226e3e7177202f7785022a332dc6c5"
+}

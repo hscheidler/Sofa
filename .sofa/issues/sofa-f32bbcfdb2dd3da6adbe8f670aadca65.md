@@ -10,6 +10,8 @@ external_ref: sofa:task:sofa-f32bbcfdb2dd3da6adbe8f670aadca65
 links:
 - type: discovered-from
   target: sofa-wrtn4bvemhq7qhqx
+- type: grouped-into
+  target: sofa-5da9a0210dff4adecad4ef77410e523e
 attachments: []
 ---
 

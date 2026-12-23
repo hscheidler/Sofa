@@ -1,0 +1,168 @@
+{
+  "schema": 1,
+  "id": "sofa-lwtm6dwnclv5zfeb",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T02:39:44Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5126fd74b3c77878e6a1933862c7610dc98737ed4e8edfd224c18ccd032553a5"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:inventory",
+        "finding_key": "inventory-xml-unhardened"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:inventory",
+        "finding_key": "inventory-xml-unhardened",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "A parser that expands entities and accepts arbitrary depth/tree shape is used on an artifact whose content the untrusted implementer step controls; there is no byte cap, no expected-element/schema check, and the extracted names are trusted downstream when matching guards to criteria.",
+        "expected": "The inventory is read through a non-expanding parser or a strict, allowlisted reader (defusedxml, or expat with entity expansion disabled) with a document-size limit; unexpected elements, oversized documents, or paths failing the path predicate are refused by name instead of being turned into guard matches.",
+        "evidence": "Module header: `import xml.etree.ElementTree as ET`. Smell observation: \"inventory() reads unit-inventory.xml from a run_checks report directory\". The conformance fixture shows the model-authored side producing that document: test/unit.cpp prints \"<MatchingTests><TestCase><Name>nonnegative value</Name><SourceInfo><File>\" __FILE__ ... i.e. test names and paths written by the compiled test the implementer supplied.",
+        "sensor": "A unit test in tests/sofa/test_delivery_records.py style that feeds inventory() an inventory containing a DOCTYPE entity reference and a multi-megabyte nested document, asserting a clean Refused (never memory growth or a stack overflow), plus a test that a <TestCase> whose <File> is '../x' or '/etc/passwd' is not used as a guard match.",
+        "suggested_change": "Parse the inventory with defusedxml.ElementTree (or expat with external-entity and entity-expansion handling disabled) behind a size cap, iterate only the expected element path, and run every extracted path through the shared containment predicate before using it as a guard case or stored evidence.",
+        "affected_paths": [
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:inventory",
+        "expected": "The inventory is read through a non-expanding parser or a strict, allowlisted reader (defusedxml, or expat with entity expansion disabled) with a document-size limit; unexpected elements, oversized documents, or paths failing the path predicate are refused by name instead of being turned into guard matches.",
+        "observed": "A parser that expands entities and accepts arbitrary depth/tree shape is used on an artifact whose content the untrusted implementer step controls; there is no byte cap, no expected-element/schema check, and the extracted names are trusted downstream when matching guards to criteria.",
+        "command": "A unit test in tests/sofa/test_delivery_records.py style that feeds inventory() an inventory containing a DOCTYPE entity reference and a multi-megabyte nested document, asserting a clean Refused (never memory growth or a stack overflow), plus a test that a <TestCase> whose <File> is '../x' or '/etc/passwd' is not used as a guard match.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The unit-test inventory used to match guard case names is XML produced by the project's compiled test binary listing its own test names and source paths. The implementer model writes the test sources, so the text inside that document is model-influenced. It is read back by Delivery's inventory helper through xml.etree.ElementTree with no size bound and no element allowlist, then its case names and file/line values are used for guard matching and recorded as evidence. A document with entity expansion or an unexpected shape reaches a parser chosen for convenience rather than for hostile input."
+      },
+      "disposition": "assessed",
+      "evidence": "Inspection of src/sofa/delivery.py at the item revision: module header `import xml.etree.ElementTree as ET` (line 11); `inventory(report)` (line 384-385) is exactly `{c.findtext(\"Name\") for c in ET.parse(Path(report[\"directory\"]) / \"unit-inventory.xml\").getroot()}` \u2014 no byte cap, no element allowlist, no path check. The same raw `ET.parse(...).getroot().findall(\"TestCase\")` is used in the protect-tests branch (line 872) to build `context[\"unit_cases\"]` from `SourceInfo/File`, and line 908 accepts a guard whenever `(g[\"case\"], g[\"path\"]) in context[\"unit_cases\"]`; the reported File value therefore feeds guard matching. Producer is the compiled test binary via `./build/Chufu_Database_unittests --list-tests --reporter xml` (src/sofa/candidate_checks.py:181-186) and the conformance fixture tests/sofa/delivery_conformance.py:40-41 prints `<MatchingTests><TestCase><Name>nonnegative value</Name><SourceInfo><File>` __FILE__ \u2014 i.e. test-authored content. Parallel unhardened parses also in src/sofa/baseline.py:91,157 and src/sofa/candidate_checks.py:186. Verified by running: ET.fromstring expands an internal entity (`<!DOCTYPE a [<!ENTITY a \"lol\">]>...&a;` returned 'lol'), so document content can inject arbitrary extracted names; billion-laughs amplification is already stopped by Python 3.13.5 / ET 1.3.0 (`ParseError limit on input amplification factor (from DTD and entities) breached`), and external entities fail with `undefined entity` (no XXE file read) \u2014 so the reported expansion/XXE risk is partly mitigated by the runtime, while the missing size cap, missing allowlist, and unvalidated File paths remain real. A 500k-deep nested document parsed in 0.22s without error (deep document accepted). No test in tests/sofa/test_delivery*.py exercises inventory() with hostile XML; test_delivery_records.py patches inventory out (lines 487, 677). Not yet checked: actual memory/stack outcome at larger depths and whether a path predicate exists elsewhere for inventory File values. This is a defect (observed parser behavior differs from the hostile-input handling the repository's Security rules require) rather than a pure refactoring.",
+      "step_runs": [
+        "88695e0b8c8a4b05b61e3f86a523e8e6",
+        "2349e96380b8456bb0ee898ad05dab8f",
+        "d6189ec69fd64eae920231d1b3580d36"
+      ],
+      "last_step_run": "22537d8c8b99418f945d968094aa74c5",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Decision: unique. No candidate names same root problem/fix.\nSearch method: search_issues exact/near-term queries: `unit-inventory.xml`; `ElementTree XML entity expansion inventory parser`; `inventory-xml-unhardened`; `defusedxml expat XXE entity`; `parse untrusted model artifact size cap allowlist`. Reviewed 12 closest candidates from runner evidence plus search matches in 2592000s pool.\nChecked source at revision f80fa52: `src/sofa/delivery.py` imports `xml.etree.ElementTree as ET`; `inventory` does raw `ET.parse(.../unit-inventory.xml).getroot()`; protect-tests branch also raw `ET.parse(...).getroot().findall(\"TestCase\")`.\nRejected candidates:\n- sofa-4kbhpofhmnaooo3y: component-design/layout interface refactor; same artifact read, different root cause and fix.\n- sofa-4ueqju2hsvasmzso: centralize path predicate in `src/sofa/implement.py`; related containment dependency, different root/fix.\n- sofa-d5jhce72uj6mh77t: gateway command validation/sandbox; different component/input.\n- sofa-ssiwkzgerllfapyh: scope_expansion access-control admission; different security boundary/fix.\n- sofa-nar4kawcwipppmue: cap decoded source bodies in `delivery.py`; different function and untrusted-input path.\n- sofa-dwi2yr6u3txttttt: cap HTTP bodies in gateway; different component/parser.\n- sofa-xcfidnlzjjbhckxy: strict step-reply field validation; different boundary and fix.\n- sofa-l23gyitstdwc2ase: document public delivery surface; documentation only.\n- sofa-oei7dvh6zaq2blgk: tighten `review_result` refusal test; different function.\n- sofa-ro3nkstqgooubvyh: conformance test cwd artifacts; test hygiene only.\n- sofa-zwo6kpyzqvujxvtg: finding-status trust; promotion/review logic, different fix.\n- sofa-hkqxxfwutvpd6ehc: consolidate git blob-read helper; readability refactor only.\nOther search hits concern inventory collection placeholders, criterion artifacts, gateway caps, or ledger accounting; none harden XML parsing of model-controlled inventory.\nHandoff: item stays open as unique; no merge or link applied.",
+        "compared": [
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-4kbhpofhmnaooo3y",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-4ueqju2hsvasmzso",
+          "sofa-5r2ergzivpubhjc6",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-aqbi2vqwqaqvsdn5",
+          "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "sofa-ckot64cxdsmzsvmi",
+          "sofa-cuam2cb7r2zmde42",
+          "sofa-d5jhce72uj6mh77t",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-dwi2yr6u3txttttt",
+          "sofa-e2f55268699277b204043d60447f6ee6",
+          "sofa-exwmutgkgsw3yk6o",
+          "sofa-f5vxia6iizzuggg2",
+          "sofa-fe9c663a9aa2c3c63ff05ac24704464a",
+          "sofa-gmpjdtdpiurs7bbv",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-ma4ygejib4nl7f2i",
+          "sofa-nar4kawcwipppmue",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-ssiwkzgerllfapyh",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-xcfidnlzjjbhckxy",
+          "sofa-zwo6kpyzqvujxvtg"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:inventory",
+          "sensor": "A unit test in tests/sofa/test_delivery_records.py style that feeds inventory() an inventory containing a DOCTYPE entity reference and a multi-megabyte nested document, asserting a clean Refused (never memory growth or a stack overflow), plus a test that a <TestCase> whose <File> is '../x' or '/etc/passwd' is not used as a guard match.",
+          "expected": "The inventory is read through a non-expanding parser or a strict, allowlisted reader (defusedxml, or expat with entity expansion disabled) with a document-size limit; unexpected elements, oversized documents, or paths failing the path predicate are refused by name instead of being turned into guard matches.",
+          "observed": "A parser that expands entities and accepts arbitrary depth/tree shape is used on an artifact whose content the untrusted implementer step controls; there is no byte cap, no expected-element/schema check, and the extracted names are trusted downstream when matching guards to criteria.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The unit-test inventory used to match guard case names is XML produced by the project's compiled test binary listing its own test names and source paths. The implementer model writes the test sources, so the text inside that document is model-influenced. It is read back by Delivery's inventory helper through xml.etree.ElementTree with no size bound and no element allowlist, then its case names and file/line values are used for guard matching and recorded as evidence. A document with entity expansion or an unexpected shape reaches a parser chosen for convenience rather than for hostile input."
+        }
+      },
+      "assessment": {
+        "basis": "Work class defect (not refactoring): model-controlled XML reaches a convenience parser. src/sofa/delivery.py:11 `import xml.etree.ElementTree as ET`; delivery.py:385 `inventory()` returns `{c.findtext(\"Name\") for c in ET.parse(Path(report[\"directory\"]) / \"unit-inventory.xml\").getroot()}` with no byte cap, no element allowlist, no path predicate. Same raw `ET.parse(...).getroot().findall(\"TestCase\")` at delivery.py:872 in the protect-tests branch feeds `context[\"unit_cases\"]` from `SourceInfo/File`, and delivery.py:908 accepts a guard when `(g[\"case\"], g[\"path\"]) in context[\"unit_cases\"]`. Parallel unhardened parses: src/sofa/baseline.py:91,157 and src/sofa/candidate_checks.py:186. Producer is the compiled test binary (`Chufu_Database_unittests --list-tests --reporter xml`, candidate_checks.py:181-186); conformance fixture tests/sofa/delivery_conformance.py prints test names and `__FILE__`, so content is model-authored. Impact degraded: no confirmed crash, data loss or XXE. Verified by running: ET.fromstring expands internal entity (`<!DOCTYPE a [<!ENTITY a \"forged case\">]>` inventory() returned `{'forged case'}`); Python 3.13.5 / ET 1.3.0 already refuses billion-laughs amplification ('limit on input amplification factor breached') and external entities ('undefined entity'), so memory-exhaustion and external-entity reads are runtime-mitigated; a 500k-deep nested document parsed in 0.22s without refusal, showing no depth/size guard; deep-document memory peak not measured because the tracemalloc write_text harness failed (exit 1). Path handling: `checked_path` (delivery.py:172-176, 'unsafe edit path') is called on every guard path at delivery.py:904 and rejects '/etc/passwd' and '../x' (verified), and delivery.py:910 requires guard paths to be existing sensors, so absolute/parent File values cannot become guard matches; a relative path naming an existing test can, and injected `<Name>` via entity expansion can forge a case match. Likelihood rare: requires crafted model-authored inventory, not normal use. Severity minor: real defect covered by runtime mitigations and the guard path checks, localized to one component, rare trigger; rejected major because no confirmed primary-workflow breakage, and rejected critical because no data loss or unworkaroundable corruption. Change risk high: behavior change on untrusted input with thin coverage (tests/sofa/test_delivery_records.py patches inventory out at lines 487, 677 per earlier inspection; running tests.sofa.test_delivery_records and tests.sofa.test_delivery gave only two unrelated Ledger environment errors in CorrectionBranches), no test exercises inventory() with hostile XML, and a shared hardened parser would also touch baseline.py and candidate_checks.py; requirements.txt has no defusedxml and tests/sofa/test_requirements_set_pin.py pins the dependency set. Reversibility readily-reversible: delivery.py changes are code-only; unit-inventory.xml is regenerated by run_checks; git revert restores prior state with no migration or stored-data effect. Cost band m: one component, two delivery.py parse sites plus tests extended (not rewritten), no public API change; rejected s because more than 3 touchpoints with new hostile-XML and path tests are required. Priority low: minor localized defect with runtime mitigations and an existing guard-path check; normal rejected because no primary workflow is broken.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "{\"value_threshold\":{\"basis\":\"ledger-median-completed-item\",\"median_cost_usd\":0.045785,\"median_requests\":20,\"median_runs\":10,\"sample_items\":981},\"window_seconds\":2592000}",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the delivery.py parser change restores raw ET.parse; unit-inventory.xml is transient run_checks output regenerated on each check-build; no persistent data or API contract affected. If a shared hardened reader is placed in candidate_checks.py or baseline.py, revert all three call sites together; the inventory artifact format is unchanged (MatchingTests/TestCase/Name/SourceInfo/File).",
+        "scope_changes_cost": true,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "defect"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The inventory is read through a non-expanding parser or a strict, allowlisted reader (defusedxml, or expat with entity expansion disabled) with a document-size limit; unexpected elements, oversized documents, or paths failing the path predicate are refused by name instead of being turned into guard matches.\",\"location\":\"src/sofa/delivery.py:inventory\",\"observed\":\"A parser that expands entities and accepts arbitrary depth/tree shape is used on an artifact whose content the untrusted implementer step controls; there is no byte cap, no expected-element/schema check, and the extracted names are trusted downstream when matching guards to criteria.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The unit-test inventory used to match guard case names is XML produced by the project's compiled test binary listing its own test names and source paths. The implementer model writes the test sources, so the text inside that document is model-influenced. It is read back by Delivery's inventory helper through xml.etree.ElementTree with no size bound and no element allowlist, then its case names and file/line values are used for guard matching and recorded as evidence. A document with entity expansion or an unexpected shape reaches a parser chosen for convenience rather than for hostile input.\",\"sensor\":\"A unit test in tests/sofa/test_delivery_records.py style that feeds inventory() an inventory containing a DOCTYPE entity reference and a multi-megabyte nested document, asserting a clean Refused (never memory growth or a stack overflow), plus a test that a <TestCase> whose <File> is '../x' or '/etc/passwd' is not used as a guard match.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "A unit test in tests/sofa/test_delivery_records.py style that feeds inventory() an inventory containing a DOCTYPE entity reference and a multi-megabyte nested document, asserting a clean Refused (never memory growth or a stack overflow), plus a test that a <TestCase> whose <File> is '../x' or '/etc/passwd' is not used as a guard match.",
+          "expected": "The inventory is read through a non-expanding parser or a strict, allowlisted reader (defusedxml, or expat with entity expansion disabled) with a document-size limit; unexpected elements, oversized documents, or paths failing the path predicate are refused by name instead of being turned into guard matches. (observed: A parser that expands entities and accepts arbitrary depth/tree shape is used on an artifact whose content the untrusted implementer step controls; there is no byte cap, no expected-element/schema check, and the extracted names are trusted downstream when matching guards to criteria.)",
+          "artifact": "A"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Model-influenced XML inventory is parsed with the general-purpose ElementTree parser",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component delivery \u00b7 function level\nLocation: src/sofa/delivery.py:inventory\nObserved: A parser that expands entities and accepts arbitrary depth/tree shape is used on an artifact whose content the untrusted implementer step controls; there is no byte cap, no expected-element/schema check, and the extracted names are trusted downstream when matching guards to criteria.\nExpected: The inventory is read through a non-expanding parser or a strict, allowlisted reader (defusedxml, or expat with entity expansion disabled) with a document-size limit; unexpected elements, oversized documents, or paths failing the path predicate are refused by name instead of being turned into guard matches.\nEvidence: Module header: `import xml.etree.ElementTree as ET`. Smell observation: \"inventory() reads unit-inventory.xml from a run_checks report directory\". The conformance fixture shows the model-authored side producing that document: test/unit.cpp prints \"<MatchingTests><TestCase><Name>nonnegative value</Name><SourceInfo><File>\" __FILE__ ... i.e. test names and paths written by the compiled test the implementer supplied.\nSuggested change: Parse the inventory with defusedxml.ElementTree (or expat with external-entity and entity-expansion handling disabled) behind a size cap, iterate only the expected element path, and run every extracted path through the shared containment predicate before using it as a guard case or stored evidence.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: A unit test in tests/sofa/test_delivery_records.py style that feeds inventory() an inventory containing a DOCTYPE entity reference and a multi-megabyte nested document, asserting a clean Refused (never memory growth or a stack overflow), plus a test that a <TestCase> whose <File> is '../x' or '/etc/passwd' is not used as a guard match.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe unit-test inventory used to match guard case names is XML produced by the project's compiled test binary listing its own test names and source paths. The implementer model writes the test sources, so the text inside that document is model-influenced. It is read back by Delivery's inventory helper through xml.etree.ElementTree with no size bound and no element allowlist, then its case names and file/line values are used for guard matching and recorded as evidence. A document with entity expansion or an unexpected shape reaches a parser chosen for convenience rather than for hostile input.\nFinding key: inventory-xml-unhardened\n\nPinned intake evidence: {\"expected\":\"The inventory is read through a non-expanding parser or a strict, allowlisted reader (defusedxml, or expat with entity expansion disabled) with a document-size limit; unexpected elements, oversized documents, or paths failing the path predicate are refused by name instead of being turned into guard matches.\",\"location\":\"src/sofa/delivery.py:inventory\",\"observed\":\"A parser that expands entities and accepts arbitrary depth/tree shape is used on an artifact whose content the untrusted implementer step controls; there is no byte cap, no expected-element/schema check, and the extracted names are trusted downstream when matching guards to criteria.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The unit-test inventory used to match guard case names is XML produced by the project's compiled test binary listing its own test names and source paths. The implementer model writes the test sources, so the text inside that document is model-influenced. It is read back by Delivery's inventory helper through xml.etree.ElementTree with no size bound and no element allowlist, then its case names and file/line values are used for guard matching and recorded as evidence. A document with entity expansion or an unexpected shape reaches a parser chosen for convenience rather than for hostile input.\",\"sensor\":\"A unit test in tests/sofa/test_delivery_records.py style that feeds inventory() an inventory containing a DOCTYPE entity reference and a multi-megabyte nested document, asserting a clean Refused (never memory growth or a stack overflow), plus a test that a <TestCase> whose <File> is '../x' or '/etc/passwd' is not used as a guard match.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-758762c9c46292eda26cf42e7131536c"
+      ]
+    }
+  },
+  "master_sha256": "cf1ac216cbe846bf06dd39e633392064d8b30a01b417cb49d353363505c4f777"
+}

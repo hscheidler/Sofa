@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from diwan import Refused, encode
+from .model_values import RISK_LEVELS, canonical_enum
 
 FILE_PREFIX = "source-file--"
 LOW_VALUE_QUEUE = "low-value-candidates"
@@ -359,7 +360,7 @@ def validate_risk_audit(risk_policy, severity_policy, assessment, output):
     if not isinstance(output, dict):
         raise Refused("risk audit must be an object")
     classified = assessment.get("change_risk") if isinstance(assessment, dict) else None
-    actual = output.get("change_risk")
+    actual = canonical_enum(output.get("change_risk"), RISK_LEVELS)
     if actual not in RISK_ORDER:
         raise Refused("risk audit needs change_risk low, medium, high or extreme")
     if classified in RISK_ORDER and _risk_rank(actual) < _risk_rank(classified):

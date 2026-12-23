@@ -1,16 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-145358fcffe99b8717327000df037784",
-  "rev": 5,
+  "rev": 9,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7702e5b3a0d1e1bdc2acd066",
+    "expires": 1798002609.2787879
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-145358fcffe99b8717327000df037784",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:next-dedupe",
+    "sofa:deferred:operations-planning.dedupe:1"
   ],
-  "updated": "2026-12-17T02:20:47Z",
+  "updated": "2026-12-23T04:13:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,11 +69,18 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "worktree",
+      "next_step": "dedupe",
       "released_by": "e5210cf0cf2c4d8ba9a27955ae087c37",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "4d6a834e47d31f66f2c4c109f52ffa64f61c9a80",
+        "entry_sha256": "c66f794492e9bfbde1fbee62bab1db7c83c473f1629faf617b656a0a262d51d3"
+      },
+      "research_carry": "- `search_issues` -> \n- `sed -n '480,550p' src/sofa/implement.py; grep -n \"worktree_recovered\\|quarantine\" src/sofa/implement.py | head -50` -> def _pending(self, request): with self.ledger.transaction() as db: return db.execute(\"SELECT 1 FROM requests WHERE id=? AND state='pending'\", (request,)).fetchone() is not None def _defer(self, run, exc): if self.ledger.get(run)[\"state\"] == \"reserved\": self.ledger.defer_local_attempt(run, exc) def _cancel(self, run, reason): if self.ledger.get(run)[\"state\"] == \"reserved\": try: self.ledger.cancel(r\n- `git rev-parse HEAD; git rev-parse --verify 4d6a834e47d31f66f2c4c109f52ffa64f61c9a80; grep -rn \"quarantine\\|worktree_recovered\\|ensure_worktree\" src tests | head -80` -> 4d6a834e47d31f66f2c4c109f52ffa64f61c9a80 4d6a834e47d31f66f2c4c109f52ffa64f61c9a80 src/sofa/promote.py:364: self.ensure_worktree(task, m) src/sofa/implement.py:519: def ensure_worktree(self, task, m): src/sofa/implement.py:862: self.ensure_worktree(task, m) src/sofa/implement.py:866: self.ensure_worktree(task, m) src/sofa/implement.py:1272: tree = self.ensure_worktree(task, m) src/diwan/__init__.py\n- `search_issues` -> \n- `grep -n \"worktree\" src/sofa/implement.py src/sofa/promote.py | head -80; git log --oneline -5; ls tests/sofa | grep -i worktree` -> src/sofa/implement.py:9:A worktree of the project repository on branch ``sofa/task-<id>`` holds the change. Compute steps (worktree, src/sofa/implement.py:40:ORDER = (\"worktree\", \"related-tasks\", \"protect-tests\", \"implement\", \"check-build\", src/sofa/implement.py:285: \"\"\"One task's implementation: a worktree, the model turns, the checks and the pull request.\"\"\" src/sofa/implement.py:519: def ensure\n- `search_issues` -> "
     }
   },
   "acceptance_criteria": "Build a temp git repo, call ensure_worktree, unlink the worktree's .git link file, call ensure_worktree again with a capturing log callable. -> One implement.worktree_recovered event with issue=<task id>, tree=<worktree path>, quarantine=<moved-aside path>, pruned=<bool>, and the branch used.\nForce quarantine to fail (parent work dir read-only) and call ensure_worktree on the broken tree. -> Refused message contains the task id, the tree path, and the next action (free the path for quarantine); still starts with the git-refusal prefix when raised from git().",
-  "master_sha256": "38b0cb5ce84f09d23291b7e1f08e92b55f5986a84800a349d9a5fe6f913a75a0"
+  "master_sha256": "38b0cb5ce84f09d23291b7e1f08e92b55f5986a84800a349d9a5fe6f913a75a0",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

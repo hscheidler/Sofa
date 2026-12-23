@@ -247,9 +247,10 @@ class DashboardM1RebuildTests(unittest.TestCase):
                 data = dashboard.build(Store(), "ledger.db", "logs", "sofa", repo="/repo")
         self.assertEqual(data["active_steps"][0]["title"], "Fix the widget")
         html = dashboard._html(data).decode("utf-8")
-        self.assertIn("<th>issue title</th>", html)
         self.assertIn("Fix the widget", html)
-        self.assertIn("<th>transcript</th>", html)
+        self.assertIn("title", html)
+        self.assertNotIn("<th>transcript</th>", html)
+        self.assertNotIn("/logs/step.log", html)
 
     def test_ledger_aggregate_shape_reports_real_figures(self):
         ledger = {
@@ -291,7 +292,7 @@ class DashboardM1RebuildTests(unittest.TestCase):
         self.assertEqual(data["items"], [{
             "id": "sofa-a", "title": "Map issue", "status": "open", "type": "defect",
             "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
-            "waiting_count": 0,
+            "waiting_count": 0, "created_at": "", "execution_order": 0, "model": "",
         }])
 
 

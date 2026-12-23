@@ -68,17 +68,42 @@
     }
   };
 
-  function initCharts() {
-    const canvases = Array.from(document.querySelectorAll("canvas[data-chart]"));
-    if (!canvases.length) return;
-    if (typeof window.Chart === "undefined") {
-      canvases.forEach((canvas) => {
-        const stage = canvas.parentElement;
-        if (stage) stage.innerHTML = '<div class="empty-state">Chart.js asset unavailable; the data table below carries the values.</div>';
-      });
-      return;
-    }
-    const Chart = window.Chart;
+  let chartLibraryPromise = null;
+
+  function ensureChartLibrary() {
+    if (typeof window.Chart !== "undefined") return Promise.resolve(window.Chart);
+    if (chartLibraryPromise) return chartLibraryPromise;
+    chartLibraryPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/assets/chart.umd.min.js?retry=" + Date.now();
+      script.async = true;
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (ok && typeof window.Chart !== "undefined") {
+          resolve(window.Chart);
+        } else {
+          chartLibraryPromise = null;
+          reject(new Error("Chart.js asset unavailable"));
+        }
+      };
+      script.addEventListener("load", () => finish(typeof window.Chart !== "undefined"), {once: true});
+      script.addEventListener("error", () => finish(false), {once: true});
+      document.head.appendChild(script);
+      window.setTimeout(() => finish(typeof window.Chart !== "undefined"), 4000);
+    });
+    return chartLibraryPromise;
+  }
+
+  function showChartFallback(canvases) {
+    canvases.forEach((canvas) => {
+      const stage = canvas.parentElement;
+      if (stage) stage.innerHTML = '<div class="empty-state">Chart.js asset unavailable; the data table below carries the values.</div>';
+    });
+  }
+
+  function drawCharts(canvases, Chart) {
     Chart.defaults.color = "#91a0b8";
     Chart.defaults.borderColor = "rgba(148, 163, 184, .14)";
     Chart.defaults.font.family = "Inter, ui-sans-serif, system-ui, sans-serif";
@@ -98,6 +123,7 @@
     Chart.defaults.elements.bar.borderSkipped = false;
 
     canvases.forEach((canvas) => {
+      if (canvas.sofaChart) return;
       const id = canvas.dataset.chart;
       const script = document.getElementById("chart-data-" + id);
       if (!script) return;
@@ -122,6 +148,8 @@
     });
 
     document.querySelectorAll("select.chart-type").forEach((select) => {
+      if (select.dataset.chartBound === "true") return;
+      select.dataset.chartBound = "true";
       select.addEventListener("change", () => {
         const canvas = document.querySelector('canvas[data-chart="' + select.dataset.chartTarget + '"]');
         if (!canvas || !canvas.sofaChart) return;
@@ -142,6 +170,25 @@
     });
   }
 
+  function initCharts() {
+    const canvases = Array.from(document.querySelectorAll("canvas[data-chart]"));
+    if (!canvases.length) return;
+    const render = () => {
+      if (typeof window.Chart === "undefined") return;
+      const pending = Array.from(document.querySelectorAll("canvas[data-chart]"))
+        .filter((canvas) => !canvas.sofaChart && canvas.isConnected);
+      if (pending.length) drawCharts(pending, window.Chart);
+    };
+    if (typeof window.Chart !== "undefined") {
+      render();
+      return;
+    }
+    ensureChartLibrary()
+      .catch(() => new Promise((resolve) => window.setTimeout(resolve, 600)).then(ensureChartLibrary))
+      .then(render)
+      .catch(() => showChartFallback(canvases.filter((canvas) => canvas.isConnected)));
+  }
+
   /* ---------------- Sidebar agent ---------------- */
   function initAgent() {
     const panel = document.getElementById("agent-panel");
@@ -151,15 +198,34 @@
     const input = document.getElementById("agent-input");
     const contextLine = document.getElementById("agent-context");
     const statusLine = document.getElementById("agent-status");
+    const resetButton = document.getElementById("agent-reset");
     const seenMessages = new Set();
     const seenProposals = {};
+    const timezone = currentTimezone();
+    let currentModel = "Assistant";
+    let currentSession = null;
 
     function setStatus(text) {
       if (statusLine) statusLine.textContent = text;
     }
+    function setModel(model) {
+      if (model) currentModel = model;
+      setStatus(currentModel);
+    }
 
     function scrollMessages() {
       if (messages) messages.scrollTop = messages.scrollHeight;
+    }
+
+    function clearConversation() {
+      seenMessages.clear();
+      Object.keys(seenProposals).forEach((key) => delete seenProposals[key]);
+      if (!messages) return;
+      messages.innerHTML = "";
+      const empty = document.createElement("div");
+      empty.className = "agent-empty";
+      empty.textContent = "Started a fresh session. Ask about the current page, findings, budgets or next steps.";
+      messages.appendChild(empty);
     }
 
     function appendMessage(message) {
@@ -171,10 +237,6 @@
       const bubble = document.createElement("div");
       bubble.className = "agent-msg " + (message.role === "user" ? "user" : "") + (message.error ? " error" : "");
       bubble.textContent = message.text || "";
-      const meta = document.createElement("span");
-      meta.className = "meta";
-      meta.textContent = (message.role || "assistant") + (message.at ? " · " + message.at : "");
-      bubble.appendChild(meta);
       messages.appendChild(bubble);
       scrollMessages();
     }
@@ -241,18 +303,33 @@
       try {
         const data = await postJson("/api/agent/confirm", {id: id, confirm: confirm});
         if (data.proposal) appendProposal(data.proposal);
-        setStatus("sidebar ready");
+        setModel(currentModel);
       } catch (err) {
-        setStatus(err.message || "confirmation failed");
+        appendMessage({role: "assistant", text: err.message || "Confirmation failed", error: true});
       }
     }
 
     function renderState(state) {
       if (!state) return;
+      if (state.session) {
+        if (currentSession && state.session !== currentSession) clearConversation();
+        currentSession = state.session;
+      }
+      if (state.model) setModel(state.model);
       (state.messages || []).forEach(appendMessage);
       (state.proposals || []).forEach(appendProposal);
       if (state.context) renderContext(state.context);
-      if (state.busy) setStatus("thinking...");
+      panel.classList.toggle("offline", state.running === false);
+    }
+
+    function renderReset(state) {
+      clearConversation();
+      if (state) {
+        if (state.session) currentSession = state.session;
+        if (state.model) setModel(state.model);
+        panel.classList.toggle("offline", state.running === false);
+        if (state.context) renderContext(state.context);
+      }
     }
 
     function renderContext(context) {
@@ -282,7 +359,8 @@
         path: window.location.pathname,
         title: document.title,
         filters: filters,
-        visible: headings
+        visible: headings,
+        timezone: timezone
       };
       try {
         const data = await postJson("/api/agent/context", payload);
@@ -303,9 +381,14 @@
     function connectEvents() {
       if (typeof window.EventSource === "undefined") return;
       const source = new EventSource("/api/agent/events");
-      source.onopen = () => setStatus("connected");
-      source.onerror = () => setStatus("reconnecting...");
-      ["message", "proposal", "context", "status"].forEach((kind) => {
+      source.onopen = () => {
+        panel.classList.remove("offline");
+        setModel(currentModel);
+      };
+      source.onerror = () => {
+        panel.classList.add("offline");
+      };
+      ["message", "proposal", "context", "status", "reset"].forEach((kind) => {
         source.addEventListener(kind, (event) => {
           let data = null;
           try { data = JSON.parse(event.data); } catch (err) { data = null; }
@@ -315,11 +398,15 @@
             seenProposals[data.id] = seenProposals[data.id] || null;
             appendProposal(data);
           } else if (kind === "context") renderContext(data);
-          else if (kind === "status") setStatus(data.busy ? "thinking..." : "connected");
+          else if (kind === "reset") renderReset(data);
+          else if (kind === "status") {
+            if (data.model) setModel(data.model);
+            panel.classList.toggle("offline", data.running === false);
+          }
         });
       });
       source.addEventListener("closed", () => {
-        setStatus("bridge closed");
+        panel.classList.add("offline");
         source.close();
       });
     }
@@ -333,7 +420,7 @@
         try {
           const data = await postJson("/api/agent/message", {text: text});
           if (data.message) appendMessage(data.message);
-          setStatus("thinking...");
+          setModel(currentModel);
           window.setTimeout(pollState, 600);
         } catch (err) {
           appendMessage({role: "assistant", text: err.message || "Sidebar request failed", error: true});
@@ -347,6 +434,22 @@
       });
     }
 
+    if (resetButton) {
+      resetButton.addEventListener("click", async () => {
+        if (!window.confirm("Start a fresh Sofa Assistant session and clear this conversation?")) return;
+        resetButton.disabled = true;
+        try {
+          const data = await postJson("/api/agent/reset", {});
+          renderReset(data.state || data);
+          await syncContext();
+        } catch (err) {
+          appendMessage({role: "assistant", text: err.message || "Session reset failed", error: true});
+        } finally {
+          resetButton.disabled = false;
+        }
+      });
+    }
+
     pollState();
     syncContext();
     connectEvents();
@@ -355,8 +458,114 @@
     });
   }
 
+  function currentTimezone() {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    } catch (err) {
+      return "UTC";
+    }
+  }
+
+  function parseTimestamp(raw) {
+    if (!raw) return null;
+    let text = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(text)) {
+      text = text.replace(" ", "T") + "Z";
+    }
+    const parsed = new Date(text);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function initLocalTime() {
+    const timezone = currentTimezone();
+    document.cookie = "sofa_timezone=" + encodeURIComponent(timezone) + "; path=/; SameSite=Lax";
+    const formatter = new Intl.DateTimeFormat(undefined, {
+      year: "numeric", month: "short", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    });
+    document.querySelectorAll("time[data-timestamp]").forEach((node) => {
+      const parsed = parseTimestamp(node.getAttribute("data-timestamp"));
+      if (!parsed) return;
+      node.textContent = formatter.format(parsed);
+      node.title = timezone;
+    });
+    document.querySelectorAll("[data-title-timestamp]").forEach((node) => {
+      const parsed = parseTimestamp(node.getAttribute("data-title-timestamp"));
+      if (parsed) node.title = formatter.format(parsed) + " (" + timezone + ")";
+    });
+    return timezone;
+  }
+
+  function initPageSizeControls() {
+    document.querySelectorAll("form.page-size-form select[name='page_size']").forEach((select) => {
+      select.addEventListener("change", () => {
+        if (select.form) select.form.submit();
+      });
+    });
+  }
+
+  function initBudgetEditors() {
+    document.querySelectorAll("[data-budget-form]").forEach((form) => {
+      const cell = form.closest("[data-budget-cell]");
+      const display = cell ? cell.querySelector("[data-budget-display]") : null;
+      const input = form.querySelector('input[name="budget"]');
+      const cancel = form.querySelector("[data-budget-cancel]");
+      const ok = form.querySelector("[data-budget-ok]");
+      const error = form.querySelector("[data-budget-error]");
+      if (!cell || !display || !input) return;
+      const original = cell.dataset.budgetValue || input.value;
+      const showError = (text) => { if (error) error.textContent = text || ""; };
+      const open = () => {
+        form.hidden = false;
+        display.hidden = true;
+        input.value = original;
+        showError("");
+        input.focus();
+        input.select();
+      };
+      const close = () => {
+        form.hidden = true;
+        display.hidden = false;
+        input.value = original;
+        showError("");
+      };
+      display.addEventListener("click", open);
+      if (cancel) cancel.addEventListener("click", close);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          close();
+        }
+      });
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const value = String(input.value || "").trim();
+        const amount = Number(value);
+        if (!value || !Number.isFinite(amount) || amount <= 0) {
+          showError("Enter a positive USD amount.");
+          return;
+        }
+        showError("");
+        if (ok) ok.disabled = true;
+        try {
+          await postJson("/api/control", {action: "set-budget", budget: value});
+          window.location.reload();
+        } catch (err) {
+          showError(err.message || "Budget update failed");
+          if (ok) ok.disabled = false;
+        }
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    initLocalTime();
     initCharts();
     initAgent();
+    initBudgetEditors();
+    initPageSizeControls();
+  });
+  window.addEventListener("pageshow", () => {
+    if (typeof window.Chart !== "undefined") initCharts();
   });
 })();
