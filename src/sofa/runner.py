@@ -1,4 +1,35 @@
-"""M1.2 one-step coordinator. No live provider, store or credential defaults."""
+"""The one-step coordinator: freeze a step's bundle, dispatch it, publish its result.
+
+Public seams, in call order:
+
+- `freeze` / `bundle_for_step`: pin the reviewed skill, policy and budget for one graph step; the
+  bundle key set is the contract shared by the caller and the step prompt.
+- `dispatch`: reserve on the ledger, claim the item, cut the worktree, run the pinned routes, and
+  complete or cancel the run.
+- `publish`: project a settled (`publishing`) ledger run into the store.
+- `result` / `validate_step`: parse the model answer and re-check the step's own contract inside the
+  corrective loop.
+- `worktree`: create and verify the bare repo and the detached sparse worktree under `state`.
+- `issue_detail_suppliers` / `tracker_for`: read-only tools handed to the model; they copy plain data
+  out of the store, the ledger and this attempt's step log.
+
+Side effects and row ownership:
+
+- ledger rows belong to `diwan`: `dispatch` admits, cancels, pauses and defers local attempts, and
+  `publish` records the published run; this module never writes a ledger row itself.
+- store rows belong to `ottoman`: `publish` is the single `store.project_step` call that teaches the
+  store a step's output; `dispatch` claims and releases items.
+- git: `worktree` writes `source.git` and per-item worktrees under the private runner state.
+
+Raised errors callers must handle: `ValueError` for a malformed answer, route or worktree argument,
+`diwan.Refused` for a refusal a caller can act on, and `diwan.HardLimit`, `gateway.BudgetExceeded`,
+`gateway.NotDispatched` propagated from admission and inference.
+
+Settings keys this module reads or requires: `budget_classes`, `strata_model`, `copilot_variants`,
+`gate_timeout`, `step_timeout`, `host_limits`, `stall_timeout`, `recent_closed_window`, plus the
+optional `planner_rates`, `context_tokens` and `diagnostic_task_limit`. Credentials are never
+defaulted here: every metered route comes from the pinned operator settings and the provider catalog.
+"""
 
 import hashlib
 import inspect
@@ -8,6 +39,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Iterator, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -17,6 +49,7 @@ from typing import Any
 
 from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
+from .model_values import canonicalize_step_output
 from .planning import planning_input, structured_text
 from .sandbox import CAPACITY_PROBE
 
@@ -874,30 +907,33 @@ def _prior_model_session(ledger, state, pin, run, index):
     OpenCode keeps its conversation under the per-session home directory and resumes it by `--session`;
     reusing both lets a timeout/retry continue from the logged context instead of starting blind. Only a
     prior attempt that failed for a model/provider-class reason (not a work-contract correction) is reused.
+
+    The prior-run lookup belongs to the ledger: `diwan.prior_runs_of` asks `ledger.prior_runs(item, step, run)`
+    for already-decoded records newest first (`id`, `error_class`, decoded `pin`), and falls back to the
+    ledger's public transaction only when the handed-in ledger carries no such method.
     """
     from .failure import NON_WORK_CLASSES
+    from diwan import prior_runs_of
+    # The lookup runs inside the ledger package, which owns the runs table, its state literals and the pin
+    # serialization: this coordinator then names none of them, so a schema or state-vocabulary change there
+    # cannot stop a resume without a test noticing.
     try:
-        with ledger.transaction() as db:
-            rows = db.execute(
-                "SELECT id,pin,error_class FROM runs WHERE item=? AND step=? AND id<>? "
-                "AND state IN ('failed','cancelled') ORDER BY rowid DESC LIMIT 8",
-                (pin.get("item"), pin.get("step"), run)).fetchall()
+        rows = prior_runs_of(ledger, pin.get("item"), pin.get("step"), run)
     except Exception:  # noqa: BLE001 - a resumed-session lookup is an optimisation, never a dispatch failure
         return None
     resumable = {None, "transient", "interrupted", *NON_WORK_CLASSES}
-    for row in rows:
-        if row["error_class"] not in resumable:
+    for row in rows or ():
+        # A record the ledger could not decode carries no pin and names no resumable session.
+        if not isinstance(row, dict) or row.get("error_class") not in resumable:
             continue
-        try:
-            old = json.loads(row["pin"])
-        except (TypeError, ValueError):
-            continue
+        old = row.get("pin")
         session = old.get("session") if isinstance(old, dict) else None
         if not isinstance(session, str) or not re.fullmatch(r"ses_[A-Za-z0-9_-]+", session):
             continue
-        home = Path(state) / ("home-" + str(row["id"]) + "-" + str(index))
+        prior = row.get("id")
+        home = Path(state) / ("home-" + str(prior) + "-" + str(index))
         if home.is_dir():
-            return session, home, str(row["id"])
+            return session, home, str(prior)
     return None
 
 
@@ -1073,6 +1109,12 @@ def _provision(state, checkout, pin, bundle, pooled):
 
 
 def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
+    """Reserve, claim, run and settle one step against the ready queue.
+
+    Raises ValueError for an unpinned route or a bad output cap, and Refused for an invalid intake
+    record, a lost claim or unavailable metering; lets diwan.HardLimit, gateway.BudgetExceeded and
+    gateway.NotDispatched reach the caller.
+    """
     # One dispatch run, in the phases this change names and the order they execute: validate
     # (DispatchRequest.validate), select (_select_ready, _probe_capacity, _claim_candidates), admit
     # (_admit), build context (_planning_context, _route_health), claim recheck (_reclaim,
@@ -1138,11 +1180,15 @@ def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
                     note = store.memory(key)
                     return {"note": note} if note is not None else {"error": "no such memory: " + key}
                 return {"notes": store.memory_linked(link)}
-        if bundle["step"] in CLASSIFIERS:
+        if bundle["step"] in CLASSIFIERS or bundle["step"] == "dedupe":
             # The operator_answer is the only decision history a classifier needs; the accumulated `decisions`
-            # list just repeats settled questions and buries the premise it must apply.
-            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items()
-                    if k not in ("decisions", "research_carry")}
+            # list just repeats settled questions and buries the premise it must apply. Dedupe also hides the
+            # duplicate_sources bookkeeping: those entries are already-closed duplicates of this item, never
+            # compared candidates, and exposing them led the model to name an unseen closed original.
+            omitted = {"decisions", "research_carry"}
+            if bundle["step"] == "dedupe":
+                omitted.add("duplicate_sources")
+            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items() if k not in omitted}
             data["metadata"] = {**item["metadata"], "sofa": sofa}
         prompt = bundle["prompt"] + "\nWork item data:\n" + encode(data)
         carry = (item["metadata"].get("sofa") or {}).get("research_carry")
