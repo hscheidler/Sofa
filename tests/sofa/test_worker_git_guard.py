@@ -46,6 +46,16 @@ class WorkerGitGuardTests(unittest.TestCase):
         self.assertIn("rev-parse", str(refused.exception))
         self.assertIn("exited 128", str(refused.exception))
 
+    def test_the_git_spawn_passes_no_timeout_so_timeoutexpired_cannot_escape(self):
+        # Criterion C8: the subprocess.run call on this path keeps no timeout, so a
+        # hung git blocks instead of producing a TimeoutExpired, which the
+        # Refused-only catch channel in every caller would never handle.
+        with mock.patch("sofa.implement.subprocess.run") as run:
+            run.return_value = _completed(0, stdout="abc123\n")
+            Worker.git(None, "/repo", "rev-parse", "HEAD")
+        _, kwargs = run.call_args
+        self.assertNotIn("timeout", kwargs)
+
 
 if __name__ == "__main__":
     unittest.main()

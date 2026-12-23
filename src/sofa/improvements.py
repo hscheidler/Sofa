@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from diwan import Refused, encode
+from .model_values import RISK_LEVELS, canonical_enum
 
 FILE_PREFIX = "source-file--"
 LOW_VALUE_QUEUE = "low-value-candidates"
@@ -47,7 +48,11 @@ def _text(value, field, *, optional=False):
 
 
 def _safe_name(path):
-    return re.sub(r"[^A-Za-z0-9_.-]+", "_", path.strip())
+    cleaned = re.sub(r"[^A-Za-z0-9_.-]+", "_", path.strip())
+    if len(cleaned) > 120:
+        digest = hashlib.sha256(path.encode("utf-8")).hexdigest()[:16]
+        cleaned = cleaned[:100].rstrip("._-") + "-" + digest
+    return cleaned
 
 
 def file_memory_key(path):
@@ -144,10 +149,12 @@ def remove_file_observations(store, memory_key, observation_ids):
     entries = _note_entries(note.get("text"))
     kept = [entry for entry in entries if entry.get("id") not in wanted]
     removed = len(entries) - len(kept)
-    if not kept:
-        store.forget_memory(memory_key)
-    elif removed:
-        store.memory_put(memory_key, _note_text(kept), source=note.get("source") or [], links=note.get("links") or [])
+    if not removed:
+        return 0
+    # Keep the file-memory note file even when its last observation is removed: an empty note stays
+    # tracked in git so additions/removals of file memory are visible in history.
+    store.memory_put(memory_key, _note_text(kept), source=note.get("source") or [],
+                     links=note.get("links") or [])
     return removed
 
 
@@ -310,6 +317,11 @@ def intake_shortcut(meta, queue, entry_step):
         if cls == "defect":
             meta["fast_track"] = {"kind": "evidence", "evidence": evidence}
             return "internal-defects", "classify"
+        if cls == "refactoring":
+            # A code-quality review can attach the same complete evidence intake would otherwise
+            # reconstruct; classify-indirect then releases one executable task from it.
+            meta["fast_track"] = {"kind": "evidence", "evidence": evidence}
+            return "refactoring", "classify-indirect"
     if meta.get("trivial") is True:
         meta["fast_track"] = {"kind": "trivial"}
         return queue, classify_step
@@ -348,7 +360,7 @@ def validate_risk_audit(risk_policy, severity_policy, assessment, output):
     if not isinstance(output, dict):
         raise Refused("risk audit must be an object")
     classified = assessment.get("change_risk") if isinstance(assessment, dict) else None
-    actual = output.get("change_risk")
+    actual = canonical_enum(output.get("change_risk"), RISK_LEVELS)
     if actual not in RISK_ORDER:
         raise Refused("risk audit needs change_risk low, medium, high or extreme")
     if classified in RISK_ORDER and _risk_rank(actual) < _risk_rank(classified):

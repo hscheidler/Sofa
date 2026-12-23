@@ -7,8 +7,10 @@ typed ``Tracker`` operation now, and this file should keep shrinking.
 """
 
 import hashlib
+from datetime import datetime, timezone
 from pathlib import Path
 
+from diwan import Refused
 from ottoman import IssueError, Tracker
 
 StoreError = IssueError
@@ -22,6 +24,51 @@ def _sofa_meta(row):
     metadata = row.get("metadata") if isinstance(row, dict) else None
     sofa = metadata.get("sofa") if isinstance(metadata, dict) else None
     return sofa if isinstance(sofa, dict) else {}
+
+
+# A stamp the parser rejects is read on every ready scan, so reporting it on each read would flood the
+# activity log: one record per item and stamp, bounded so a store of broken stamps cannot grow it.
+_REPORTED_STAMPS: set = set()
+_REPORTED_STAMPS_CAP = 256
+
+
+def _report_unreadable(row, stamp):
+    """Name one rejected ``retry_due`` through the activity log, once per item and stamp."""
+    issue = row.get("id") if isinstance(row, dict) else None
+    key = (issue, stamp)
+    if key in _REPORTED_STAMPS:
+        return
+    if len(_REPORTED_STAMPS) >= _REPORTED_STAMPS_CAP:
+        _REPORTED_STAMPS.clear()
+    _REPORTED_STAMPS.add(key)
+    from .activity import activity
+    activity("retry_due.unreadable", issue=issue, stamp=stamp[:64])
+
+
+def retry_due(row):
+    """When an item's durable backoff ends, or None when it carries no stamp.
+
+    ``metadata.sofa.retry_due`` is stored state, so a restarted controller — which builds a fresh Store over
+    the same workspace — keeps the backoff instead of resetting it and claiming an item early. A stamp that
+    cannot be parsed is not evidence of a backoff: read it as none and name it once, because failing closed
+    would leave a hand-edited or truncated item unclaimable forever with nothing saying why.
+    """
+    stamp = _sofa_meta(row).get("retry_due")
+    if not isinstance(stamp, str) or not stamp:
+        return None
+    text = stamp[:-1] + "+00:00" if stamp.endswith("Z") else stamp
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        _report_unreadable(row, stamp)
+        return None
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def backing_off(row, now):
+    """Whether a stored retry_due still lies ahead of `now`; a missing or elapsed stamp is claimable."""
+    due = retry_due(row)
+    return due is not None and due > now
 
 
 def issue_parent(row):
@@ -168,6 +215,24 @@ def _shape(record):
     return shaped
 
 
+def _closed_at(value):
+    """Refuse a closed_at the readers could not parse, before it reaches the tracker.
+
+    The dedupe pool projection (planning._fresh_closed) and the tracker search both parse this field
+    defensively, and a stored unparseable value is still wrong data: the write boundary names it here
+    instead of coercing it, so no caller has to guess whether a None, naive or malformed stamp means
+    "open" or "closed". A valid aware stamp is returned unchanged and persisted verbatim.
+    """
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            parsed = None
+        if parsed is not None and parsed.tzinfo is not None:
+            return value
+    raise Refused(f"closed_at must be an ISO-8601 timestamp with a timezone, got {value!r}")
+
+
 class Store:
     """A ``Tracker`` presented in the shape the sofa workflow code expects."""
 
@@ -206,6 +271,14 @@ class Store:
         return _shape(record)
 
     def update(self, item, *, metadata=None, add=(), remove=(), guard=None, set=None, priority=None):
+        # The write boundary, checked before the tracker writes: a closed_at the readers could not parse raises
+        # diwan.Refused naming the field and repr(value), is never coerced, and leaves the stored value
+        # untouched. Unconditional, because the criteria name this path and nothing else: a valid aware stamp
+        # passes _closed_at unchanged and is persisted verbatim, so an import or restore of a valid record needs
+        # no exemption here, and a recorded corruption already on disk stays readable through the tolerant
+        # readers (planning._fresh_closed, the tracker search) instead of being written back through this seam.
+        if set and "closed_at" in set:
+            _closed_at(set["closed_at"])
         if priority is not None:
             set = {**(set or {}), "priority": priority}
         result = _shape(self.tracker.update(item, set=set, add_labels=list(add), remove_labels=list(remove),
@@ -267,6 +340,14 @@ class Store:
         """Claim the first ready row from preloaded records, in the same order as `_ready`."""
         rows = self.ready_from(records, labels=labels, exclude=exclude, type=type)
         return self._claim_first(actor, self._order(rows, step, records), priority)
+
+    def ready_ordered(self, records, *, labels=(), exclude=(), type=None, step=None):
+        """The ready rows for one selector, in the order `claim_ready_from` would claim them.
+
+        A list that answers "what would run next" must not disagree with the claim after `_order` changes,
+        so it sorts with the claim key here instead of keeping a second copy of the key in the caller.
+        """
+        return self._order(self.ready_from(records, labels=labels, exclude=exclude, type=type), step, records)
 
     def claim_next(self, actor, queue):
         return self._claim_first(actor, self._ready(labels=["sofa:q-" + queue]), None)
@@ -345,13 +426,16 @@ class Store:
 
     def ready_from(self, records, *, labels=(), exclude=(), type=None):
         """The ready rows for one selector, from preloaded `records`: the same filter as `_ready` (open,
-        unassigned, the required labels, no excluded label, and no open `blocks` prerequisite)."""
+        unassigned, the required labels, no excluded label, no open `blocks` prerequisite, and no stored backoff
+        whose ``retry_due`` is still ahead)."""
         wanted, excluded = set(labels), set(exclude)
+        now = datetime.now(timezone.utc)
         by_id = {r["id"]: r for r in records}
         candidates = [r for r in records
                       if r.get("status") == "open" and not r.get("assignee")
                       and (type is None or r.get("type") == type)
-                      and wanted <= set(r.get("labels") or []) and not (excluded & set(r.get("labels") or []))]
+                      and wanted <= set(r.get("labels") or []) and not (excluded & set(r.get("labels") or []))
+                      and not backing_off(r, now)]
         return [r for r in candidates if all(
             edge.get("type") != "blocks"
             or by_id.get(edge["target"], {"status": "closed"}).get("status") == "closed"
@@ -422,7 +506,7 @@ class Store:
         return self.tracker.memory_put(key, text, source=source, links=links)
 
     def forget_memory(self, key):
-        """Remove one memory note (for example an empty file-observation note)."""
+        """Remove one memory note explicitly; file-observation cleanup keeps its note file."""
         return self.tracker.memory_delete(key)
 
     # --- step projection -----------------------------------------------------------------

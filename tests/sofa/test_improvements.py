@@ -69,12 +69,18 @@ class FileMemoryTests(unittest.TestCase):
             self.assertEqual(entry["path"], "src/sofa/runner.py")
             key = improvements.file_memory_key("src/sofa/runner.py")
             self.assertTrue(key.startswith("source-file--"))
+            long_key = improvements.file_memory_key("src/" + "x" * 400 + ".py")
+            self.assertLessEqual(len(long_key), 200)
+            self.assertEqual(long_key, improvements.file_memory_key("src/" + "x" * 400 + ".py"))
             self.assertIn("obs-1", store.memory(key)["text"])
             self.assertEqual([e["id"] for e in improvements.file_observations(store)], ["obs-1"])
             self.assertEqual([e["id"] for e in improvements.file_observations(store, path="src/sofa/runner.py")],
                              ["obs-1"])
             self.assertEqual(improvements.remove_file_observations(store, key, ["obs-1"]), 1)
-            self.assertIsNone(store.memory(key))
+            note = store.memory(key)
+            self.assertIsNotNone(note)
+            self.assertEqual(note["text"], "")
+            self.assertIn(key, store.memory_keys())
             self.assertEqual(improvements.remove_file_observations(store, key, ["obs-1"]), 0)
 
     def test_a_review_finding_lands_in_the_cited_file_memory(self):
@@ -268,6 +274,7 @@ class RiskAuditTests(unittest.TestCase):
         self.assertEqual(processes["risk-audit"], "validate-and-merge")
         self.assertEqual(processes["adversarial-review"], "validate-and-merge")
         self.assertEqual(processes["implement"], "implement")
+        self.assertEqual(processes["reproduce"], "internal-defect")
 
 
 class DriveByTests(unittest.TestCase):
@@ -353,6 +360,10 @@ class ReviewScannerTests(unittest.TestCase):
             "promotions": [{"title": "Group", "description": "Fix both", "observations": ["a"]}],
             "stale": ["b"], "evidence": "checked files"}, ctx)
         self.assertEqual(out["promotions"][0]["observations"], ["a"])
+        selective = checked_output(pin, item, {
+            "promotions": [{"title": "Group", "description": "Fix a", "observations": ["a"]}],
+            "stale": [], "evidence": "left b in memory for a later review"}, ctx)
+        self.assertEqual(selective["stale"], [])
         with self.assertRaisesRegex(Refused, "unknown observation"):
             checked_output(pin, item, {
                 "promotions": [{"title": "Group", "description": "Fix", "observations": ["missing"]}],
@@ -403,6 +414,7 @@ class ReviewScannerTests(unittest.TestCase):
             self.assertEqual(promoted[0]["metadata"]["sofa"]["origin"]["observations"], ["o1", "o2"])
             self.assertIn("sofa:q-refactoring", promoted[0]["labels"])
             self.assertEqual(improvements.file_observations(store), [])
+            self.assertEqual(store.memory(improvements.file_memory_key("src/sofa/runner.py"))["text"], "")
             parent = store.issue("sofa-review")
             self.assertEqual(parent["metadata"]["sofa"]["next_step"], "review-low-value-candidates")
             self.assertIn("sofa:next-review-low-value-candidates", parent["labels"])

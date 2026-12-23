@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-5h3rycazlflewkrh",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T00:02:07Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "7de90d3ddabc9b346097a8e673f0fa98ec3a6c9aedcd1ef261de9fc30012632d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:bridge.Handler.do_POST",
+        "finding_key": "gateway-bridge-heartbeat-race"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:bridge.Handler.do_POST",
+        "finding_key": "gateway-bridge-heartbeat-race",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Two threads can touch the same response writer/state (`wfile`, `response_started`, state dict) without locking; heartbeat thread lifetime is controlled only by contextmanager cleanup after the handler path.",
+        "expected": "Response writes are single-owner or guarded by a lock/event; heartbeat is stopped and joined before final envelope writes; per-request lifecycle state is encapsulated and synchronized.",
+        "evidence": "Smell observations record a background heartbeat thread plus streaming setup in do_POST, `self.response_started` as informal per-request state, and `state = {'used': False, 'charged': False, 'error': None}` written by do_POST/_completion and read by bridge's finally after the server thread joins. No lock or synchronization appears in the supplied bridge/Handler code.",
+        "sensor": "Add a bridge test with a fake wfile and shortened heartbeat interval asserting every emitted SSE frame is well-formed and no write occurs after completion; run `python -m unittest tests.sofa.test_gateway_optimizer tests.sofa.test_gateway_context`.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge.Handler.do_POST",
+        "expected": "Response writes are single-owner or guarded by a lock/event; heartbeat is stopped and joined before final envelope writes; per-request lifecycle state is encapsulated and synchronized.",
+        "observed": "Two threads can touch the same response writer/state (`wfile`, `response_started`, state dict) without locking; heartbeat thread lifetime is controlled only by contextmanager cleanup after the handler path.",
+        "command": "Add a bridge test with a fake wfile and shortened heartbeat interval asserting every emitted SSE frame is well-formed and no write occurs after completion; run `python -m unittest tests.sofa.test_gateway_optimizer tests.sofa.test_gateway_context`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The bridge's heartbeat closure and Handler.do_POST share response state (`self.response_started`) and the socket writer without a lock or ownership handoff. Interleaved heartbeats or trailing writes can corrupt the SSE/JSON envelope or write after the response is closed; the shared state dict also carries lifecycle and error flags across the server thread and context manager. Give one component ownership of response writes and stop/join the heartbeat before final framing."
+      }
+    }
+  },
+  "master_sha256": "367696088e27cfa5d0e8a46e69c1187503757b664c235f0034086aec0b2cce0d"
+}
