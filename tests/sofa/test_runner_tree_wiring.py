@@ -156,12 +156,12 @@ class DispatchTreeGuard(unittest.TestCase):
         without either skips, and the skip names the missing tool instead of an ERROR
         from a CalledProcessError or sqlite3.OperationalError raised in the body.
         """
+        require_dispatch_prerequisites()
         import sqlite3
         from pathlib import Path
 
         from diwan import Ledger
 
-        require_dispatch_prerequisites()
         repo, state = Path(root) / "repo", Path(root) / "state"
         repo.mkdir()
         state.mkdir()
@@ -170,6 +170,7 @@ class DispatchTreeGuard(unittest.TestCase):
             return subprocess.run(["git", *args], cwd=repo, check=True,
                                   capture_output=True, text=True).stdout.strip()
 
+        (repo / "README.md").write_text("main\n")
         try:
             # A real repository: the runner cuts its sparse worktree from this revision.
             git("init")
@@ -177,17 +178,20 @@ class DispatchTreeGuard(unittest.TestCase):
             git("config", "user.email", "fixture@example.invalid")
             git("config", "user.name", "Fixture")
             git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
             git("add", "README.md")
             git("commit", "-m", "fixture")
             revision = git("rev-parse", "HEAD")
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise unittest.SkipTest("dispatch fixture needs a working git: %s" % (exc,)) from None
+        try:
             # 1 and 1 are the ledger's per-run token and cost cap; the stub's one settled
             # request has to fit under both, so the fixture meters nothing else.
             ledger = Ledger.create(root / "ledger.sqlite", 1, 1)
-        except (OSError, subprocess.SubprocessError) as exc:
-            raise unittest.SkipTest("dispatch fixture needs a working git: %s" % (exc,)) from None
         except sqlite3.Error as exc:
             raise unittest.SkipTest("dispatch fixture needs sqlite3: %s" % (exc,)) from None
+        except OSError as exc:
+            # A ledger path the host refuses is a fixture prerequisite too; name ledger, never git.
+            raise unittest.SkipTest("dispatch fixture needs a writable ledger: %s" % (exc,)) from None
         self.addCleanup(ledger.close)
         return repo, state, revision, ledger
 

@@ -74,6 +74,11 @@ class NamedPrerequisiteSkipGuard(unittest.TestCase):
         bootstrap = source[source.index("def bootstrap"):source.index('git("init")')]
         self.assertIn("require_dispatch_prerequisites()", bootstrap,
                       "dispatch fixture bootstrap does not declare its prerequisites")
+        # The check must precede every sqlite3-dependent import, not only git init.
+        self.assertLess(bootstrap.index("require_dispatch_prerequisites()"),
+                        bootstrap.index("import sqlite3"))
+        self.assertLess(bootstrap.index("require_dispatch_prerequisites()"),
+                        bootstrap.index("from diwan import Ledger"))
 
 
 if __name__ == "__main__":
