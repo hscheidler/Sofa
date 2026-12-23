@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-5ja4ozyob2icayvq",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:25:43Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "52c6f11ef18e69a67802711505a4ea1cae8245c5a23a1a30ad4b4070c96fcd3d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-ambiguous-args"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-ambiguous-args",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "`quality_scan.main(['--review','daily','--scan'])` runs `scan_project`; `quality_scan.main(['--scan','unexpected'])` runs a scan; `quality_scan.main(['--review','project','extra'])` runs project review. The invalid/ambiguous invocations do not return 2.",
+        "expected": "Ambiguous, conflicting, or unknown arguments are rejected with usage output and exit code 2 without starting any scan or review. The CLI enforces exactly one of `--scan` or `--review project|daily`.",
+        "evidence": "`main()` checks `if \"--scan\" in argv:` before `if \"--review\" in argv:`. The review mode is taken as `argv[index + 1] if index + 1 < len(argv) else \"\"`, and there is no check rejecting additional arguments or the combination of both flags. The usage string is only reached when no valid mode is selected.",
+        "sensor": "Add unit tests calling `quality_scan.main([...])` with conflicting and extra arguments and asserting return code 2 plus no scan/review invocation; the existing CLI tests in tests/sofa/test_quality.py cover only single-mode invocations.",
+        "suggested_change": "Replace the hand-rolled argv scanning with an explicit parser (or equivalent validation) that accepts exactly `--scan` or `--review {project,daily}`, rejects both modes together and any extra tokens, and reuses one usage string.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:main",
+        "expected": "Ambiguous, conflicting, or unknown arguments are rejected with usage output and exit code 2 without starting any scan or review. The CLI enforces exactly one of `--scan` or `--review project|daily`.",
+        "observed": "`quality_scan.main(['--review','daily','--scan'])` runs `scan_project`; `quality_scan.main(['--scan','unexpected'])` runs a scan; `quality_scan.main(['--review','project','extra'])` runs project review. The invalid/ambiguous invocations do not return 2.",
+        "command": "Add unit tests calling `quality_scan.main([...])` with conflicting and extra arguments and asserting return code 2 plus no scan/review invocation; the existing CLI tests in tests/sofa/test_quality.py cover only single-mode invocations.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The subprocess entry point is documented as mutually exclusive `--scan | --review project|daily`, but main() uses membership checks and positional scanning instead of validating the whole argv. `--scan` silently wins when `--review` is also present, and unknown or extra tokens are ignored. A malformed scheduled command can therefore run the wrong scan mode instead of failing visibly."
+      }
+    }
+  },
+  "master_sha256": "c3edcda33a6dbbdb0a2c7401c34fcb7ca354b3489c7d6e3c712648d4ad85269f"
+}

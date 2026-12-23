@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-tgjyxmw7lr5im6ui",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:30:12Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "4a3fe96bf2e02a77ebc6a744ee2bad091f8276ee21a80e733bf493bc44a8524d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:default_model_call",
+        "finding_key": "quality-model-call-boundary"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:default_model_call",
+        "finding_key": "quality-model-call-boundary",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Quality owns model-binding resolution and HTTP payload/retry semantics instead of calling one owning interface.",
+        "expected": "One project-config/gateway interface resolves the operator/model binding and builds/retries the request; quality supplies only the prompt and consumes a model-call callable.",
+        "evidence": "Function-local imports of bound_models, load_workflow, local_file, project_models, read_json and state_dir; direct `read_json(local_file(state, 'operator.json'))`; URL `base.rstrip('/') + '/chat/completions'`; payload mutation `payload.pop('response_format')` on HTTPError; chained dict extraction with three exception types.",
+        "sensor": "python -m unittest tests.sofa.test_quality.QualityScanTests; add a test that injects a fake model-call boundary and asserts quality does not import project_config state helpers.",
+        "suggested_change": "Extract operator/model binding and chat request/retry logic into the gateway or project_config module, expose a small `make_model_call(...)` interface, and have quality.default_model_call delegate to it.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:default_model_call",
+        "expected": "One project-config/gateway interface resolves the operator/model binding and builds/retries the request; quality supplies only the prompt and consumes a model-call callable.",
+        "observed": "Quality owns model-binding resolution and HTTP payload/retry semantics instead of calling one owning interface.",
+        "command": "python -m unittest tests.sofa.test_quality.QualityScanTests; add a test that injects a fake model-call boundary and asserts quality does not import project_config state helpers.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "default_model_call imports six symbols from .project_config, personally reads state/operator.json, resolves bound_models/model/workflow, assembles the chat-completions URL and payload, and retries HTTP 400/422 by deleting response_format. It returns a call(prompt) closure with five nested levels and three exception fallbacks. This duplicates project-config state layout and gateway request-contract knowledge in the quality scanner, so gateway/project-config changes can break quality independently."
+      }
+    }
+  },
+  "master_sha256": "4bffca25c39e7d4d7ebd85625bfcf933dbdf1c3a4334cacf5ab51d28b5626917"
+}

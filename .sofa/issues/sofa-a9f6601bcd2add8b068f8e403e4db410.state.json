@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-a9f6601bcd2add8b068f8e403e4db410",
-  "rev": 7,
+  "rev": 11,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a9f6601bcd2add8b068f8e403e4db410",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-17T02:21:22Z",
+  "updated": "2026-12-23T03:11:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -38,7 +40,7 @@
         "value": "Timed-out check records become diagnosable: reader sees the bytes the check wrote before the kill."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_checks.py (new case next to test_a_timeout_is_not_a_pass)",
@@ -76,9 +78,45 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "worktree",
+      "next_step": "group-operations",
       "released_by": "109a203a536e4efbaf961ac30faab04a",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+        "entry_sha256": "a330bf3e595acfc16395c2d1b3af736b006b5e5c16e9958fc4ce9da33bcdb091"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates rejected. sofa-c78a65246569b8171eb14348074d3ad4 (group kill verdict) edits _subprocess spawn/kill and adds timeout {pgid, group_killed}; different field, different fix, caller forbids _subprocess rewrite here.\nsofa-a40b5b19fffb2714cb8874825792ac9c (surviving pipe holders) scans /proc after kill; no child output capture, separate fix.\nsofa-96eadf8595f27534704634dfd3fdedf4 (post-timeout drain) bounds drain and records drain outcome; orthogonal to preserving exc.output bytes.\nsearches: search_issues queries 'Timed-out check record output' (8 hits), 'TimeoutExpired checks.py timeout output' (8 hits), path query src/sofa/checks.py returned 0 (path filter likely unsupported, treated as unknown coverage).\nChecked src/sofa/checks.py run(): handler line 75-76 sets exit_code, output = 124, 'timed out', record line 87-88 keeps no output key. tests/sofa/test_checks.py test_a_timeout_is_not_a_pass pins exit 124 only, so no candidate shares root problem.\nUnknown: path-scoped search coverage unverified.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-1a384dd38d4282114ef1fa6405aeccdf",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-c6b4385d706eaf6dbd1aef265d398016",
+          "sofa-c78a65246569b8171eb14348074d3ad4",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90"
+        ]
+      },
+      "step_runs": [
+        "e95747af27ac4b0db0352599bb2c9ee0"
+      ],
+      "last_step_run": "56fed39800014aa69a48a4e8a52ac500"
     }
   },
   "acceptance_criteria": "Test runs `run()` with `execute` raising `subprocess.TimeoutExpired(cmd, timeout, output=b'probe-wrote-before-hang\\n')` (text-mode variant with str output too). -> Record for that check has exit 124, passed false, and its output text contains 'probe-wrote-before-hang'.\nTest raises `TimeoutExpired` with output=None (current tests/sofa/test_checks.py:95-101 uses no payload) and a timeout with empty output. -> No crash; output key present as empty string; exit 124; passed false.\nEnd-to-end: real `_subprocess` runs a shell command that echoes 'probe-wrote-before-hang' then sleeps past a short timeout. -> Report record exit 124 and output contains 'probe-wrote-before-hang' (ANSI-stripped).\nMutation: revert handler to `exit_code, output = 124, \"timed out\"` and rerun C1/C3. -> New cases fail on the output assertion; exit-124 assertion still passes.",

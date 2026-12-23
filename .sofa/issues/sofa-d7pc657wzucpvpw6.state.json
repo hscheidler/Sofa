@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-d7pc657wzucpvpw6",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T00:02:30Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "671f2fe63037ad107c6c8f478f6805ba8c7437d2c5b26d6151d99778dcc6970b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:local_json",
+        "finding_key": "gateway-unbounded-http-read"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/gateway.py:local_json",
+        "finding_key": "gateway-unbounded-http-read",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "No maximum body size is enforced before allocation/parsing; the error path stores the complete body.",
+        "expected": "Cap reads (e.g., read(MAX+1)), reject/raise Refused when over the limit, and bound stored error bodies; avoid holding an unbounded raw response.",
+        "evidence": "`raw = response.read()`; in the HTTPError branch `exc.body = exc.read()`; in `src/sofa/provider_budget.py:remaining` `json.loads(response.read().decode('utf-8'))`. `daily_budget_reset` only bounds its fallback read to 65536 and then parses the previously unbounded `exc.body`.",
+        "sensor": "Extend tests/sofa/test_gateway_local_json.py with a fake response whose read(limit) reports more than the cap and assert a named refusal; run `python -m unittest tests.sofa.test_gateway_local_json`.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:local_json",
+        "expected": "Cap reads (e.g., read(MAX+1)), reject/raise Refused when over the limit, and bound stored error bodies; avoid holding an unbounded raw response.",
+        "observed": "No maximum body size is enforced before allocation/parsing; the error path stores the complete body.",
+        "command": "Extend tests/sofa/test_gateway_local_json.py with a fake response whose read(limit) reports more than the cap and assert a named refusal; run `python -m unittest tests.sofa.test_gateway_local_json`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "local_json reads success and HTTPError bodies with unbounded response.read(), and provider_budget.remaining likewise decodes the full OpenRouter body before parsing. A large or malformed upstream response can exhaust memory and retains the whole body in exc.body. Read with a cap and refuse oversized bodies consistently."
+      }
+    }
+  },
+  "master_sha256": "5b9db391be8f8efc3732385b7f87cf9b00f82b4064e0ed139438506e3e46a8a9"
+}

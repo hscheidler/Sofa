@@ -1,0 +1,229 @@
+{
+  "schema": 1,
+  "id": "sofa-rx4pykxm3rbxxcwo",
+  "rev": 23,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending",
+    "sofa:deferred:imported-refactoring.define-done:2"
+  ],
+  "updated": "2026-12-21T06:23:14Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "e1ea96402f1f99681585e22d7e12c3fa2c51316b74c0f23bace2c3c5d06f4557"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:result / src/sofa/runner.py:bundle_for_step",
+        "finding_key": "delivery-gate-untested"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "runner",
+        "level": "component",
+        "location": "src/sofa/runner.py:result / src/sofa/runner.py:bundle_for_step",
+        "finding_key": "delivery-gate-untested",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Two independent mode tests (a local boolean in the producer, an out-of-band dict key in the consumer) can disagree; the safety-relevant _delivery_result branches have no test that reaches them through a producer-built bundle.",
+        "expected": "Delivery mode is a single property set once by the bundle producer, and a test on a producer-built bundle proves the delivery normalizer is reached (and that a malformed edits array or an unsupported reject/LGTM combination fails).",
+        "evidence": "result(): `if bundle.get(\"delivery\"): return _delivery_result(value, step)`; bundle_for_step returns `{\"step\": ..., ..., **({...delivery facets...} if delivery else {})}` with no \"delivery\" key, while validate_step dispatches on `bundle[\"step\"] != \"separate-defects\"` and bundle_for_step computes `delivery = process in (\"implement\", \"validate-and-merge\") or (process, step) == (\"internal-defect\", \"reproduce\")` only as a local.",
+        "sensor": "`grep -n '\"delivery\"' src/sofa/runner.py` to confirm no producer sets it; new test test_delivery_bundle_reaches_delivery_normalizer: build via freeze(..., process=\"implement\", step=\"implement\") then assert result('{\"edits\": [\"garbage\"]}', bundle) raises ValueError naming edits, and for adversarial-review assert reject with no blocking finding raises ValueError.",
+        "suggested_change": "Set `\"delivery\": delivery` in bundle_for_step's return (or dispatch on `bundle[\"step\"] in EDIT_SURFACE`/process) and add a test that exercises result()/validate_step() with a bundle produced by freeze for a delivery process, covering a malformed edits array, an empty-string edit member, a drive_by shape violation, and the reject-without-blocking-finding rule.",
+        "affected_paths": [
+          "src/sofa/runner.py",
+          "tests/sofa/test_runner.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/runner.py: result() gates on bundle.get(\"delivery\") (line 380, comment \"An implementation step's evidence is its own step keys\") and calls _delivery_result(value, step) (384). bundle_for_step computes `delivery` only as a local (line 154: process in (\"implement\",\"validate-and-merge\") or (process,step)==(\"internal-defect\",\"reproduce\")) and never emits a \"delivery\" key; its delivery facets are the perspectives/stall_seconds/recovery_retries/checklist spread gated on that local (line ~199). validate_step dispatches on bundle[\"step\"] != \"separate-defects\" and separately on EDIT_SURFACE/_edit_surface. Reporter's claim \"no producer sets it\" is wrong: grep -rn '\"delivery\"' src/ shows src/sofa/implement.py:1101 `bundle[\"delivery\"] = True`, so a producer does set the key out-of-band; controller.py/project.py/spec configs also carry a distinct spec-level `delivery` field. Existing tests reference delivery bundles (tests/sofa/test_delivery.py:293 \"freeze_delivery builds one bundle per DELIVERY_CONTRACTS key\", tests/sofa/m12_sandbox.py:68 dict(delivery=bundle,...)) but I did not confirm whether any asserts _delivery_result's malformed-edits / drive_by / reject-without-blocking-finding branches through a producer-built bundle. Not run: any test, and I did not read implement.py around the flag assignment, so whether every delivery path gets the flag is unknown. Missing check: read src/sofa/implement.py:1101 context plus grep tests for _delivery_result/\"delivery\" assertions; that decides whether the flag can be missing on a delivery path (defect) or is pure duplication (refactoring). Class refactoring stands for the stated request: single property set once by the producer plus tests, no requested behavior change.",
+      "step_runs": [
+        "e41ce42b7bdb40c5913325a715b88b3c",
+        "98926d6249b7438c8880caac26719d7b",
+        "c7ff91b63df04524910fc2f19f6d6800",
+        "2423abb0224b454b80059095c2e40041",
+        "7f13de17c4ca49e4bf46f0bf0a737610"
+      ],
+      "last_step_run": "278a9e6a32e34917a160fd81e74ee5c0",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates by wording are all runner.py refactors, none the same work. sofa-z2srvacy4ffd4lol (StepSpec registry) would move delivery mode into a registry, but its expected change is one taxonomy table across answer_schema/bundle/validate/result, not setting `\"delivery\"` in `bundle_for_step` nor tests of `_delivery_result` branches; fixing either does not fix the other. sofa-d4c4ohhb7vsr24ne (typed StepBundle) explains why the key is conditional, but its scope is a typed bundle and 8-arg interface, not producer/consumer mode agreement plus branch tests. sofa-wbqgmmrd2cd6vnck is the same producer/consumer-contract shape in src/sofa/promote.py (legacy_signature), a different component. sofa-uh3vxyy/sofa-uh3vxtyyq5xnbsax (Delivery.correct branch tests) is test-evidence work in src/sofa/delivery.py, not runner bundle delivery mode. Search: search_issues over the 30-day pool (8 results per query) for \"delivery-gate-untested producer-built bundle _delivery_result\", \"_delivery_result malformed edits reject blocking finding test\", \"producer-built bundle freeze delivery normalizer test\"; plus source grep. Source: src/sofa/runner.py bundle_for_step computes `delivery` as a local (line 154) and spreads facets `... if delivery else {}` (line 199) with no `\"delivery\"` key; result() gates on `bundle.get(\"delivery\")` and calls `_delivery_result`. src/sofa/implement.py model_turn sets `bundle[\"delivery\"] = True` out-of-band, so a producer does set it, but not bundle_for_step. Tests: tests/sofa/test_review_verdict_contract.py class field `bundle = {\"step\": \"adversarial-review\", \"delivery\": True}` tests reject-without-blocking-finding; tests/sofa/test_improvements.py:345 uses `{\"step\": \"implement\", \"delivery\": True}`; both hand-built, not produced by freeze/bundle_for_step. No test found asserting _delivery_result's malformed-edits branch via a bundle, consistent with the item.",
+        "compared": [
+          "sofa-2o5jswaavfo35xoa",
+          "sofa-325q3k45dnc37cr4",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-aqbi2vqwqaqvsdn5",
+          "sofa-axnlylrzmvp7o36q",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-ecoucr4vma7avl7l",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-jjgrdbhbtvr2pksh",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-myis5k7mnyjmsu2v",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-p5tvhau25kfnl2fg",
+          "sofa-prrwsyxjvdv3fmzj",
+          "sofa-rcszqlhmfnvni3t5",
+          "sofa-slrafc7qssnp6mjr",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-uh3vxtyyq5xnbsax",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-wbqgmmrd2cd6vnck",
+          "sofa-yvns7sapbpjzy435",
+          "sofa-z2srvacy4ffd4lol",
+          "sofa-z46om5mufww6tuns"
+        ]
+      },
+      "assessment": {
+        "basis": "runner.py:380 `if bundle.get(\"delivery\"): return _delivery_result(value, step)`; runner.py:507 _delivery_result validates edits/drive_by/guards. runner.py:154 computes `delivery` as local; :199 spreads delivery facets `if delivery else {}`; no `\"delivery\"` key emitted, confirmed by grep. Reporter's sensor claim wrong: implement.py:1101 sets `bundle[\"delivery\"] = True` out-of-band, so key exists on delivery paths. project_planner.py:654 calls bundle_for_step and sets no flag, so mode still has two sources. Test gap confirmed: delivery bundles in tests are hand-built dicts (test_improvements.py:345, test_review_verdict_contract.py:22, test_implement.py:2707,2714); no test drives _delivery_result through a freeze/bundle_for_step-produced bundle. Indirect severity minor: single-component recurring extra work with existing workaround (out-of-band flag); major not met, no repeated defects or blocked change evidenced; trivial not chosen because the untested normalizer path is behavior-relevant. Risk medium: one component, working tests pin the branches, but coverage of the producer-built path is thin. Cost s: src/sofa/runner.py plus one test module, no API change, no test rewrite; m if a new test module is required. Priority low: localized cleanup, no blocked workflow, refactoring class default normal yields to this stronger match. Performance_only false: benefit is mode agreement and test evidence, not workload speed. Threshold check (Tenet 4): naming statistic is component-level review-test-evidence; no numeric threshold published, measured values unknown; only coverage 0.0737 and component score 0.0 (provisional) recorded, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "unknown",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does adding \"delivery\": delivery to bundle_for_step's return belong in this item, or is the agreed scope only the producer-side single source plus the producer-built-bundle test? Both scopes rate the same, so this does not withhold a rating; it only fixes the cost band edge between s and m if a new test module is needed.",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of the bundle_for_step key plus new tests; no persisted data, no on-disk format, no external consumer. Consumers: src/sofa/implement.py:1098, src/sofa/project_planner.py:654 read the bundle dict with .get, so a missing or extra key changes no behavior. Recovery evidence: full unit suite plus tests/sofa/test_improvements.py and test_review_verdict_contract.py re-run. Residual effect: reverting the key while leaving the out-of-band write restores today's state exactly; reverting only the tests loses the pin, not the behavior. Rollback floor not raised: change is readily reversible and coordinated rollback is not needed.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect value real but small. Duplication of delivery-mode decision confirmed; latent silent-bypass risk only, no observed defect. Local reasoning: mode computed twice, src/sofa/runner.py:154 local `delivery` vs src/sofa/implement.py:1101 `bundle[\"delivery\"] = True` after bundle_for_step; reader must know out-of-band write. Later work cheaper: yes, one producer key removes second source; two bundle_for_step callers found (src/sofa/implement.py:1098, src/sofa/project_planner.py:654). Share of development: runner.py 1155 lines, central to every step, but heatmap component score 0.0 (provisional, coverage 0.0737) so weight unknown. Confusion cost: low, producer already sets key, so disagreement not observed; risk is a future producer forgetting it (project_planner.py:654 does not set it). Spread: low, pattern not copied elsewhere found. Fix risk: low, one additive key plus tests; tests exist pinning _delivery_result branches (tests/sofa/test_improvements.py:345 drive_by, tests/sofa/test_review_verdict_contract.py:22 reject-without-blocking-finding) but only on hand-built bundles."
+      },
+      "research_carry": "nd-merge\") or (process, step) == (\"internal-defect\", \"reproduce\") 155- if process\n- `cd /source && grep -n '\\\"delivery\\\"' src/sofa/*.py tests/sofa/*.py | head -40; echo ====; sed -n '1085,1110p' src/sofa/implement.py` -> src/sofa/chufu.py:76: bundles = [*bindings[\"delivery\"].values(), *(b for p in bindings[\"planner\"].values() for b in p.values())] src/sofa/chufu.py:97: print(json.dumps(dict(task=task[\"id\"], prediction=task[\"metadata\"][\"sofa\"][\"delivery\"][\"prediction\"]))) src/sofa/chufu.py:214: bindings[\"delivery\"][\"implement\"][\"timeout\"]) src/sofa/chufu.py:229: route, = (r for r in bindings[\"delivery\"][step][\"rout\n- `cd /source && sed -n '500,600p' src/sofa/runner.py` -> value = structured_text(value, key) except Refused: value = None out[key] = value if isinstance(value, str) and value.strip() else \"none\" return out def _delivery_result(value, step=\"\"): \"\"\"Normalize a delivery step's common blocks and reject malformed nested step keys. The top-level schema only checks the step keys' outer types. A model can still emit an array whose members are strings (observed:\n- `cd /source && grep -n \"def test_bundle_for_step_keeps_its_runner_signature\" -A 12 tests/sofa/test_runner.py; echo ====; grep -n \"class BundleSiteGuard\" -A 20 tests/sofa/test_runner.py; echo ====; grep -n \"bundle_for_step\" src/sofa/project_planner.py src/sofa/implement.py` -> 2824: def test_bundle_for_step_keeps_its_runner_signature(self): 2825- source = (Path(__file__).resolve().parents[2] / \"src\" / \"sofa\" / \"runner.py\").read_text( 2826- encoding=\"utf-8\") 2827- self.assertIn( 2828- \"def bundle_for_step(settings, p, versions, version, pinned, process, step, \" 2829- \"gate_owner):\", source) 2830- 2831- 2832-class TestPlanning(unittest.TestCase): 2833- \"\"\"protect-tests gu\n- `cd /source && grep -rn \"bundle.keys\\|sorted(bundle)\\|set(bundle)\\|bundle ==\\|assertEqual(list(bundle\" tests/sofa/*.py | head -20; echo ====; grep -n \"def _bundle\" -A 10 tests/sofa/test_runner.py; echo ====; grep -rn \"\\\"delivery\\\"\" tests/sofa/test_runner.py | head` -> ==== 2766:def _bundle(settings, process, step, gate_owner=\"owner\", profile=None): 2767- \"\"\"One step bundle for a guard case, built from a profile this call reloads. 2768- 2769- Every call re-reads the profile and returns a fresh bundle: no cache and no module-level state, so a 2770- later case cannot inherit a bundle an earlier case mutated. ``profile=None`` keeps the loader's own 2771- default, w\n- `cd /source && sed -n '370,400p' src/sofa/runner.py; echo ====; grep -rn \"hash\\|sha256\\|identity\" src/sofa/runner.py | grep -i bundle | head; echo ====; grep -n \"delivery\" tests/sofa/test_improvements.py tests/sofa/test_review_verdict_contract.py tests/sofa/test_implement.py | head -20` -> # writing a multi-line file body in an edit otherwise fails the step on a trivial encoding slip. value = json.loads(fenced[1] if fenced else text, strict=False) except json.JSONDecodeError as exc: if TOOL_MARKUP.search(text): raise ValueError(f\"{step}: provider returned tool-call markup as final text, not a structured \" \"tool call or JSON result; nothing in that text was executed\") from None raise\n- `cd /source && sed -n '308,335p' src/sofa/implement.py; echo ==== 2310; sed -n '2306,2322p' src/sofa/implement.py; echo ==== 3198; sed -n '3196,3212p' src/sofa/implement.py; echo ==== promote; sed -n '260,275p' src/sofa/promote.py` -> changed = True return out if changed else new def edit_in_scope(path, allowed, tree): \"\"\"A declared touchpoint (file or directory), or a new test file a criterion requires, is in scope. Editing any other existing file is not, so an implementer cannot revert a main fix to make a check pass.\"\"\" normalized = touchpoint_path(path) if not allowed or normalized in allowed: return True for declared in al\n- `cd /source && sed -n '2776,2782p' tests/sofa/test_runner.py; echo ====; sed -n '1,60p' tests/sofa/test_review_verdict_contract.py; echo ==== cfg; grep -n \"project_checks\" -A 30 config/process/process.sofa.yaml | head -50` -> return bundle_for_step(settings, p, versions, \"fixture\", lambda name: resource(ROOT, name).read_bytes().decode(\"utf-8-sig\"), process=process, step=step, gate_owner=gate_owner) class BundleSiteGuard(unittest.TestCase): \"\"\"protect-tests guard for C1: the converted sites keep one shared pinned-loader lambda. ==== \"\"\"The reviewer's verdict must agree with its severity-classified open findings. The hos\n- `cd /source && grep -n \"project_checks:\" -A 40 config/process/process.sofa.yaml | head -60` -> 402:project_checks: 403- sofa: 404- container: linux container with the devtools toolchain 405- commands: 406- - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero } 407- - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero } 408- - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfilt\n- `cd /source && grep -rn \"project_checks\" config/process/*.yaml | head; echo ====; ls config/process/ | head -20; echo ====; git log --oneline -3` -> config/process/process.mvp.yaml:110: requires: [item, workspace, project_checks.chufu], config/process/process.mvp.yaml:134: requires: [task.done_criteria, project_checks.chufu, workspace], config/process/process.mvp.yaml:138: requires: [task.work_description, task.done_criteria, workspace, base_revision, project_vocabulary.risk, project_checks.chufu, project_facts.agents_md], config/process/proce\n- `cd /source && grep -n \"def freeze_delivery\" -A 25 src/sofa/delivery.py; echo ====; grep -n \"DELIVERY_CONTRACTS\" -A 6 src/sofa/delivery.py | head -20` -> 122:def freeze_delivery(settings, capacity, *, owner, local_models=()): 123- \"\"\"Additional operator-owned local deployments, never hosted aliases or paid fallback.\"\"\" 124- from .runner import freeze 125- bundles = {} 126- for step in DELIVERY_CONTRACTS: 127- b = freeze(settings, capacity, 128- process=(\"validate-and-merge\" if step in (\"adversarial-review\", \"merge-conflict\", \"risk-audit\") 129- else",
+      "design": "Producer emits delivery mode once. src/sofa/runner.py bundle_for_step return dict gains \"delivery\": delivery beside \"step\"/\"process\", using the existing local at `delivery = process in (\"implement\", \"validate-and-merge\") or (process, step) == (\"internal-defect\", \"reproduce\")`. src/sofa/runner.py result() keeps gating on `bundle.get(\"delivery\")`; consumer derivation not touched. Remove the out-of-band writer in src/sofa/implement.py model_turn `bundle[\"delivery\"] = True` so one property has one producer; value equals producer's, so no behaviour change. Add regression test in a new file tests/sofa/test_delivery_bundle.py driving producer output into result() (new test file a criterion requires is in scope; protected existing modules untouched). Rejected alternative: dispatch in result()/validate_step on `bundle[\"step\"] in EDIT_SURFACE` or process \u2014 reconstructs a second mode test in the consumer, the exact defect, and misses reproduce/verify-done/risk-audit. Rejected: keep the implement.py out-of-band write as the single source \u2014 project_planner.py plan() calls bundle_for_step and never sets it, and the write sits in a caller, not the producer. Boundaries: bundle_for_step signature unchanged (tests/sofa/test_runner.py test_bundle_for_step_keeps_its_runner_signature); hand-built bundles `{\"step\": ..., \"delivery\": True}` stay valid; non-delivery planning bundles keep no key; error texts in _delivery_result unchanged.",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/runner.py: bundle_for_step return dict, result, _delivery_result; tests/sofa/test_delivery_bundle.py (new)",
+          "check": "Probe at HEAD: bundle = bundle_for_step(process=\"implement\", step=\"implement\"); assert bundle[\"delivery\"] is True; then assert runner.result(json.dumps({\"edits\": [\"garbage\"]}), bundle) raises ValueError naming edits. Observed red at f80fa52: KeyError 'delivery', malformed edits accepted. Implementation turns it into a unittest in new tests/sofa/test_delivery_bundle.py.",
+          "expected": "Check exits 0: bundle carries delivery True and malformed edits refused with ValueError naming edits. Red at HEAD f80fa52; no revision pin, check runs in candidate tree.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py: bundle_for_step, result, _delivery_result adversarial-review branch",
+          "check": "Same producer path, process=\"validate-and-merge\", step=\"adversarial-review\"; assert bundle[\"delivery\"] is True and runner.result('{\"verdict\": \"reject\", \"change_risk\": \"low\", \"evidence\": \"x\", \"findings\": []}') raises ValueError containing \"reject requires\". Red at HEAD: KeyError 'delivery' before reaching _delivery_result.",
+          "expected": "Check exits 0: reject with no blocking finding refused through a producer-built bundle.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/implement.py: model_turn",
+          "check": "grep -c 'bundle\\[\"delivery\"\\]' src/sofa/implement.py",
+          "expected": "Zero matches (grep exit nonzero): no consumer-side writer remains; delivery mode set only in bundle_for_step.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py: test_bundle_for_step_keeps_its_runner_signature",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner (class containing test_bundle_for_step_keeps_its_runner_signature)",
+          "expected": "exit 0; signature guard green; no failure introduced.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_review_verdict_contract.py: ReviewVerdictContract; tests/sofa/test_improvements.py: test_drive_by_answer_field_is_optional_but_validated; tests/sofa/test_implement.py: mock bundle_for_step delivery cases; tests/sofa/test_reliability_redesign.py: verify-done delivery case",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_verdict_contract tests.sofa.test_improvements tests.sofa.test_implement tests.sofa.test_reliability_redesign",
+          "expected": "exit 0; hand-built delivery bundles and mocked bundle_for_step cases still pass; no assertion weakened.",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml: project_checks.sofa.commands (lint, types, unit-tests)",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan ; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Each exits 0 on the candidate revision: no ruff or mypy diagnostic, full unfiltered unit suite with zero failures. Counts recorded by runner, never pinned in prose.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py: bundle_for_step non-delivery return, result",
+          "check": "bundle = bundle_for_step(process=\"internal-intake\", step=\"dedupe\", profile fixture); assert \"delivery\" not in bundle or bundle[\"delivery\"] is False; assert a valid dedupe reply parses via result() on the non-delivery path.",
+          "expected": "exit 0: planning bundles keep no delivery mode and still take validate_report path.",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py bundle_for_step; src/sofa/implement.py model_turn",
+          "check": "Read diff of src/sofa/runner.py bundle_for_step and src/sofa/implement.py model_turn",
+          "expected": "Exactly one delivery-mode computation (bundle_for_step) and one out-of-band write removed; no new mode test in result()/validate_step.",
+          "id": "C8",
+          "kind": "checklist"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C2",
+            "C7"
+          ],
+          "depends_on": [],
+          "description": "In src/sofa/runner.py bundle_for_step add \"delivery\": delivery beside step/process in the return dict, reusing the existing local `delivery = process in (\"implement\", \"validate-and-merge\") or (process, step) == (\"internal-defect\", \"reproduce\")`. Keep result() gating on `bundle.get(\"delivery\")` and keep _delivery_result error texts unchanged; add no second mode test in result() or validate_step. Add new file tests/sofa/test_delivery_bundle.py building bundles through freeze(settings, capacity, process=\"implement\", step=\"implement\")-style producer call (or bundle_for_step with a fixture profile), then assert bundle[\"delivery\"] is True and result('{\"edits\": [\"garbage\"]}', bundle) raises ValueError naming edits; for adversarial-review through process=\"validate-and-merge\" assert reject with empty findings raises ValueError containing \"reject requires\". Also assert a planning bundle (process=\"internal-intake\", step=\"dedupe\") carries no delivery mode and parses its reply. Must hold after: producer is the only mode source; hand-built delivery bundles keep working; bundle_for_step signature unchanged.",
+          "key": "T1",
+          "title": "Emit delivery mode from bundle_for_step and pin the normalizer via a producer-built bundle",
+          "touchpoints": [
+            "src/sofa/runner.py: bundle_for_step return dict (local `delivery` at line ~154, spread at ~199)",
+            "src/sofa/runner.py: result `if bundle.get(\"delivery\")` gate and _delivery_result",
+            "tests/sofa/test_delivery_bundle.py (new)"
+          ]
+        },
+        {
+          "criteria": [
+            "C3",
+            "C4",
+            "C5",
+            "C6",
+            "C8"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "With T1's producer key in place, delete `bundle[\"delivery\"] = True` in src/sofa/implement.py model_turn (line ~1101) so delivery mode has one producer. Verify the mocked bundle_for_step cases in tests/sofa/test_implement.py and tests/sofa/test_reliability_redesign.py still set delivery themselves (they hand `delivery\": True` in the mock dict) and need no edit; if one relied on model_turn to set the flag, add the key to that mock, not a new mode computation. Confirm hand-built bundles in tests/sofa/test_review_verdict_contract.py and tests/sofa/test_improvements.py pass unchanged. Run lint, types, full unfiltered suite. Must hold after: one mode computation in bundle_for_step, no consumer-side writer, hand-built and mocked bundles unchanged in meaning.",
+          "key": "T2",
+          "title": "Remove the out-of-band delivery write and keep existing delivery tests green",
+          "touchpoints": [
+            "src/sofa/implement.py: model_turn (write at line ~1101)",
+            "src/sofa/runner.py: bundle_for_step (read-only verification)",
+            "tests/sofa/test_implement.py: mock.patch.object(impl, \"bundle_for_step\", ...) cases at lines ~1338, ~1636",
+            "tests/sofa/test_reliability_redesign.py: mock bundle at line ~156",
+            "tests/sofa/test_review_verdict_contract.py: hand-built `{\"step\": \"adversarial-review\", \"delivery\": True}`",
+            "tests/sofa/test_improvements.py: drive_by case at line ~345",
+            "config/process/process.sofa.yaml: project_checks commands (lint, types, unit-tests)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-5a50425daff6d26d1e1835d71e5ac5ac",
+        "sofa-582dc502baed0f97c300f03114134bfc"
+      ]
+    }
+  },
+  "master_sha256": "4306cedf47e5bf61f9633ac80d0d3c43dea8dd2ca864944dd9546ecda8828ede",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: a.py; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: a.py; deferred 2; no retry charged"
+}

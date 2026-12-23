@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-m4kd7shnrskyjm7e",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:35:15Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "116551ae6812d4cfb797ebbd7eff81f5e7e0f3692c5512178cf142052d401461"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:_read_json / snapshot loading",
+        "finding_key": "quality-snapshot-schema-validation"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:_read_json / snapshot loading",
+        "finding_key": "quality-snapshot-schema-validation",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "A syntactically valid but truncated snapshot such as `{}`, a document missing `components`/`scan`, a wrong field type, or a future schema can be loaded as generic dict state; downstream report/delta/statistics code then crashes on missing keys or produces misleading comparisons instead of an explicit incompatible-format error.",
+        "expected": "Snapshot readers validate the schema version and required structure before use, raise `QualityError` for malformed documents, and either migrate known old versions or explicitly mark unsupported/incompatible snapshots.",
+        "evidence": "`_read_json` only raises on invalid JSON or when the top-level value is not a dict; `SCHEMA = 1` and `SCORING_VERSION = 1` are written by the scanner, while `test_quality_html.py` only exercises `scoring.version`/`family_weights` incompatibility. No snapshot key/type/schema validation is visible in the reader path.",
+        "sensor": "Add tests that place `{}` and `{\"schema\": 999}` in `heatmaps/` and `latest.json` and assert report/statistics paths raise a clear `QualityError` or emit an incompatibility warning; add a wrong-field-type case for `components`.",
+        "suggested_change": "Add a `_validate_snapshot` helper called by `_load_history`/latest/report readers: check schema version, required top-level keys, list/dict types and scoring envelope; reject unknown future schema and handle unsupported past versions explicitly.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_read_json / snapshot loading",
+        "expected": "Snapshot readers validate the schema version and required structure before use, raise `QualityError` for malformed documents, and either migrate known old versions or explicitly mark unsupported/incompatible snapshots.",
+        "observed": "A syntactically valid but truncated snapshot such as `{}`, a document missing `components`/`scan`, a wrong field type, or a future schema can be loaded as generic dict state; downstream report/delta/statistics code then crashes on missing keys or produces misleading comparisons instead of an explicit incompatible-format error.",
+        "command": "Add tests that place `{}` and `{\"schema\": 999}` in `heatmaps/` and `latest.json` and assert report/statistics paths raise a clear `QualityError` or emit an incompatibility warning; add a wrong-field-type case for `components`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The generic JSON reader only verifies that the value is a dict. Snapshots carry `schema` and `scoring` versions and a nested shape that report, statistics and HTML consumers dereference, but malformed or unsupported snapshots are not visibly rejected with a clear durability error."
+      }
+    }
+  },
+  "master_sha256": "0f48cf266dfa5ec0f00174797be5607da26472adf34725246591d6346d0d37aa"
+}

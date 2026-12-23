@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-vifzh7x2bs2qiyxu",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:33:05Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d072d116fd2faee5d70e6ea14221aed9cd9f00e6d0e1c2e7e315fff080cc2dbb"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_infer_test_owner",
+        "finding_key": "quality-quadratic-ownership-inference"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_infer_test_owner",
+        "finding_key": "quality-quadratic-ownership-inference",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Ownership inference repeatedly runs pattern matching across all files for each component, with no shared index.",
+        "expected": "Ownership resolution is computed once per scan (or indexed by basename/stem) so test ownership inference costs O(files + components) rather than re-matching all component/file pairs.",
+        "evidence": "Observed implementation evidence: a comprehension `any(_strip_ext(PurePosixPath(p).name).lower() == stem.lower() for p in files if _explicit_owner(p, [c]) is not None)` sits inside the outer component loop, calling full path ownership matching for every (component, file) pair.",
+        "sensor": "Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.",
+        "suggested_change": "Return/invert _owner_map into a path->component index, pre-index file stems once, and infer test owners from those indexes without calling _explicit_owner per component/file pair.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_infer_test_owner",
+        "expected": "Ownership resolution is computed once per scan (or indexed by basename/stem) so test ownership inference costs O(files + components) rather than re-matching all component/file pairs.",
+        "observed": "Ownership inference repeatedly runs pattern matching across all files for each component, with no shared index.",
+        "command": "Unit test/mock counting _explicit_owner calls during discover_components with N components and M files, asserting calls do not grow as N*M; or a scaled make_repo benchmark.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_infer_test_owner is called while resolving ownership and nests a full _explicit_owner match for every component against every file. That makes ownership inference O(components x files x patterns) over the whole repository and hides ownership semantics in a generator. Precompute a path-to-component map/index once and infer test ownership from it."
+      }
+    }
+  },
+  "master_sha256": "2d3a1d88a33928414fe918f228c6326895e923132cf014fd8505b114635e556b"
+}
