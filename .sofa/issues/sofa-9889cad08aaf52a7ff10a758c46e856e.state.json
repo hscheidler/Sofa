@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-9889cad08aaf52a7ff10a758c46e856e",
-  "rev": 77,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 82,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5c495f892a1eb62d6332b415",
-    "expires": 1798025221.1821625
+    "token": "1c0d0b6ab990e47efc12e274",
+    "expires": 1798025564.2324553
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-9889cad08aaf52a7ff10a758c46e856e",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T10:27:01Z",
+  "updated": "2026-12-23T10:35:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -47,32 +47,39 @@
       "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_decisions_naive_deadline.py",
+          "id": "C1",
+          "kind": "executable",
           "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name",
           "expected": "RED before fix: decide() raises bare TypeError, not Refused. GREEN after: named Refused. Original reproduction sensor; file lives only on absent origin/sofa/task-sofa-s3n27z4u2aacmdce, absent at /source HEAD.",
-          "id": "C1",
-          "kind": "executable"
+          "artifact": "tests/sofa/test_decisions_naive_deadline.py"
         },
         {
-          "artifact": "tests/sofa/test_decisions.py",
+          "id": "C3",
+          "kind": "executable",
           "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions",
           "expected": "Exit 0. Three ManualGateTests green. Observed green now (ran twice, exit 0).",
-          "id": "C3",
-          "kind": "executable"
+          "artifact": "tests/sofa/test_decisions.py"
         },
         {
-          "artifact": "src/sofa/decisions.py:23-26",
-          "check": "PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan",
-          "expected": "Both exit 0, no new diagnostic. Impl.last_check recorded both exit 0 already.",
           "id": "C6",
-          "kind": "executable"
+          "kind": "executable",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0, no new ruff diagnostic. Already observed exit 0 with empty diagnostics in project checks at head.",
+          "artifact": "src/sofa/decisions.py"
         },
         {
-          "artifact": "src/sofa/decisions.py:22-25",
+          "id": "C8",
+          "kind": "executable",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0, no new mypy diagnostic. Already observed exit 0 with empty diagnostics in project checks at head.",
+          "artifact": "src/sofa/decisions.py"
+        },
+        {
+          "id": "C7",
+          "kind": "checklist",
           "check": "Diff property: writer that stamps aware deadline is unchanged; fix lands only in decide/tick guards",
           "expected": "open_decision keeps fromisoformat(created_at.replace Z) + timedelta -> aware isoformat. Unchanged by fix.",
-          "id": "C7",
-          "kind": "checklist"
+          "artifact": "src/sofa/decisions.py:22-25"
         }
       ],
       "required_links": [
@@ -86,7 +93,7 @@
         "src/sofa/decisions.py helper `_deadline(d)` (new, near :58-69)",
         "tests/sofa/test_decisions_naive_deadline.py:26-40 (call shape + assertion)"
       ],
-      "next_step": "verify-done",
+      "next_step": "protect-tests",
       "released_by": "36bfd46b46874d6a9ef2adf341594170",
       "approval_required": false,
       "impl": {
@@ -3146,102 +3153,10 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "79f42615b10336bca659a7ed44b4d5c963f2b7b8",
-        "corrections": 3,
+        "corrections": 2,
         "guard_failure": "lint: invalid-syntax: Expected `:`, found `)` | --> tests/sofa/test_decisions.py:164:43 | |",
-        "guards": [
-          {
-            "criterion": "C1",
-            "path": "tests/sofa/test_decisions_naive_deadline.py",
-            "case": "tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name",
-            "wrong_change": "decide compares a directly parsed stored deadline with the aware clock so a parseable but offset-less stamp raises a bare TypeError instead of the named Refused; alternatively the helper coerces naive to UTC and never refuses.",
-            "mutation": {
-              "path": "src/sofa/decisions.py",
-              "old": "overdue = now >= _deadline(d)",
-              "new": "overdue = now >= datetime.fromisoformat(d[\"deadline\"])"
-            },
-            "evidence": "Registered inventory case. Head decides through _deadline and raises Refused containing the stored stamp; the declared mutation restores the raw comparison and makes the case fail."
-          },
-          {
-            "criterion": "C1",
-            "path": "tests/sofa/test_decisions_naive_deadline.py",
-            "case": "tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_tick_refuses_a_naive_stored_deadline_by_name",
-            "wrong_change": "The expiry scan in tick treats a parseable but offset-less stored deadline as damaged or missing and returns without raising, instead of raising the named Refused that carries the gate id and stored stamp.",
-            "mutation": {
-              "path": "src/sofa/decisions.py",
-              "old": "        _deadline(d)\n        return state",
-              "new": "        if datetime.fromisoformat(d[\"deadline\"]).utcoffset() is None:\n            return None\n        return state"
-            },
-            "evidence": "New case in the declared touchpoint test file. Under the mutation _decidable returns None for a naive stamp, tick returns [], and assertRaises(Refused) fails on this case."
-          },
-          {
-            "criterion": "C3",
-            "path": "tests/sofa/test_decisions.py",
-            "case": "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
-            "wrong_change": "The new deadline helper rejects timezone-aware deadlines through an inverted awareness check, so an ordinary manual-gate approval is refused or the promised resume, queue label and gate close stop happening.",
-            "mutation": {
-              "path": "src/sofa/decisions.py",
-              "old": "    need(parsed.tzinfo is not None and parsed.utcoffset() is not None,",
-              "new": "    need(parsed.tzinfo is None or parsed.utcoffset() is None,"
-            },
-            "evidence": "Existing registered ManualGateTests case, green in the runner baseline. The mutation makes _deadline refuse aware deadlines and the case fails."
-          },
-          {
-            "criterion": "C6",
-            "path": "tests/sofa/test_lint_rule_set_guard.py",
-            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "wrong_change": "The implementation leaves a new lint diagnostic, such as an unused local created while routing the deadline compares through the helper, failing the pinned ruff check; the build rule requires ruff exit 0 with no new diagnostic at every risk level.",
-            "mutation": {
-              "path": "src/sofa/decisions.py",
-              "old": "    return parsed",
-              "new": "    unused_stamp = parsed\n    return parsed"
-            },
-            "evidence": "Registered case runs the pinned ruff command over the repository; baseline exit 0. The mutation triggers an unused-variable diagnostic and the case fails. Runner baseline also records mypy exit 0."
-          },
-          {
-            "criterion": "C7",
-            "path": "tests/sofa/test_decisions_naive_deadline.py",
-            "case": "tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_open_decision_stamps_an_aware_parseable_deadline",
-            "wrong_change": "The fix alters the open_decision deadline writer so the stored deadline loses its UTC offset and becomes naive instead of remaining the unchanged aware stamp the design promised to preserve.",
-            "mutation": {
-              "path": "src/sofa/decisions.py",
-              "old": "        deadline = (_stamp(gate[\"created_at\"]) + timedelta(seconds=policy[\"gate_seconds\"])).isoformat()",
-              "new": "        deadline = (_stamp(gate[\"created_at\"]) + timedelta(seconds=policy[\"gate_seconds\"])).replace(tzinfo=None).isoformat()"
-            },
-            "evidence": "Registered case at head asserts the stored deadline parses with a non-None utcoffset. The mutation strips tzinfo in the writer and the assertion fails on this case."
-          }
-        ],
+        "guards": [],
         "implement_head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8",
-        "criterion_records": {
-          "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8",
-          "records": {
-            "C1": {
-              "id": "C1",
-              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name",
-              "exit": 0,
-              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.012s\n\nOK\n",
-              "truncated": false,
-              "status": "executed",
-              "reason": ""
-            },
-            "C3": {
-              "id": "C3",
-              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions",
-              "exit": 0,
-              "output": ".....................................................\n----------------------------------------------------------------------\nRan 53 tests in 0.985s\n\nOK\n",
-              "truncated": false,
-              "status": "executed",
-              "reason": ""
-            },
-            "C6": {
-              "id": "C6",
-              "command": "PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proof_carry": {
           "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8",
           "digest": "b63bc33f9a390ba960addeca646bec0687d23a8d29d1c633102cad2ec6450435",
@@ -3293,53 +3208,7 @@
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "C1",
-            "case": "tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name",
-            "path": "src/sofa/decisions.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8"
-          },
-          {
-            "criterion": "C1",
-            "case": "tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_tick_refuses_a_naive_stored_deadline_by_name",
-            "path": "src/sofa/decisions.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8"
-          },
-          {
-            "criterion": "C3",
-            "case": "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
-            "path": "src/sofa/decisions.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8"
-          },
-          {
-            "criterion": "C6",
-            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
-            "path": "src/sofa/decisions.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8"
-          },
-          {
-            "criterion": "C7",
-            "case": "tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_open_decision_stamps_an_aware_parseable_deadline",
-            "path": "src/sofa/decisions.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
         "scope_expansions": [],
         "acknowledgement": {
@@ -3394,41 +3263,41 @@
             {
               "id": "C1",
               "verdict": "pass",
-              "evidence": "Ran `PYTHONPATH=src python -m unittest tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name` -> exit 0, output `Ran 1 test in 0.012s` / `OK`. Guard proof recorded `proof: pass` (mutation `overdue = now >= datetime.fromisoformat(d[\"deadline\"])` in src/sofa/decisions.py). Code: `_deadline` in src/sofa/decisions.py parses with `datetime.fromisoformat`, `need(parsed.tzinfo is not None and parsed.utcoffset() is not None, ...)` names gate id and stamp, no naive-to-UTC coercion; decide uses `overdue = now >= _deadline(d)`; tick also uses `_deadline(d)`. Case is in test_inventory. Note: C1's expected text cites src/sofa/decisions.py:69, now line 138 at head; judged by symbol."
+              "evidence": "criterion_records.C1 executed exit 0: 'Ran 1 test in 0.012s / OK' for `PYTHONPATH=src python -m unittest tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name`. Case is in test_inventory. guard_proofs C1 pass: mutation replacing `overdue = now >= _deadline(d)` with `overdue = now >= datetime.fromisoformat(d[\"deadline\"])` makes the case fail (bare TypeError compare restored); tick variant mutation also fails. Full suite exit 0, 2782/2782."
             },
             {
               "id": "C3",
               "verdict": "pass",
-              "evidence": "Ran `PYTHONPATH=src python -m unittest tests.sofa.test_decisions` -> exit 0, output `Ran 7 tests in 0.100s` / `OK`. Guard proof recorded `proof: pass` (mutation `need(parsed.tzinfo is None or parsed.utcoffset() is None,` failed the case). All ManualGateTests cases present in test_inventory, including `test_decide_answers_a_manual_gate_and_resumes_the_waiter`; tests/sofa/test_decisions.py is not in the diff."
+              "evidence": "criterion_records.C3 executed exit 0: 'Ran 53 tests in 0.985s / OK' for `PYTHONPATH=src python -m unittest tests.sofa.test_decisions`, including ManualGateTests. guard_proofs C3 pass: inverting `_deadline` awareness (`need(parsed.tzinfo is None or parsed.utcoffset() is None, ...)`) fails tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter. Full suite exit 0, 2782/2782."
             },
             {
               "id": "C6",
-              "verdict": "pass",
-              "evidence": "Criterion record `status: not-run` only because the bound check joins two commands with `and`. Both commands were executed by the runner as project checks at this head: `python -m ruff check .` -> exit 0, no diagnostics; `python -m mypy src/sofa src/ottoman src/diwan` -> exit 0, no diagnostics. Baseline same commands exit 0 with no diagnostics, so no new diagnostic. Guard proof recorded `proof: pass` (unused local mutation in `_deadline` failed `tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check`). Full suite 1327/1327 exit 0. Staleness note: criterion cites lines 23-26; symbol at head is line 211, judged by symbol."
+              "verdict": "unverifiable",
+              "evidence": "criterion_records.C6 status=not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it'. Bound check `PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan` was not executed as a criterion record; as shell it is also malformed (`and python -m mypy ...` becomes ruff argv). Project checks at head did run `python -m ruff check .` exit 0 diagnostics [] and `python -m mypy src/sofa src/ottoman src/diwan` exit 0 diagnostics [] (baseline both exit 0), and guard_proofs C6 pass, so code appears clean, but no executed C6 record exists. Exact change to pass: rewrite C6 check as a runnable single command (e.g. `PYTHONPATH=src python -m ruff check .`) and a separate runnable mypy check/criterion, then rerun verify-done so C6 gets an executed exit-0 record."
             },
             {
               "id": "C7",
               "verdict": "pass",
-              "evidence": "Checklist verified from diff: src/sofa/decisions.py changes only add `_deadline`, replace `overdue = now >= datetime.fromisoformat(d[\"deadline\"])` in decide with `_deadline(d)`, and replace the tick compare with `_deadline(d)`. `open_decision` keeps `(datetime.fromisoformat(gate[\"created_at\"].replace(\"Z\", \"+00:00\")) + timedelta(seconds=policy[\"gate_seconds\"])).isoformat()` unchanged. Full suite run `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` -> exit 0, 1327/1327, includes inventory case `tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_open_decision_stamps_an_aware_parseable_deadline`; guard proof recorded `proof: pass` (mutation dropping `+00:00` failed the case). Staleness note: criterion cites lines 22-25; symbol at head is line 72, judged by symbol."
+              "evidence": "Diff property holds: diff touches only src/sofa/decisions.py and new tests/sofa/test_decisions_naive_deadline.py. open_decision writer `deadline = (_stamp(gate[\"created_at\"]) + timedelta(seconds=policy[\"gate_seconds\"])).isoformat()` is unchanged; no `.replace(tzinfo=None)` or naive coercion in `_deadline`; fix lands only in `_deadline`, `decide`, `_decidable`. Full suite exit 0, 2782/2782 includes tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_open_decision_stamps_an_aware_parseable_deadline; guard_proofs C7 pass: mutation stripping tzinfo in the writer fails that case."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. Two file changes: helper plus two call sites in src/sofa/decisions.py, one new 90-line test file.",
-            "missing": "Direct per-criterion executed records for C6; the compound check string was not run as a record, so exit statuses had to be read from the project checks block.",
-            "wanted": "Runner should split a compound check such as `ruff ... and mypy ...` into separate records or execute the string, so C6 has its own command and exit.",
-            "cost": "Most effort in cross-checking the diff against the four criteria and reconciling stale line hints (C6 lines 23-26, C7 lines 22-25) with head symbols.",
-            "friction": "C6's check string uses `and`, which made the criterion runner record `not-run` and forced reliance on the separate lint/types checks.",
-            "cheaper": "yes",
-            "notes": "No existing test edited or deleted; tests/sofa/test_decisions_naive_deadline.py appears as a new file, tests/sofa/test_decisions.py unchanged. Scope files match touchpoints."
+            "fit": "Right-sized: one new helper and two call-site edits in src/sofa/decisions.py plus one new acceptance test file; four criteria scored from runner records and guard proofs.",
+            "missing": "No shell to run the compound C6 command myself; the runner's criterion executor declined it as prose/not-run while the configured project checks ran the two underlying commands separately.",
+            "wanted": "Runner should split `and`-joined criterion commands or the criterion should be a single command so C6 has an executed record; then C6 could be evidenced directly like C1 and C3.",
+            "cost": "Most effort went to reconciling C6's not-run criterion record with the green lint/mypy project checks; code verification was quick because the diff is small and guard proofs are supplied.",
+            "friction": "C6 check string combines two commands with `and` and an inline PYTHONPATH prefix; the criterion executor treated it as prose, while `checks` ran `python -m ruff check .` and `python -m mypy ...` separately with exit 0.",
+            "cheaper": "unsure",
+            "notes": "C1/C3 records executed clean; all five guard mutation proofs pass; baseline and head lint/types diagnostics are empty; unit suite grew 1324/1324 -> 2782/2782 with exit 0."
           },
           "handover": {
-            "done": "Verified task sofa-9889cad08aaf52a7ff10a758c46e856e at head c9a0c03 against base 3e581f5. sensors-intact. Criteria C1, C3, C6, C7 all pass. Full checks: lint exit 0, types exit 0, unit-tests exit 0 1327/1327 (baseline 1324/1324).",
-            "remains": "Nothing to implement. Reviewer may note C6 relied on project checks because its criterion record was not-run due to the compound command string.",
-            "next": "Accept the change; inspect runner diff if want to confirm integrity computation.",
-            "decided": "Scored C6 pass from the runner's executed project checks (`python -m ruff check .` exit 0, `python -m mypy src/sofa src/ottoman src/diwan` exit 0) plus passing guard proof and full suite. Rejected unverifiable: both underlying commands did execute at this head with exit 0, so evidence exists.",
-            "invariants": "open_decision deadline writer untouched: `datetime.fromisoformat(gate[\"created_at\"].replace(\"Z\", \"+00:00\"))` plus gate_seconds. decide and tick must both use `_deadline(d)`. Naive or unparseable stamp raises Refused naming gate id and stamp; never coerced to UTC. tests/sofa/test_decisions.py unmodified.",
-            "verified": "Ran/inspected executed records: C1 unittest exit 0 (1 test OK), C3 unittest exit 0 (7 tests OK), unit-tests full suite exit 0 1327/1327, lint exit 0, types exit 0, guard proofs for C1 two cases, C3, C6, C7 all pass. Read src/sofa/decisions.py and both test files from supplied sources.",
-            "assumed": "Guard proof mutation details accepted as runner-reported. Stale line notes (C6 23-26, C7 22-25) treated as hints only."
+            "done": "Verified sofa-9889cad08aaf52a7ff10a758c46e856e at head 79f42615b10336bca659a7ed44b4d5c963f2b7b8: src/sofa/decisions.py adds `_deadline(d)`, routes `decide` overdue compare through it, uses it in `_decidable`; acceptance file tests/sofa/test_decisions_naive_deadline.py is new. Verdicts: C1 pass, C3 pass, C7 pass, C6 unverifiable.",
+            "remains": "C6 has no executed criterion record (not-run): its check 'PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan' was rejected as prose/empty. Underlying commands already pass in project checks, but the criterion record is absent.",
+            "next": "Rewrite C6's check into runnable single commands (e.g. `PYTHONPATH=src python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan`), then rerun verify-done so C6 is executed and recorded.",
+            "decided": "Scored C6 unverifiable, not pass. Rejected alternative: passing from project checks lint exit 0 and types exit 0, because skill step 5 says a criterion whose bound check the runner did not execute is unverifiable, and pass without an executed record is refused by the delivery contract.",
+            "invariants": "src/sofa/decisions.py open_decision deadline writer stays byte-identical; no naive-to-UTC coercion in `_deadline`; tests/sofa/test_decisions.py is unmodified; ManualGateTests stay green; no new ruff/mypy diagnostic.",
+            "verified": "Runner checks at head: `python -m ruff check .` exit 0 diagnostics []; `python -m mypy src/sofa src/ottoman src/diwan` exit 0 diagnostics []; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2782/2782. Baseline: lint exit 0, types exit 0, unit-tests 1324/1324. criterion_records: C1 exit 0 (Ran 1 test OK), C3 exit 0 (Ran 53 tests OK), C6 not-run. guard_proofs: 5/5 pass (mutation proofs for C1, C3, C6, C7).",
+            "assumed": "C6's underlying commands remain green outside the criterion executor because project checks ran both separately with exit 0 and empty diagnostics; no shell was available to run the combined string."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-9889cad08aaf52a7ff10a758c46e856e",
@@ -3439,9 +3308,9 @@
                 "path": "src/sofa/decisions.py",
                 "range": "23-26",
                 "symbol": "sofa",
-                "line": 211,
-                "message": "src/sofa/decisions.py:23-26 cites sofa, which head defines at line 211",
-                "head": "sofa = (item.get(\"metadata\") or {}).get(\"sofa\") or {}"
+                "line": 582,
+                "message": "src/sofa/decisions.py:23-26 cites sofa, which head defines at line 582",
+                "head": "sofa = metadata.setdefault(\"sofa\", {})"
               },
               {
                 "kind": "range",
@@ -3449,13 +3318,30 @@
                 "path": "src/sofa/decisions.py",
                 "range": "22-25",
                 "symbol": "deadline",
-                "line": 72,
-                "message": "src/sofa/decisions.py:22-25 cites deadline, which head defines at line 72",
-                "head": "deadline = (datetime.fromisoformat(gate[\"created_at\"].replace(\"Z\", \"+00:00\"))"
+                "line": 546,
+                "message": "src/sofa/decisions.py:22-25 cites deadline, which head defines at line 546",
+                "head": "deadline = d.get(\"deadline\")"
               }
             ],
             "checked": 4,
             "skipped": []
+          },
+          "executions": {
+            "C1": {
+              "id": "C1",
+              "status": "executed",
+              "exit": 0
+            },
+            "C3": {
+              "id": "C3",
+              "status": "executed",
+              "exit": 0
+            },
+            "C6": {
+              "id": "C6",
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
           }
         },
         "prediction": {
@@ -3812,7 +3698,83 @@
             }
           ],
           "passed": false
-        }
+        },
+        "referee_rounds": 1,
+        "referee_questions": [
+          "unverifiable_criteria | verify-done | c6 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed: c6 unverifiable: criterion_records.c6 status=not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it'. bound check `pythonpath=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan` was not executed as a criterion record; as shell it is also malformed (`and python -m mypy ...` becomes ruff argv). project checks at head did run `python -m ruff check .` exit 0 diagnostics [] and `python -m mypy src/sofa src/ottoman src/diwan` exit 0 diagnostics [] (baseline"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "C6 check string joins two commands with shell `and` (`PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan`), so criterion executor returned not-run ('no shell command to run: check is empty or prose'). Underlying project checks at head both passed: `python -m ruff check .` exit 0 diagnostics [], `python -m mypy src/sofa src/ottoman src/diwan` exit 0 diagnostics []; C6 guard proof passed. No code or scope defect; only criterion binding malformed.",
+            "instruction": "Resume verify-done with C6 split into two single-command executable criteria, `python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan`, each expecting exit 0 with no new diagnostic, then rerun the checks so both get executed records.",
+            "at": "2026-12-23T10:31:31Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "C6 check string joins two commands with shell `and` (`PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan`), so criterion executor returned not-run ('no shell command to run: check is empty or prose'). Underlying project checks at head both passed: `python -m ruff check .` exit 0 diagnostics [], `python -m mypy src/sofa src/ottoman src/diwan` exit 0 diagnostics []; C6 guard proof passed. No code or scope defect; only criterion binding malformed.",
+            "instruction": "Resume verify-done with C6 split into two single-command executable criteria, `python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan`, each expecting exit 0 with no new diagnostic, then rerun the checks so both get executed records.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "C6 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed: C6 unverifiable: criterion_records.C6 status=not-run, reason 'no shell command to run: check is empty or prose, a human must confirm it'. Bound check `PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan` was not executed as a criterion record; as shell it is also malformed (`and python -m mypy ...` becomes ruff argv). Project checks at head did run `python -m ruff check .` exit 0 diagnostics [] and `python -m mypy src/sofa src/ottoman src/diwan` exit 0 diagnostics [] (baseline",
+            "at": "2026-12-23T10:31:31Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "C6 check string joins two commands with shell `and` (`PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan`), so criterion executor returned not-run ('no shell command to run: check is empty or prose'). Underlying project checks at head both passed: `python -m ruff check .` exit 0 diagnostics [], `python -m mypy src/sofa src/ottoman src/diwan` exit 0 diagnostics []; C6 guard proof passed. No code or scope defect; only criterion binding malformed.",
+          "instruction": "Resume verify-done with C6 split into two single-command executable criteria, `python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan`, each expecting exit 0 with no new diagnostic, then rerun the checks so both get executed records.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8",
+          "records": {
+            "C1": {
+              "id": "C1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.009s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C3": {
+              "id": "C3",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions",
+              "exit": 0,
+              "output": ".....................................................\n----------------------------------------------------------------------\nRan 53 tests in 0.900s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C6": {
+              "id": "C6",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "output": "All checks passed!\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "C8": {
+              "id": "C8",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "output": "src/sofa/failure.py:302: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:324: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:325: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:337: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:379: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/self_improvement.py:380: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:346: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:608: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/gateway.py:127: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:120: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:126: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:134: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_config.py:189: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:314: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:315: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:449: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:460: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1122: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:1374: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:382: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:385: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:386: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:387: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:388: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:411: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:412: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:422: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:445: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:451: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:616: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:727: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:45: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:987: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/project_planner.py:504: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:180: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:301: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/controller.py:1912: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1774: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1782: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:1785: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 72 source files\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "d4abc7048b896934529940af25e4273284b55e29d3b1f4a824a72cc59737b373"
+        ],
+        "last_correction": "criterion C1 has no executed guard proof | criterion C3 has no executed guard proof | criterion C6 has no executed guard proof | criterion C8 has no executed guard proof | criterion C7 has no executed guard proof"
       },
       "step_carry": {
         "adversarial-review": {

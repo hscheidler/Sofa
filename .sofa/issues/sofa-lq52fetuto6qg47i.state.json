@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-lq52fetuto6qg47i",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:28:46Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "eba4fda3c018b48d4af3945d5498784a5c017bf78a570212821504f2e4a64c28"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_explicit_owner,_validate_partition,_infer_test_owner,_owner_map,_fill_unowned",
+        "finding_key": "ownership-resolution-consolidation"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_explicit_owner,_validate_partition,_infer_test_owner,_owner_map,_fill_unowned",
+        "finding_key": "ownership-resolution-consolidation",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Multiple ownership matchers with duplicate logic, an unreachable branch, and a comment claiming behavior the dead block cannot deliver.",
+        "expected": "One ownership abstraction owns pattern matching, specificity, test-path inference, overlap validation and residual bucketing; all callers use it and dead branches are removed.",
+        "evidence": "Smell observation and source: `matches = [c for c in components if any(_matches(pattern, path) for pattern in c.get(\"test_paths\") or [])]` appears twice in the same short function, the second under a trailing `if test:` block that only runs when the first `if test:` found no match; `_validate_partition` contains another test_paths-then-paths loop with a redundant `if _is_owned(path)` guard.",
+        "sensor": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests; add property/unit tests where a changed ownership rule must hold identically for _explicit_owner, _owner_map, _fill_unowned and _validate_partition.",
+        "suggested_change": "Introduce a single ComponentOwnership/PathMatcher value object (or small module) with methods for match selection, specificity, overlap validation and residual fill; replace the duplicate loops in _explicit_owner/_validate_partition and route _owner_map/_fill_unowned/_infer_test_owner through it.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_explicit_owner,_validate_partition,_infer_test_owner,_owner_map,_fill_unowned",
+        "expected": "One ownership abstraction owns pattern matching, specificity, test-path inference, overlap validation and residual bucketing; all callers use it and dead branches are removed.",
+        "observed": "Multiple ownership matchers with duplicate logic, an unreachable branch, and a comment claiming behavior the dead block cannot deliver.",
+        "command": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests; add property/unit tests where a changed ownership rule must hold identically for _explicit_owner, _owner_map, _fill_unowned and _validate_partition.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Path ownership is implemented by at least five routines with subtly different rules: _explicit_owner selects by max pattern specificity, _infer_test_owner heuristically matches id/stem, _owner_map applies both, _fill_unowned buckets residual files by parent, and _validate_partition re-walks test_paths/paths and raises on overlaps. In _explicit_owner the identical test_paths comprehension is written twice; the trailing block cannot see matches the first block did not, so its return matches[0] is dead and the comment above it is misleading. A change to ownership semantics (e.g., tie-breaking or test-tree mirroring) must be applied in multiple places and can drift silently."
+      }
+    }
+  },
+  "master_sha256": "3eff2581fe3fa25c05223a486717b0baade23f627fb9e638569c192bd2f53cf9"
+}
