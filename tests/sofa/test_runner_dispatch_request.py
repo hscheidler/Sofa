@@ -8,7 +8,9 @@ still 17); after the extraction both must pass.
 """
 
 import inspect
+import json
 import unittest
+from unittest import mock
 
 
 class _EmptyStore:
@@ -22,6 +24,33 @@ class _NullLedger:
     """A ledger that admits nothing: the candidate set records as no run at all."""
 
     def admit(self, candidates):
+        return None
+
+
+class _RecordingStore:
+    """Records the select seam after validate and serves the owned pooled row."""
+
+    def __init__(self, item=None):
+        self.item = item
+        self.selects = []
+
+    def step_ready(self, queue, **selector):
+        self.selects.append(("queue", queue, selector))
+        return []
+
+    def issue(self, issue_id):
+        self.selects.append(("issue", issue_id))
+        return self.item
+
+
+class _RecordingLedger:
+    """Captures the candidate set dispatched after validate and admits no run."""
+
+    def __init__(self):
+        self.candidates = None
+
+    def admit(self, candidates):
+        self.candidates = candidates
         return None
 
 
@@ -74,6 +103,63 @@ class DispatchRequestSurface(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             runner.dispatch(None, None, None, None, {}, request="not-a-request")
         self.assertEqual(str(caught.exception), "request must be a DispatchRequest")
+
+    def test_request_mode_reaches_select_after_validate(self):
+        from sofa import runner
+
+        route = {"provider": "strata", "model": "m",
+                 "input_usd_per_token": 0, "output_usd_per_token": 0}
+        store = _RecordingStore()
+        ledger = _RecordingLedger()
+        request = runner.DispatchRequest(routes=[route], output_cap=8)
+        bundle = self._bundle(route)
+        self.assertIsNone(
+            runner.dispatch(ledger, store, None, None, bundle, request=request),
+            "empty queue must return None after the select phase",
+        )
+        self.assertEqual(store.selects, [("queue", "ready-for-implementation", {})])
+
+    def test_request_mode_pooled_classifier_reaches_candidate_admission(self):
+        from sofa import runner
+
+        route = {"provider": "strata", "model": "classifier-slot",
+                 "input_usd_per_token": 0, "output_usd_per_token": 0}
+        source = {"path": "internal", "revision": "a" * 40, "entry_sha256": "b" * 64}
+        item = {
+            "id": "issue-1", "title": "title", "description": "description",
+            "status": "in_progress", "assignee": "owner",
+            "labels": ["sofa:q-ready-for-implementation"], "priority": 1,
+            "created_at": "2026-01-01T00:00:00Z",
+            "metadata": {"sofa": {"schema_version": 1, "untrusted": False,
+                                  "next_step": "separate-defects", "source": source}},
+        }
+        store = _RecordingStore(item)
+        ledger = _RecordingLedger()
+        request = runner.DispatchRequest(
+            routes=[route], output_cap=8, owned=("issue-1", "owner"),
+            classifier_slot="classifier-slot",
+        )
+        bundle = {
+            "queue": "ready-for-implementation", "step": "separate-defects",
+            "process": "internal-intake", "next": None, "version": "v",
+            "skill": "s", "skill_version": "sv", "tokens": 1, "iterations": 1,
+            "allowance": 1, "source_path": "internal", "reserve_usd": 0,
+            "routes": [route],
+            "host_limits": {"cpu": 1, "memory_bytes": 1, "min_free_memory_bytes": 1,
+                            "workspace_bytes": 1, "min_free_disk_bytes": 1},
+        }
+        capacity = json.dumps({"cpu": 1, "memory": 2, "disk": 2})
+        with mock.patch.object(runner.subprocess, "check_output", return_value=capacity):
+            self.assertIsNone(
+                runner.dispatch(ledger, store, None, None, bundle, request=request),
+                "pooled classifier request must reach admission and return None",
+            )
+        self.assertEqual(store.selects, [("issue", "issue-1")])
+        self.assertEqual(len(ledger.candidates), 1)
+        candidate = ledger.candidates[0]
+        self.assertEqual(candidate["item"], "issue-1")
+        self.assertEqual(candidate["classifier_slot"], "classifier-slot")
+        self.assertEqual(candidate["claim_actor"], "owner")
 
     def test_dispatch_signature_no_longer_takes_17_arguments(self):
         from sofa import runner
