@@ -1190,10 +1190,11 @@ class Delivery:
                 # The durable reason names the refused row, every non-pass or contradicted verdict, and why each
                 # criterion did not run: a not-run cause that reached no correction or park message was invisible
                 # to the implementer and the operator alike.
+                gaps = execution_gaps(executions)
                 failures = criterion_failures(out, executions)
                 reason = " | ".join(part for part in (
-                    refusal, failures if failures != "no criterion verdict" else "",
-                    execution_gaps(executions)) if part)[:1400]
+                    refusal[:200], gaps[:600],
+                    failures[:580] if failures != "no criterion verdict" else "") if part)[:1400]
                 if verification_unverifiable(out):
                     # Nothing failed; the verifier could not obtain evidence. That is not a change the
                     # implementer can make, so it parks for a person instead of a blind corrective round.

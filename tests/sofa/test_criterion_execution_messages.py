@@ -126,6 +126,52 @@ class VerifyDoneNamesExecutionGap(unittest.TestCase):
         self.assertEqual(result, "verify-quality")
         self.assertEqual(corrected, [])
 
+    def test_not_run_causes_survive_long_unverifiable_evidence_in_park_reason(self):
+        defined = [dict(id="C%d" % i, kind="executable", check="python -m unittest tests.sofa.test_x")
+                   for i in range(1, 5)]
+        task = {}
+        sofa = dict(next_step="verify-done", done_criteria=defined, assessment={"change_risk": "low"},
+                    parent="sofa-parent", touchpoints=["src/sofa/delivery.py"], required_links=[],
+                    delivery=dict(version="v1", workspace="ws", base=BASE, head=HEAD, round=0, history=[],
+                                  protected={}, guards=[], cap=2, perspectives=[], baseline={},
+                                  route="implementation", precheck={"passed": True, "checks": []}))
+        sofa["delivery"]["inputs"] = digest([defined, sofa["assessment"], sofa["parent"],
+                                             sofa["touchpoints"]])
+        sofa["delivery"]["criterion_records"] = {
+            "head": HEAD,
+            "records": {c["id"]: dict(id=c["id"], status="not-run", exit=None,
+                                      reason="the executor timed out") for c in defined},
+        }
+        task.update(id="sofa-x", status="in_progress", assignee=Delivery.actor, labels=[], description="task",
+                    metadata={"sofa": sofa})
+        worker = object.__new__(Delivery)
+        worker.state, worker.actor, worker.version = Path("/ws"), Delivery.actor, "v1"
+        worker.bundles = {"implement": {"timeout": 5}}
+        worker.capacity = lambda: None
+        worker.store, worker.ledger = _Store(task), _Ledger()
+        worker.model = lambda *_a, **_k: (
+            dict(integrity="sensors-intact",
+                 criteria=[dict(id=c["id"], verdict="unverifiable", evidence="long evidence " * 40)
+                           for c in defined]), "run-1")
+        patches = [
+            mock.patch.object(delivery_module, "workspace", lambda *_a: Path("/ws/ws")),
+            mock.patch.object(delivery_module, "clean", lambda *_a: None),
+            mock.patch.object(delivery_module, "git", lambda *_a, **_k: ""),
+            mock.patch.object(delivery_module, "files_at", lambda *_a: {}),
+            mock.patch.object(delivery_module, "criteria", lambda rows: {r["id"]: r for r in rows}),
+            mock.patch.object(delivery_module, "inventory", lambda _report: set()),
+            mock.patch.object(delivery_module, "cursor_labels", lambda _task: ["sofa:next-verify-done"]),
+            mock.patch.object(delivery_module, "persist", lambda *_a, **_k: None),
+        ]
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            result = worker._advance("sofa-x", None)
+        self.assertEqual(result, "parked")
+        park_reason = sofa["park_reason"]
+        self.assertIn("C1 not-run", park_reason)
+        self.assertIn("the executor timed out", park_reason)
+
 
 class ImplementVerifyDoneNamesExecutionGap(unittest.TestCase):
     """The implement process's verify-done branch surfaces the recorded not-run cause too.
@@ -203,6 +249,30 @@ class ImplementVerifyDoneNamesExecutionGap(unittest.TestCase):
         self.assertIn("criterion passed without an executed check: C1", found[0])
         self.assertIn("contradicted by the executed criterion run", found[0])
         self.assertIn("exit 1", found[0])
+
+    def test_not_run_causes_survive_long_unverifiable_evidence(self):
+        found = []
+        worker = object.__new__(Worker)
+        worker.log = lambda *_a, **_k: None
+        worker.escalate_to_referee = lambda task, m, **kw: (found.append(kw), "referee")[1]
+        defined = [dict(id="C%d" % i, kind="executable", check="python -m unittest tests.sofa.test_x")
+                   for i in range(1, 5)]
+        m = dict(next_step="verify-done", done_criteria=defined, assessment={"change_risk": "low"},
+                 impl=dict(guard_proofs=[dict(criterion=c["id"]) for c in defined]))
+        task = dict(id="sofa-x", metadata={"sofa": m})
+        records = {c["id"]: dict(id=c["id"], status="not-run", exit=None,
+                                 reason="the executor timed out") for c in defined}
+        out = dict(integrity="sensors-intact",
+                   criteria=[dict(id=c["id"], verdict="unverifiable", evidence="long evidence " * 40)
+                             for c in defined])
+        with mock.patch.object(implement_module, "run_criteria", return_value=records), \
+                mock.patch.object(implement_module, "criteria",
+                                  lambda rows: {r["id"]: r for r in rows}):
+            result = worker.apply_model_step(task, m, "verify-done", out, Path("/ws/ws"))
+        self.assertEqual(result, "referee")
+        self.assertEqual(len(found), 1)
+        self.assertIn("C1 not-run", found[0]["reason"])
+        self.assertIn("the executor timed out", found[0]["reason"])
 
 
 if __name__ == "__main__":

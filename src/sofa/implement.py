@@ -2973,8 +2973,10 @@ class Worker:
             # recorded not-run cause. A not-run cause that reached no message stayed invisible to both.
             # The fresh run travels with the corrective text, so an executed nonzero exit behind a pass or an
             # unverifiable verdict is named there instead of being folded into the refused row alone.
+            gaps = execution_gaps(executions)
             failures = self.verification_failures(out, records=executions)
-            reason = " | ".join(part for part in (failures, refusal, execution_gaps(executions)) if part)[:1400]
+            reason = " | ".join(part for part in (
+                refusal[:200], gaps[:600], failures[:580]) if part)[:1400]
             # The park-or-rework classification reads the run check-build stored for this head, exactly as it
             # did before this change: a stored executed record refutes an unverifiable verdict and the round
             # reworks, while a candidate whose stored run says nothing keeps the unverifiable referee route the
