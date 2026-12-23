@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-6a5d1b372a90537c0313c5a67f9c2c14",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-6a5d1b372a90537c0313c5a67f9c2c14",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-23T19:02:06Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "8e5d72efc70b4a17a7eb869eedd2ae65",
+      "parent": "sofa-rabfciijpttqvdtk",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "src/sofa/quality.py:_load_history (def line 1280) injects snapshot[\"_snapshot_path\"] = path.name (line 1289) into each parsed dict from _read_json (line 231, plain json.loads). _previous_snapshot (line 1441) is the only caller; scan_project (line 1500) strips via _strip_private (line 1446) before render_report (lines 1503-1504). Repo-wide grep for _load_history|_previous_snapshot|_strip_private|_snapshot_path finds no other references in src/ or tests/. _snapshot_path is never read. All functions involved are private; render_report signature unchanged. Verified `env -u GIT_DIR -u GIT_WORK_TREE python -m unittest tests.sofa.test_quality` -> Ran 20 tests in 0.564s OK (sandbox GIT_DIR=/git makes make_repo's git init fail otherwise; environmental only). Tests pin report output (test_changes_and_trends_appear_after_three_snapshots) but not loader output shape. Severity matched indirect_criteria trivial: isolated mechanical cleanup, one file, no behavior change, no observed downstream effect; minor rejected because no recurring extra work and no observed defect. Priority low per priority scale (localized optional cleanup, no blocked workflow); refactoring default normal rejected on boundary rule. Cost s: 2 touchpoints (_load_history, _strip_private), 1 component, 2 callers in one file, plus one new test; no API change. Work class refactoring -> impact indirect. Change risk low: one file, one function group, behavior-preserving, both functions private, existing tests pass. Rollback is git revert of the commit: no on-disk snapshot changes (the injected key lives only in memory on loaded dicts; _save_snapshot writes a freshly computed snapshot from _score_snapshot, not a loaded one), no data migration, no consumers outside quality.py. Consequence of stake: development time for future consumers and possible schema pollution of history snapshots; no customer-visible behavior.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "value_threshold: median_cost_usd 0.029801, median_requests 18.0, median_runs 8.0, sample_items 1266, window_seconds 2592000; estimated work: one component, one file, ~2 functions + 1 test, small band (16 iterations), expected benefit above overhead floor",
+        "performance_only": false,
+        "priority": "low",
+        "question": "null",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the refactoring commit; no on-disk data changed (snapshots on disk never contain _snapshot_path; _save_snapshot writes fresh snapshot), no consumers outside src/sofa/quality.py, recovery evidence: existing tests remain green",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "low: latent private-key leak in one private loader, no current consumer, no observed defect or blocked work"
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "python -m unittest tests.sofa.test_quality -v, plus a test asserting every snapshot returned by the history loader contains no key starting with \"_\".",
+          "expected": "History items expose path metadata alongside, not inside, the snapshot document (e.g. a (path, snapshot) pair or a small wrapper), so snapshot dicts remain schema-clean for every consumer. (observed: History entries carry a private key not part of the snapshot schema; consumers that do not call _strip_private see or re-serialize it, including into report/HTML inputs or a subsequent _save_snapshot.)",
+          "artifact": "python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-rabfciijpttqvdtk",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/quality.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "8e5d72efc70b4a17a7eb869eedd2ae65",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "python -m unittest tests.sofa.test_quality -v, plus a test asserting every snapshot returned by the history loader contains no key starting with \"_\". -> History items expose path metadata alongside, not inside, the snapshot document (e.g. a (path, snapshot) pair or a small wrapper), so snapshot dicts remain schema-clean for every consumer. (observed: History entries carry a private key not part of the snapshot schema; consumers that do not call _strip_private see or re-serialize it, including into report/HTML inputs or a subsequent _save_snapshot.)",
+  "master_sha256": "6a2597a315413f63a6c800cfb8f55546bba24088d12caa3f9c38c36c8850855e"
+}

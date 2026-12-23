@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-b3guhaq7vbb6em5v",
-  "rev": 16,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 17,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "e6ce77a32992e0d4d80352e2",
@@ -12,12 +12,9 @@
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:deferred:internal-intake.dedupe:2",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect",
-    "sofa:retry:imported-refactoring.classify-indirect:1"
+    "sofa:deferred:internal-intake.dedupe:2"
   ],
-  "updated": "2026-12-23T18:49:54Z",
+  "updated": "2026-12-23T18:55:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -71,11 +68,12 @@
       "evidence": "Checked /source at HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (git rev-parse HEAD matches item revision).\nVerified src/sofa/quality.py `_atomic_write`: only per-file mkstemp + os.replace.\nVerified `_load_or_discover_map`: reads components.json, calls `_fill_unowned`, then unconditional `_write_json(path, value)`.\nVerified `scan_project`: writes scan-status.json via `_write_json`; no repo-level lock, lease or generation.\nVerified `_save_snapshot`: run_id = generated_at + revision[:8]; `while path.exists()` suffix loop; writes heatmap then latest.json via `_write_json`.\nVerified race shape: same-second same-revision scans pick same run_id, both see no path, last os.replace wins; latest.json also last-writer-wins.\nVerified status race: `finish_status` unlinks only when status pid matches; overlapping writers can overwrite or retain the wrong scan status.\nVerified `active_scan_status` docstring: both on-demand CLI and scheduled compute worker write scan-status.json while `scan_project` runs.\nVerified src/sofa/quality.py has no fcntl/flock/lock/lease/generation; grep hits were only ignore-list names and prose.\nVerified locking precedent exists: src/sofa/runner.py uses fcntl.flock on worktree.lock.\nVerified no serialization tests: grep `concurrent|barrier|Thread|multiprocessing|lock` over tests/sofa/test_quality.py and tests/sofa/test_quality_schedule.py exited 1.\nReporter's observed race not reproduced by running two scans; no barrier integration test exists.\nReporter's proposed lock/lease and generation/hash are both absent.\nUnknown: real overlap frequency and exact inconsistent-state outcomes between CLI and compute-worker scans.",
       "step_runs": [
         "c56c2f1d8281474e9ed3e73f7921692f",
-        "2c897894ba0d47a790facb91b1998317"
+        "2c897894ba0d47a790facb91b1998317",
+        "92fff557c81344f99345f3679dc25a2a"
       ],
-      "last_step_run": "c9a17ee5f8a0415e8c30ca88417ab614",
+      "last_step_run": "ae62515f89054c268dbc51e912243733",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "research_carry": "- `cd /source && git rev-parse HEAD && echo --- && sed -n '30,60p' src/sofa/quality.py && echo --- && sed -n '190,250p' src/sofa/quality.py && echo --- && sed -n '720,790p' src/sofa/quality.py && echo --- && sed -n '1420,1540p' src/sofa/quality.py` -> f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 --- from .profile import ROOT, resource SCHEMA = 1 QUALITY_DIR = \"quality\" COMPONENTS_FILE = \"components.json\" LATEST_FILE = \"latest.json\" REPORT_FILE = \"report.md\" HEATMAP_DIR = \"heatmaps\" REVIEW_STATE_FILE = \"review-state.json\" SCAN_STATUS_FILE = \"scan-status.json\" TREND_MIN_POINTS = 3 MAX_REVIEW_ISSUES = 10 MAX_REVIEW_CHARS = 60000 # Code-review perspect\n- `cd /source && grep -rn \"scan_project\\|quality scan\\|SCAN_STATUS_FILE\\|active_scan_status\" src/ tests/ | head -60; echo ---; wc -l src/sofa/quality.py tests/sofa/test_quality.py tests/sofa/test_quality_schedule.py 2>/dev/null; echo ---; grep -n \"flock\\|fcntl\\|lock\" src/sofa/runner.py | head -20; echo ---; grep -rn \"quality\" src/sofa/cli.py | head -30` -> src/sofa/quality_scan.py:20: scan_project) src/sofa/quality_scan.py:32: print(f\"quality scan: {message}\", flush=True) src/sofa/quality_scan.py:33: scan_project(Path(root), progress=progress) src/sofa/quality_scan.py:51: print(f\"quality scan failed: {exc}\", file=sys.stderr) src/sofa/quality.py:39:SCAN_STATUS_FILE = \"scan-status.json\" src/sofa/quality.py:144: \"\"\"A quality scan, component map or repo\n- `cd /source && cat src/sofa/quality_scan.py && echo --- && sed -n '580,650p' src/sofa/project.py && echo --- && sed -n '1620,1720p' src/sofa/quality.py && echo --- && git log --oneline -15 -- src/sofa/quality.py && echo --- && git log --oneline -5 -- tests/sofa/test_quality.py && echo --- && grep -rn \"quality\" src/sofa/controller.py | head -30` -> \"\"\"Subprocess entry point for the scheduled quality processes. The controller launches this module with python -I for run items: --scan monthly smell scan -> heatmap snapshot and report --review project monthly project-wide review perspectives -> refactoring issues --review daily daily lowest-quality component review -> refactoring issues It reads SOFA_PROJECT_ROOT and uses the same functions as t\n- `cd /source && grep -rn \"COMPONENTS_FILE\\|components.json\\|LATEST_FILE\\|latest.json\\|HEATMAP_DIR\\|heatmaps\" src/ tests/ | grep -v \"^src/sofa/quality.py\" | head -40; echo ---; grep -n \"def _load_history\\|def _quality_root\\|def _score_snapshot\\|schema\" src/sofa/quality.py | head -40; echo ---; sed -n '1,60p' tests/sofa/test_quality.py; echo ---; sed -n '1,94p' tests/sofa/test_quality_schedule.py` -> tests/sofa/test_quality.py:86: self.assertTrue((repo / \".sofa\" / \"quality\" / \"components.json\").is_file()) --- 178:def _quality_root(repo): 758: value = {\"schema\": SCHEMA, \"origin\": origin, \"components\": components, 785: value = {\"schema\": SCHEMA, \"origin\": origin, \"components\": components, \"warnings\": warnings} 1134:def _score_snapshot(repo, revision, component_map, owners, files, scan, previous=\n- `cd /source && sed -n '170,190p' src/sofa/quality.py && echo --- && sed -n '1245,1300p' src/sofa/quality.py && echo --- && ls -la .sofa/quality 2>/dev/null && echo --- && grep -rn \"flock\" src/sofa/ | head && echo --- && grep -rn \"quality\" docs/ README.md 2>/dev/null | head -30 && echo --- && grep -n \"concurrent\\|serial\\|lock\" src/sofa/quality.py | head -20` -> index = 2 while candidate in used: candidate = f\"{base}-{index}\" index += 1 used.add(candidate) return candidate def _quality_root(repo): return Path(repo) / \".sofa\" / QUALITY_DIR def _pid_alive(pid): \"\"\"Whether a recorded scan process still exists; POSIX-only liveness probe.\"\"\" if type(pid) is not int or pid <= 0 or os.name != \"posix\": return False try: os.kill(pid, 0) except ProcessLookupError: ",
       "dedupe": {
         "decision": "unique",
@@ -105,7 +103,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "Per-file atomic replacement is not enough for a multi-file scan: components.json, latest.json, heatmap snapshots, reports and status are read-modify-written without a repo-level lock or version check, so overlapping CLI and scheduled scans can lose each other's updates."
         }
-      }
+      },
+      "assessment": {
+        "basis": "Supplied observation: two overlapping `scan_project` calls can both read an old component map and write different maps/snapshots/status; last writer wins. Confirmed statically in /source at HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Supplied runner value_threshold: median cost USD 0.029981, median requests 18, median runs 8, sample_items 1263, window_seconds 2592000; benefit is above that floor because replaying corrupted quality state and re-running two scans costs more than an m-band lock plus integration test. Severity uses indirect criteria: no repeated defect or blocked required change traced to the component, no reproduced corruption; `minor` matches 'recurring extra work confined to one component with a known workaround' (avoid running CLI and scheduled scans together). `major` rejected: no evidenced repeated defects, no blocked change, no reproduction. Priority `normal` matches the refactoring class default and a documented correctness benefit; `low` rejected because the shared quality state feeds daily review and status and the fix is not optional cleanup. `not-worth-it` rejected because scope is one component and value exceeds the measured overhead floor. No measurement of real overlap frequency; no barrier test run.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "No threshold-based statistic named this item. Quality-review finding `quality-concurrent-scan-lost-updates` is not produced by a duplication, dependency, cycle, kill-rate or defect-density threshold. Measured value: not applicable (no threshold). Permission/observation: runner value_threshold is a cost floor only, not the naming statistic.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "not used",
+        "reversibility": "readily-reversible",
+        "rollback": "Remove the lock acquisition and generation check in `src/sofa/quality.py:scan_project`, `_load_or_discover_map`, `_save_snapshot`, and status handling; quality state under `.sofa/quality` is local runtime state, and any added snapshot generation field is additive and ignored by `_load_history` and `_compatible`. Rollback action: revert the patch and delete any leftover lock file; no migration, no consumer data, and no public API or persistent repo format change is required. Recovery evidence: existing sequential scan tests in `tests/sofa/test_quality.py` (`test_changes_and_trends_appear_after_three_snapshots`, scan progress/status tests) remain the behavior guard. Residual effect: an in-flight scan during deploy may hold or race the old lock file; delete stale lock after confirming no scan process is alive via `_pid_alive`/`active_scan_status`.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "High-ish local correctness value, low spread. Local reasoning: medium: `src/sofa/quality.py:_atomic_write` only does per-file mkstemp+os.replace; coherence depends on reading `_load_or_discover_map`, `_save_snapshot`, `scan_project` and `finish_status` together. Later work cheaper: medium: one repo-level lock or generation removes silent lost updates across the multi-file quality state set. Development weight: low-medium: `scan_project` callers are `src/sofa/quality_scan.py:main` (scheduled compute worker) and `src/sofa/project.py:613` (on-demand CLI), plus `discover_components` for the component map; not a dependency of every development task. Confusion cost: medium: per-file atomic replacement suggests safety that does not exist across `COMPONENTS_FILE`, `LATEST_FILE`, `HEATMAP_DIR`, `REPORT_FILE` and `SCAN_STATUS_FILE`; `_save_snapshot` run_id is generated_at+revision[:8] with a `while path.exists()` suffix loop and no lock, so same-second same-revision scans race; `finish_status` only unlinks when status pid equals current pid. Spread: low: smell is localized to `src/sofa/quality.py`; locking precedent already exists in `src/sofa/runner.py:1013`, `src/sofa/planning.py:212`, `src/sofa/controller.py:439`, `src/sofa/controller.py:2509`. Fix risk: medium: must lock the whole read-modify-write scan and avoid stale-lock hang; no concurrency tests exist in `tests/sofa/test_quality.py` or `tests/sofa/test_quality_schedule.py`."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One scan per repo holds a lock/lease across the read-modify-write sequence, or writes carry a generation/hash so stale writers fail cleanly; multi-file quality state remains coherent after concurrent attempts.\",\"location\":\"src/sofa/quality.py:_load_or_discover_map / scan_project\",\"observed\":\"Two overlapping scans can both read an old component map and write different maps/snapshots/status; the last writer wins, losing the other scan's map/status and potentially leaving components.json inconsistent with latest.json or history naming. Per-file atomic replacement prevents torn reads but not lost updates across the state set.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Per-file atomic replacement is not enough for a multi-file scan: components.json, latest.json, heatmap snapshots, reports and status are read-modify-written without a repo-level lock or version check, so overlapping CLI and scheduled scans can lose each other's updates.\",\"sensor\":\"Integration-style test that starts two `scan_project` calls on the same temporary repo behind a barrier and asserts one waits/fails cleanly, components.json parses and matches latest.json, and no losing scan's status remains.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Integration-style test that starts two `scan_project` calls on the same temporary repo behind a barrier and asserts one waits/fails cleanly, components.json parses and matches latest.json, and no losing scan's status remains.",
+          "expected": "One scan per repo holds a lock/lease across the read-modify-write sequence, or writes carry a generation/hash so stale writers fail cleanly; multi-file quality state remains coherent after concurrent attempts. (observed: Two overlapping scans can both read an old component map and write different maps/snapshots/status; the last writer wins, losing the other scan's map/status and potentially leaving components.json inconsistent with latest.json or history naming. Per-file atomic replacement prevents torn reads but not lost updates across the state set.)",
+          "artifact": "Integration-style"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Serialize concurrent scans that write components.json, latest.json and heatmap history",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component quality \u00b7 class level\nLocation: src/sofa/quality.py:_load_or_discover_map / scan_project\nObserved: Two overlapping scans can both read an old component map and write different maps/snapshots/status; the last writer wins, losing the other scan's map/status and potentially leaving components.json inconsistent with latest.json or history naming. Per-file atomic replacement prevents torn reads but not lost updates across the state set.\nExpected: One scan per repo holds a lock/lease across the read-modify-write sequence, or writes carry a generation/hash so stale writers fail cleanly; multi-file quality state remains coherent after concurrent attempts.\nEvidence: `_load_or_discover_map` loads/validates and can rewrite `components.json`; `scan_project` persists `latest.json`, heatmaps, reports and status through `_atomic_write`. No lock file, lease or compare-and-swap is visible, while the module docstring and smell evidence explicitly note that both the on-demand CLI and scheduled compute worker can write scan state for the same repo.\nSuggested change: Add a repo-level lock/lease around `scan_project` that fails or waits cleanly on conflict, and write an explicit scan generation into snapshots/status so stale writers can be detected rather than silently overwriting newer state.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Integration-style test that starts two `scan_project` calls on the same temporary repo behind a barrier and asserts one waits/fails cleanly, components.json parses and matches latest.json, and no losing scan's status remains.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nPer-file atomic replacement is not enough for a multi-file scan: components.json, latest.json, heatmap snapshots, reports and status are read-modify-written without a repo-level lock or version check, so overlapping CLI and scheduled scans can lose each other's updates.\nFinding key: quality-concurrent-scan-lost-updates\n\nPinned intake evidence: {\"expected\":\"One scan per repo holds a lock/lease across the read-modify-write sequence, or writes carry a generation/hash so stale writers fail cleanly; multi-file quality state remains coherent after concurrent attempts.\",\"location\":\"src/sofa/quality.py:_load_or_discover_map / scan_project\",\"observed\":\"Two overlapping scans can both read an old component map and write different maps/snapshots/status; the last writer wins, losing the other scan's map/status and potentially leaving components.json inconsistent with latest.json or history naming. Per-file atomic replacement prevents torn reads but not lost updates across the state set.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Per-file atomic replacement is not enough for a multi-file scan: components.json, latest.json, heatmap snapshots, reports and status are read-modify-written without a repo-level lock or version check, so overlapping CLI and scheduled scans can lose each other's updates.\",\"sensor\":\"Integration-style test that starts two `scan_project` calls on the same temporary repo behind a barrier and asserts one waits/fails cleanly, components.json parses and matches latest.json, and no losing scan's status remains.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-a3fb451b841f7ace2b00d0af1f151a00"
+      ]
     }
   },
   "master_sha256": "bc958804d3a9e3efb3d6386ed614472e4a294a4936f474c0dddf705ccc244730",

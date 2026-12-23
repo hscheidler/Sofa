@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-02ef278376fec7918d13bd065246095d",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-02ef278376fec7918d13bd065246095d",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T19:03:00Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "b2f4809fa4f84d3493e3b0d697688809",
+      "parent": "sofa-jstqm42s6zbo6vry",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": ":- Work item sofa-jstqm42s6zbo6vry: daily quality review, perspective review-api-consumer-fit, finding quality-model-call-structured-request, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. - Production call sites confirmed in src/sofa/quality.py: scan_project docstring near line 1453 says `model_call` receives a prompt string; `_request_model_components` calls `model_call(prompt)` near line 637; `_smell_prompt` writes `Smell family: {family}` and `Scope: {scope}` near lines 895-906; `_scan_slices` calls `model_call(spec[\"prompt\"])` near line 1023; `run_project_review` calls `_parse_model_json(model_call(prompt), ...)` near line 2126; `run_daily_review` does the same near line 2197; `default_model_call` wraps the raw prompt near line 819. - Test coupling confirmed in tests/sofa/test_quality.py: `smell_model` routes on `if \"grouping the files\" in prompt:` and extracts family/scope with `prompt.split(\"Smell family: \", 1)` and `prompt.split(\"Scope: \", 1)`; grouping returns `{\"components\": ...}`, smell calls return `{\"observations\": ...}`. Test file is 605 lines. - Severity minor chosen over major: no repeated defects, blocked changes or failing current workflow were evidenced. Evidence matches the minor indirect criterion of recurring extra work confined to one component with a workaround (encode prose and parsing in fakes). Major requires repeated defects or blocked changes on a multi-caller component; that was not measured. - Risk high chosen over medium: the callback is caller-visible through `model_call` parameters on scan_project/discover_components/run_project_review/run_daily_review, several functions must change, and existing tests pin only prose wording, so tests must be rewritten. Medium requires a local internal correction with working tests pinning the behavior; these tests do not pin structured metadata. - Cost band l chosen over m: 7 production functions in src/sofa/quality.py plus the test fake in tests/sofa/test_quality.py must be adapted; test rewrite is likely. No persistent on-disk format or cross-component integration evidence, so xl is not supported. - Priority normal chosen over low: multiple internal model-call consumers and test/adapter brittleness give ongoing maintenance value, but no current broken workflow makes it high or urgent.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": ":null,",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": ":- Action: revert the edits to src/sofa/quality.py and tests/sofa/test_quality.py to revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. - Affected consumers: callers passing `model_call` to scan_project, discover_components, run_project_review or run_daily_review; inspected consumers are in src/sofa/quality.py and tests/sofa/test_quality.py. Other callers were not searched. - Affected data: none identified; no persistent format or migration is involved. - Recovery evidence: source-only change; Git revert restores prior prose protocol. Residual effect is limited to any out-of-tree caller relying on the new request object, which was not checked.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect maintenance value: one-component callback protocol used by all quality model calls; prevents prose-coupled routing and adapter/cache/logging fragility. No current customer-facing defect or broken workflow evidenced."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Update the test fake to dispatch on `request.kind`/`request.family`/`request.scope`; add a test that changes prompt wording and still asserts grouping vs smell routing.",
+          "expected": "Pass a structured request object (kind, family, scope, files/components) or separate grouping/smell callbacks with a documented response schema; keep the prompt as a payload field. (observed: The callback contract is prose-only and implicit; any prompt wording change breaks consumer routing and no structured task metadata is available.)",
+          "artifact": "Update"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-jstqm42s6zbo6vry",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/quality.py"
+      ],
+      "next_step": "referee",
+      "released_by": "b2f4809fa4f84d3493e3b0d697688809",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for provide structured model_call requests instead of parsing prompt prose? rollback: :- action: revert the edits to src/sofa/quality.py and tests/sofa/test_quality.py to revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. - affected consumers: callers passing `model_call` to scan_project, discover_components, run_project_review or run_daily_review; inspected consumers are in src/sofa/quality.py and tests/sofa/test_quality.py. other callers were not searched. - affected data: none identified; no persistent format or migration is involved. - recovery evidence: source-only change; git revert restores prior prose protocol. residual effect is limited to any out-of-tree caller relying on the new request object, which was not checked."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Provide structured model_call requests instead of parsing prompt prose? Rollback: :- Action: revert the edits to src/sofa/quality.py and tests/sofa/test_quality.py to revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. - Affected consumers: callers passing `model_call` to scan_project, discover_components, run_project_review or run_daily_review; inspected consumers are in src/sofa/quality.py and tests/sofa/test_quality.py. Other callers were not searched. - Affected data: none identified; no persistent format or migration is involved. - Recovery evidence: source-only change; Git revert restores prior prose protocol. Residual effect is limited to any out-of-tree caller relying on the new request object, which was not checked.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "Update the test fake to dispatch on `request.kind`/`request.family`/`request.scope`; add a test that changes prompt wording and still asserts grouping vs smell routing. -> Pass a structured request object (kind, family, scope, files/components) or separate grouping/smell callbacks with a documented response schema; keep the prompt as a payload field. (observed: The callback contract is prose-only and implicit; any prompt wording change breaks consumer routing and no structured task metadata is available.)",
+  "master_sha256": "2bc34d562184cb0dd3880291b82bfd3be305e2af48fdf9c1734dd11d965ec3e7"
+}

@@ -1,23 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
-  "rev": 18,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 19,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "5ee5b80d48118fc3c0196d9c",
     "expires": 1798055429.2025318
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify",
-    "sofa:retry:operations-planning.classify:2"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T18:50:29Z",
+  "updated": "2026-12-23T18:52:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -27,7 +26,7 @@
       "base": "5ff0ef4a1db33bdf555807dd8b721864e2ae3036",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/research.py:59 parse precedes validation at :61-65. src/sofa/gateway.py:654 catches Refused only. Repro run in item bisect: search with '{not-json' -> JSONDecodeError at rev 5ff0ef4a. Branch test errored (TypeError: missing 'function'), so no coverage today.",
+        "basis": "Runner reproduction observed tests/sofa/test_research_search_bad_json_args.py red: tests/sofa/test_research.py ArgumentGuards lacks non-JSON arguments case. Code: src/sofa/research.py search() line 59 runs args = json.loads(function['arguments']) before validation refusals at :61-73; src/sofa/gateway.py:654-658 except Refused only converts refusal to tool result, so JSONDecodeError escapes as step failure. Same bare json.loads shape at src/sofa/research.py memory_call (~:101) and inspect_source (~:286), out of scope per grouping. Fixture suite has no parsed-args JSON guard today (grep found only tests/sofa/test_runner.py:1401 invalid read_memory arguments). Work class: Sofa research tooling IS factory diagnostics, so operations (vocabulary: product is factory's own diagnostics), not ktlo (no tool-chain/BOM/CVE/API producer label). Severity minor: real diagnostic-contract defect, rare trigger (model emits non-JSON payload), localized blast radius, workaround retry step. Impact indirect assigned per operations rule. Priority low: narrow rare gap, tiny cost (S) and low risk, so less queue urgency than normal workflow blockers; rejected normal because occurrence rare and no blocked primary workflow, rejected backlog because real reproducible contract escape with pinned test gap.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -35,14 +34,15 @@
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "revert the one try/except and the single test case; prior behavior (JSONDecodeError) returns, no data or format impact.",
+        "rollback": "Revert the try/except around json.loads in src/sofa/research.py search() and delete the added non-JSON test case; prior JSONDecodeError behavior returns with no data or format impact.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "malformed tool-call arguments report as a pinned refusal with the tool name, not a bare parse traceback"
+        "value": "Malformed search_issues tool-call arguments raise pinned Refused('invalid search_issues arguments') with tool name, not bare JSONDecodeError step failure.",
+        "measurement": "runner reproduction: tests/sofa/test_research_search_bad_json_args.py search({'name':'search_issues','arguments':'{not-json'}) fails with JSONDecodeError; value_threshold median_cost_usd=0.029981"
       },
       "pool": "chufu",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
@@ -72,7 +72,7 @@
         "src/sofa/research.py:59",
         "tests/sofa/test_research_search_bad_json_args.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "7fe3ae5bb24f455d9db04555150d4597",
       "approval_required": false,
       "source": {
@@ -116,15 +116,17 @@
       },
       "step_runs": [
         "a4aa088e5d6048bd8a1d78769a2dcc56",
-        "0ef531b4e9e143b78e942c278b46e2f3"
+        "0ef531b4e9e143b78e942c278b46e2f3",
+        "ebe4c669b0704bd5b6134a53572597fb"
       ],
-      "last_step_run": "ed95f6101b254566b4db8777230991c0",
+      "last_step_run": "2d8486555c56442dac30d06a4ea08e40",
       "grouping": {
         "evidence": "search() json.loads at src/sofa/research.py:59; refusal path / gateway Refused catch. No candidate edits same search() parse-before-validate path. check_sandbox items (:137-142,:211,:217) differ. No same-file-parse overlap.",
         "members": [],
         "run": "ed95f6101b254566b4db8777230991c0"
       },
-      "research_carry": "- `sed -n '45,115p' src/sofa/research.py; echo ===GATEWAY; sed -n '640,675p' src/sofa/gateway.py; echo ===TESTFILES; ls tests/sofa | grep -i research; echo ===BRANCH; git rev-parse --verify --quiet origin/sofa/task-sofa-e9a2aaec0c90a21562b8ac02f84c22f2 || echo NO_REF; echo ===GREP; grep -rn \"bad_json\\|non_json\\|not-json\\|invalid search_issues\" tests/ src/sofa/research.py | head -20` -> \"With path, every issue whose source path equals it is returned; with labels, every issue \" \"holding all of them. A filtered search returns up to 100 matches sorted by id, with \" \"description cut at 800 characters; total is the full filtered count before that cap and \" \"truncated says whether the cap hid rows. Query with distinctive names (file, function, type \" \"or error text), not generic words.\n- `sed -n '1,120p' tests/sofa/test_research.py; echo ===; grep -n \"ArgumentGuards\\|invalid\\|Refused\" tests/sofa/test_research.py | head -40; echo ===GITLOG; git log --oneline -3` -> \"\"\"The cross-attempt research digest: a research step killed at its deadline leaves its inspection evidence for the next attempt of the same step, so the work is not repeated from scratch.\"\"\" import json import os import tempfile import unittest from contextlib import contextmanager from pathlib import Path from unittest import mock from sofa import research from sofa.research import research_carr"
+      "research_carry": "- `sed -n '45,115p' src/sofa/research.py; echo ===GATEWAY; sed -n '640,675p' src/sofa/gateway.py; echo ===TESTFILES; ls tests/sofa | grep -i research; echo ===BRANCH; git rev-parse --verify --quiet origin/sofa/task-sofa-e9a2aaec0c90a21562b8ac02f84c22f2 || echo NO_REF; echo ===GREP; grep -rn \"bad_json\\|non_json\\|not-json\\|invalid search_issues\" tests/ src/sofa/research.py | head -20` -> \"With path, every issue whose source path equals it is returned; with labels, every issue \" \"holding all of them. A filtered search returns up to 100 matches sorted by id, with \" \"description cut at 800 characters; total is the full filtered count before that cap and \" \"truncated says whether the cap hid rows. Query with distinctive names (file, function, type \" \"or error text), not generic words.\n- `sed -n '1,120p' tests/sofa/test_research.py; echo ===; grep -n \"ArgumentGuards\\|invalid\\|Refused\" tests/sofa/test_research.py | head -40; echo ===GITLOG; git log --oneline -3` -> \"\"\"The cross-attempt research digest: a research step killed at its deadline leaves its inspection evidence for the next attempt of the same step, so the work is not repeated from scratch.\"\"\" import json import os import tempfile import unittest from contextlib import contextmanager from pathlib import Path from unittest import mock from sofa import research from sofa.research import research_carr",
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "call search(tracker, {'name':'search_issues','arguments':'{not-json'}) and catch the exception -> Refused raised, str(exc) == 'invalid search_issues arguments'; no json.JSONDecodeError escapes\npython -m unittest discover -s tests -t . -p 'test_*.py' plus ruff and mypy on src/sofa -> all pass, new case green; the existing suite stays green without the fix removed",

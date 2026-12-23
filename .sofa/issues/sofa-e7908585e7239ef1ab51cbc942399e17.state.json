@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-e7908585e7239ef1ab51cbc942399e17",
-  "rev": 8,
+  "rev": 10,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "f5d8f127e116d4857a019bc5",
+    "expires": 1798056085.7775214
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-e7908585e7239ef1ab51cbc942399e17",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T05:16:53Z",
+  "updated": "2026-12-23T19:02:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -41,13 +45,34 @@
         "value": "A stranded worktree becomes countable on the dashboard instead of invisible behind a normal worktree label."
       },
       "pool": "chufu",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_dashboard_worktree_health.py",
           "check": "Build a snapshot from issues where one task's impl carries a recorded quarantine event and one does not.",
           "expected": "snapshot['worktrees'] reports the quarantined count as 1 and render() shows a worktree-health row; no change to queues/steps counts.",
           "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement_worktree_log.py",
+          "check": "Build a temp git repo, call ensure_worktree, unlink the worktree's .git link file, call ensure_worktree again with a capturing log callable.",
+          "expected": "One implement.worktree_recovered event with issue=<task id>, tree=<worktree path>, quarantine=<moved-aside path>, pruned=<bool>, and the branch used.",
+          "id": "df037784-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_implement_worktree_log.py",
+          "check": "Force quarantine to fail (parent work dir read-only) and call ensure_worktree on the broken tree.",
+          "expected": "Refused message contains the task id, the tree path, and the next action (free the path for quarantine); still starts with the git-refusal prefix when raised from git().",
+          "id": "df037784-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store_worktree_recovery_history.py",
+          "check": "Recover a broken worktree through ensure_worktree against a real Store rooted in a temp .sofa, then read store.history(task id).",
+          "expected": "A 'worktree-recovered' event is present with quarantine path, branch and base revision; earlier lines unchanged.",
+          "id": "df037784-be0c6730-c1",
           "kind": "executable"
         }
       ],
@@ -57,8 +82,14 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/implement.py",
+        "src/ottoman/store.py",
+        "tests/ottoman/test_store_worktree_recovery_history.py",
+        "src/sofa/dashboard.py",
+        "tests/sofa/test_dashboard_worktree_health.py"
+      ],
+      "next_step": "classify",
       "released_by": "e5210cf0cf2c4d8ba9a27955ae087c37",
       "approval_required": false,
       "source": {
@@ -89,9 +120,109 @@
         ]
       },
       "step_runs": [
-        "82c13ffd03c94b31af9e812aa12af4e4"
+        "82c13ffd03c94b31af9e812aa12af4e4",
+        "8adb30e2aa8644de8449785338a2b443"
       ],
-      "last_step_run": "71fd2ffcd8c945eda78ba16a6cecdff5"
+      "last_step_run": "74349905adef4779bb1e1cae4cd7a143",
+      "grouped_tasks": [
+        {
+          "id": "sofa-145358fcffe99b8717327000df037784",
+          "title": "Log worktree quarantine/recreate and put task id plus next action in the worktree refusal",
+          "description": "Location: src/sofa/implement.py:519-535 ensure_worktree, src/sofa/implement.py:511-517 git.\nAdd self.log('implement.worktree_recovered', issue=task['id'], tree=..., quarantine=..., pruned=..., error=...) at the quarantine/recreate point. Extend the unrecoverable refusal text to name the task id and the manual next action. Never delete silently.\nCost: one log call per recovery (rare); refusal string grows by task id and hint; no hot path.",
+          "parent": "sofa-h76tcd3uaq23fte3",
+          "touchpoints": [
+            "src/sofa/implement.py",
+            "src/ottoman/store.py",
+            "tests/ottoman/test_store_worktree_recovery_history.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_implement_worktree_log.py",
+              "check": "Build a temp git repo, call ensure_worktree, unlink the worktree's .git link file, call ensure_worktree again with a capturing log callable.",
+              "expected": "One implement.worktree_recovered event with issue=<task id>, tree=<worktree path>, quarantine=<moved-aside path>, pruned=<bool>, and the branch used.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_implement_worktree_log.py",
+              "check": "Force quarantine to fail (parent work dir read-only) and call ensure_worktree on the broken tree.",
+              "expected": "Refused message contains the task id, the tree path, and the next action (free the path for quarantine); still starts with the git-refusal prefix when raised from git().",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/ottoman/test_store_worktree_recovery_history.py",
+              "check": "Recover a broken worktree through ensure_worktree against a real Store rooted in a temp .sofa, then read store.history(task id).",
+              "expected": "A 'worktree-recovered' event is present with quarantine path, branch and base revision; earlier lines unchanged.",
+              "id": "be0c6730-c1",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Log gap confirmed by reading: src/sofa/implement.py:519-535 ensure_worktree has no self.log; only implement.cancel_unreconciled :497, implement.reproduce :1316, implement.advanced :1377. Refusal text src/sofa/implement.py:516 carries git subcommand, exit code and 200 chars stderr only. Reproduction record: 'ensure_worktree logs nothing on worktree_ok false'.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the added self.log call and the refusal-message suffix; no state or on-disk format changes, existing refusal prefix at implement.py:516 stays.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next stranded worktree leaves a named log event with task id, quarantine path and prune result, so a repeat is diagnosable without reporter input."
+          },
+          "base": "4d6a834e47d31f66f2c4c109f52ffa64f61c9a80"
+        },
+        {
+          "id": "sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730",
+          "title": "Record worktree quarantine and recreate as a store history event",
+          "description": "Location: src/sofa/implement.py:519-535 ensure_worktree, src/ottoman/store.py:129-134 _write, :164-190 update.\nRecord the quarantine/recreate as a store history event (quarantine path, branch, base) instead of only an impl metadata update. Extend the event payload if update() cannot carry it. Append-only, one JSON line.\nCost: one extra store write per recovery (rare), none on the normal creation path.",
+          "parent": "sofa-h76tcd3uaq23fte3",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/ottoman/test_store_worktree_recovery_history.py",
+              "check": "Recover a broken worktree through ensure_worktree against a real Store rooted in a temp .sofa, then read store.history(task id).",
+              "expected": "A 'worktree-recovered' event is present with quarantine path, branch and base revision; earlier lines unchanged.",
+              "id": "c1",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Store history event exists and is append-only: src/ottoman/store.py:129-134 writes {at, rev, event...}; update() at :164-190 emits only {event:'updated', actor, set}. Nothing in src/sofa/implement.py records a recovery event. Reproduction record: 'Quarantine/recovery action not recorded in history ledger'.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "null",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Drop the extra history event write; history jsonl stays readable because the event field is additive (store.py:132-134).",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Post-repair audit becomes possible: every quarantine/recreate leaves a store history line with the moved-aside path and the branch rebuilt from."
+          },
+          "base": "4d6a834e47d31f66f2c4c109f52ffa64f61c9a80"
+        }
+      ],
+      "grouping": {
+        "evidence": "Current task counts worktree health in dashboard build/render (dashboard.py) from impl metadata written on recovery. sofa-145358fcffe99b8717327000df037784 adds implement.worktree_recovered log and quarantine context in implement.py ensure_worktree, the same recovery metadata/data source. Other candidates touch implement.py test-inventory, guard, forge-token paths unrelated to worktree health.",
+        "members": [
+          "sofa-145358fcffe99b8717327000df037784"
+        ],
+        "run": "74349905adef4779bb1e1cae4cd7a143"
+      }
     }
   },
   "acceptance_criteria": "Build a snapshot from issues where one task's impl carries a recorded quarantine event and one does not. -> snapshot['worktrees'] reports the quarantined count as 1 and render() shows a worktree-health row; no change to queues/steps counts.",

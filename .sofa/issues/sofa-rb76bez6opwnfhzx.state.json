@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-rb76bez6opwnfhzx",
-  "rev": 4,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T18:24:01Z",
-  "closed": null,
+  "updated": "2026-12-23T18:55:30Z",
+  "closed": {
+    "at": "2026-12-23T18:55:30Z",
+    "reason": "Duplicate of sofa-2ls6kh4cwsjqpv26: Same root problem, same component, one fix resolves both. Both cite src/sofa/quality.py active_scan_status and _pid_alive. Both report: corrupt/unreadable status record collapses into None; non-POSIX host yields inactive; PID-only liveness reports unrelated or recycled PID as active. Both sources confirm: _pid_alive returns False on `type(pid) is not int or pid <= 0 or os.name != \"posix\"`, else only `os.kill(pid, 0)`; active_scan_status returns None on absent file and on `_read_json` raising QualityError. Both expected outcomes match: explicit absent/active/corrupt/stale/unsupported distinction plus owner/start-time token. Item adds documented platform behavior; candidate sofa-2ls6kh4cwsjqpv26 covers same collapse and tri-state liveness."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -65,12 +66,32 @@
       "disposition": "assessed",
       "evidence": "Request is an API-fidelity change to `src/sofa/quality.py` (`_pid_alive`, `active_scan_status`): return an explicit absent/active/corrupt/stale/unsupported outcome, add an owner/start-time token, and document platform behavior. Current source verified at /source: `_pid_alive` (src/sofa/quality.py:182) returns False for non-int, non-positive or non-POSIX pids and otherwise only does `os.kill(pid, 0)`; `active_scan_status` (src/sofa/quality.py:197) returns None when the file is missing, when `_read_json` raises `QualityError`, or when the pid is not alive, and returns the record dict otherwise. `scan_project` (src/sofa/quality.py:1449) writes only `schema`, `pid`, `started_at`, `updated_at`, `revision`, `message` \u2014 no start-time/owner token beyond pid. Consumers `src/sofa/controller.py:1070-1073` (`status_report`) and `src/sofa/controller.py:1200-1213` (`Worker.status`) embed the dict under `quality_scan` only when truthy. Design contract `docs/design/process-definition.md:965-968` says a running quality scan is reported under `quality_scan` with pid, revision, message, update time. Verified behavior by running the module: malformed JSON -> `None`; absent file -> `None`; file `{\"pid\": 1, \"message\": \"unrelated live pid\"}` -> `{'pid': 1, 'message': 'unrelated live pid'}` (reported active for an unrelated live PID). Existing tests `tests/sofa/test_quality.py:155-181` and `:447` assert only `None`/active on pid liveness and do not cover corrupt JSON, non-POSIX, or PID reuse. Missing check: non-POSIX mocking was not executed, though the `os.name != \"posix\"` branch is explicit in `_pid_alive`. The main deliverable (distinct outcome type, liveness token, documented platform behavior) is a new capability/signature change beyond the current contract, not merely fixing a crash, so classified enhancement; the false-active-on-reused-PID behavior is the defect motivation.",
       "step_runs": [
-        "1e20c48e306f428692380d95c6bfe5e4"
+        "1e20c48e306f428692380d95c6bfe5e4",
+        "918839c3f5304e23a7a4c9d170112ae2"
       ],
-      "last_step_run": "92846158ae394305a158ca92cb3c7d9e",
+      "last_step_run": "747eb086d62244d0a0a523440e29e11e",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component, one fix resolves both. Both cite src/sofa/quality.py active_scan_status and _pid_alive. Both report: corrupt/unreadable status record collapses into None; non-POSIX host yields inactive; PID-only liveness reports unrelated or recycled PID as active. Both sources confirm: _pid_alive returns False on `type(pid) is not int or pid <= 0 or os.name != \"posix\"`, else only `os.kill(pid, 0)`; active_scan_status returns None on absent file and on `_read_json` raising QualityError. Both expected outcomes match: explicit absent/active/corrupt/stale/unsupported distinction plus owner/start-time token. Item adds documented platform behavior; candidate sofa-2ls6kh4cwsjqpv26 covers same collapse and tri-state liveness.",
+        "compared": [
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-4ii7tyaytlzcmhlq",
+          "sofa-aabwnsxf7hogcq62",
+          "sofa-iiyy53i5ygksuvuz",
+          "sofa-ikud7nbudxozcr7k",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-v5cdt476u6l6dyqd",
+          "sofa-w2rahmcjiwvzj3zr"
+        ]
+      },
+      "duplicate_of": "sofa-2ls6kh4cwsjqpv26"
     }
   },
-  "master_sha256": "b2b6d8a1f2b49f2733da2763ccaad30bb48c2278046efe1d9a1c53cd7bf4e253"
+  "master_sha256": "d347ab7a57f5b4a1590075bdfb12b3aebf717c3809f70972d55a69ac1e0e9d10"
 }

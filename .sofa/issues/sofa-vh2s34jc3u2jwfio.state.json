@@ -1,21 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-vh2s34jc3u2jwfio",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "78c7c393956729a5276efeb6",
-    "expires": 1798054238.9676678
+    "token": "0fa197099436828e75f5c634",
+    "expires": 1798055532.809336
   },
   "priority": 2,
   "labels": [
-    "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T18:32:05Z",
+  "updated": "2026-12-23T18:55:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,11 +68,12 @@
       "evidence": "Item: reject naive datetime in src/sofa/quality.py:_utc and document accepted `now` types/units. Verified at revision: `_utc` (src/sofa/quality.py:151-156) has three branches: `now is None` -> `datetime.now(timezone.utc)`, `isinstance(now, datetime)` -> `now.astimezone(timezone.utc)`, else `datetime.fromtimestamp(float(now), timezone.utc)`. No validation rejects naive datetimes and `_utc`/`scan_project` (src/sofa/quality.py:1450-1457) document neither accepted types nor units. `scan_project` threads `now` only into `_score_snapshot` -> `\"generated_at\": _iso(_utc(now))` (src/sofa/quality.py:1262); generated_at also builds snapshot run_id in `_save_snapshot` (src/sofa/quality.py:1430) and `_load_history` orders snapshots by sorted filename (src/sofa/quality.py:1280-1291), with `_previous_snapshot` taking `history[-1]` (src/sofa/quality.py:1441-1443), so a local-time reinterpretation would alter ordering. `fire_due_quality_scans` converts `now` to float before `_utc` (src/sofa/quality.py:1570-1571), `run_project_review`/`run_daily_review` call `_iso(_utc(now))` (src/sofa/quality.py:2143,2178,2211,2221). Existing tests pass only epoch literals or aware datetimes: tests/sofa/test_quality.py:120,144,164,188,201-208,308-353,398-415,582-593 and aware `datetime(2024,1,1,6,30,tzinfo=timezone.utc).timestamp()` at line 404; no test covers naive datetime or TypeError/QualityError for `now`. Repo precedent: src/sofa/decisions.py:199,320,457,580 require `now.utcoffset() is not None` (\"decision clock must be timezone-aware\"); storage.py:64 and report.py:53-54 treat naive stored stamps as UTC. Runtime check executed: `PYTHONPATH=src python3` on `_utc(datetime(2026,1,1))` returned `2026-01-01T00:00:00Z` and `_utc(datetime(2026,1,1,tzinfo=timezone.utc))` / `_utc(1767225600)` returned `2026-01-01T00:00:00Z`; `unittest tests.sofa.test_quality -v` ran 20 tests but 14 errored at fixture `git init` (`/git/hooks/: Read-only file system`), so full suite green/red is unverified. TZ demonstration is unverified in this sandbox: `/usr/share/zoneinfo` is absent and `TZ=America/New_York` still reports `+0000`, so the local-time offset could not be reproduced here; the naive-datetime branch in source is clear (`now.astimezone(timezone.utc)` with `now.tzinfo is None`). Classification: requested change is API-contract hardening of an internal helper (reject invalid naive input with QualityError, document types/units), not a new capability and no behavior change for valid callers; matches `refactoring` (item metadata also says refactoring; perspective review-api-contract). Disposition `assessed`: intent is concrete; no operator scope choice needed.",
       "step_runs": [
         "16dad1b6d80440189f5ea6d255ea8082",
-        "ec37c29b731547b9b8461b40f8222de6"
+        "ec37c29b731547b9b8461b40f8222de6",
+        "30de79e125a9442a98beec9e71ae8b47"
       ],
-      "last_step_run": "ff3f2cad7f1b4fab93433d7eba995fbe",
+      "last_step_run": "fd188b54724143678ea3f22b2534c475",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched 16 candidates (two queries, 8 each). Closest: sofa-7cbd91b7acedb1b70e228d970b1884f4 and sofa-s3n27z4u2aacmdce reject naive stored deadlines in src/sofa/decisions.py decide(). Different component (quality vs decisions), different object (caller-supplied `now` vs stored record field), no shared fix; that code already rejects naive now via utcoffset guard, this item asks for the same guard in src/sofa/quality.py:_utc on the caller `now` argument plus docstring contract. Other candidates touch revision_of, scan status, symlinks, schema validation \u2014 unrelated. Source verified: _utc branches on None/datetime/float and callers pass raw epochs.",
@@ -117,7 +116,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "`now` is polymorphic (None, datetime, number-as-epoch-seconds) and `_utc` calls `now.astimezone(timezone.utc)` on any datetime. For a naive datetime that interprets the value in the host's local zone, so `scan_project(repo, now=datetime(2026, 1, 1))` produces different generated_at values depending on the machine's TZ, and those timestamps drive snapshot ordering and previous-snapshot selection. Tests mask this by passing raw epoch integers."
         }
-      }
+      },
+      "assessment": {
+        "basis": "Code verified: src/sofa/quality.py:_utc accepts None, datetime via astimezone, and numeric epoch via fromtimestamp(float(now), timezone.utc); no naive check exists. scan_project signature is `scan_project(repo, *, now=None, ...)` and its docstring does not mention now. generated_at is `_iso(_utc(now))` in _score_snapshot; _save_snapshot derives the snapshot filename from generated_at; _load_history sorts *.json filenames; _previous_snapshot uses history[-1]. Repo precedent: src/sofa/decisions.py checks `now.utcoffset() is not None` and raises \"decision clock must be timezone-aware\". Existing tests pass only epoch literals or an aware timestamp converted to epoch (tests/sofa/test_quality.py). Runtime check: PYTHONPATH=src python3 on _utc(datetime(2026,1,1)) returned `2026-01-01 00:00:00+00:00`; aware datetime and epoch 1767225600 returned the same; _utc(\"bad\") raised ValueError from float conversion. TZ reinterpretation could not be reproduced: /usr/share/zoneinfo is absent and host offset is +0000. Full unittest suite could not be verified: tests/sofa/test_quality.py creates a git repo and fails on read-only /git/hooks. Classification: work_class refactoring, indirect value. Alternative rejected: class as a defect (defect) because there is no observed production failure and the item is a quality-review refactoring item. Severity alternative major rejected because no repeated defects or blocked changes were evidenced.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "once",
+        "measurement": "no statistic threshold named this item; quality heatmap context: component score 31.74, coverage 0.3889, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the change to src/sofa/quality.py:_utc and its added tests; no persisted data migration and no consumer changes are required. Behaviour for valid existing inputs (None, aware datetimes, epoch numbers) is preserved, so existing snapshots and ordering remain valid. Residual effect: callers that passed naive datetimes would again get host-local interpretation instead of QualityError; no data corruption is introduced by the rollback.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning improves: _utc has one explicit contract instead of three undocumented input shapes (src/sofa/quality.py:_utc, scan_project). Future work gets cheaper: naive input is rejected at one helper instead of surfacing as host-dependent generated_at and ordering. Project share is low: scan_project has CLI and scheduled callers (src/sofa/project.py, src/sofa/quality_scan.py, src/sofa/controller.py). Confusion cost drops: the accepted types and units are named. Spread drops: one guarded helper covers scan_project, run_project_review and run_daily_review. Fix risk is low: valid epoch and aware inputs keep the same result, pinned by existing tests."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"An explicit contract for `now` (aware UTC datetimes and epoch seconds only) with naive datetimes rejected as QualityError, so generated_at and history ordering are host-independent.\",\"location\":\"src/sofa/quality.py:_utc\",\"observed\":\"A naive datetime argument is silently reinterpreted in local time; the accepted input types and units (float epoch seconds, aware vs naive datetime) are undocumented and unvalidated.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`now` is polymorphic (None, datetime, number-as-epoch-seconds) and `_utc` calls `now.astimezone(timezone.utc)` on any datetime. For a naive datetime that interprets the value in the host's local zone, so `scan_project(repo, now=datetime(2026, 1, 1))` produces different generated_at values depending on the machine's TZ, and those timestamps drive snapshot ordering and previous-snapshot selection. Tests mask this by passing raw epoch integers.\",\"sensor\":\"python -m unittest tests.sofa.test_quality -v, plus a test asserting scan_project(repo, now=datetime(2026,1,1)) raises QualityError and scan_project(repo, now=datetime(2026,1,1,tzinfo=timezone.utc)) records 2026-01-01T00:00:00Z.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "python -m unittest tests.sofa.test_quality -v, plus a test asserting scan_project(repo, now=datetime(2026,1,1)) raises QualityError and scan_project(repo, now=datetime(2026,1,1,tzinfo=timezone.utc)) records 2026-01-01T00:00:00Z.",
+          "expected": "An explicit contract for `now` (aware UTC datetimes and epoch seconds only) with naive datetimes rejected as QualityError, so generated_at and history ordering are host-independent. (observed: A naive datetime argument is silently reinterpreted in local time; the accepted input types and units (float epoch seconds, aware vs naive datetime) are undocumented and unvalidated.)",
+          "artifact": "python"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Reject naive datetimes in `now`/`_utc` instead of silently using host local time",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_utc\nObserved: A naive datetime argument is silently reinterpreted in local time; the accepted input types and units (float epoch seconds, aware vs naive datetime) are undocumented and unvalidated.\nExpected: An explicit contract for `now` (aware UTC datetimes and epoch seconds only) with naive datetimes rejected as QualityError, so generated_at and history ordering are host-independent.\nEvidence: _utc: `if now is None: return datetime.now(timezone.utc)`, `if isinstance(now, datetime): return now.astimezone(timezone.utc)`, `return datetime.fromtimestamp(float(now), timezone.utc)`. Tests pass raw epoch literals: `quality.scan_project(repo, now=1_700_000_000, ...)`, `now=1_700_000_000`, and review-schedule tests use 1_700_000_100/1_700_000_200/1_700_001_000.\nSuggested change: In _utc, raise QualityError when `now` is a datetime with tzinfo None; document the accepted types/units in the docstring of scan_project and related entry points.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_quality -v, plus a test asserting scan_project(repo, now=datetime(2026,1,1)) raises QualityError and scan_project(repo, now=datetime(2026,1,1,tzinfo=timezone.utc)) records 2026-01-01T00:00:00Z.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`now` is polymorphic (None, datetime, number-as-epoch-seconds) and `_utc` calls `now.astimezone(timezone.utc)` on any datetime. For a naive datetime that interprets the value in the host's local zone, so `scan_project(repo, now=datetime(2026, 1, 1))` produces different generated_at values depending on the machine's TZ, and those timestamps drive snapshot ordering and previous-snapshot selection. Tests mask this by passing raw epoch integers.\nFinding key: now-naive-datetime-local-tz\n\nPinned intake evidence: {\"expected\":\"An explicit contract for `now` (aware UTC datetimes and epoch seconds only) with naive datetimes rejected as QualityError, so generated_at and history ordering are host-independent.\",\"location\":\"src/sofa/quality.py:_utc\",\"observed\":\"A naive datetime argument is silently reinterpreted in local time; the accepted input types and units (float epoch seconds, aware vs naive datetime) are undocumented and unvalidated.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`now` is polymorphic (None, datetime, number-as-epoch-seconds) and `_utc` calls `now.astimezone(timezone.utc)` on any datetime. For a naive datetime that interprets the value in the host's local zone, so `scan_project(repo, now=datetime(2026, 1, 1))` produces different generated_at values depending on the machine's TZ, and those timestamps drive snapshot ordering and previous-snapshot selection. Tests mask this by passing raw epoch integers.\",\"sensor\":\"python -m unittest tests.sofa.test_quality -v, plus a test asserting scan_project(repo, now=datetime(2026,1,1)) raises QualityError and scan_project(repo, now=datetime(2026,1,1,tzinfo=timezone.utc)) records 2026-01-01T00:00:00Z.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-917faa581bf4859faab9c086dffbc8e5"
+      ]
     }
   },
   "master_sha256": "dcd68ed60fa9da5f97623cb5bb2e9adf7e13c17945de7ccaa08ca70b32e59588"

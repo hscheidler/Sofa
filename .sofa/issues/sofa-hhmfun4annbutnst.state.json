@@ -1,21 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-hhmfun4annbutnst",
-  "rev": 6,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1ba25cdd38ae3ff922aeade2",
-    "expires": 1798055408.826704
+    "token": "7919ee69855bb9e6f31da02a",
+    "expires": 1798055621.6568336
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T18:50:08Z",
+  "updated": "2026-12-23T18:58:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,14 +67,104 @@
       "disposition": "assessed",
       "evidence": "Reporter observation verified in src/sofa/quality.py: `revision_of` (`quality.py:246-253`) runs `git rev-parse HEAD^{commit}` and returns that SHA, falling back to `\"working-tree\"` only when git fails; `list_repo_files` (`quality.py:284-298`) runs `git ls-tree -r --name-only -z HEAD` and its docstring says \"Tracked non-ignored files of the checkout\"; `_read_text` (`quality.py:301-314`) opens `Path(repo) / path` and calls `full.read_bytes()`, i.e. the checkout content, not the object store. `scan_project` (`quality.py:1462-1463`) pairs `revision = revision_of(repo)` with `files = list_repo_files(repo)`, so a modified tracked file is scanned with working-tree bytes under a HEAD SHA and an untracked non-ignored file is never listed. No test covers dirty/untracked trees: tests/sofa/test_quality.py:155-172 only asserts `active[\"revision\"] == quality.revision_of(repo)`, and grep found no `dirty`/`untracked`/`git show` handling in src/sofa/quality.py or the quality tests. This is a behavior mismatch, not behavior-preserving refactoring: the `revision` field is consumed as provenance (snapshot `revision`, `run_id` at `quality.py:1430`, \"Revision changed\" diff at `quality.py:1315-1316`, filed review issues at `quality.py:1961,1994-1996,2020`), and `run_project_review`/`run_daily_review` (`quality.py:2115-2117,2200-2202`) explicitly reject any non-40-hex revision by falling back to `revision_of`, so a naive `\"working-tree\"` label would be discarded there. The choice between reading from the object store and recording working-tree provenance is an internal design decision resolvable from the code, not a human scope question. Unknown without running the proposed sensor: exact output on a dirty temp repo; not executed here.",
       "step_runs": [
-        "b2eff0ee3fb84eadad1e653c444da7ea"
+        "b2eff0ee3fb84eadad1e653c444da7ea",
+        "29492833325d43b38034027a0b90a179",
+        "322349bc87e94bbabe2bdd694d48371b"
       ],
-      "last_step_run": "eb3da68f765f4325b47c3725355a8da4",
+      "last_step_run": "29ed784ee7184a0e9cac0a61306479c4",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe",
+      "next_step": "planned",
       "duplicate_sources": {
         "sofa-x3tsjvaiyddffqzk": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:revision_of\nObserved: The snapshot's content identity is a commit hash for a possibly dirty worktree, or a non-hash sentinel that review dedupe keys also use; two scans of the same \"working-tree\" revision are treated as the same content.\nExpected: An identity that reflects the scanned bytes (e.g. commit plus dirty marker, or a content digest) and a documented meaning for the sentinel so consumers do not use it as a stable finding identity.\nEvidence: revision_of: `rev = _git(repo, \"rev-parse\", \"HEAD^{commit}\"); if re.fullmatch(r\"[a-f0-9]{40}\", rev): return rev` else `return \"working-tree\"`. list_repo_files: `git -C <repo> ls-tree -r --name-only -z HEAD`. test_scan_writes_an_active_scan_status_for_status_reporting asserts `self.assertEqual(active[\"revision\"], quality.revision_of(repo))`; ReviewHookupTests evidence lists `revision` as part of the filed issue metadata and finding-key dedupe.\nSuggested change: Introduce a content-identity field (or revision + dirty flag) derived from the enumerated files, document \"working-tree\" as non-identity, and stop using that sentinel in finding keys.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_quality -v, plus a test that scans a repo with an uncommitted edit of an owned file and asserts the snapshot revision identity differs from the clean-HEAD scan.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nrevision_of returns either a 40-hex HEAD commit or the literal magic string \"working-tree\", while list_repo_files enumerates only HEAD-tracked files (git ls-tree ... HEAD). Consumers treat `revision` as the identity of the scanned content (active scan record, review finding keys/dedupe, report and HTML headings), so a dirty worktree and a clean checkout share the sentinel value and cannot be distinguished, and untracked/edited content is not represented in the identity.\nFinding key: snapshot-revision-vs-worktree"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates rejected: sofa-ikud7nbudxozcr7k is revision_of failure labeling (probe errors mapped to working-tree), not dirty-tree content mismatch; sofa-obyog44ymxppydsg is symlink rejection, not dirty provenance; sofa-vm4ds4rtfnopgnwv and sofa-g5zp56vv3fuvhpni are size bounds; sofa-v7yj3eddzo6w4ioh is re-reads; sofa-w2rahmcjiwvzj3zr is CLI exit on partial failures. None describe HEAD revision paired with working-tree content or invisible untracked files. Item itself verified in /source: src/sofa/quality.py revision_of (rev-parse HEAD^{commit}, fallback working-tree at quality.py:253), list_repo_files (ls-tree HEAD at quality.py:288), _read_text (Path(repo)/path read_bytes at quality.py:302-306), scan_project pairs revision_of and list_repo_files at quality.py:1462-1463. No dirty/untracked handling in grep. Tests only assert active revision == revision_of at tests/sofa/test_quality.py:169.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-35qvdp5g6jhstv53",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-ikud7nbudxozcr7k",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-mmei4pwrxkir22ea",
+          "sofa-nmix7bzxpkzzfb4y",
+          "sofa-obyog44ymxppydsg",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-rb76bez6opwnfhzx",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-vm4ds4rtfnopgnwv",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-xgduwp66dfxbj64r"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:revision_of, list_repo_files, _read_text",
+          "sensor": "Test: commit a file, modify it without committing, run `scan_project`, assert snapshot revision and scanned content agree; add an untracked file and assert documented include/exclude behavior.",
+          "expected": "Either read file contents from the recorded revision (e.g., `git show <rev>:<path>`) or detect a dirty/untracked tree and record explicit working-tree provenance and include the corresponding files.",
+          "observed": "Snapshot provenance is inconsistent for dirty working trees; modified content is labelled HEAD and new files are invisible.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Snapshots record revision_of(repo) as HEAD SHA and enumerate files from HEAD, but file contents are read from the working tree. On a dirty checkout, changed files are attributed to the wrong revision and untracked new files are omitted; consumers cannot use revision for audit/reproducibility."
+        }
+      },
+      "assessment": {
+        "basis": "Verified by running the code in a temp git repo: clean rev/HEAD/files = one commit, then modified tracked file + new untracked file -> `revision_of` still returns HEAD SHA, `list_repo_files` still lists only the tracked file, `_read_text` returns modified working-tree content ('a = 2') while `git show HEAD:<path>` returns committed content ('a = 1'); `git status --porcelain` shows ' M' and '??'. Source: `src/sofa/quality.py:revision_of` (rev-parse HEAD^{commit}, fallback literal `\"working-tree\"` at line 253), `list_repo_files` (git ls-tree -r --name-only -z HEAD), `_read_text` (Path(repo)/path read_bytes), `scan_project` (lines 1462-1463 pairs revision_of and list_repo_files), `_score_snapshot` (line 1146 reads working-tree line counts), `_save_snapshot` run_id uses revision prefix (line 1430), `_delta_section` compares previous/current revision (lines 1315-1316), `_file_review_issue` writes source.revision and quality_review.revision (lines 2020, 2033), `run_project_review`/`run_daily_review` reject non-40-hex revisions and fall back to revision_of (lines 2115-2117, 2200-2202), `_review_intake_evidence` requires 40-hex revision (line 1961-1962), `improvements.evidence_from_metadata` rejects non-40-hex (src/sofa/improvements.py:295). Tests only assert active revision == revision_of (tests/sofa/test_quality.py:169); grep found no dirty/untracked handling. Work class: the step metadata says refactoring, but the defect is a behavior mismatch (observed behavior deviates from expected behavior) and the workflow definition says changes to model-executed artifacts aside, this is a source-code behavior defect; classified `defect` and recorded rejected `refactoring` reading. Severity: major not critical because no data loss/corruption in the b-tree and a workaround exists (commit changes or read from a clean checkout); it occurs on every dirty checkout (regular), affects multiple consumers (snapshot, report delta, run_id, review issues, intake evidence), and the primary audit/provenance use is wrong-result-producing. Risk: medium not high because it is one component (`src/sofa/quality.py`) with internal behavior correction, existing tests pin revision_of behavior; however changing revision format could affect consumers that require 40-hex revisions (`run_project_review`, `run_daily_review`, `_review_intake_evidence`, `evidence_from_metadata`), and if the chosen model reads from the object store it changes `_read_text` used by 6 call sites plus `list_repo_files`; no wire format or on-disk format change; rollback is reverting the commit and deleting/re-scanning `.sofa/quality` snapshots (readily reversible, though existing snapshot JSON files would remain until overwritten). Cost m: one component, several functions in one file plus tests extended; maybe l if revision format changes force consumer updates across review/intake paths. Priority normal: wrong provenance affects a documented workflow but workaround exists and no blocked primary workflow; higher effort lowers from high, medium risk lowers further.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "measurement": "runner value_threshold median_cost_usd 0.029622 / median_requests 18 / median_runs 8 (sample_items 1265)",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of the change restores prior code; generated `.sofa/quality` snapshot/report files are local artifacts and can be deleted or regenerated by the next scan. No persistent schema migration or external consumer data is written outside the repo.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Snapshot provenance is wrong on every dirty checkout: `scan_project` records HEAD SHA while scanning working-tree bytes and drops untracked files, so audit/reproducibility consumers of `revision` get a wrong answer. Value exceeds the runner value_threshold ($0.0296 median / 18 requests / 8 runs); fix is a contained component change."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Either read file contents from the recorded revision (e.g., `git show <rev>:<path>`) or detect a dirty/untracked tree and record explicit working-tree provenance and include the corresponding files.\",\"location\":\"src/sofa/quality.py:revision_of, list_repo_files, _read_text\",\"observed\":\"Snapshot provenance is inconsistent for dirty working trees; modified content is labelled HEAD and new files are invisible.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Snapshots record revision_of(repo) as HEAD SHA and enumerate files from HEAD, but file contents are read from the working tree. On a dirty checkout, changed files are attributed to the wrong revision and untracked new files are omitted; consumers cannot use revision for audit/reproducibility.\",\"sensor\":\"Test: commit a file, modify it without committing, run `scan_project`, assert snapshot revision and scanned content agree; add an untracked file and assert documented include/exclude behavior.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Test: commit a file, modify it without committing, run `scan_project`, assert snapshot revision and scanned content agree; add an untracked file and assert documented include/exclude behavior.",
+          "expected": "Either read file contents from the recorded revision (e.g., `git show <rev>:<path>`) or detect a dirty/untracked tree and record explicit working-tree provenance and include the corresponding files. (observed: Snapshot provenance is inconsistent for dirty working trees; modified content is labelled HEAD and new files are invisible.)",
+          "artifact": "Test:"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Make snapshot revision match the files scanned in dirty worktrees",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:revision_of, list_repo_files, _read_text\nObserved: Snapshot provenance is inconsistent for dirty working trees; modified content is labelled HEAD and new files are invisible.\nExpected: Either read file contents from the recorded revision (e.g., `git show <rev>:<path>`) or detect a dirty/untracked tree and record explicit working-tree provenance and include the corresponding files.\nEvidence: `revision_of` runs `git rev-parse HEAD^{commit}` and returns the SHA; `list_repo_files` runs `git ls-tree -r --name-only -z HEAD`; `_read_text` reads raw bytes from the checkout path. Thus a modified tracked file is read with working-tree content while the snapshot revision remains HEAD, and an untracked file is never listed.\nSuggested change: Choose one provenance model: read from the git object store at the recorded revision, or label the snapshot working-tree/dirty and include untracked non-ignored files consistently; fail or warn when the worktree is dirty.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Test: commit a file, modify it without committing, run `scan_project`, assert snapshot revision and scanned content agree; add an untracked file and assert documented include/exclude behavior.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nSnapshots record revision_of(repo) as HEAD SHA and enumerate files from HEAD, but file contents are read from the working tree. On a dirty checkout, changed files are attributed to the wrong revision and untracked new files are omitted; consumers cannot use revision for audit/reproducibility.\nFinding key: quality-snapshot-provenance-dirty-tree\n\nPinned intake evidence: {\"expected\":\"Either read file contents from the recorded revision (e.g., `git show <rev>:<path>`) or detect a dirty/untracked tree and record explicit working-tree provenance and include the corresponding files.\",\"location\":\"src/sofa/quality.py:revision_of, list_repo_files, _read_text\",\"observed\":\"Snapshot provenance is inconsistent for dirty working trees; modified content is labelled HEAD and new files are invisible.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Snapshots record revision_of(repo) as HEAD SHA and enumerate files from HEAD, but file contents are read from the working tree. On a dirty checkout, changed files are attributed to the wrong revision and untracked new files are omitted; consumers cannot use revision for audit/reproducibility.\",\"sensor\":\"Test: commit a file, modify it without committing, run `scan_project`, assert snapshot revision and scanned content agree; add an untracked file and assert documented include/exclude behavior.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-b60bd16cbfae6f314ef73ac3f9dec7df"
+      ]
     }
   },
   "master_sha256": "aa7f8557d2d1e3e9f46b68576b8dd840758e69df530c34637b9145baa12be4f0"
