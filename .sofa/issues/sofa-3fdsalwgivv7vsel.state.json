@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-3fdsalwgivv7vsel",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-22T23:56:00Z",
+  "updated": "2026-12-22T23:59:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,5 +61,6 @@
       }
     }
   },
-  "master_sha256": "d84ad13749a31ff87753c3a37f215ebbcbc45f50b03438db1f4e69b081d16959"
+  "master_sha256": "d84ad13749a31ff87753c3a37f215ebbcbc45f50b03438db1f4e69b081d16959",
+  "notes": "Re-observed by quality daily review (review-security-access-control) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/provider_budget.py:remaining\nObserved: Credential-bearing outbound request uses the default urllib opener with environment proxies and redirect following enabled.\nExpected: All outbound requests carrying the OpenRouter key use one hardened transport that disables environment proxies and refuses redirects; a redirect cannot carry the Authorization header to a new origin.\nEvidence: provider_budget.py:remaining builds urllib.request.Request(KEY_URL, headers={\"Authorization\": \"Bearer \" + api_key}) and calls urllib.request.urlopen(request, timeout=timeout). In contrast, src/sofa/gateway.py:local_json uses build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout). tests/sofa/test_gateway_local_json.py covers empty/non-JSON/HTTPError but not redirects or proxy behavior.\nSuggested change: Route remaining through gateway.local_json or a shared hardened_opener() that uses ProxyHandler({}) and a no-redirect handler; add redirect and proxy-env regression tests.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a test (e.g. tests/sofa/test_provider_budget.py) that runs remaining against a local server returning 302 to a second server and assert the call fails without the second server receiving Authorization; alternatively static-check that provider_budget.remaining does not call urllib.request.urlopen. Run python -m unittest tests.sofa.test_gateway_local_json tests.sofa.test_provider_budget.\nAffected paths: src/sofa/provider_budget.py, src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nprovider_budget.remaining sends the provider API key in an Authorization header using default urllib.request.urlopen. The default opener honors proxy environment variables and follows redirects, while gateway.local_json deliberately uses build_opener(ProxyHandler({}), _NoRedirect()) for credential-bearing calls. A redirect or configured proxy can therefore expose the bearer key to an unintended host. Make remaining use the same hardened opener and test redirect refusal.\nFinding key: gateway-provider-budget-urlopen"
 }

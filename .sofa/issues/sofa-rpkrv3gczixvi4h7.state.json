@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-rpkrv3gczixvi4h7",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6de8b74b2f81068adbdb7dfb",
+    "expires": 1797987849.0364947
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:52:54Z",
+  "updated": "2026-12-23T00:04:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -60,7 +66,15 @@
         "command": "Mutation check: rename a local inside Delivery.accept or reorder the check-build branch and confirm the behaviour tests still pass while the intended regression still fails",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Several delivery tests verify promises by whitespace-normalising `inspect.getsource(...)` and asserting on substrings or on source slices between markers. A reader of such a test learns what the source currently looks like, not what the behaviour is, and any harmless rename or reordering turns the guard red while a behaviour regression that preserves the needle stays green. Driving the real function (a stale-head accept, a verify-done reply contradicted by a stored record) would express the same contract and stay readable."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed by source inspection at /source (revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933): `tests/sofa/test_delivery_accept_receipts.py:29-30` defines `accept_text()` as `re.sub(r\"\\s+\", \" \", inspect.getsource(Delivery.accept))`; `CandidateNeedBinding.test_candidate_need_binds_the_stored_verification_to_this_head` asserts source substrings like `'d[\"verification\"][\"head\"] == head'` and `'check_verification(d[\"verification\"], criteria(m[\"done_criteria\"])'`; `ReceiptEqualityWidth.test_receipt_equality_compares_the_reply_model_fields_only` counts a source needle. `tests/sofa/test_delivery_records_guards.py:25` assigns `_ADVANCE = inspect.getsource(Delivery._advance)` and `_branch(marker, end_marker)` slices the source between `step == \"check-build\"` and `step == \"verify-done\"` (lines 39, 61). `tests/sofa/test_delivery_sources.py:75-76` `test_packet_asks_the_base_revision_for_diff_touched_bodies` asserts on `inspect.getsource(Delivery._advance)`. These tests pin implementation text rather than observable behaviour, so they document code shape and break on behavior-preserving refactors. This is a test-quality/readability refactor with clear scope; no operator intent question. The suggested mutation check was not run (no test execution done), but the contract and affected cases are directly verified in source.",
+      "step_runs": [
+        "5b2c2167dea84942bad0ea15784fd72b"
+      ],
+      "last_step_run": "8fc55ce53d48471d8e244afeb6405111",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "5ab0f1f9a2e672b4036ea25c64d6f3adbf08394edd1c4ca7c40521233f8ba056"

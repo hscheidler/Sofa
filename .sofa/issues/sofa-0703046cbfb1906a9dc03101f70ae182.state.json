@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-0703046cbfb1906a9dc03101f70ae182",
-  "rev": 21,
+  "rev": 23,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c9b2b56e34e9206643b7c686",
+    "expires": 1797988080.028191
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-0703046cbfb1906a9dc03101f70ae182",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-20T07:20:28Z",
+  "updated": "2026-12-23T00:08:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -82,7 +86,7 @@
         "tests/sofa/test_planner.py:9-24",
         "tests/sofa/test_planner.py ClassifierOpTests"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "e8c35c2cd60c4269904b7f6adb6ab10c",
       "approval_required": true,
       "decision": {
@@ -2088,7 +2092,27 @@
         "guard_rejections": [],
         "guard_repair_seen": [
           "321c71cf4d14e8ab78bea829379afc56f1164e253e20a94a8624a95a7ae9e755"
-        ]
+        ],
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "C1-lint",
+              "evidence": "src/sofa/project_planner.py select_model returns the deployment branch with keys added as two continuation lines inside the dict literal; no new import, no unused name, ruff exit 0 expected. head a8542e27 unchanged from supplied diff."
+            },
+            {
+              "id": "C2-types",
+              "evidence": "src/sofa/project_planner.py:def select_model(private, op, slot): dict literal uses op.get(\"classifier_input_usd_per_token\", 0) / op.get(\"classifier_output_usd_per_token\", 0); op typed Any, no annotation change; mypy exit 0 expected."
+            },
+            {
+              "id": "C3-deployments-free-rates",
+              "evidence": "src/sofa/project_planner.py select_model body: return {**op, \"base\": op[\"classifier_gateway\"], \"model\": slot, \"deployment\": op[\"classifier_deployments\"][slot], \"input_usd_per_token\": op.get(\"classifier_input_usd_per_token\", 0), \"output_usd_per_token\": op.get(\"classifier_output_usd_per_token\", 0), \"gateway_headers\": classifier_headers(private)}; unapproved slot raises Refused(\"classifier not in approved pool\"); slot None returns op unchanged."
+            },
+            {
+              "id": "C5-full-suite",
+              "evidence": "tests/sofa/test_planner.py class SelectModelDeploymentsTests present with OP dict (metered 1.5e-6/6e-6, classifier rates 0, classifier_gateway http://gw, classifier_deployments {'deploy-a':'d1'}) and three cases: deployment slot rates (0,0) with deployment d1 and base http://gw, unapproved slot Refused, slot None returns op unchanged."
+            }
+          ]
+        }
       }
     }
   },

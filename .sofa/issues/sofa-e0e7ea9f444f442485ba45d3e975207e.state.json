@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-e0e7ea9f444f442485ba45d3e975207e",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "376c1354155f6314c16640d6",
+    "expires": 1797988086.9756713
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-e0e7ea9f444f442485ba45d3e975207e",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T00:08:13Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "fa12deb6cfaa495283cd92f1df22d10a",
+      "parent": "sofa-oe2qy5fwxkry27a4",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Evidence verified in /source: Delivery.__init__ signature takes 10 parameters including keyword-only collaborators; Delivery.__new__ found at tests/sofa/test_delivery.py:121,214, tests/sofa/test_delivery_pin_actor.py:59, tests/sofa/test_review_delta_execution.py:169, tests/sofa/test_review_resume_guards.py:57; delivery_conformance passes same model as gateway/traces/transport at 5 sites; production call at src/sofa/chufu.py:231. No public API or behavior change required: pure internal construction seam. Rejected alternative: marking not-worth-it \u2014 rejected because evidence shows repeated hand-wiring across multiple tests and production hot component (heatmap 27.21), with efficient small fix scope. Rejected alternative: severity trivial/priority low \u2014 rejected because 5+ bootstrap sites and 9 constructor call sites indicate recurring extra work. Test execution blocked by read-only scratch path (environmental), not code failure.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": ":null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": ":git revert restores prior code; no persistent data or migrations; tests and callers under /source only",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Factor: local reasoning (useful). Delivery.__init__ (src/sofa/delivery.py) requires 4 collaborators (gateway, traces, transport, select_route) before any transition can run; 5 __new__ bootstraps in 4 tests set 4-5 attributes by hand, so each test reader must know which fields each method reads. A single construction entry point shrinks that surface.\nFactor: later work cheaper (useful, moderate). Production has exactly 1 constructor call (src/sofa/chufu.py:231). Tests have 5 Delivery( call sites in tests/sofa/delivery_conformance.py, 2 in tests/sofa/recovery_conformance.py, 1 each in tests/sofa/experiment_conformance.py and tests/sofa/test_recovery.py. tests/sofa/delivery_conformance.py passes the same model object as gateway/traces/transport. src/sofa/delivery.py is 42 commits since 2026-10-01; affected tests 47 commits; future changes in this component keep re-deriving the wiring until the seam exists.\nFactor: development weight (moderate). Delivery is trusted coordinator API used by chufu.py and all delivery/recovery/experiment tests; component heatmap score 27.21, coverage 0.7575 (work item metadata, provisional). No open-items touchpoint measurement run.\nFactor: confusion cost (moderate). Bypassing __init__ skips its body (self.version = digest([...]), ledger transaction, deliveries table creation), so hand-built instances silently diverge from real construction; a future test edit can omit a field and mislead.\nFactor: spread (moderate). 5 or more test bootstraps already copy this pattern across 4 files; 9 Delivery( call sites repeat the keyword wiring.\nFactor: fix risk (moderate). Refactoring is behavior-preserving but touches a 1087-line module and its test harness; existing tests pin behavior, though targeted run could not execute in this sandbox.\nMissing measurements: test kill rate, defects per change for delivery, open items naming component, exact test pass status. Test run attempt gave sqlite3.OperationalError: disk I/O error (environment scratch dir not writable: mkdir /home/vscode/devtools/state: Read-only file system), so not an evaluation of the code.\nNaming statistic: work item quality_review (review-api-consumer-fit, component level, daily) named this item; no numeric threshold fired. Component heatmap score 27.21, coverage 0.7575, status provisional; value_threshold (ledger median completed item) median_cost_usd 0.051613, median_requests 22, median_runs 10, sample_items 917, window 2592000s. Estimated work cost clearly exceeds this floor, so not not-worth-it."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "grep -rn \"Delivery.__new__\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes.",
+          "expected": "A consumer can build a Delivery for one task through a small documented entry point (constructor with a defaults object, or a factory taking state/ledger/store/bundles plus an optional ports bundle), and unit-level consumers never need __new__ or attribute poking. (observed: Consumers either pass the same object three times through keyword slots or skip __init__ and set five attributes themselves; there is no documented way to construct a delivery for a single call.)",
+          "artifact": "grep"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-oe2qy5fwxkry27a4",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "fa12deb6cfaa495283cd92f1df22d10a",
+      "approval_required": false,
+      "impl": {
+        "base": "a88b560f351d08a56119a5ddb70871512c9fca52",
+        "branch": "sofa/task-sofa-e0e7ea9f444f442485ba45d3e975207e",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-e0e7ea9f444f442485ba45d3e975207e",
+        "head": "a88b560f351d08a56119a5ddb70871512c9fca52"
+      }
+    }
+  },
+  "acceptance_criteria": "grep -rn \"Delivery.__new__\" tests/sofa (currently tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py); after the change a new test constructs a Delivery via the documented factory and drives one transition without touching attributes. -> A consumer can build a Delivery for one task through a small documented entry point (constructor with a defaults object, or a factory taking state/ledger/store/bundles plus an optional ports bundle), and unit-level consumers never need __new__ or attribute poking. (observed: Consumers either pass the same object three times through keyword slots or skip __init__ and set five attributes themselves; there is no documented way to construct a delivery for a single call.)",
+  "master_sha256": "f83598c2ab877c2d339e12b618b401ed0304c67448de5d288ccc926ef8cabb86"
+}
