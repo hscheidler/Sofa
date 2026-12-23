@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-5da9a0210dff4adecad4ef77410e523e",
-  "rev": 2,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-5da9a0210dff4adecad4ef77410e523e",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-13T05:41:48Z",
+  "updated": "2026-12-21T08:32:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,25 +22,26 @@
       "base": "dc2735b35ff0cce932129b5cd269b56c0ce3b907",
       "work_class": "operations",
       "assessment": {
-        "basis": "reproduction.diagnostic_gaps: 'as_uri ValueError escapes bare; no ledger path, no caller in message' and 'Opener failure should carry path value for diagnosis'. Observed error text 'ValueError: relative path can't be expressed as a file URI' from attempt-1 unit-tests. is_file guard before as_uri at src/sofa/report.py:99,101. Observable impact limited: every current caller of build() passes absolute paths, defect latent (item description).",
+        "basis": "Checked at dc2735b: src/sofa/report.py `_ledger` opens `sqlite3.connect(path.as_uri() + \"?mode=ro\", uri=True)` after `if not path.is_file(): return {}`. Same bare shape at src/sofa/backup.py:146,213; src/sofa/controller.py:438; src/sofa/project_planner.py:184; src/sofa/project_gc.py:78. Counterexample confirmed: src/sofa/experiment.py:123 read_point resolves first (`Path(path).resolve(strict=True).as_uri()`). No `_read_only`/`recent_runs` in src/sofa/report.py at this revision (grep exit 1), so PR63 consumers are outside checkout. Runner evidence cited: attempt-1 unit-tests observation `ValueError: relative path can't be expressed as a file URI` from tests/sofa/test_report_relative_ledger.py::ExistingRelativeLedgerPathTest.test_existing_relative_ledger_opens_read_only; diagnostic_gaps 'as_uri ValueError escapes bare; no ledger path, no caller in message'. Latent: source_defect says every current caller passes absolute paths. No existing report test covers a relative ledger path (tests/sofa has test_report.py, test_report_protection.py, test_report_render_normalization.py, test_report_render_parity.py; none named for this path). Cost: two touchpoints, one opener hunk plus one new test module; no API, schema or metric change.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
-        "priority": "normal",
-        "question": "",
+        "priority": "low",
+        "question": "Should the same message fix be applied to the four out-of-scope `as_uri()` sites (backup.py:146,213; controller.py:438; project_planner.py:184; project_gc.py:78), or left as notes?",
         "reversibility": "readily-reversible",
-        "rollback": "Revert one hunk in src/sofa/report.py and delete the added test case; no stored data, format or consumer contract is touched, report output unchanged",
+        "rollback": "Revert one hunk in src/sofa/report.py `_ledger` and delete tests/sofa/test_report_relative_ledger.py; no data, format or consumer contract touched; absent-file `{}` return preserved",
         "scope_changes_cost": false,
         "severity": "minor",
-        "source_trust": "reported-only",
-        "value": "next occurrence of an unopenable ledger fails with the path and opener instead of a bare pathlib ValueError, so a reporter can act without the source"
+        "source_trust": "confirmed-in-code",
+        "value": "Unopenable ledger path fails naming caller path, resolved absolute path and ledger role instead of bare pathlib ValueError; reporter acts without reading src/sofa/report.py.",
+        "measurement": ">-Operations diagnostic value only: failure is rare and latent, no current caller passes a relative ledger path; effort s, risk low, so low not normal. Prior assessment's normal over-weighted a rare latent path; backlog withheld because the added failing test module gives a current maintenance need. Value floor: s band is minimal budget, benefit above the ledger-median overhead of 0.056 USD / 23 requests."
       },
       "pool": "chufu",
-      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_report_relative_ledger.py",
@@ -53,27 +56,152 @@
           "expected": "Unopenable-but-present path reports its path; absent path keeps the current silent-empty behaviour (src/sofa/report.py:99-100).",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_tableless_ledger.py::test_zero_byte_ledger_file_degrades_to_empty",
+          "check": "create zero-byte file; call report._ledger(path) and report.recent_runs(path, 2)",
+          "expected": "_ledger returns {} ; recent_runs returns [] ; no exception escapes",
+          "id": "0aadca65-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_tableless_ledger.py::test_foreign_schema_ledger_file_degrades_to_empty",
+          "check": "create valid SQLite file with foreign schema (no runs table); call both consumers",
+          "expected": "_ledger returns {} ; recent_runs returns [] ; no OperationalError",
+          "id": "0aadca65-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_tableless_ledger.py::test_runs_table_still_read",
+          "check": "create ledger with runs table and rows; call _ledger and recent_runs(path, 2)",
+          "expected": "rows still returned as before; guard does not mask valid ledger",
+          "id": "0aadca65-c3",
+          "kind": "executable"
         }
       ],
       "required_links": [
         [
           "sofa-laip7hjwm4kkoin2",
           "discovered-from"
-        ],
-        [
-          "sofa-818751679de4998de95a66415c9e473b",
-          "validates"
-        ],
-        [
-          "sofa-bd6159bbeec277b7548c841723116cee",
-          "validates"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/report.py",
+        "tests/sofa/test_report_relative_ledger.py",
+        "tests/sofa/test_report_tableless_ledger.py"
+      ],
+      "next_step": "define-done",
       "released_by": "47e563ab917c4561a7bb72be85038b5d",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "dc2735b35ff0cce932129b5cd269b56c0ce3b907",
+        "entry_sha256": "ce431acb12961d229ab6db883f3203b4ffe63fccf979bbff400e96cbb2eef72b"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate names the report ledger opener's unopenable-path error. Item scope: src/sofa/report.py `_ledger`, opener `sqlite3.connect(path.as_uri() + \"?mode=ro\", uri=True)` guarded by `if not path.is_file(): return {}`. Reproduced locale defect: `Path(\"ledger.db\").as_uri()` raises `ValueError: relative path can't be expressed as a file URI` \u2014 no path, no role, no caller; same for a present non-sqlite file (checked in temp cwd). Closest candidate sofa-f32bbcfdb2dd3da6adbe8f670aadca65 shares the file and opener but is a different defect and fix: present file lacking `runs` table raises `sqlite3.OperationalError`, candidate adds sqlite_master probe / catch to degrade to empty. Item instead wants a raised ValueError naming caller path, resolved absolute and ledger role, and explicitly says do NOT silently fall back. Two edits can coexist at the same seam; one fix resolves neither. Rejected as unrelated: sofa-5dea24fa05036a4cba304ab250df6f88 and sofa-e524306954749bea791d98c02b34497e (project_config init/operator binding, not report), sofa-7c9fe09bcd372e56bfda086183204d14 (init pool seed), sofa-092d677e0863e4e60e662261e6efcd9f (refused init pair state), sofa-87904860afb6bf66a94492d7dcb27283 and sofa-c31090abb3d194c0d16d36737284995e (diwan max_input units), sofa-b33d1d128d59fdcf615773507217dd39 (ledger pause refusal), sofa-6754512798b4f1764a2e5087dd3b4edb (model timeout log), rest share only generic 'name the failing fact' shape. Search coverage: search_issues title+description keyword queries ('as_uri relative path can't be expressed as file URI ledger path message', 'report ledger opener as_uri relative path URI ValueError', 'Report ledger opener failure names ledger path', '_ledger report.py read-only sqlite open relative path', 'ledger role resolved absolute path opener error diagnostic'), 8 results each, window 2592000s, open plus recently closed; verified in /source at dc2735b by grep for `as_uri`, `_read_only`, `recent_runs` (exit 1 for latter two) and tests/sofa/test_report*.py (no as_uri coverage). Unknown: PR63 branch `_read_only`/`recent_runs` consumers \u2014 origin/sofa/task-5da9a021 absent, branch outside sandbox, not a human question.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-092d677e0863e4e60e662261e6efcd9f",
+          "sofa-0ab6fc74e77bc7bccf7ef459de9a6ca6",
+          "sofa-136c044651e362d6ea2623dcc766278d",
+          "sofa-16d8480ed5d117eb5ebd629d21f4dd6e",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4daffbba708dfd7ead7735ed4e385999",
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-6fba6bcb0a661e3b3e929fc9855c16bc",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-d7649f3e7c4738e0a2f761e44a133b47",
+          "sofa-de057d82c7bb64d8bc7a4e4935411fcd",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65"
+        ]
+      },
+      "step_runs": [
+        "cdc72ad7052841c3844c16f577d66927",
+        "2276e8926a944ef1b50bf1a32b1c60ff",
+        "0226567cb65c470e920659b918645e7c"
+      ],
+      "last_step_run": "000e129c2c5c4d3f9ed8b82beee35463",
+      "grouped_tasks": [
+        {
+          "id": "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "title": "Degrade to empty when a ledger file has no runs table",
+          "description": "src/sofa/report.py:97-103 `_read_only` opens mode=ro only. Add runs-table probe (sqlite_master) or catch sqlite3.OperationalError inside the one place both consumers share.\nConsumers: `_ledger` src/sofa/report.py:107-112, `recent_runs` src/sofa/report.py:139-153.\nMissing file returns {}/[]; present-but-table-less file raises `sqlite3.OperationalError: no such table: runs`.\nKeep documented shape: _ledger {}, recent_runs []. Optional named diagnostic.\nUpdate recent_runs docstring src/sofa/report.py:140-158: cover invalid-schema file, not only missing file.\nCheapest point: single table probe at open, before any SELECT. Cost: one extra sqlite_master query per open, no hot path.",
+          "parent": "sofa-wrtn4bvemhq7qhqx",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_report_tableless_ledger.py::test_zero_byte_ledger_file_degrades_to_empty",
+              "check": "create zero-byte file; call report._ledger(path) and report.recent_runs(path, 2)",
+              "expected": "_ledger returns {} ; recent_runs returns [] ; no exception escapes",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report_tableless_ledger.py::test_foreign_schema_ledger_file_degrades_to_empty",
+              "check": "create valid SQLite file with foreign schema (no runs table); call both consumers",
+              "expected": "_ledger returns {} ; recent_runs returns [] ; no OperationalError",
+              "id": "c2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_report_tableless_ledger.py::test_runs_table_still_read",
+              "check": "create ledger with runs table and rows; call _ledger and recent_runs(path, 2)",
+              "expected": "rows still returned as before; guard does not mask valid ledger",
+              "id": "c3",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/report.py:109 guard is `path.is_file()` only; no sqlite_master probe\nsrc/sofa/report.py:112 `SELECT ... FROM runs` unguarded in _ledger\nsrc/sofa/report.py:149 guard is is_file+limit; src/sofa/report.py:153 unguarded `SELECT ... FROM runs` in recent_runs\nsrc/sofa/report.py:97-103 _read_only only connects mode=ro, no table check\ntests/sofa/test_dashboard.py:51 and :94 both `CREATE TABLE runs`; no table-less case\nobserved: item last_check unit-tests exit 1, sqlite3.OperationalError: no such table: runs (2 errors)\ncondition rare: needs zero-byte, truncated, or foreign-schema ledger file\npark_reason shows draft test called recent_runs() without limit (TypeError); test module needs the limit arg\nno check: table probe not executed by this step; static read only",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "['revert the guard commit; read-only ledger path returns to prior behavior', 'no data written, no migration, no consumer contract change; {} / [] shape preserved']",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "no direct customer value; next interrupted ledger creation degrades instead of raising"
+          },
+          "base": "62ffdcc650d94d7f4b94a2e41f0bdae5a6139648"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: the report ledger open seam in src/sofa/report.py. Both tasks edit the same statement family `sqlite3.connect(path.as_uri() + \"?mode=ro\", uri=True)` inside the read-only opener (`_ledger` at checkout dc2735b report.py:97-101; `_read_only`/`recent_runs` on PR63). This task needs a probe for URI-inexpressible paths (ValueError naming caller path, resolved absolute, ledger role) before that connect; sofa-f32bbcfdb2dd3da6adbe8f670aadca65 needs a sqlite_master/OperationalError probe at the same open. One rewrite of the opener function can carry both: resolve+validate path first, then table probe, keeping the absent-file `{}` return. Conditions stay distinguishable (bad path vs tableless file), so neither fix replaces the other. Rejected: sofa-0dd69700537a6f305d415230b6ed44a1 (build() waiting count, different symbol), sofa-498c21dbfacf40973ffa1bd83b5f5653, sofa-d4a20354f3cb322c0006afb0168f1f89, sofa-08c4b0efbee346c1efdb1eacb13c384a, sofa-aee3723ea94843cc474d6ffe8a715c61, sofa-3019036ddcc36165dab7b6a2f20ef9ac (report metrics, not the opener), sofa-a1bf6eb23563749229dacfb2f5c54670, sofa-9e12d0200a2ba2bc7d32a76d99f5c29f, sofa-45fa3e0fc1da9e65a8bead36b00ef493, sofa-8084dc3a147cdc908330027448ffbd29, sofa-3eba9514107a469c7a367435bcaf6714 (controller/planner areas). Verified: grep as_uri in src/sofa; report.py:97-101 opener; no `_read_only`/`recent_runs` at dc2735b (grep empty); no test_report_relative_ledger.py / test_report_tableless_ledger.py at checkout.",
+        "members": [
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65"
+        ],
+        "run": "68109481426d4b09bc6ab3875f0eace8"
+      },
+      "disposition": "assessed"
     }
   },
-  "acceptance_criteria": "Temp cwd with an existing sqlite ledger 'ledger.db'; call the report opener with the relative path 'ledger.db'; catch the raised exception and inspect str(exc). -> Exception of type ValueError whose message contains 'ledger.db' and names the resolved absolute path and the ledger opener; the message is not the bare stdlib 'relative path can't be expressed as a file URI'.\nRun the same call with a path to a non-sqlite file in the same temp cwd and assert the message names that path; then call with the absent file and assert the opener still returns {} without raising. -> Unopenable-but-present path reports its path; absent path keeps the current silent-empty behaviour (src/sofa/report.py:99-100)."
+  "acceptance_criteria": "Temp cwd with an existing sqlite ledger 'ledger.db'; call the report opener with the relative path 'ledger.db'; catch the raised exception and inspect str(exc). -> Exception of type ValueError whose message contains 'ledger.db' and names the resolved absolute path and the ledger opener; the message is not the bare stdlib 'relative path can't be expressed as a file URI'.\nRun the same call with a path to a non-sqlite file in the same temp cwd and assert the message names that path; then call with the absent file and assert the opener still returns {} without raising. -> Unopenable-but-present path reports its path; absent path keeps the current silent-empty behaviour (src/sofa/report.py:99-100).",
+  "master_sha256": "659f17bdba749a073d1b46e9ce0c9f4c5ef34091f48e308294ef0ae5d9050b44"
 }

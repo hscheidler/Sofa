@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-ootxffpj3ymukbzl",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:59:46Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "19633cc3d91265902f184e068ca1f57eb7c27878d106f270ee0bb3d4577ca31d"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:CredentialsExpired / _completion",
+        "finding_key": "gateway-credentials-expired-fallback"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:CredentialsExpired / _completion",
+        "finding_key": "gateway-credentials-expired-fallback",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Credential-expiry exception inherits fallback permission and has no distinct handling.",
+        "expected": "CredentialsExpired is a terminal, non-fallback refusal that surfaces operator repair and does not trigger another inference or fallback route.",
+        "evidence": "class CredentialsExpired(NotDispatched) is defined with the docstring 'The deployment refused authentication before inference. Operator repair required.' The recorded _completion handling catches NotDispatched, calls ledger.not_sent(request), and only special-cases isinstance(exc, BudgetExceeded) to call ledger.pause(...). Therefore CredentialsExpired follows the same fallback-permitting path.",
+        "sensor": "Add a tests/sofa/test_gateway_context.py case where GatewayStub.infer raises CredentialsExpired on the first call; assert the exception reaches the caller, gateway.calls has length one, no fallback/retry occurs, and the ledger records the appropriate refusal or pause. Run python -m unittest tests.sofa.test_gateway_context.",
+        "suggested_change": "Stop subclassing the fallback-permitting NotDispatched for CredentialsExpired, or add an explicit CredentialsExpired branch in _completion that refuses without fallback and records the operator-repair condition.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:CredentialsExpired / _completion",
+        "expected": "CredentialsExpired is a terminal, non-fallback refusal that surfaces operator repair and does not trigger another inference or fallback route.",
+        "observed": "Credential-expiry exception inherits fallback permission and has no distinct handling.",
+        "command": "Add a tests/sofa/test_gateway_context.py case where GatewayStub.infer raises CredentialsExpired on the first call; assert the exception reaches the caller, gateway.calls has length one, no fallback/retry occurs, and the ledger records the appropriate refusal or pause. Run python -m unittest tests.sofa.test_gateway_context.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "CredentialsExpired subclasses NotDispatched, whose docstring says only it permits fallback. In _completion's except NotDispatched block only BudgetExceeded is singled out; a CredentialsExpired is handled as fallback-permitting with no distinct operator-repair path. Authentication expiry must fail closed instead of silently continuing or falling back. Separate the exception or handle CredentialsExpired explicitly and test that no further provider attempt occurs."
+      }
+    }
+  },
+  "master_sha256": "ef26cbf42944a8236810a6ae5f1299c1b3bde414edd2ccbc2dacc6e12fbcacc5"
+}

@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "id": "sofa-db1d282a6b558a3e5a663cd0ee988183",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-db1d282a6b558a3e5a663cd0ee988183",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-17T02:21:36Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "d902d45da39545d59a6f03747a0f43cc",
+      "parent": "sofa-a7zvgqni6lm7bo32",
+      "base": "0777bf7f9ea4153f0be02ca813470878e5a61318",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "- Read /source/src/install/install.py:126 install_gateway. - Probe install.py:140-141: subprocess.run([...import litellm.proxy.proxy_server], capture_output=True). No timeout kwarg. - Sibling pip call install.py:146-147 has check=True, timeout=1800, except (OSError, subprocess.SubprocessError) install.py:148. - Opt-in only: --gateway flag install.py:157-159. No other caller: grep install_gateway finds only this file. - Hang requires wedged child import: rare path. - Workaround: omit --gateway, or kill process. Minor criteria matched: real defect, workaround exists, rare occurrence, one localized function. Not major: no primary workflow broken, single caller pattern. - No test at /source: tests/install has only __init__.py, test_install.py; grep install_gateway in /source/tests empty. Guard test exists only on task branch, not in this checkout. - Not run by me: hang not executed; absence of timeout is the checked fact. Sensor failure cited from item last_check, not reproduced here.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "blocked",
+        "likelihood": "rare",
+        "measurement": "tests/install/test_install_gateway_probe_timeout_guard.py",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert single-file patch to src/install/install.py. No data, no migration, no consumer state. Prior state restored by revert.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Install command cannot hang. Probe bounded like sibling pip call."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "new protected test in tests/install/ added by implement step",
+          "check": "unit test: mock install.subprocess.run to raise subprocess.TimeoutExpired on probe call, success on pip call; call install_gateway(prefix)",
+          "expected": "pip repair subprocess.run invoked once; install_gateway returns venv target path (or None only if pip path fails); no exception escapes",
+          "id": "C2-timeout-degrades-to-repair",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/install/install.py:140-142",
+          "check": "unit test: mock probe subprocess.run returning returncode 0; call install_gateway",
+          "expected": "returns target, emits 'gateway present: <binary>' note, pip never invoked (unchanged success path)",
+          "id": "C5-probe-success-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/install/test_install.py::ExistingArtifactsTest",
+          "check": "PYTHONPATH=src python -m unittest tests.install.test_install",
+          "expected": "exit 0; C8 artifact/launcher assertions unchanged",
+          "id": "C6-install-regression",
+          "kind": "executable"
+        },
+        {
+          "artifact": "whole repo",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "937 total, 0 failed; no new ruff/mypy diagnostic from python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan",
+          "id": "C7-full-suite",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-a7zvgqni6lm7bo32",
+          "parent-child"
+        ],
+        [
+          "sofa-c0e294d738e68aef636f3bc4250ce962",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/install/test_install_gateway_probe_repair.py (new, C2/C5)",
+        "src/install/install.py:126-152 (read-only)",
+        "tests/install/test_install.py:72 (ExistingArtifactsTest, protected, read-only)"
+      ],
+      "next_step": "worktree",
+      "released_by": "d902d45da39545d59a6f03747a0f43cc",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "unit test: mock install.subprocess.run to raise subprocess.TimeoutExpired on probe call, success on pip call; call install_gateway(prefix) -> pip repair subprocess.run invoked once; install_gateway returns venv target path (or None only if pip path fails); no exception escapes\nunit test: mock probe subprocess.run returning returncode 0; call install_gateway -> returns target, emits 'gateway present: <binary>' note, pip never invoked (unchanged success path)\nPYTHONPATH=src python -m unittest tests.install.test_install -> exit 0; C8 artifact/launcher assertions unchanged\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> 937 total, 0 failed; no new ruff/mypy diagnostic from python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan",
+  "master_sha256": "c074af5d666fc6776da7a40de7486adb8f386c8a8da107c4d0066d1d3c31619b"
+}

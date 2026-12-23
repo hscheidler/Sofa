@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+    "sofa:q-operations",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-21T05:52:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "6415afa73fb8461295565d05e0a32468",
+      "parent": "sofa-gmn5kfsdmc4tf6be",
+      "base": "1650c1d08aad090be39e0d6d7bb62e02b8397e56",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "./source src/sofa/project_config.py:149-179 two atomic writers, same shape, no shared helper; ./source src/sofa/project_gc.py:253-269 and src/ottoman/store.py:77-99 each carry their own durable write. Branch guard pins write_json only (reproduction.test_ref). Third touchpoint is the test module; fsync failure becomes caller-visible OSError.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ".",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the helper and the two call sites; config files stay valid JSON, no format or migration involved, prior non-durable write restored.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "reported-only",
+        "value": "both config writers are pinned to the same durable contract, so neither can silently drift from the ottoman pattern again."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_project_config_durable_contract.py",
+          "check": "Run a test that spies os.fsync, os.replace and os.open and calls both sofa.project_config.write_json and write_jsonl on a target in a temporary directory.",
+          "expected": "Each call produces exactly one temp-file fsync ordered before the replace and one directory fsync ordered after it, and the target holds the payload; both writers go through the one helper.",
+          "id": "c1-both-writers-pinned",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_project_config_durable_contract.py",
+          "check": "Run the same test with the temp-file os.fsync spy raising OSError.",
+          "expected": "write_json and write_jsonl raise OSError, emit no success activity event, leave the previous target content intact and remove the temp file.",
+          "id": "c2-fsync-failure-contract",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-gmn5kfsdmc4tf6be",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "dedupe",
+      "released_by": "6415afa73fb8461295565d05e0a32468",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "1650c1d08aad090be39e0d6d7bb62e02b8397e56",
+        "entry_sha256": "1246ca006f0395d72a760d7504f1ff050660a5c27c6c3fdc5bd750083c2e9dff"
+      }
+    }
+  },
+  "acceptance_criteria": "Run a test that spies os.fsync, os.replace and os.open and calls both sofa.project_config.write_json and write_jsonl on a target in a temporary directory. -> Each call produces exactly one temp-file fsync ordered before the replace and one directory fsync ordered after it, and the target holds the payload; both writers go through the one helper.\nRun the same test with the temp-file os.fsync spy raising OSError. -> write_json and write_jsonl raise OSError, emit no success activity event, leave the previous target content intact and remove the temp file.",
+  "master_sha256": "91a3d8fc3a96e3f8c831bbf7ef24d2cdb46758c590df9ddb0dfa2b4018a755f8"
+}

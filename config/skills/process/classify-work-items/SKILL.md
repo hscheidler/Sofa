@@ -40,16 +40,27 @@ and report a configuration error instead of choosing.
       all four are `ktlo`
     - **operations**: work whose product is the factory's own diagnostics
     - **other**: question, support request, spam — state the reason
+   Changes to model-executed artifacts (skills, prompts, workflow and process
+   definitions, templates, done criteria and other instructions) are changes
+   to behavior, not `other`: the model or sensor executes them like code.
+   Classify a wrong instruction by its effect as `defect`, a requested behavior
+   change as `enhancement`, and a behavior-preserving clarity or wording change
+   as `refactoring`. Use `other` only for questions, support requests, spam, or
+   items with no actionable change to any repository or workflow artifact.
    The block's definitions win where they differ from this list. Any filer — an
    operator, an agent, an adapter or a scheduled producer — may file any of
-   these. An ambiguous item gets its best class with
-   the ambiguity recorded. Select a separate classification disposition from
-   the project vocabulary. If materially different readings need a decision,
-   use `clarification-needed`, give the alternatives and the deciding question;
-   keep supported fields, report dependent ratings as `unknown`, and keep an
-   unclear `other` open until its intent is settled. If a check
-   rather than a decision would settle it, use `evidence-needed`. A clear
-   performance proposal phrased as a guardrail is still an enhancement.
+   these. An ambiguous item gets its best-supported class with the ambiguity
+   and rejected reading recorded in `evidence` or `basis`. Select a separate
+   classification disposition from the project vocabulary. Resolve factual,
+   code, test-coverage, measurement, cost-band and implementation-design
+   questions yourself from the work item, repository, tests, history, project
+   memory and project rules; record the alternative you rejected and why, and
+   return `assessed` (or `not-worth-it` when the measured-value rule applies)
+   with complete ratings. Reserve `clarification-needed` for an operator-owned
+   product intent or external scope that no repository evidence or project
+   rule can settle; never return it for a question you can reason through. A
+   missing check is run with your tools, not left as `evidence-needed`. A
+   clear performance proposal phrased as a guardrail is still an enhancement.
 
 3. Classify severity as the combination of two measurements: **impact** — how
    much damage the defect does to the customer's workflow when it occurs, that
@@ -80,11 +91,13 @@ and report a configuration error instead of choosing.
    lowers it; higher risk lowers it. Weigh the factors against each other and
    choose the level the balance of evidence supports — there is no threshold or
    score that decides it. State one line of rationale per factor. If a factor is
-   unknown, lower confidence instead of assuming a value. Apply the project's
-   backlog rule for performance enhancements without supporting measurements.
-   Every priority is one of the block's levels; `unknown` is the value when it
-   cannot be assigned. Structured values use stable keys; rank prefixes
-   belong only to localized report displays.
+   unknown, reason the closest supported value from the other evidence and
+   record what remained uncertain; do not hand the rating to the operator.
+   Apply the project's backlog rule for performance enhancements without
+   supporting measurements. Every priority is one of the block's levels;
+   `unknown` is only the value when no evidence supports any rating. Structured
+   values use stable keys; rank prefixes belong only to localized report
+   displays.
 
 7. Record relationships you can support with evidence: dependency on or
    blocking of other known items, related items, and the work item or step
