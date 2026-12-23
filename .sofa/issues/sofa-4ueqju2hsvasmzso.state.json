@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-4ueqju2hsvasmzso",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "871730dfa1f7c06019652978",
+    "expires": 1797989441.0370588
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T06:59:20Z",
+  "updated": "2026-12-23T00:34:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "A table-driven test over the four sinks with the same hostile path list ('/etc/passwd', '../x', 'a/.git/hooks/pre-commit', 'src/ok.py') asserting all sinks return the same verdict; plus `grep -rn \"is_absolute()\" src/sofa/implement.py` showing a single occurrence inside the shared predicate.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Untrusted model paths flow into several sinks: git blob reads for review packets, reported citation/location paths, no-op acknowledgements, and the edit commit. Each sink re-implements its own containment rule and the variants differ: some check for absolute paths and `..` only, one also rejects `.git`, none canonicalizes or resolves the path. A path that is refused at the edit sink can therefore be accepted at a reporting sink and reappear in prompts, review packets and evidence, and the weakest copy decides what the factory treats as repo-relative."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observation confirmed by source read at revision f80fa52 (HEAD of /source). `src/sofa/implement.py`: `safe_path` (line 168) enforces `PurePosixPath(path).as_posix() == path`, not absolute, parts not in ('.', '..', '.git'), and charset `[A-Za-z0-9_.][A-Za-z0-9_. -]*`; `citation_paths` (233) filters on `path and \"..\" not in parts and \".git\" not in parts and not PurePosixPath(path).is_absolute()`; `_validate_noop_block` (710) checks `not parts or is_absolute() or \"..\" in parts or \".git\" in parts` (no as_posix equality, no charset); `mutation_occurs` (958) checks only `not parts or is_absolute() or \"..\" in parts` (no `.git`, no as_posix equality, no charset); `Worker.sources`/`normalize_touchpoint` (1922-1940) and `mutation_hint` (2049) read `tree / path` with no path predicate at all; `Worker.mutation_hints` path loop (2024-2030) reuses the mutation_occurs predicate; `_mutation_proof` (1706) routes writes through `write` -> `safe_path` (1552,1558); `prove_guard` (1796) routes reads through `mutation_occurs`. `src/sofa/delivery.py`: `checked_path` (171) is a further variant (charset starts `[A-Za-z0-9_]`, excludes 'build'/'build.log', so dotfiles such as `.github/workflows/ci.yml` that safe_path/test accepts are rejected, and it has no explicit `.git` clause \u2014 `.git` is rejected only because '.' is not in the leading-char class); `commit_edits` (272) and scope-expansion parsing (209) use checked_path. Own run of a table-driven probe over safe_path, checked_path, mutation_occurs and citation_paths: '/etc/passwd', '../x', 'a/.git/hooks/pre-commit' are refused by safe_path/checked_path and dropped/false by mutation_occurs/citation_paths; but '.git/hooks/pre-commit' gives mutation_occurs=True while safe_path and checked_path raise Refused; 'src//ok.py' gives mutation_occurs=True and citation_paths=['src//ok.py'] while safe_path/checked_path raise Refused; ' src/ok.py', 'src/ok.py\\n' and 'src/\\u200bok.py' are normalized by touchpoint_path/citation_paths to different paths ('src/ok.py', 'ok.py') while safe_path/checked_path refuse them. Existing tests: tests/sofa/test_implement.py `EditTests.test_safe_path_rejects_traversal_and_absolute` pins safe_path; `MutationOccursTests` pins only true/absent/symlink/missing and has no hostile-path case; `test_rejects_a_noop_entry_citing_an_unsafe_path` pins _validate_noop_block. Report \"some sinks lack `.git`\" is correct for mutation_occurs; the item's \"four variants\" undercounts: there are also `checked_path` in delivery.py and unchecked reads in `sources`/`mutation_hint`. Process docs (docs/design/process-definition.md quality-review-scan) state each finding is filed as a refactoring issue; the change is consolidating the predicate with no intended behavior change beyond making the weaker sinks use the strict predicate, so class is refactoring. Intent is clear and code facts are verified; remaining work is implementation plus the missing shared-sink test, so disposition is assessed.",
+      "step_runs": [
+        "05fbc13da587462981fdbdab1637654d"
+      ],
+      "last_step_run": "4dfa841b09804b029b3b5b2a09b3d372",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "52bc099bfd73c24d90d70a0b4c296831b7da32b6246c186e451ca8da601fc6de"

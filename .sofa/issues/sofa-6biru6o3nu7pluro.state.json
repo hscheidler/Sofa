@@ -1,15 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-6biru6o3nu7pluro",
-  "rev": 1,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 8,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1e9c9c0bd9be43baffa1b060",
+    "expires": 1797989940.8687327
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:retry:internal-intake.separate-defects:2"
   ],
-  "updated": "2026-12-21T06:59:04Z",
+  "updated": "2026-12-23T00:39:00Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,8 +63,10 @@
         "command": "A test that feeds the same secret-bearing edit (e.g. an added line matching gh[pousr]_[A-Za-z0-9]{16,}) through both admission paths and asserts both raise the same refusal, plus `grep -c \"SECRET\" src/sofa/implement.py` showing the check occurs in one shared function rather than one branch.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Editing is implemented twice in implement.py with the same preimage/scope semantics but divergent controls: only apply_edits runs the secret regex. If any caller reaches the second implementation (used for preimage validation of the same edit shapes), the edit is admitted without the secret scan and later hashed and committed by commit_edits. A model reply that embeds a token is then committed into the project repository and can also reach review packets and evidence files that are read elsewhere."
-      }
+      },
+      "research_carry": "- `cd /source && grep -rn \"_validate_edit_preimages\" src/ tests/ ; echo \"---apply_edits callers---\"; grep -rn \"apply_edits\" src/ tests/ | head -40; echo \"---validate_edits---\"; grep -rn \"validate_edits\\|def validate_model_output\" src/ tests/ | head -30` -> src/sofa/implement.py:861: _validate_edit_preimages(edits, context.get(\"sources\") or {}) src/sofa/implement.py:931:def _validate_edit_preimages(edits, sources): ---apply_edits callers--- src/sofa/implement.py:177:def apply_edits(files, edits, *, allow_new=True, allow_ambiguous=False): src/sofa/implement.py:1556: updated = apply_edits({p: c for p, c in existing.items() if c is not None}, edits, tes\n- `cd /source && sed -n '822,1000p' src/sofa/implement.py` -> def validate_model_output(step, out, task, context): \"\"\"Semantic answer contract checked inside the same-session repair loop. The JSON shape check only proves types; a reply with the right shape can still be missing the load-bearing information a step owns (edits, guard cases, criterion verdicts). Raising ValueError here turns that into one more request in the already-open model conversation inste\n- `cd /source && sed -n '177,225p' src/sofa/implement.py; echo \"---delivery commit_edits---\"; sed -n '263,320p' src/sofa/delivery.py` -> def apply_edits(files, edits, *, allow_new=True, allow_ambiguous=False): \"\"\"Apply the model's exact-substring edits to a {path: content} map and return the result. Pure: the caller supplies the current contents of the files the edits touch. An empty ``old`` creates a new file; any other ``old`` must appear exactly once in the supplied content \u2014 except a mutation (``allow_ambiguous``), where ``old`\n- `cd /source && sed -n '1535,1580p' src/sofa/implement.py; echo \"---callers of commit_edits---\"; grep -rn \"commit_edits(\" src/sofa | head -20; echo \"---validate_model_output callers---\"; grep -rn \"validate_model_output\" src/sofa | head -20` -> tree = (m.get(\"impl\") or {}).get(\"tree\") return bool(tree) and self.worktree_ok(tree) def head_of(self, tree): \"\"\"The tree's HEAD sha, or '' when the tree is not a git worktree. The noop advance needs a recorded implement_head where a head can exist. A tree outside version control has no candidate revision to record, so its noop block is judged by the file citations alone. \"\"\" try: return self.git\n- `cd /source && sed -n '2540,2600p' src/sofa/implement.py` -> verdict = verdict_of(out.get(\"verdict\")) need(verdict in (\"protected\", \"protected-after-additions\", \"unprotected-with-reasons\"), \"unknown protection verdict\") if verdict == \"unprotected-with-reasons\": evidence = text(out.get(\"evidence\"), \"unprotected evidence\") self.log(\"implement.guard_unprotected\", issue=task[\"id\"], reason=evidence[:400]) question = (\"Protection reports a touchpoint cannot be gu\n- `cd /source && sed -n '2680,2760p' src/sofa/implement.py; echo \"===3200===\"; sed -n '3200,3250p' src/sofa/implement.py` -> if (not isinstance(entry, dict) or not isinstance(entry.get(\"observation\"), str) or not isinstance(entry.get(\"edits\"), list) or not entry[\"edits\"]): return self.correct(task, m, \"drive_by entry needs an observation id and nonempty edits\") observation = entry[\"observation\"] if observation not in offered: return self.correct(task, m, \"drive_by names an observation that was not offered: \" + observati\n- `cd /source && sed -n '1265,1305p' src/sofa/implement.py` -> # `bound`, and only the ledger converts it (token_estimate), never the log. request = self.ledger.begin_request(run, route, token_estimate(bound), cap) self.log(\"implement.request\", run=run, step=step, model=route[\"model\"], input_bound=bound) receipt, actual, tin, tout, choices = gateway.infer(request, route, messages, cap) self.ledger.settle(request, receipt, actual, tin, tout) need(isinstance(ch"
     }
   },
-  "master_sha256": "303df384768eb1ad9d8a37f9d057481e48bf6ddc6e09c0969e8228a69a851fe5"
+  "master_sha256": "303df384768eb1ad9d8a37f9d057481e48bf6ddc6e09c0969e8228a69a851fe5",
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done"
 }

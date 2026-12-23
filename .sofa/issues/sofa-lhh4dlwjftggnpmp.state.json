@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-lhh4dlwjftggnpmp",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9122052fec8dce663f052aad",
+    "expires": 1797989238.4768062
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T08:10:54Z",
+  "updated": "2026-12-23T00:31:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +68,15 @@
       },
       "duplicate_sources": {
         "sofa-wfnl5pux7gvfgvji": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/implement.py:1 (module import-time constants)\nObserved: Import-time I/O against config/profile; pure helpers (safe_path, apply_edits, touchpoint_path) cannot be exercised without a profile, and graph edits fail at import.\nExpected: Graph-derived vocabularies resolved lazily (as _profile already is, via lru_cache) or injected, so the module imports without a deployment profile.\nEvidence: _IMPLEMENT_STEPS = _graph_steps(\"implement\"); ORDER = _IMPLEMENT_STEPS[:-1]; CURSORS = _IMPLEMENT_STEPS; MODEL = _model_steps(\"implement\"); VALIDATE_MODEL = _model_steps(\"validate-and-merge\"); VALIDATE_STEPS = frozenset(_graph_steps(\"validate-and-merge\")). _model_steps' docstring records that an undefined step or missing 'mechanism' key 'surfaced as an unreadable import failure' / 'raised bare KeyError('mechanism') at import'.\nSuggested change: Convert ORDER/MODEL/VALIDATE_MODEL/VALIDATE_STEPS into lazily cached accessors (same pattern as _profile) or constructor-injected values, and validate the graph when the worker is built rather than at module import.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -c 'import sofa.implement' with an unset/empty profile root; python -m unittest tests.sofa.test_delivery\nAffected paths: src/sofa/implement.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nORDER, CURSORS, MODEL, VALIDATE_MODEL and VALIDATE_STEPS are computed at module import from the project profile on disk, so the module and its pure helpers cannot be imported without a valid deployment profile. A profile defect surfaces as an unreadable import failure rather than a diagnosable error at the point of use.\nFinding key: implement-import-time-profile"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52: src/sofa/implement.py:92-118 computes `_IMPLEMENT_STEPS = _graph_steps(\"implement\")`, `ORDER = _IMPLEMENT_STEPS[:-1]`, `CURSORS = _IMPLEMENT_STEPS`, `MODEL = _model_steps(\"implement\")`, `VALIDATE_MODEL = _model_steps(\"validate-and-merge\")`, `VALIDATE_STEPS = frozenset(_graph_steps(\"validate-and-merge\"))` at module import. `_graph_steps` (implement.py:58) and `_model_steps` (implement.py:69) call `@lru_cache`d `_profile()` (implement.py:45), which calls `load_profile(ROOT, \"sofa\")`; `load_profile` (src/sofa/profile.py:600) reads process.<name>.yaml plus estimate-bands/risk/severity/priority YAML and runs `validate_profile`. Reproduced: patching `sofa.profile.load_profile` before `import sofa.implement` records 1 call at import and `_profile.cache_info()` shows 1 miss, 5 hits; `load_profile(ROOT, \"sofa\")` takes ~0.099s; `python -X importtime -c 'import sofa.implement'` reports 176581us self / 303549us cumulative for sofa.implement. Setting `sofa.profile.ROOT` to a nonexistent directory makes `import sofa.implement` fail with `FileNotFoundError: .../config/process/process.sofa.yaml` before any use. The controller launches one `_plan` process per claimed step (src/sofa/controller.py:2236-2240 via `_project_planner.plan`, which imports `sofa.implement.plan` at src/sofa/project_planner.py:628), and `project_planner.steps` imports `MODEL`/`VALIDATE_MODEL` from `sofa.implement` (project_planner.py:188,204), so each worker process repeats the load. `delivery.py` has module-level `DELIVERY_CONTRACTS` (delivery.py:25) and `SEVERITY_RANK` derived from `SEVERITY` (delivery.py:425-429), with no profile load (`grep profile src/sofa/delivery.py` empty). Tests exist and pass: `python -m unittest tests.sofa.test_derived_step_order` ran 10 tests OK; it imports `ORDER`, `CURSORS`, `MODEL`, `VALIDATE_MODEL`, `VALIDATE_STEPS` from `sofa.implement` and asserts they derive from the profile graph and contain no literal step names (tests/sofa/test_derived_step_order.py:32,68-110), so a lazy-accessor change must preserve these names/values. Also `tests/sofa/test_implement.py:10` imports `ORDER` from `sofa.implement`. Reporter's proposed `graphs()` accessor is not present; current code has no such symbol. Remaining unknown: none blocking classification; the proposed counter test for two Workers was not written/run.",
+      "step_runs": [
+        "6ee841f0f4cf445991291a6697376928"
+      ],
+      "last_step_run": "487ad99f3c1b44c29b2428ac07078f0a",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "6646a1ff032cee378fb8757512b22986a2ec6431d3e733648e1b1dc53a7b4f6b"

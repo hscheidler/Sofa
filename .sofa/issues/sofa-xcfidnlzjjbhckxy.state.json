@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-xcfidnlzjjbhckxy",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8fb0c1c2c42e6167e24866cd",
+    "expires": 1797989672.0559888
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:42:30Z",
+  "updated": "2026-12-23T00:38:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +68,15 @@
       },
       "duplicate_sources": {
         "sofa-wm2zgsqcbjkvye3j": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:optional_edits, parse_scope_expansion\nObserved: Shape tolerance and error behaviour vary by call site for the same model field, so a change to the accepted vocabulary has to be applied per caller and can be forgotten.\nExpected: A single documented parser (field name, accepted shapes, refusal message) that every reader of the reply uses, so an unexpected shape is refused identically everywhere.\nEvidence: Both helpers accept three shapes for one model field \u2014 None, a string whose lowered form is in `_NOT_NEEDED`, or a list \u2014 and normalise to a list by convention; the guards path instead calls `seq(out[\"guards\"], ...)` on the raw reply value, so the same malformed reply produces a different refusal depending on which entry point handled it.\nSuggested change: Replace optional_edits/parse_scope_expansion and the raw seq()/list() sites with one parse_list(reply, field, allow_not_needed=True) helper that refuses any other shape with a named error, and route every reply field through it.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Parameterised test feeding None, \"not needed\", [], [..] and a dict/int to each reply-field parser and to the guards path, asserting identical accept/refuse behaviour; python -m unittest tests.sofa.test_delivery.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\noptional_edits and parse_scope_expansion accept None, a 'not needed' string, or a list for one reply field and return a list only by convention, while other call sites pass raw reply values (seq(out[\"guards\"], ...)) and therefore get different error behaviour. A caller cannot tell from the signature what shapes are legal or what a refusal looks like. Expected: one boundary parser per reply field returning a typed list and refusing any other shape with a named error; every consumer uses it.\nFinding key: reply-shape-normalisation-spread"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at f80fa52 (git rev-parse HEAD): (1) Duplicated permissive normalizers: src/sofa/delivery.py:180-207 defines _NOT_NEEDED, optional_edits, parse_scope_expansion (using planning.need -> Refused); src/sofa/implement.py:325-360 defines a second NOT_NEEDED, optional_edits, parse_scope_expansion (using ValueError); src/sofa/runner.py:516-518 in _delivery_result repeats the same {\"none\",\"not needed\",...} set inline. (2) Observed divergence from a local Python table run: for {\"edits\": {\"path\":\"a\",\"old\":\"\",\"new\":\"x\"}}, delivery.optional_edits and implement.optional_edits both return the dict; seq(...) raises Refused('expected list: edits'); runner.result raises ValueError('implement: edits must be an array of path/old/new string objects'); implement.validate_model_output raises ValueError('edits must be an array'). For {\"edits\": [{\"path\":\"a\"}]}, runner.result raises ValueError, while implement.validate_model_output returns None and delivery/implement seq return the list unchanged. For {\"edits\": \"bogus\"}, both helpers return the string and seq raises Refused. (3) src/sofa/runner.py:_delivery_result validates edits, drive_by, guards, criteria, checklist, findings, verdict but never validates scope_expansion; src/sofa/delivery.py parse_scope_expansion is reached after Delivery.model's result() call and raises Refused, while Worker.model_turn's validate_model_output path re-asks ValueError (src/sofa/implement.py:1289-1292 catches ValueError). (4) Existing tests pin divergent behavior: tests/sofa/test_implement.py:2635-2646 imports sofa.implement.parse_scope_expansion and asserts ValueError; tests/sofa/test_implement.py:1359-1368 asserts 'edits must be an array'; tests/sofa/test_implement.py:2698-2712 asserts 'not needed' normalization. (5) The intended target is structural consolidation of validation at the reply boundary; well-formed accepted replies are unchanged, matching refactoring. Not a scope question: all code facts were inspected and run directly.",
+      "step_runs": [
+        "9b8f6c1aa4ce42cb945161132b1c3c36"
+      ],
+      "last_step_run": "0e273e554a2d460597869a9ae1a291a7",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "166f4769c5ecfc7d8b8044a0967d93357c09acc631e5ff83a3b63e230c31a1df"

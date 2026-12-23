@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
-  "rev": 7,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "156e6f956f9d8e3fe4ed0efa",
@@ -13,9 +13,10 @@
   "labels": [
     "sofa:task-sofa-4d6211c3a4554089dcb5cb29aeefba8e",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-23T00:24:20Z",
+  "updated": "2026-12-23T00:25:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -43,7 +44,7 @@
         "value": "Unavailable verifier route no longer parks unrelated items for inspection."
       },
       "pool": "chufu",
-      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_controller_deferrals.py::test_route_refusals_do_not_hold_the_item",
@@ -67,14 +68,48 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "534391594b284813b18607cd8c0c8ae2",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "d1e9e79a3c27f1d13028b9814cb57f9296c9e1b3",
         "entry_sha256": "b7147d76289d7f3b1873331c7dda8fa6e3d816ef262d61c5a812b728a6644ffd"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "controller.py:404-412 counts every deferral into sofa:deferred:<step>:N and applies HOLD at MAX_DEFERRALS=6 (controller.py:36). No isinstance RouteUnroutable branch; grep finds no model.route_unavailable. Candidate sofa-ec981882 is parent: adds RouteUnroutable(NotDispatched) in gateway and emits model.route_refused on 404; it does not change item deferral accounting or hold behavior, so one fix does not resolve both. Candidate sofa-4b2baa4a is closed fallback/exhaustion logging; different mechanism. Other pool hits (report/hold count, bytes-per-token, reconcile, pricing) touch unrelated components. search_issues ran three queries (route refusal deferral budget/HOLD; controller.py deferral MAX_DEFERRALS; model.route_unavailable NOT increment) returning 8 candidates each; tests/sofa/test_controller_deferrals.py exists. No candidate treats route-fault deferrals as non-budget-consuming.",
+        "compared": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-74fb8c66ef9f830427081cf8d75466bb",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-d7e770d7d843e2bae856c9621c8c01a7",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-e2f55268699277b204043d60447f6ee6",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-ec9818824346d4ea82d7ccd915669a78"
+        ]
+      },
+      "step_runs": [
+        "4d2e48cea25946ce934abdfeb80a92e5"
+      ],
+      "last_step_run": "99e8c917ccf1496a951a4de4f1779b84"
     }
   },
   "acceptance_criteria": "Drive six consecutive route-refusal deferrals for one item through the controller deferral path (stub 404 max-price), then read the item. -> Item has no sofa:needs-inspection label and no 'held after 6 deferrals' note; the route is in controller.unavailable with the route reason; six model.route_unavailable events exist.\nDrive six 429 deferrals for the same item through the same path. -> Item still reaches HOLD at 6 with the 'held after 6 deferrals' note, proving ordinary refusals keep their cap.",

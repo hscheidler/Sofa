@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6d022b0ec9b932d2183cdf24e16e67db",
-  "rev": 32,
+  "rev": 44,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "74628d567813610507859a32",
-    "expires": 1797989024.4441543
+    "token": "3c9ddcc42963c0f38ac2468f",
+    "expires": 1797989933.6222024
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6d022b0ec9b932d2183cdf24e16e67db",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-verify-done"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T00:23:44Z",
+  "updated": "2026-12-23T00:38:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -50,9 +50,9 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; python -m unittest tests.sofa.test_delivery",
-          "expected": "candidate_checks returns structured evidence (parsed inventory, manifest, proof counts) that delivery consumes, with the artifact layout private to candidate_checks. (observed: Delivery knows another component's file names and directory layout; there is no typed evidence object or declared boundary.)",
-          "artifact": "grep"
+          "artifact": "grep",
+          "check": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery",
+          "expected": "candidate_checks returns structured evidence (parsed inventory, manifest, proof counts) that delivery consumes, with the artifact layout private to candidate_checks. (observed: Delivery knows another component's file names and directory layout; there is no typed evidence object or declared boundary.)"
         }
       ],
       "required_links": [
@@ -66,7 +66,7 @@
         "src/sofa/candidate_checks.py",
         "tests/sofa/test_delivery_accept_replay.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "protect-tests",
       "released_by": "6d5b7466305f4d19a1dcfa83c4579563",
       "approval_required": true,
       "decision": {
@@ -2932,20 +2932,7 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
-        "guards": [
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_delivery_accept_replay.py",
-            "case": "tests.sofa.test_delivery_accept_replay.AcceptReplayDeterminismTests.test_identical_acceptance_replay_is_deterministic_and_keeps_one_record",
-            "wrong_change": "Delivery's acceptance evidence digest depends on volatile run state, so an identical accept() replay is refused as a conflicting acceptance replay; and/or delivery keeps parsing candidate_checks artifact filenames unit-inventory.xml, manifest.json and unit-tests.log instead of consuming structured evidence.",
-            "evidence": "New case calls Delivery.accept twice with unchanged task/base/head/evidence and asserts one accepted deliveries row; the supplied mutation makes the second call raise the replay conflict. When candidate_checks exposes a new module-defined evidence contract, the case also asserts src/sofa/delivery.py contains none of the three artifact filenames. Existing tests cover single acceptance, not replay determinism or artifact-layout privacy.",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "        proof = digest(d)",
-              "new": "        proof = digest(d) + uuid.uuid4().hex"
-            }
-          }
-        ],
+        "guards": [],
         "scope_expansions": [
           {
             "path": "src/sofa/candidate_checks.py",
@@ -2971,20 +2958,6 @@
         ],
         "implement_head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
         "corrections": 3,
-        "criterion_records": {
-          "head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; python -m unittest tests.sofa.test_delivery",
-              "exit": 1,
-              "output": "src/sofa/candidate_checks.py:188:                    inventory = out / \"unit-inventory.xml\"\nsrc/sofa/candidate_checks.py:220:                                 p.name not in (\"manifest.json\", \".active\", \"mountpoints.json\")}\nsrc/sofa/candidate_checks.py:278:    path = Path(report[\"directory\"]) / \"unit-inventory.xml\"\nsrc/sofa/candidate_checks.py:286:    path = Path(report[\"directory\"]) / \"manifest.json\"\nsrc/sofa/candidate_checks.py:304:                         str(Path(report[\"directory\"]) / \"unit-tests.log\"))\nE\n======================================================================\nERROR: test_delivery (unittest.loader._FailedTest.test_delivery)\n----------------------------------------------------------------------\nImportError: Failed to import test module: test_delivery\nTraceback (most recent call last):\n  File \"/usr/lib/python3.13/unittest/loader.py\", line 137, in loadTestsFromName\n    module = __import__(module_name)\n  File \"/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6d022b0ec9b932d2183cdf24e16e67db/tests/sofa/test_delivery.py\", line 6, in <module>\n    from sofa.baseline import CRC_BLOB, CRC_CASE, CRC_PATH, CRC_REASON, allowed_crc_skip\nModuleNotFoundError: No module named 'sofa'\n\n\n----------------------------------------------------------------------\nRan 1 test in 0.000s\n\nFAILED (errors=1)\n",
-              "truncated": false,
-              "status": "executed",
-              "reason": ""
-            }
-          }
-        },
         "guard_proof_carry": {
           "head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
           "digest": "139705db291c2e5a239661b51d75acc0541a89b087d2882044461773fec1eb15",
@@ -3000,163 +2973,34 @@
             }
           ]
         },
-        "guard_proofs": [
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_delivery_accept_replay.AcceptReplayDeterminismTests.test_identical_acceptance_replay_is_deterministic_and_keeps_one_record",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283"
-          }
-        ],
+        "guard_proofs": [],
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
-          "scope": {
-            "verdict": "in-scope",
-            "changed_files": [
-              "src/sofa/candidate_checks.py",
-              "src/sofa/delivery.py",
-              "tests/sofa/test_delivery_accept_replay.py"
-            ],
-            "outside_touchpoints": []
-          },
           "criteria": [
             {
               "id": "c1",
               "verdict": "fail",
-              "evidence": "Task sofa-6d022b0ec9b932d2183cdf24e16e67db. Executed record: grep matched unit-inventory.xml/manifest.json/unit-tests.log only in src/sofa/candidate_checks.py (no matches in src/sofa/delivery.py), then `python -m unittest tests.sofa.test_delivery` exited 1 with `ModuleNotFoundError: No module named 'sofa'`. The diff does implement the typed boundary (`TestInventory`, `CheckEvidence`, `ProofEvidence`, `inventory_evidence`, `check_evidence`, `proof_evidence`; delivery consumes them and imports no artifact filenames), but the executed nonzero exit forbids pass and forbids unverifiable. Exact change to make the check pass: execute the bound check with the project import path, `grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery`, and require exit 0; no delivery rework is indicated unless that run reports a test failure."
+              "evidence": "c1 FAIL: executed record at head 698520e5 exit 1. Grep at head: no artifact names in src/sofa/delivery.py; matches only in src/sofa/candidate_checks.py (lines 188, 220, 278, 286, 304). Cause of nonzero exit: `python -m unittest tests.sofa.test_delivery` raises `ModuleNotFoundError: No module named 'sofa'` because check command omits PYTHONPATH=src. Substance present in diff: candidate_checks adds TestInventory, CheckEvidence, ProofEvidence and inventory_evidence/check_evidence/proof_evidence; delivery.inventory, delivery.prove_guards and Delivery.accept consume them. Guard proof pass: mutation `proof = digest(d)` -> `proof = digest(d) + uuid.uuid4().hex` failed tests.sofa.test_delivery_accept_replay.AcceptReplayDeterminismTests.test_identical_acceptance_replay_is_deterministic_and_keeps_one_record. Runner checks green: lint exit 0, types exit 0, unit-tests 2657/2657 exit 0. Exact change to pass: execute/amend criterion check to `PYTHONPATH=src python -m unittest tests.sofa.test_delivery` (or equivalent import-path setup) so the executed record has exit 0, while keeping src/sofa/delivery.py free of unit-inventory.xml, manifest.json and unit-tests.log."
             }
           ],
-          "checks": {
-            "build_configuration": [
-              "python -m ruff check .",
-              "python -m mypy src/sofa src/ottoman src/diwan",
-              "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'"
-            ],
-            "baseline": {
-              "passed": true,
-              "lint": {
-                "command": "python -m ruff check .",
-                "exit": 0,
-                "diagnostics": []
-              },
-              "types": {
-                "command": "python -m mypy src/sofa src/ottoman src/diwan",
-                "exit": 0,
-                "diagnostics": []
-              },
-              "unit-tests": {
-                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-                "exit": 0,
-                "counts": {
-                  "passed": 2656,
-                  "total": 2656
-                }
-              }
-            },
-            "current": {
-              "passed": true,
-              "lint": {
-                "command": "python -m ruff check .",
-                "exit": 0,
-                "diagnostics": []
-              },
-              "types": {
-                "command": "python -m mypy src/sofa src/ottoman src/diwan",
-                "exit": 0,
-                "diagnostics": []
-              },
-              "unit-tests": {
-                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-                "exit": 0,
-                "counts": {
-                  "passed": 2657,
-                  "total": 2657
-                }
-              }
-            },
-            "criterion_records": {
-              "c1": {
-                "command": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; python -m unittest tests.sofa.test_delivery",
-                "status": "executed",
-                "exit": 1,
-                "failure": "ImportError/ModuleNotFoundError: No module named 'sofa'"
-              }
-            },
-            "new_diagnostics": []
-          },
-          "guard_proofs": [
-            {
-              "criterion": "c1",
-              "case": "tests.sofa.test_delivery_accept_replay.AcceptReplayDeterminismTests.test_identical_acceptance_replay_is_deterministic_and_keeps_one_record",
-              "method": "mutation",
-              "path": "src/sofa/delivery.py",
-              "mutation": {
-                "old": "        proof = digest(d)",
-                "new": "        proof = digest(d) + uuid.uuid4().hex"
-              },
-              "head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
-              "proof": "pass",
-              "detail": "the guard case failed under the mutation"
-            }
-          ],
-          "reproduction_test": {
-            "case": "tests.sofa.test_delivery_accept_replay.AcceptReplayDeterminismTests.test_identical_acceptance_replay_is_deterministic_and_keeps_one_record",
-            "before": "The file is new in this change; no pre-change test existed for this guard.",
-            "after": "Runner mutation proof passed: the case failed under the recorded mutation in src/sofa/delivery.py; current full unit suite is green at 2657/2657."
-          },
-          "design_promises": [
-            {
-              "promise": "candidate_checks returns structured evidence (parsed inventory, manifest, proof counts) that delivery consumes.",
-              "kept_by": "src/sofa/candidate_checks.py defines TestInventory, CheckEvidence and ProofEvidence plus inventory_evidence, check_evidence and proof_evidence; src/sofa/delivery.py imports and consumes those helpers in inventory(), prove_guards(), Delivery.accept() and Delivery._advance()."
-            },
-            {
-              "promise": "Artifact layout stays private to candidate_checks.",
-              "kept_by": "The filenames unit-inventory.xml, manifest.json and unit-tests.log occur only in src/sofa/candidate_checks.py per the executed grep; src/sofa/delivery.py no longer imports xml.etree.ElementTree and no longer opens those paths directly."
-            },
-            {
-              "promise": "Existing delivery behavior is preserved while the boundary is introduced.",
-              "kept_by": "inventory(report) keeps its return value shape via TestInventory.names; Delivery.accept() still compares the parsed manifest to the supplied check dict; prove_guards() still validates the same three-row/probe-count conditions through ProofEvidence.proven."
-            }
-          ],
-          "unverifiable_criteria": [],
-          "coverage": {
-            "read": [
-              "Supplied diff for src/sofa/candidate_checks.py, src/sofa/delivery.py and tests/sofa/test_delivery_accept_replay.py",
-              "Supplied full source bodies for the three changed files",
-              "Runner baseline and current check results",
-              "c1 criterion record and guard_proofs record"
-            ],
-            "runner_executed": [
-              "python -m ruff check . (baseline/current exit 0, no diagnostics)",
-              "python -m mypy src/sofa src/ottoman src/diwan (baseline/current exit 0, no diagnostics)",
-              "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' (baseline 2656/2656 exit 0; current 2657/2657 exit 0)",
-              "c1 bound check: grep command then python -m unittest tests.sofa.test_delivery (exit 1, ModuleNotFoundError: No module named 'sofa')"
-            ],
-            "not_reached": [
-              "The verifier has no shell and did not re-run commands; verdicts use the supplied runner-executed records."
-            ]
-          },
           "retrospective": {
-            "fit": "Right-sized: one criterion, one three-file diff, and runner evidence were supplied.",
-            "missing": "No missing input, but the c1 executed command lacks the project import path, so its result is an import error rather than behavior evidence.",
-            "wanted": "Run c1 with PYTHONPATH=src, or use the configured unit-test command, so the test module can import sofa and the exit status measures the criterion.",
-            "cost": "Effort went into reconciling the failed c1 record with the green configured full suite and reading the three changed files.",
-            "friction": "The c1 check command omits PYTHONPATH=src while the project unit-test command includes it, forcing a fail despite static code evidence.",
-            "cheaper": "unsure",
-            "notes": "Integrity is sensors-intact; c1 fails solely on the executed nonzero record."
+            "fit": "Right-sized: one criterion, one source boundary, one new guard file.",
+            "missing": "Criterion command lacks PYTHONPATH=src, so the bound test cannot import sofa.",
+            "wanted": "Runner or check projection should apply the project's PYTHONPATH=src to criterion commands before execution.",
+            "cost": "Mostly reading the diff, executed record, and guard proof; no shell available.",
+            "friction": "Review-generated check string `python -m unittest tests.sofa.test_delivery` is unrunnable without PYTHONPATH=src, forcing a fail despite green full suite.",
+            "cheaper": "yes",
+            "notes": "c1 failure is command-environment only (import path), not a code-behavior failure."
           },
           "handover": {
-            "done": "Verified sofa-6d022b0ec9b932d2183cdf24e16e67db at head 698520e5e1ec6a0d1240626aa1806e1cc4dd9283: integrity sensors-intact; c1 scored fail because its executed check exited 1.",
-            "remains": "c1 needs an executed bound check under the project import path; no production-code rework is indicated by the supplied diff.",
-            "next": "Run `grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery` and require exit 0, then re-run verify-done.",
-            "decided": "Scored c1 fail rather than unverifiable or pass because the executed record exit is 1, and the contract says an executed record refutes both pass and unverifiable. Rejected treating the green full suite as c1 evidence because c1 names its own command.",
-            "invariants": "Do not edit existing acceptance tests; keep artifact filenames private to candidate_checks; keep the configured full-suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
-            "verified": "Runner reported baseline 2656/2656 and current 2657/2657 unit tests green, lint and mypy exit 0 with no diagnostics, guard proof pass for the new replay test, and c1 exit 1 with ModuleNotFoundError.",
-            "assumed": "Assumed the supplied workspace diff is complete; the verifier had no shell to inspect or re-run beyond supplied evidence."
+            "done": "Verified sofa-6d022b0ec9b932d2183cdf24e16e67db at head 698520e5e1ec6a0d1240626aa1806e1cc4dd9283. Read implement diff, executed criterion record, guard proof, and runner check results. Integrity: sensors-intact. c1 scored fail.",
+            "remains": "c1 needs an executed record with exit 0. Rerun or amend the criterion check to set PYTHONPATH=src, then store the passing record.",
+            "next": "Run `PYTHONPATH=src python -m unittest tests.sofa.test_delivery` for c1, or amend c1's check to include `PYTHONPATH=src`; keep `src/sofa/delivery.py` free of artifact filenames.",
+            "decided": "c1=fail per executed record exit 1 at head. Rejected pass: pass contradicting executed nonzero exit is refused. Rejected unverifiable: executed record exists and refutes it.",
+            "invariants": "src/sofa/delivery.py must not mention unit-inventory.xml, manifest.json or unit-tests.log; tests/sofa/test_delivery_accept_replay.py is a new protected acceptance test and must stay unedited.",
+            "verified": "Runner executed: lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` 2657/2657 exit 0 (baseline 2656/2656). Guard proof pass for c1 via mutation `proof = digest(d)` -> `proof = digest(d) + uuid.uuid4().hex`.",
+            "assumed": "tests.sofa.test_delivery itself passes when PYTHONPATH=src is set; inferred from the green unfiltered full suite, not separately executed."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6d022b0ec9b932d2183cdf24e16e67db",
@@ -3169,17 +3013,66 @@
           "noop": [
             {
               "id": "c1",
-              "path": "src/sofa/candidate_checks.py",
-              "excerpt": "def check_evidence(report):"
+              "path": "src/sofa/delivery.py",
+              "excerpt": "return inventory_evidence(report).names"
             }
           ]
         },
         "noop": [
           {
             "id": "c1",
-            "path": "src/sofa/candidate_checks.py",
-            "excerpt": "def check_evidence(report):"
+            "path": "src/sofa/delivery.py",
+            "excerpt": "return inventory_evidence(report).names"
           }
+        ],
+        "last_correction": "criterion c1 has no executed guard proof",
+        "referee_rounds": 1,
+        "referee_questions": [
+          "correction_limit | implement | correction limit 4 reached: verify-done failed: c1 fail: c1 fail: executed record at head 698520e5 exit 1. grep at head: no artifact names in src/sofa/delivery.py; matches only in src/sofa/candidate_checks.py (lines 188, 220, 278, 286, 304). cause of nonzero exit: `python -m unittest tests.sofa.test_delivery` raises `modulenotfounderror: no module named 'sofa'` because check command omits pythonpath=src. substance present in diff: candidate_checks adds testinventory, checkevidence, proofevidence and inventory_evidence/check_evidence/proof_evidence; de"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "c1 check string is missing PYTHONPATH=src. Evidence: verify-done reports `python -m unittest tests.sofa.test_delivery` exits 1 with `ModuleNotFoundError: No module named 'sofa'`, while full suite with PYTHONPATH=src passes 2657/2657. Implementation is complete: delivery.py grep has no artifact names; candidate_checks defines TestInventory, CheckEvidence, ProofEvidence, inventory_evidence/check_evidence/proof_evidence; guard proof pass at head 698520e5 for mutation `proof = digest(d)` -> `proof = digest(d) + uuid.uuid4().hex`.",
+            "instruction": "Amend c1's check to include PYTHONPATH=src (`grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery`) and rerun verify-done at head 698520e5 without changing sources.",
+            "at": "2026-12-23T00:34:11Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "c1 check string is missing PYTHONPATH=src. Evidence: verify-done reports `python -m unittest tests.sofa.test_delivery` exits 1 with `ModuleNotFoundError: No module named 'sofa'`, while full suite with PYTHONPATH=src passes 2657/2657. Implementation is complete: delivery.py grep has no artifact names; candidate_checks defines TestInventory, CheckEvidence, ProofEvidence, inventory_evidence/check_evidence/proof_evidence; guard proof pass at head 698520e5 for mutation `proof = digest(d)` -> `proof = digest(d) + uuid.uuid4().hex`.",
+            "instruction": "Amend c1's check to include PYTHONPATH=src (`grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery`) and rerun verify-done at head 698520e5 without changing sources.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 4 reached: verify-done failed: c1 fail: c1 FAIL: executed record at head 698520e5 exit 1. Grep at head: no artifact names in src/sofa/delivery.py; matches only in src/sofa/candidate_checks.py (lines 188, 220, 278, 286, 304). Cause of nonzero exit: `python -m unittest tests.sofa.test_delivery` raises `ModuleNotFoundError: No module named 'sofa'` because check command omits PYTHONPATH=src. Substance present in diff: candidate_checks adds TestInventory, CheckEvidence, ProofEvidence and inventory_evidence/check_evidence/proof_evidence; de",
+            "at": "2026-12-23T00:34:11Z"
+          }
+        ],
+        "referee_directive": {
+          "root_cause": "c1 check string is missing PYTHONPATH=src. Evidence: verify-done reports `python -m unittest tests.sofa.test_delivery` exits 1 with `ModuleNotFoundError: No module named 'sofa'`, while full suite with PYTHONPATH=src passes 2657/2657. Implementation is complete: delivery.py grep has no artifact names; candidate_checks defines TestInventory, CheckEvidence, ProofEvidence, inventory_evidence/check_evidence/proof_evidence; guard proof pass at head 698520e5 for mutation `proof = digest(d)` -> `proof = digest(d) + uuid.uuid4().hex`.",
+          "instruction": "Amend c1's check to include PYTHONPATH=src (`grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery`) and rerun verify-done at head 698520e5 without changing sources.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery",
+              "exit": 0,
+              "output": "src/sofa/candidate_checks.py:188:                    inventory = out / \"unit-inventory.xml\"\nsrc/sofa/candidate_checks.py:220:                                 p.name not in (\"manifest.json\", \".active\", \"mountpoints.json\")}\nsrc/sofa/candidate_checks.py:278:    path = Path(report[\"directory\"]) / \"unit-inventory.xml\"\nsrc/sofa/candidate_checks.py:286:    path = Path(report[\"directory\"]) / \"manifest.json\"\nsrc/sofa/candidate_checks.py:304:                         str(Path(report[\"directory\"]) / \"unit-tests.log\"))\n.........................\n----------------------------------------------------------------------\nRan 25 tests in 0.075s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "a120f0dc6232d918735fbde44924d96e89db95d91b527ba875a00615c7a90ee7"
         ]
       }
     }

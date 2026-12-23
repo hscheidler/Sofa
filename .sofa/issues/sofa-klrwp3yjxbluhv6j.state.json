@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-klrwp3yjxbluhv6j",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "a2f8fe7f8b9b0c571df2bb47",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T00:24:12Z",
+  "updated": "2026-12-23T00:25:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +64,15 @@
         "command": "`time python -m unittest tests.sofa.delivery_conformance` before/after (wall time is currently unmeasured \u2014 record it first), plus a counter on the fixture helper asserting one build per module; the suite must stay green.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Four test classes in the delivery conformance suite repeat the same temp-dir/env/git/PROJECT/store/Worker setup and the same ~8-step advance chain, and each pays a cmake configure+build plus real git commits \u2014 while the biggest case runs a multi-round loop that re-runs the checks each round. Suite wall time is therefore roughly (number of classes) \u00d7 one full delivery, which slows the feedback cycle this component's regressions are caught in. Move the read-only fixture to a module- or class-scoped helper and let only mutating cases build their own repository."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Confirmed duplication in tests/sofa/delivery_conformance.py: CompiledDelivery (line 77), DeliveryGatePersonContract (line 308), MergeApprovalRouting (line 380), ReviewResumeAfterKill (line 452) each repeat temp-dir/env/init/PROJECT/commit/initialize/initialize/serving/Ledger.create/Delivery/plan_task and same advance sequence (e.g. lines 82-139 vs 315-362 vs 387-434 vs 459-512). initialize(state,src,base) at lines 103,336,408,480; Ledger.create at 107,338,410,483; bounded regression loop `for n in (1, 2, 3)` at line 251; stopped_child fork at line 289. Behavior-preserving test-speed change, so refactoring. Could not run `time python -m unittest tests.sofa.delivery_conformance`: no /source/fixture.json and neither cmake nor python test runtime present in sandbox (`which cmake` failed), so wall time remains unmeasured; still a clear actionable route, not a scope question.",
+      "step_runs": [
+        "6ad28723b71447b09a9474340ce0edc6"
+      ],
+      "last_step_run": "4dc1e57e67084983a200d3a11e8de8f3",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "a1a1da00f3dc46b9a8acba04ab82dbfa0c4f3b2eba0f72774a4fb4bd5149a802"
