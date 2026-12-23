@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "id": "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+  "rev": 7,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-403b0b6499618bc2847cbfa6cfe4de79",
+    "sofa:q-operations",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-21T05:52:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "9c48e61a538f4b3c973cf70588e62e9a",
+      "parent": "sofa-p5tvhau25kfnl2fg",
+      "base": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+      "work_class": "operations",
+      "assessment": {
+        "basis": "Code check at 22c122d: _shape src/sofa/storage.py:31-38 passes closed_at flat with no format check; readers split \u2014 src/sofa/runner.py:437-455 defensive, src/sofa/planning.py:225-236 unguarded fromisoformat; no shared strict parser (grep). Tests tests/sofa/test_storage.py:36-48 and tests/sofa/test_planning_pool.py:48-67 only use well-formed stamps.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "closed_at value returned by Store.issue and Store.list",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit; _shape returns raw persisted value again. Existing rows untouched.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "One seam contract pins closed_at to aware-UTC-or-None, so every Store reader gets a value it can parse and a regression test fails if the shape drifts."
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_storage.py",
+          "check": "temp Store; create, close, update, issue and list; for each shaped record assert closed_at is None or a str that strict-parses to aware UTC",
+          "expected": "Every Store output satisfies the seam contract; closed item yields aware UTC stamp equal to closed.at",
+          "id": "c1-seam-contract-all-reads",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_storage_closed_at_shape_contract.py",
+          "check": "Seed .sofa/issues/<id>.state.json with closed_at='not-a-timestamp' (simulated foreign write), call store.issue(id); assert the returned closed_at is None or aware UTC and the malformed raw value is not forwarded unchanged",
+          "expected": "Malformed persisted value is normalized or reported with item id, field and value; no unparseable string reaches a reader",
+          "id": "c2-foreign-bad-row",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_storage_closed_at_shape_contract.py",
+          "check": "Feed the normalized shaped row to the dedupe pool projection datetime.fromisoformat(closed_at.replace('Z','+00:00')) used at src/sofa/planning.py:231",
+          "expected": "Projection does not raise for malformed persisted rows",
+          "id": "c3-planning-projection-safe",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-p5tvhau25kfnl2fg",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "dedupe",
+      "released_by": "9c48e61a538f4b3c973cf70588e62e9a",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "22c122dbfcdba18803c280bdc423f99b54d2084d",
+        "entry_sha256": "8fd959f1f49c3b00b326e27f56fbe9b3e39c21a91c550e75bd115eb97f509691"
+      }
+    }
+  },
+  "acceptance_criteria": "temp Store; create, close, update, issue and list; for each shaped record assert closed_at is None or a str that strict-parses to aware UTC -> Every Store output satisfies the seam contract; closed item yields aware UTC stamp equal to closed.at\nSeed .sofa/issues/<id>.state.json with closed_at='not-a-timestamp' (simulated foreign write), call store.issue(id); assert the returned closed_at is None or aware UTC and the malformed raw value is not forwarded unchanged -> Malformed persisted value is normalized or reported with item id, field and value; no unparseable string reaches a reader\nFeed the normalized shaped row to the dedupe pool projection datetime.fromisoformat(closed_at.replace('Z','+00:00')) used at src/sofa/planning.py:231 -> Projection does not raise for malformed persisted rows",
+  "master_sha256": "17a65efe5e800e01e1268f59469a169e9cfac8cc0fa922844e7b1a11e728ce2c"
+}

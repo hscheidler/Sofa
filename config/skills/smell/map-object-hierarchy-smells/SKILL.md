@@ -17,7 +17,10 @@ thresholds if used, and inspected coverage before reporting counts.
    real client paths and object lifecycles; simple delegation is not itself
    a defect.
 3. Inspect **repeated switch** and **unnecessary or speculative abstraction**
-   for recurring behavior, actual uses, and meaningful distinctions.
+   (including premature generalization: unused parameters, flags, callbacks,
+   single-type templates, and a base class/interface with one implementer
+   without dependency-inversion justification) for recurring behavior, actual
+   uses, and meaningful distinctions.
 4. Report observations grouped by class or component and category with
    locations, evidence, confidence, method, and partial counts. For each
    category state whether it was inspected, not applicable, or unexamined.

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-gb35cxznbjgb5evp",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:29:08Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "82414041bc27a4a194513adbe2d1680875048a8210140fd9286dcec511be9ea2"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_scan_slices",
+        "finding_key": "scan-slices-decomposition"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_scan_slices",
+        "finding_key": "scan-slices-decomposition",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "One function owns too many phases and mutates coverage dicts with literal keys that _score_snapshot re-declares; tests must exercise the whole scan to reach individual behaviors.",
+        "expected": "Separate helpers/objects for slice planning, prompt construction, model-call execution, observation normalization and coverage accumulation, with a typed coverage cell exchanged with scoring.",
+        "evidence": "Function spans slice partitioning, prompt assembly per family, coverage setup, sequential model-call loop, observation normalization/sanitization, truncation handling and final coverage status computation; contains nested helper closure `add_slices`; observation loop has several sequential if/isinstance/component_id checks and inline truncations `[:200]`, `[:500]`, `[:2000]`, `[:120]`, `[:300]`.",
+        "sensor": "python -m unittest tests.sofa.test_quality.QualityScanTests; add focused unit tests for slice planning, observation normalization and coverage accumulation.",
+        "suggested_change": "Extract `_plan_slices`, `_build_family_prompt`, `_run_slice_model`, `_normalize_observation` and `_CoverageAccumulator` (or equivalent dataclass), and have _scan_slices compose them.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_scan_slices",
+        "expected": "Separate helpers/objects for slice planning, prompt construction, model-call execution, observation normalization and coverage accumulation, with a typed coverage cell exchanged with scoring.",
+        "observed": "One function owns too many phases and mutates coverage dicts with literal keys that _score_snapshot re-declares; tests must exercise the whole scan to reach individual behaviors.",
+        "command": "python -m unittest tests.sofa.test_quality.QualityScanTests; add focused unit tests for slice planning, observation normalization and coverage accumulation.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_scan_slices is a >150-line orchestrator mixing skill loading/hashing, slice construction and truncation, per-family prompt assembly, sequential model calls, per-slice exception handling, coverage bookkeeping, observation field sanitization/clamping and progress reporting. The observation normalization loop nests 6-7 levels under `for item in raw_observations`, using continue as the only escape. A prompt-shaping, coverage or truncation change all edit this one function, and the in-place coverage cells are then consumed by _score_snapshot, coupling the two."
+      }
+    }
+  },
+  "master_sha256": "7f1aabad53dd1305ec01d6b64defc1428c792d92790e774555465f5d38e3feb9"
+}

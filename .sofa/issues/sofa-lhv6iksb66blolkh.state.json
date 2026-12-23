@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-lhv6iksb66blolkh",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:39:27Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "4fff563a821d583d6ca294d3736c6f4e974ae0ddbf4647cd69b75ce56aa27e6a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_explicit_owner",
+        "finding_key": "ownership-contract-three-matchers"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_explicit_owner",
+        "finding_key": "ownership-contract-three-matchers",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The same map can be accepted by validation under one rule and resolved differently by the scanner; the selected ownership rule is obscured by a dead branch and misleading comment; two parallel coercion branches must be kept in sync.",
+        "expected": "One exported matcher used by ownership resolution, partition validation and residual fill, with validation raising on any ambiguity the matcher cannot decide, and one normalization path with one error message.",
+        "evidence": "The matching comprehension `matches = [c for c in components if any(_matches(pattern, path) for pattern in c.get(\"test_paths\") or [])]` appears twice in _explicit_owner, the second copy only reachable when the first found nothing, so `return matches[0]` there is dead, under the stale comment \"# A component path prefix may include its mirrored test tree.\". _validate_partition re-implements the same test_paths loop then paths loop with a redundant `if _is_owned(path)` guard; _fill_unowned uses _owner_map; _normalize_component has mirrored `if isinstance(..., str)` coercion blocks for paths and tests.",
+        "sensor": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests -v, plus a property-style test over overlapping globs asserting _explicit_owner and _validate_partition agree.",
+        "suggested_change": "Extract match_owners(path, components) returning all matching owners with specificity; have _explicit_owner take the unique best, _validate_partition raise when >1, delete the dead trailing block and stale comment, and collapse the two coercion branches in _normalize_component into one helper.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_explicit_owner",
+        "expected": "One exported matcher used by ownership resolution, partition validation and residual fill, with validation raising on any ambiguity the matcher cannot decide, and one normalization path with one error message.",
+        "observed": "The same map can be accepted by validation under one rule and resolved differently by the scanner; the selected ownership rule is obscured by a dead branch and misleading comment; two parallel coercion branches must be kept in sync.",
+        "command": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests -v, plus a property-style test over overlapping globs asserting _explicit_owner and _validate_partition agree.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The persisted component map is a public artifact read by the scanner, the validator and the residual fill, yet 'which component owns this path' is answered by three independent implementations with different tie-breaking and error rules. _explicit_owner picks max _pattern_specificity over paths then test_paths and contains an unreachable trailing duplicate `if test:` block; _validate_partition re-walks test_paths then paths and raises on overlap; _fill_unowned derives ownership again through _owner_map. _normalize_component also coerces paths and test_paths with two parallel branches and two near-identical error messages."
+      }
+    }
+  },
+  "master_sha256": "46901426b51d2ff1c9b9ce7329324a0f44457811ec4d9105a42e14ac7c8c66c9"
+}

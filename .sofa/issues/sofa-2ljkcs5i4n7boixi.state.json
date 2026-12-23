@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "sofa-2ljkcs5i4n7boixi",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T05:00:48Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "39894c336e7db2eddb125790b6233315cebdeee15513c2789e40d43544837fd9"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate",
+        "finding_key": "gateway-deepseek-floor-conditional-skip"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate",
+        "finding_key": "gateway-deepseek-floor-conditional-skip",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A missing deepseek floor is treated as success, so the guard cannot distinguish documented absence from accidental deletion or an omitted fixture.",
+        "expected": "The test should encode the intended allowed states explicitly: either assert the entry is present with the confirmed value, or assert absence only when the catalog contract says absence is the expected state. It should not silently skip.",
+        "evidence": "`restored = floors.get(\"deepseek/deepseek-v4.1-flash-1017\"); if restored is not None: self.assertEqual(restored, {\"prompt\": 0.036, \"completion\": 0.50}, ...)`. When `restored` is None the assertion is skipped entirely.",
+        "sensor": "Delete the deepseek entry from `price_floors` and run `python -m unittest tests.sofa.test_gateway_price_headroom.PriceFloorsMapGuardTest`; currently green. After the fix it should either fail or assert the documented absence branch explicitly.",
+        "suggested_change": "Remove the `if restored is not None` guard and make the test assert the exact allowed contract (present+value or documented absence). Split the allowed-absence case into its own named test if needed.",
+        "affected_paths": [
+          "tests/sofa/test_gateway_price_headroom.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest.test_price_floors_map_stays_declared_and_the_glm_floor_stays_at_or_below_the_declared_rate",
+        "expected": "The test should encode the intended allowed states explicitly: either assert the entry is present with the confirmed value, or assert absence only when the catalog contract says absence is the expected state. It should not silently skip.",
+        "observed": "A missing deepseek floor is treated as success, so the guard cannot distinguish documented absence from accidental deletion or an omitted fixture.",
+        "command": "Delete the deepseek entry from `price_floors` and run `python -m unittest tests.sofa.test_gateway_price_headroom.PriceFloorsMapGuardTest`; currently green. After the fix it should either fail or assert the documented absence branch explicitly.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "In PriceFloorsMapGuardTest, the deepseek floor assertion is guarded by `if restored is not None`. If the deepseek entry is deleted from price_floors, the test still passes even though the docstring says the entry must be either removed or re-pinned, and the guard is meant to catch a missing entry."
+      },
+      "disposition": "assessed",
+      "evidence": "tests/sofa/test_gateway_price_headroom.py:293 contains `restored = floors.get(\"deepseek/deepseek-v4.1-flash-1017\")` followed by a conditional assertion, so absent entry skips assertion entirely. Module docstring claims the deepseek entry is 'either removed or re-pinned at the confirmed $0.036/$0.50 list', so the allowed-absence interpretation exists in the contract text, but the test does not distinguish documented absence from accidental deletion. Suggested change (remove guard or split named absence test) is concrete and actionable; no product-scope decision is needed since the intended allowed states are already documented in the test's own docstring. I did not execute the deletion experiment because the sandbox is read-only; that remains an unverified check, not a classification blocker.",
+      "step_runs": [
+        "12c58ea050ac48a49eb16b8ad147446c"
+      ],
+      "last_step_run": "42810020e3ca46b9a65f54b5edeb88e9",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "c3bab0e9be50a00fe70e4038d1edf704d767960da881a89030a1328a0ab9e6de"
+}

@@ -19,7 +19,14 @@ from unittest import mock
 
 from diwan import Refused
 
-from sofa.gateway import BYTES_PER_TOKEN, _completion, compact_research
+from sofa.gateway import (BYTES_PER_TOKEN, BYTES_PER_TOKEN_FLOOR, _completion, _window_size,
+                          compact_research, token_estimate)
+from sofa.research import INSPECT
+
+# The gateway's own request-bound formula adds 64 bytes per message plus 64 for the envelope, covering the
+# role/name/tool_call_id keys and JSON framing. A case that recomputes `raw` to check what the ledger booked
+# must mirror that formula exactly, so the number is named once here instead of repeated as a bare literal.
+MESSAGE_SLACK = 64
 
 
 class LedgerStub:
@@ -178,14 +185,26 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
+            context = ledger.requests[1]["bound"] + 256 + 100
         with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
         self.assertEqual(4, len(gateway.calls))
         for request in ledger.requests:
-            self.assertLessEqual(request["bound"] // BYTES_PER_TOKEN + 256, context)
+            self.assertLessEqual(request["bound"] + 256, context)
+        # The window compare and the booked bound are one token estimate of the raw request, and `context` was
+        # fixed from a booked bound: the second request's raw size in bytes is larger than `context`, yet the
+        # step sent it. A gateway that books the raw bytes, compares bytes, or divides by another floor moves
+        # one of the numbers below, so this guard goes red instead of staying green under that mutation.
+        # token_estimate is the seam; 2 is the documented bytes-per-token floor, pinned as a literal so a
+        # changed divisor shows up here and not only in the seam's own table.
+        raw = (sum(len(json.dumps(m).encode()) + MESSAGE_SLACK
+                   for m in gateway.calls[1]["messages"]) + MESSAGE_SLACK
+               + len(json.dumps([INSPECT]).encode()) + MESSAGE_SLACK)
+        self.assertEqual(token_estimate(raw), ledger.requests[1]["bound"])
+        self.assertEqual(-(-raw // 2), ledger.requests[1]["bound"])
+        self.assertGreater(raw, context)
         later = gateway.calls[2]["messages"]
         self.assertEqual(original[0], later[0])
         assistant = [m for m in later
@@ -215,14 +234,14 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 2000
+            context = ledger.requests[1]["bound"] + 256 + 2000
         with mock.patch("sofa.research.inspect",
                         side_effect=[(small, False), (huge, False), (small, True)]):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
         for request in ledger.requests:
-            self.assertLessEqual(request["bound"] // BYTES_PER_TOKEN + 256, context)
+            self.assertLessEqual(request["bound"] + 256, context)
         for call in gateway.calls:
             self.assertEqual(original[0], call["messages"][0])
         huge_round = [m for m in gateway.calls[2]["messages"] if m.get("role") == "tool"]
@@ -244,7 +263,7 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
+            context = ledger.requests[1]["bound"] + 256 + 100
         with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
             original, ledger, gateway, events, route = self.prepare(
                 4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
@@ -355,7 +374,7 @@ class GatewayContextContractTests(unittest.TestCase):
             original, ledger, gateway, events, route = self.prepare(
                 4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
             self.start_step(original, ledger, gateway, events, route)
-            context = ledger.requests[1]["bound"] // BYTES_PER_TOKEN + 256 + 100
+            context = ledger.requests[1]["bound"] + 256 + 100
         with mock.patch("sofa.research.inspect",
                         side_effect=[(huge, False), (small, False), (small, False)]):
             original, ledger, gateway, events, route = self.prepare(
@@ -429,3 +448,107 @@ class GatewayContextContractTests(unittest.TestCase):
         failed = summarize(point(["failed", "settled"]))
         self.assertEqual(["r1"], [r["run"] for r in
                                   failed["waste"]["repeated_model_runs"]])
+
+    # Criterion c2-gateway-books-tokens: the ledger books the token estimate of the raw bound, never the raw
+    # byte count, so the window compare and the booked `max_input` are the same number.
+    def test_begin_request_books_the_token_estimate_not_raw_bytes(self):
+        original, ledger, gateway, events, route = self.prepare(
+            2, 10 ** 9, [tool_round("c1"), final_round()])
+        self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(2, len(gateway.calls))
+        tools = [INSPECT]
+        raw = (sum(len(json.dumps(m).encode()) + MESSAGE_SLACK
+                   for m in gateway.calls[0]["messages"]) + MESSAGE_SLACK
+               + len(json.dumps(tools).encode()) + MESSAGE_SLACK)
+        booked = ledger.requests[0]["bound"]
+        self.assertEqual(token_estimate(raw), booked)
+        self.assertLess(booked, raw)
+        self.assertEqual(256, ledger.requests[0]["output"])
+
+    def test_compaction_stops_at_the_window_threshold(self):
+        # Pinned contract: compaction finishes as soon as the request fits, never one token short, so a
+        # request that lands exactly on the threshold is sent, not refused. The fixture reuses the round-1
+        # body and sizes the route so the fully compacted request lands exactly on the threshold (the last
+        # blurb line carries the whole one-line surplus), which is what an off-by-one in the trim loop breaks.
+        body = {"command": "echo sofa-guard-probe", "exit_status": 0,
+                "output": "sofa-guard-probe\n"}
+        with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
+            original, ledger, gateway, events, route = self.prepare(
+                4, 10 ** 9, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+            context = ledger.requests[1]["bound"] + 256 + 1
+        with mock.patch("sofa.research.inspect", side_effect=[(body, False)] * 3):
+            original, ledger, gateway, events, route = self.prepare(
+                4, context, [tool_round("c1"), tool_round("c2"), tool_round("c3"), final_round()])
+            self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(4, len(gateway.calls))
+        self.assertEqual([r["id"] for r in ledger.requests], ledger.settled)
+        for request in ledger.requests:
+            self.assertLessEqual(request["bound"] + 256, context)
+        last = gateway.calls[2]["messages"]
+        self.assertEqual(original[0], last[0])
+        blurb = [m for m in last if m.get("role") == "user"
+                 and m["content"].startswith("Compacted earlier research:")]
+        self.assertEqual(1, len(blurb))
+        self.assertEqual(1, len(blurb[0]["content"].splitlines()) - 1)
+
+    def test_provider_usage_above_the_booked_maximum_is_refused_not_resettled(self):
+        # token_estimate is a domain claim: 2 bytes per token is the floor for the ASCII/JSON these prompts
+        # carry. Dense content (base64 or high-entropy tool output echoed into a research result) can tokenize
+        # above it, and the provider then reports prompt_tokens above the booked maximum. Settlement must refuse
+        # by name with the request already sent: no second inference, no duplicate request, nothing silently
+        # settled. Pinning this direction is what keeps the floor an observable claim rather than an assumption.
+        class RefusingLedger(LedgerStub):
+            """Mimics diwan: settle refuses usage above the booked maximum."""
+
+            def settle(self, request, receipt, actual, tin, tout):
+                booked = next(r["bound"] for r in self.requests if r["id"] == request)
+                if tin > booked:
+                    raise Refused(f"provider usage {tin} exceeds booked maximum {booked}")
+                self.settled.append(request)
+
+        class DenseGateway(GatewayStub):
+            """Reports far more input tokens than any admitted request can have booked."""
+
+            def infer(self, request, route, messages, max_output, **options):
+                receipt, actual, _, tout, choices = super().infer(
+                    request, route, messages, max_output, **options)
+                return receipt, actual, 10 ** 6, tout, choices
+
+        original, _, _, events, route = self.prepare(2, 10 ** 9, [final_round()])
+        ledger, gateway = RefusingLedger(2), DenseGateway([final_round()])
+        with self.assertRaisesRegex(Refused, "exceeds booked maximum"):
+            self.start_step(original, ledger, gateway, events, route)
+        self.assertEqual(1, len(gateway.calls))
+        self.assertEqual(1, len(ledger.requests))
+        self.assertLess(ledger.requests[0]["bound"], 10 ** 6)
+        self.assertEqual([], ledger.settled)
+        self.assertEqual([], ledger.not_sent)
+
+
+class TokenEstimateSeamTests(unittest.TestCase):
+    """Criterion c1-token-estimate-seam: one named token seam.
+
+    Red until the seam exists; the window compare and the ledger booking
+    must both go through it, with no second bytes/token constant.
+    """
+
+    def test_token_estimate_is_the_documented_ceil_seam(self):
+        for raw, tokens in ((0, 0), (1, 1), (2, 1), (3, 2), (4, 2),
+                            (7, 4), (9, 5), (10, 5), (13, 7)):
+            self.assertIsInstance(token_estimate(raw), int)
+            self.assertEqual(tokens, token_estimate(raw), raw)
+            self.assertGreaterEqual(token_estimate(raw), raw // 4)
+            self.assertLessEqual(token_estimate(raw), raw)
+        estimates = [token_estimate(raw) for raw in range(64)]
+        self.assertEqual(estimates, sorted(estimates))
+        # The window compare goes through the seam; no second conversion.
+        self.assertEqual(token_estimate(7) + 9, _window_size(7, 9))
+        self.assertEqual(token_estimate(0), _window_size(0, 0))
+        # The pre-seam name is an alias of the same floor: a module that still imports it (the protected
+        # recovery guard) reads the divisor the seam uses, never a second one.
+        self.assertEqual(BYTES_PER_TOKEN_FLOOR, BYTES_PER_TOKEN)
+
+    # Criterion c2-gateway-books-tokens lives on GatewayContextContractTests as
+    # test_begin_request_books_the_token_estimate_not_raw_bytes: one class per guarded contract, one case
+    # per criterion, no duplicate of the same assertions in a second class.

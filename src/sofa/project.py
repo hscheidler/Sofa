@@ -617,7 +617,7 @@ def main():
             elif args.body_file not in (None, "-"):
                 description = Path(args.body_file).read_text(encoding="utf-8")
             elif not sys.stdin.isatty():
-                description = sys.stdin.read()  # a heredoc, a pipe or a redirect
+                description = _read_stdin()  # a heredoc, a pipe or a redirect
             else:
                 raise ValueError("provide the issue body with --description, --body-file, or on stdin")
             evidence = json.loads(args.evidence) if args.evidence else None

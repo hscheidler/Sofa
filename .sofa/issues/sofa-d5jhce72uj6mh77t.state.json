@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-d5jhce72uj6mh77t",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5bca996a5014fcff9e9372ad",
+    "expires": 1798024981.0607705
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T10:24:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "06e7df56115abd4e8beaeb217bfe287824b66f1fced56df36ff0431bbe8b4e9c"
+      },
+      "work_class": "other",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "gateway-tool-call-command-validation"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "gateway-tool-call-command-validation",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Model-controlled command string is JSON-parsed and forwarded by name-based dispatch; the gateway does not visibly validate allowed command syntax or reject unexpected arguments.",
+        "expected": "Strict JSON schema validation per tool name, an allowlist or structured parser for inspect_source commands, rejection of shell metacharacters and extra fields, and sandbox/read-only enforcement inside research.inspect.",
+        "evidence": "tests/sofa/test_gateway_context.py:tool_round builds function arguments `{\"command\": \"echo sofa-guard-probe\"}` for tool name inspect_source. The recorded dispatch path maps tool names to inspect_source/search_issues/read_memory/read_issue and calls research.inspect for the inspect branch; no command allowlist or per-tool argument validation is visible in the gateway.",
+        "sensor": "Add a gateway context test where tool_calls arguments contain `echo ok; rm -rf /` or a non-allowlisted executable and assert no inspect call is made or the call is refused; separately verify research.inspect rejects unsafe commands.",
+        "suggested_change": "Validate each model-emitted tool call against a gateway-owned schema and command allowlist before dispatch, fail closed on unexpected fields or shell metacharacters, and ensure the research inspection helper enforces the same boundary in a sandbox.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion",
+        "expected": "Strict JSON schema validation per tool name, an allowlist or structured parser for inspect_source commands, rejection of shell metacharacters and extra fields, and sandbox/read-only enforcement inside research.inspect.",
+        "observed": "Model-controlled command string is JSON-parsed and forwarded by name-based dispatch; the gateway does not visibly validate allowed command syntax or reject unexpected arguments.",
+        "command": "Add a gateway context test where tool_calls arguments contain `echo ok; rm -rf /` or a non-allowlisted executable and assert no inspect call is made or the call is refused; separately verify research.inspect rejects unsafe commands.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The gateway dispatches model-emitted tool calls into research helpers. The context test supplies an arbitrary shell command through inspect_source arguments, while the gateway dispatch path only resolves the tool name. Work item and repository text reaching the model are untrusted, so prompt injection can request commands on the credential-holding side. Even if research.inspect enforces a sandbox, the gateway has no visible argument schema or refusal path for invalid tool calls."
+      },
+      "disposition": "context-only",
+      "evidence": "Claimed missing validation is implemented in research helpers, not gateway. src/sofa/research.py INSPECT defines inspect_source args; inspect() checks name == 'inspect_source' (else Refused('unapproved classification tool')), json.loads arguments, exact key set {'command','then_answer'}, bool then_answer, string command 0<len<=8192, no NUL (else Refused('invalid inspect_source arguments')). src/sofa/gateway.py _completion only dispatches name; unknown names fall through to inspect(), which refuses them; Refused is returned as tool error (value={'error': str(exc)}, last=False), so no unvalidated execution. src/sofa/research.py inspect() runs argv from sandbox_command(source, tmp=scratch, python=research_python()) + prlimit under '/bin/sh -c' in bwrap with --unshare-all, --clearenv, --remount-ro /, bind of /source only; sandbox_command() binds /usr and toolchain read-only and refuses if bwrap missing. Tests cover boundaries: tests/sofa/test_research_refusal.py SiblingValidatorBoundaryGuard.test_inspect_source_keeps_its_own_refusal_message asserts extra field refused; tests/sofa/test_research.py covers sandbox_command/tmp/interpreter; tests/sofa/test_gateway_context.py tool_round passes 'echo sofa-guard-probe' and mocks research.inspect, not unsafe arbitrary execution. Remaining suggestion (command allowlist / reject shell metacharacters) contradicts documented contract in research.py INSPECT: 'The command runs as /bin/sh -c, so multiline and heredoc command strings are valid shell input', allowing arbitrary read-only shell commands. No repository change requested beyond security hardening already present; no standalone change or open decision.",
+      "step_runs": [
+        "47a32d934dc54b4bb898ba21918e63c9"
+      ],
+      "last_step_run": "850f61843d1440b194523c64c4058718",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "a14e432abd0802942581fffcc7920091cc007b26158bd7309dacf8da94bc9d51"
+}

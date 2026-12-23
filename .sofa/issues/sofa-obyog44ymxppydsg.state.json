@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-obyog44ymxppydsg",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:56:27Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a4b7936362c7481edf25188371f64b230df0a317374d5032e098427849d25aed"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "quality",
+        "level": "function",
+        "location": "src/sofa/quality.py:list_repo_files/_chunk_files/_read_text",
+        "finding_key": "quality-tracked-symlink-read"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "quality",
+        "level": "function",
+        "location": "src/sofa/quality.py:list_repo_files/_chunk_files/_read_text",
+        "finding_key": "quality-tracked-symlink-read",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "A tracked symlink such as `src/example.py -> /home/user/.ssh/id_rsa` or `-> /etc/passwd` is indistinguishable from a normal blob after `--name-only` enumeration and can be read as repository source.",
+        "expected": "Only regular files whose resolved real path is inside the scanned repository are read; symlink entries (git mode 120000) and other non-regular entries are skipped or rejected.",
+        "evidence": "`list_repo_files` runs `git ls-tree -r --name-only -z HEAD` and returns only path names, discarding file modes; downstream `_chunk_files` calls `_read_text(repo, path)` for those names. The observed read path only detects binary content via `b\"\\0\" in raw[:4096]` and has no visible `is_symlink`/`resolve()` containment check.",
+        "sensor": "Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.",
+        "suggested_change": "Use `git ls-tree -r -z --long` or `--format` to capture file modes and skip mode `120000`, and additionally verify with `lstat()`/`realpath()` that each path is a regular file contained under `Path(repo).resolve()` before opening it.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:list_repo_files/_chunk_files/_read_text",
+        "expected": "Only regular files whose resolved real path is inside the scanned repository are read; symlink entries (git mode 120000) and other non-regular entries are skipped or rejected.",
+        "observed": "A tracked symlink such as `src/example.py -> /home/user/.ssh/id_rsa` or `-> /etc/passwd` is indistinguishable from a normal blob after `--name-only` enumeration and can be read as repository source.",
+        "command": "Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The quality scanner enumerates repository paths and then reads their contents for smell and review prompts. A repository can contain a tracked symlink pointing outside the checkout, so following such paths can expose host files to the model and to generated reports or issues. The scan should read only regular files whose resolved paths remain inside the repository."
+      }
+    }
+  },
+  "master_sha256": "3cef904cfdc31817e885826e8f42dd9eb546cef765af148ba5ac83d2799ad4b6"
+}

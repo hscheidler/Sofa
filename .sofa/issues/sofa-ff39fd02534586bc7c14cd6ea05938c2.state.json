@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ff39fd02534586bc7c14cd6ea05938c2",
-  "rev": 2,
+  "rev": 15,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-ff39fd02534586bc7c14cd6ea05938c2",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:deferred:operations-planning.dedupe:1",
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-14T18:49:17Z",
+  "updated": "2026-12-23T03:24:27Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -38,7 +41,7 @@
         "value": "A future classify-indirect-only sweep turns the guard red instead of silently stripping the step's classification vocabulary."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_runner.py",
@@ -60,32 +63,123 @@
           "expected": "Every docstring-claimed failure is caught by a named case; no uncovered claim remains.",
           "id": "c3-docstring-agrees",
           "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/runner.py",
+          "check": "Import the named list from src/sofa/runner.py in a test and assert it equals the profile steps expected to carry the block; run the full unittest suite.",
+          "expected": "List importable, dedupe absent, classify-indirect present; mutation adding a step to the exemption reds one named case.",
+          "id": "2b883f9b-c1-one-list",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py",
+          "check": "Loop the list, call bundle_for_step per step, assert 'Project vocabulary:' and the classification/risk/severity/priority/estimate-bands blocks.",
+          "expected": "Every listed step passes; a step missing from the list fails a case naming that step.",
+          "id": "2b883f9b-c2-every-step-pinned",
+          "kind": "executable"
         }
       ],
       "required_links": [
         [
           "sofa-sz4z5mwfe63olx7l",
           "discovered-from"
-        ],
-        [
-          "sofa-4c53d141856cbef6111cf03612e0a248",
-          "validates"
-        ],
-        [
-          "sofa-c3d41516f501545fc4f2bdf838bdf82d",
-          "validates"
-        ],
-        [
-          "sofa-8148279d0d4e098130b8e882688287b7",
-          "validates"
         ]
       ],
       "touchpoints": [],
-      "next_step": "worktree",
+      "next_step": "group-operations",
       "released_by": "3d0bb552ce4e48aca79775fec525806b",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "5e6f871206a6d8e26e17b41347158a2cbe25e88f",
+        "entry_sha256": "7c45ea33ff357cfb22a9bb6852e6e7d44f4e5a1fd3f7d8bd0f8d9fe8bee2e73e"
+      },
+      "duplicate_sources": {
+        "sofa-046be80a15a655c0f199e1cf2b883f9b": "Replace the inline exemption expression with one named source list of steps that keep 'Project vocabulary:' and assert every listed step in one test.\n- Site: src/sofa/runner.py:163-168 (`[] if step == \"dedupe\" else [...]`).\n- List source: profile steps whose contract assigns class, rank or band (dedupe exempt, compares wording only); read from config/process/process.sofa.yaml, not hardcoded per test.\n- Test: for every step in the list, bundle that step (any hosting process) and assert 'Project vocabulary:' plus its blocks; a step added to the exemption reds by name.\n- Covers the docstring-claim gap and the reviewer-supplied matrix: the list, not prose, states which steps need the block.\n- Runtime cost: build-time test only, no hot-path check; bundle_for_step untouched on the planning path."
+      },
+      "grouped_tasks": [
+        {
+          "id": "sofa-046be80a15a655c0f199e1cf2b883f9b",
+          "title": "Derive the vocabulary-step list from the profile and pin each step",
+          "description": "Replace the inline exemption expression with one named source list of steps that keep 'Project vocabulary:' and assert every listed step in one test.\n- Site: src/sofa/runner.py:163-168 (`[] if step == \"dedupe\" else [...]`).\n- List source: profile steps whose contract assigns class, rank or band (dedupe exempt, compares wording only); read from config/process/process.sofa.yaml, not hardcoded per test.\n- Test: for every step in the list, bundle that step (any hosting process) and assert 'Project vocabulary:' plus its blocks; a step added to the exemption reds by name.\n- Covers the docstring-claim gap and the reviewer-supplied matrix: the list, not prose, states which steps need the block.\n- Runtime cost: build-time test only, no hot-path check; bundle_for_step untouched on the planning path.",
+          "parent": "sofa-sz4z5mwfe63olx7l",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "src/sofa/runner.py",
+              "check": "Import the named list from src/sofa/runner.py in a test and assert it equals the profile steps expected to carry the block; run the full unittest suite.",
+              "expected": "List importable, dedupe absent, classify-indirect present; mutation adding a step to the exemption reds one named case.",
+              "id": "c1-one-list",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_runner.py",
+              "check": "Loop the list, call bundle_for_step per step, assert 'Project vocabulary:' and the classification/risk/severity/priority/estimate-bands blocks.",
+              "expected": "Every listed step passes; a step missing from the list fails a case naming that step.",
+              "id": "c2-every-step-pinned",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "inline expression read at src/sofa/runner.py:163-168; step specs and requires at config/process/process.sofa.yaml:143-163; no existing test asserts 'Project vocabulary:' (grep over tests/ empty).",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert runner.py refactor to the inline expression and drop the loop test; head behavior preserved.",
+            "scope_changes_cost": false,
+            "severity": "not-applicable",
+            "source_trust": "confirmed-in-code",
+            "value": "Any step silently losing its vocabulary block is caught once, at the profile list, not per hand-written assertion."
+          },
+          "base": "5e6f871206a6d8e26e17b41347158a2cbe25e88f"
+        }
+      ],
+      "research_carry": "- `sed -n '140,185p' src/sofa/runner.py; echo ---; sed -n '660,730p' src/sofa/implement.py; echo ---; grep -n \"Project vocabulary\\|classify-indirect\\|test_runner\" tests/sofa/test_runner.py | head -50; echo ---; wc -l tests/sofa/test_runner.py` -> return INTERNAL_STYLE if step not in HUMAN_FACING else \"\" def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner): from .operator import duration from .profile import load_yaml from .planning import CONTRACTS, PLANNING_PROCESSES from .delivery import DELIVERY_CONTRACTS delivery = process in (\"implement\", \"validate-and-merge\") or (process, step) == (\"internal-defect\",\n- `search_issues` -> \n- `search_issues` -> \n- `grep -n \"class .*Guard\\|dedupe\\|project vocabulary\\|vocabulary\\|prove_guards\\|guards\" tests/sofa/test_runner.py | head -80; echo ---; sed -n '1,60p' tests/sofa/test_runner.py; echo ---; grep -n \"classify-indirect\\|dedupe\" config/process/process.sofa.yaml | head -30` -> 32: for step in (\"implement\", \"protect-tests\", \"classify\", \"dedupe\", \"reproduce\", \"verify-done\", 274: \"remains\": \"Deduplication has not run.\", \"next\": \"Run dedupe on this item.\", 960: planning = {\"p.intake\": dict(queue=\"q\"), \"p.dedupe\": dict(queue=\"q\"), \"p.plan-tasks\": dict(queue=\"q\")} 962: [\"p.plan-tasks\", \"p.dedupe\", \"p.intake\"]) 968: self.assertGreaterEqual(RESEARCH_STEPS, {\"separate-defects\", \n- `search_issues` -> ",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Pool search ran over 8 matches; none is same work.\nQuery 'classify-indirect Project vocabulary test_runner guard case': 8 hits, all other components (search_issues JSON, prove_guards drops, --help metavar, guard pins).\nQuery 'vocabulary dedupe step runner guard mutation': 8 hits, all unrelated.\nQuery 'classify-indirect vocabulary': 5 hits, all unrelated.\nClosest match sofa-046be80a15a655c0f199e1cf2b883f9b: read_issue shows closed, link 'duplicates' -> sofa-ff39fd02534586bc7c14cd6ea05938c2 (this item); info already carried in duplicate_sources. Not open, not a duplicate target.\nHead still has inline expression: src/sofa/runner.py:163-165 `else [] if step == \"dedupe\"`; no 'Project vocabulary' test in tests/ (grep empty). Gap unfixed on head.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-1343b18a05285d15229b9c05f083d232",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-4ba9e91c7696fa1f465dabadcc88f3a2",
+          "sofa-4c4d7cff4583249fc7564cb638e1a8ef",
+          "sofa-530c95bfc8db3ca665cc3f279476de68",
+          "sofa-56d8c0f564196991fd6d327232713bd0",
+          "sofa-614a94f26ba57e25906b62dd5c3cec25",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-8a403ebaff7674b18a546c689d172cf7",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b"
+        ]
+      },
+      "step_runs": [
+        "07de3212412c4da3a9ff40887f12b1cc"
+      ],
+      "last_step_run": "5663d4e219144996a3c5f0cbcf7f60ea"
     }
   },
   "acceptance_criteria": "Add case test_classify_indirect_keeps_the_full_vocabulary; run `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py` and `prove_guards` on its declared mutation. -> Case green on head; red under the classify-indirect-only mutation; proof record names that mutation, not the C5 both-swept one.\nIn the same case assert bundle['prompt'] contains 'Project vocabulary:' and each of the five pinned blocks (dispositions, risk, severity, priority, estimate-bands). -> All five assertions pass; any missing block fails the case by name.\nReread the guard class docstring after the case exists; compare each named failure condition to a case that reds under its mutation. -> Every docstring-claimed failure is caught by a named case; no uncovered claim remains.",
-  "master_sha256": "65e86bee9682b7937486fe4f3f25bd7d1db4d5a361fe18661758086e2ca7d287"
+  "master_sha256": "34dc88de78758c668f114d8878ea5cb8485a842cf17f67b20e787311f3e4ecdd",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }
