@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-7mtbdda5ofwoqduh",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:51:21Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "acebbaf82b611d9c6d188adca8735c1d7693ee14210ddb48ee519f1f026cb747"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "quality",
+        "level": "file",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-parse"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "quality",
+        "level": "file",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-parse",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The documented mutually exclusive CLI can be accepted ambiguously, usage text is duplicated, and importing the module mutates global interpreter state.",
+        "expected": "A single declarative argument definition with mutually exclusive --scan and --review {project,daily}, one usage message and explicit handling of unknown arguments.",
+        "evidence": "The string `\"usage: quality_scan.py --scan | --review project|daily\"` is printed verbatim in both the invalid-review-mode branch and the no-command branch. Parsing uses `\"--scan\" in argv`, so --scan wins over --review regardless of order; `argv.index(\"--review\")` takes the following token as mode; extra or unknown arguments are ignored when a known flag is present. Module import also executes `sys.path.insert(0, ...)`.",
+        "sensor": "`python src/sofa/quality_scan.py --scan --review daily` should be rejected; add CLI tests for conflict, missing mode and unknown arguments.",
+        "suggested_change": "Use argparse.ArgumentParser with a mutually exclusive group and one usage string, and isolate sys.path bootstrap in an entry-point helper.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:main",
+        "expected": "A single declarative argument definition with mutually exclusive --scan and --review {project,daily}, one usage message and explicit handling of unknown arguments.",
+        "observed": "The documented mutually exclusive CLI can be accepted ambiguously, usage text is duplicated, and importing the module mutates global interpreter state.",
+        "command": "`python src/sofa/quality_scan.py --scan --review daily` should be rejected; add CLI tests for conflict, missing mode and unknown arguments.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "quality_scan.py manually parses conflicting flags and repeats the usage text verbatim. The accepted CLI behavior is order-dependent and ambiguous, which makes the entry point harder to understand and test."
+      }
+    }
+  },
+  "master_sha256": "5c46fee2edc9ba2d5a97b266c635df795d4410fb6d96429fa8dc749786d7edb3"
+}

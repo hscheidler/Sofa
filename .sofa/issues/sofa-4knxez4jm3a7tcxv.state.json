@@ -1,0 +1,80 @@
+{
+  "schema": 1,
+  "id": "sofa-4knxez4jm3a7tcxv",
+  "rev": 5,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T11:03:21Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3cf6090335ea2ed951dc9b6ded8f1331dc56cecdff263435cc00d2143fd6efda"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:daily_budget_reset",
+        "finding_key": "budget-reset-prose-roundtrip"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:daily_budget_reset",
+        "finding_key": "budget-reset-prose-roundtrip",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A 429 body whose provider_specific_fields metadata is missing/renamed yields None and is handled as a non-budget 429; the only copy of the reset epoch is a substring of a display string.",
+        "expected": "The reset instant is carried as a typed value (epoch) in structured deferral state; the prose is display-only. Parse failure of a 429 body that is otherwise identifiable as a free-tier limit is surfaced/diagnosed, not collapsed into the 'other 429' default.",
+        "evidence": "`except (AttributeError, KeyError, TypeError, ValueError, OSError): return None` returning the same None that the docstring gives for 'any other 429'; daily_budget_reason builds `'... resets ' + strftime('%Y-%m-%dT%H:%M:%SZ')` and reset_in_reason recovers it with `re.search(r'resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b', reason)` plus datetime.strptime.",
+        "sensor": "Round-trip test over a range of epochs: reset_in_reason(daily_budget_reason(t)) == t; mutation test that changes the 'resets ' wording and asserts the reset tests go red; unit test with a daily-limit 429 body missing metadata asserting a diagnosable outcome instead of None. Run `python -m unittest tests.sofa.test_gateway_local_json` and the new budget-reset test.",
+        "suggested_change": "Introduce a typed result for daily_budget_reset (e.g. a small object/dataclass with kind = 'daily_budget' | 'other_429' | 'unparsed' and reset_epoch), store reset_epoch alongside the deferral reason in the ledger/run record, have reset_in_reason read that field, and keep daily_budget_reason as pure presentation.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:daily_budget_reset",
+        "expected": "The reset instant is carried as a typed value (epoch) in structured deferral state; the prose is display-only. Parse failure of a 429 body that is otherwise identifiable as a free-tier limit is surfaced/diagnosed, not collapsed into the 'other 429' default.",
+        "observed": "A 429 body whose provider_specific_fields metadata is missing/renamed yields None and is handled as a non-budget 429; the only copy of the reset epoch is a substring of a display string.",
+        "command": "Round-trip test over a range of epochs: reset_in_reason(daily_budget_reason(t)) == t; mutation test that changes the 'resets ' wording and asserts the reset tests go red; unit test with a daily-limit 429 body missing metadata asserting a diagnosable outcome instead of None. Run `python -m unittest tests.sofa.test_gateway_local_json` and the new budget-reset test.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The reset instant is written into human-readable prose by daily_budget_reason and recovered by a regex in reset_in_reason, so the format string is the only contract between writer and parser. Separately, daily_budget_reset returns None both for 'this 429 is not a free-tier daily budget' and for any malformed or missing error body, because the broad `except (...) : return None` swallows parse failures. A body-shape drift then causes an exhausted daily budget to be treated as an ordinary 429 (retry/fallback instead of pause), and a wording change in daily_budget_reason silently breaks reset_in_reason so a deferral never clears."
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected /source at revision f80fa52. src/sofa/gateway.py: daily_budget_reset has the broad `except (AttributeError, KeyError, TypeError, ValueError, OSError): return None` after reading `json.loads(raw)[\"error\"][\"provider_specific_fields\"][\"metadata\"]`, so malformed/missing metadata is indistinguishable from the documented 'any other 429' None. daily_budget_reason builds `'classification gateway refused request: HTTP 429; free daily budget exhausted; resets ' + strftime('%Y-%m-%dT%H:%M:%SZ')`; reset_in_reason recovers it with `re.search(r\"resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b\", reason or \"\")` + datetime.strptime, so the prose format is the only writer/parser contract. Callers relying on this: src/sofa/project_planner.py:520-522 (`if reset := daily_budget_reset(exc): raise NotDispatched(daily_budget_reason(reset))` else generic 429), src/sofa/controller.py defer_model (:1305-1313) and provider_fault (:1335-1342) both call reset_in_reason, and enforce_daily_budgets (:1405-1414) keeps a comment that the 'resets <ISO>Z' clause must stay intact for reset_in_reason. The ledger already stores a structured epoch in src/diwan/__init__.py exhaust_model (`encode({\"model\": model, \"reset_at\": reset_at, \"reason\": reason})`) and exhausted_until returns (reset_at, reason), so the typed epoch exists in ledger events but is re-derived from prose in controller paths. Normal-path round-trip currently works and is tested (tests/sofa/test_runner.py:1309 reset_in_reason(daily_budget_reason(1796688000)) == 1796688000; :1585 prefixed text parses). Non-JSON body returning None is currently pinned by tests/sofa/test_runner.py:1308. Failure classification depends on wording too: src/sofa/failure.py _BUDGET_SIGNALS includes 'daily budget' matched in classify(). I did not run the tests (only read them); the item's test plan (`python -m unittest tests.sofa.test_gateway_local_json` and the new budget-reset test) remains to be executed. This is a refactoring of error-handling structure/representation: replacing informal prose-carried state with a typed result and structured deferral state, plus explicit diagnosis of parse failures; normal-path behavior is preserved and the only behavior change is that unparsed 429 bodies become diagnosable instead of collapsing to the ordinary-429 default.",
+      "step_runs": [
+        "5f723f4ba39a45b1b3d0b0c0135f4c5f"
+      ],
+      "last_step_run": "4f0eac69aba74a99bf02955b90d59f37",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-nlzjo4qqrp7yrhet": "Work class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component gateway \u00b7 class level\nLocation: src/sofa/gateway.py:daily_budget_reason/reset_in_reason\nObserved: A durable deferral reason carries a timestamp only as formatted prose; parsing depends on exact wording and the trailing literal `Z`. A human edit, translation, truncation or timezone change makes `reset_in_reason()` return `None`.\nExpected: Persist the reset epoch as a typed/structured value (or a stable machine-readable suffix) and parse that; keep the prose for operators only.\nEvidence: `daily_budget_reason` returns `\"...free daily budget exhausted; resets \" + datetime...strftime(\"%Y-%m-%dT%H:%M:%SZ\")`. `reset_in_reason` uses `re.search(r\"resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b\", reason or \"\")` and `datetime.strptime(m[1], \"%Y-%m-%dT%H:%M:%S\")`. The reset epoch has no structured field, version or stable machine-readable contract.\nSuggested change: Replace the prose-embedded timestamp with a structured reset field in the deferral record, or introduce a dedicated serialization/deserialization pair with a versioned, machine-readable format.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a round-trip test for `daily_budget_reason` -> `reset_in_reason` and a test that changing human-readable prose around the reset does not lose the reset. Static check: `grep -n 'resets \\\\d\\|daily_budget_reason\\|reset_in_reason' src/sofa/gateway.py`.\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`daily_budget_reason()` encodes the reset instant into a human-readable deferral string, and `reset_in_reason()` recovers it with a regex over that prose. This is the durable format consumed after the reason is stored by the ledger; any wording, timezone or truncation change silently loses the reset time.\nFinding key: budget-reset-reason-format",
+        "sofa-wnlxwtcp5uqrp27c": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:daily_budget_reason / reset_in_reason\nObserved: A single temporal value is encoded into and decoded from display prose.\nExpected: A Deferral object or typed reason carrying reset_epoch; render prose only at the display boundary.\nEvidence: daily_budget_reason returns '... free daily budget exhausted; resets ' + datetime.fromtimestamp(reset, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'); reset_in_reason uses re.search(r\"resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b\", reason) and datetime.strptime.\nSuggested change: Return a structured reason/reset pair from the budget path; keep daily_budget_reason as a formatter and remove reset_in_reason's regex parsing.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a round-trip test for arbitrary reset values and a malformed reason; run python -m unittest tests.sofa.test_gateway_local_json plus the new budget test.\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ndaily_budget_reason writes the reset epoch into a human-readable string; reset_in_reason recovers it with a regex and strptime. The format is the only contract between writer and parser, so a wording or timezone change silently loses the reset.\nFinding key: budget-reset-typed",
+        "sofa-lveg3732zoccubbv": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:daily_budget_reason / reset_in_reason\nObserved: A wording or format change silently makes `reset_in_reason` return None, even though the reset time was known when the deferral was created.\nExpected: The reset instant travels as a structured field or exception attribute; the reason string is display-only and never parsed for state.\nEvidence: `daily_budget_reason` formats the reset as `... resets %Y-%m-%dT%H:%M:%SZ`; `reset_in_reason` recovers it with `re.search(r'resets (\\d{4}-... )Z', reason)` plus `strptime`.\nSuggested change: Add a typed reset carrier (for example a small budget-refusal object or exception attribute) and have `daily_budget_reason` render from it without parsing prose back into time.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Unit test `reset_in_reason(daily_budget_reason(reset)) == reset`, then change the display phrase and assert the reset is still recoverable from the structured value.\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe reset instant is stored inside human-readable prose and recovered with a regex, so display wording is a load-bearing interface between budget writer and reader.\nFinding key: gateway-budget-reset-prose-parse"
+      }
+    }
+  },
+  "master_sha256": "b074c64f8f113dfcc6ae40099bd9f4f58f66d2c30c28eb64fd731f3294a21dab"
+}

@@ -268,6 +268,28 @@ class InstallTests(unittest.TestCase):
             self.assertTrue(installed.exists(), result.stdout + result.stderr)
             self.assertEqual(installed.stat().st_mode & 0o777, 0o755)
 
+    def test_installed_installer_finds_the_launcher_from_the_source_tree(self):
+        import importlib.util
+        import shutil
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = _source(root)
+            _write(src / "src" / "install" / "sofa",
+                   b"#!/usr/bin/python3 -I\n# launcher\n", 0o755)
+            prefix = root / "prefix"
+            installed_lib = prefix / "libexec" / "sofa"
+            (installed_lib / "sofa").mkdir(parents=True)
+            copied = installed_lib / "install.py"
+            shutil.copyfile(install.__file__, copied)
+            spec = importlib.util.spec_from_file_location("installed_sofa_installer", copied)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            module.install(src, prefix)
+            launcher = (prefix / "bin" / "sofa").read_bytes()
+            self.assertIn(b"launcher", launcher)
+            self.assertNotIn(b"\r\n", launcher)
+
     def test_install_py_passes_pinned_ruff(self):
         result = subprocess.run(
             [sys.executable, '-m', 'ruff', 'check', 'src/install/install.py'],

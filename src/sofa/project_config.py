@@ -75,6 +75,89 @@ def gateway_rows():
     return load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text())["model_list"]
 
 
+def gateway_catalog():
+    """Alias to (billing provider, input rate, output rate, upstream model) from the catalog.
+
+    The catalog is keyed by gateway alias; callers display the upstream model, never the alias or
+    the transport provider name such as strata.
+    """
+    try:
+        rows = gateway_rows()
+    except Exception:
+        return {}
+    catalog = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("model_name")
+        params = row.get("litellm_params")
+        if isinstance(name, str) and isinstance(params, dict):
+            try:
+                provider = model_entry(row)[0]
+            except Exception:
+                provider = None
+            route = params.get("model")
+            upstream = str(route).split("/", 1)[1] if isinstance(route, str) and "/" in route else (
+                str(route) if isinstance(route, str) else "")
+            catalog[name] = (provider, params.get("input_cost_per_token"),
+                             params.get("output_cost_per_token"), upstream)
+    return catalog
+
+
+def model_history(model=None):
+    """Historical ``(provider, upstream, input_rate, output_rate)`` rows by ledger model id.
+
+    A stable ledger id can route to different upstream models over time. The registry records
+    those previous bindings so provider-spend readers can attribute older settled requests to the
+    model that actually served them instead of calling the shared id a model or a provider.
+    Malformed or unreadable entries are ignored so a broken optional block cannot fail a report.
+    """
+    try:
+        doc = registry_document()
+    except REGISTRY_READ_ERRORS:
+        return {}
+    raw = doc.get("model_history") if isinstance(doc, dict) else None
+    table: dict[str, list[dict[str, object]]] = {}
+    if not isinstance(raw, dict):
+        return table
+    for alias, entries in raw.items():
+        if not isinstance(alias, str) or not alias or not isinstance(entries, list):
+            continue
+        rows: list[dict[str, object]] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            provider = entry.get("provider")
+            upstream = entry.get("upstream")
+            if not isinstance(provider, str) or not provider or not isinstance(upstream, str) or not upstream:
+                continue
+            row: dict[str, object] = {"provider": provider, "upstream": upstream}
+            for key in ("input_rate", "output_rate"):
+                value = entry.get(key)
+                row[key] = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+            rows.append(row)
+        if rows:
+            table[alias] = rows
+    return table.get(model, []) if model is not None else table
+
+
+def display_model(model, catalog=None):
+    """Return the upstream model name for a controller/ledger model alias.
+
+    Historical aliases (``strata``, ``z-ai/glm-5.3-flash``,
+    ``deepseek/deepseek-v4.1-flash-1017``) are routing ids, not current
+    model names. The gateway catalog maps each to its configured upstream model;
+    an unknown model is left unchanged so a retired route still renders literally.
+    """
+    raw = str(model or "")
+    if not raw:
+        return ""
+    info = (catalog if catalog is not None else gateway_catalog()).get(raw)
+    if isinstance(info, (tuple, list)) and len(info) > 3 and info[3]:
+        return str(info[3])
+    return raw
+
+
 def route_parallel_caps():
     """{alias: cap} from the installed catalog's `litellm_params.max_parallel_requests`.
 
@@ -99,10 +182,10 @@ def route_parallel_caps():
     """
     try:
         rows = gateway_rows()
-        # A wrong-shaped payload is raised here on purpose so it takes the same degrade path as a
-        # raised read error; the loop below stays inside this same boundary.
+        # A payload that parses but is not a list of rows degrades here, before the loop can index
+        # it: the caller's caps.get(alias, 1) fallback needs the empty map, never a TypeError.
         if not isinstance(rows, list):
-            raise ValueError("catalog model_list is not a list of rows")
+            return {}
         caps: dict[str, int] = {}
         # The iteration stays inside the read boundary: a row shape that raises while being
         # unwrapped returns {} like every other unusable catalog state, so the caller's
@@ -345,9 +428,11 @@ def commit_settings(cfg):
 def selection(repo):
     path = local_file(repo/".sofa", "project.json")
     cfg = read_json(path)
-    if not isinstance(cfg, dict) or set(cfg) - {"store"} != {"workflow", "skills", "models"}:
+    if not isinstance(cfg, dict) or set(cfg) - {"store", "gateway_optimizer"} != {"workflow", "skills", "models"}:
         raise ValueError(f"expected workflow, skills and models in {path}")
     commit_settings(cfg)
+    from . import gateway_optimizer
+    gateway_optimizer.configured(cfg)
     if cfg["workflow"] is None:
         raise ValueError(f"no project workflow configured: {path}")
     ref = cfg["workflow"]
@@ -1052,6 +1137,8 @@ def initialize_config(repo, choice=None):
         _refuse_ledger_without_binding(db)
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
+    if isinstance(existing, dict) and "gateway_optimizer" in existing:
+        cfg["gateway_optimizer"] = existing["gateway_optimizer"]
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
                                              final_answer_reserve_seconds=reserve, **limits, **binding, **pool))
     write_json(path, cfg)

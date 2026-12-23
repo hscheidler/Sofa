@@ -75,7 +75,27 @@ def _read_memory_note(path):
     if links is not None and not isinstance(links, list):
         # Worded as the health sweep words it, so the note and its defect read the same in both reports.
         return None, f"corrupt memory note {path.name}: {path.parent.name}/{path.name} has a non-list links value"
+    try:
+        _expires_value(front)
+    except IssueError as exc:
+        # memory_search compares expires against a string clock; a value it cannot compare is this note's
+        # defect and must cost the scan nothing beyond the note itself.
+        return None, f"corrupt memory note {path.name}: {exc}"
     return (front, text), None
+
+
+def _expires_value(front):
+    """The note's ``expires`` in the form the clock compare reads: a timestamp string, or None.
+
+    The compare against _now() is a string compare, so an expires that a hand edit left as an epoch number,
+    a mapping or a bool raises TypeError inside the scan and hides every note sorted behind it. The value is
+    named as the note's own defect here, once, for both readers: memory_search skips that note, and memory_get,
+    asked for that note by key, raises the same sentence.
+    """
+    expires = front.get("expires")
+    if expires is None or isinstance(expires, str):
+        return expires
+    raise IssueError(f"note carries a non-string expires: {expires!r}")
 
 
 def _dump_master(front, body):
@@ -330,6 +350,19 @@ class Tracker:
             return []
         return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
 
+    def _history_or_problem(self, iid, problems):
+        """Read an id's history for the issues loop, naming a damaged log instead of raising.
+
+        An unreadable log is damage the health sweep must survive: treating it as an empty log would adopt,
+        import over, or recreate state from bytes that are the evidence. The caller gets None and the problem
+        is reported; history() itself keeps raising, so planning and storage keep their failure mode.
+        """
+        try:
+            return self.history(iid)
+        except (OSError, ValueError, TypeError):
+            problems.append(f"unreadable history for {iid}: {iid}.jsonl")
+            return None
+
     def _read_history(self, iid):
         """Return (events, problem); a corrupt log is named, never raised, so the sweep continues."""
         try:
@@ -376,7 +409,7 @@ class Tracker:
             return False
         if not events:
             problem = self._adopt(iid)
-            if problem:
+            if isinstance(problem, str):
                 problems.append(problem)
             return False
         return True
@@ -577,6 +610,8 @@ class Tracker:
         if not path.is_file():
             raise IssueError(f"no such memory: {key}")
         front, text = _split_master(path.read_text(encoding="utf-8"))
+        # The caller asked for this one note, so a bad expires is named by raising here, not skipped.
+        _expires_value(front)
         return {"key": key, "text": text, **front}
 
     def memory_delete(self, key):
@@ -658,6 +693,14 @@ class Tracker:
             except (ValueError, OSError, yaml.YAMLError):
                 problems.append(f"unreadable master: {path.name}")
                 continue
+            if not isinstance(front, dict):
+                # Front matter that parses to a scalar or a list carries no id to read: front.get below
+                # would raise AttributeError and abort the sweep, the failure this guard exists to prevent.
+                # The reason rides in the same line: "unreadable master" alone is the wording a truncated or
+                # non-UTF-8 master gets, so a launch report would read a valid YAML list or scalar as a parse
+                # failure. The prefix stays byte-identical, so a reader matching it keeps working.
+                problems.append(f"unreadable master: {path.name}: front matter is not a mapping")
+                continue
             iid = front.get("id")
             if not iid or str(iid) != Path(str(iid)).name:
                 # An id that is not a file stem would build a path outside issues/: name it, touch nothing.
@@ -670,11 +713,22 @@ class Tracker:
                     # state itself, so corrupt bytes would otherwise raise out of reconcile and lose the
                     # report collected so far, the exposure this scan exists to close.
                     if self._state_path(iid).is_file():
-                        state = self._state_or_problem(iid, problems)
+                        try:
+                            state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
+                            if not isinstance(state, dict):
+                                raise ValueError("state is not an object")
+                        except (ValueError, AttributeError, OSError):
+                            problems.append(f"unreadable state: {self._state_path(iid).name}")
+                            state = None
                         if state is not None:
-                            # Same adopt-or-report rule as the readable-pair branch below: an unreadable log is
-                            # named and nothing is appended to it, an empty one gains its imported line.
-                            self._adopt_or_report_history(iid, problems)
+                            history = self._history_or_problem(iid, problems)
+                            # An unreadable log is damage, not an empty log: never adopt a pair over it.
+                            if history is not None and not history:
+                                problem = self._adopt(iid)
+                                if isinstance(problem, str):
+                                    problems.append(problem)
+                            elif history is not None and not all(isinstance(row, dict) for row in history):
+                                problems.append(f"unreadable history for {iid}: {iid}.jsonl")
                     problem = self._park(iid, path.name)
                     if problem:
                         problems.append(problem)
@@ -685,11 +739,13 @@ class Tracker:
                         if problem:
                             problems.append(problem)
             elif not self._state_path(iid).is_file():
-                events, readable = self._history_state(iid)
-                if events or not readable:
-                    # Either the log records this id or the log cannot be read at all: not a plain disk-only
-                    # record. Creating a state and an 'imported' line would rewrite a damaged log and report the
-                    # pair clean on every later sweep, so the missing half is named and nothing is written.
+                history = self._history_or_problem(iid, problems)
+                if history is None:
+                    # Reported unreadable; still name the missing half, then skip: creating or adopting
+                    # state here would write over evidence.
+                    problems.append(f"missing state for {iid}")
+                    continue
+                if history:
                     problems.append(f"missing state for {iid}")
                 else:
                     # The repair writes for a disk-only master are named per pair: a read-only mount or a full
@@ -700,13 +756,17 @@ class Tracker:
                         problems.append(f"could not repair {iid}: {error}")
                     else:
                         problem = self._adopt(iid)
-                        if problem:
+                        if isinstance(problem, str):
                             problems.append(problem)
             else:
                 # One damaged file must not hide every problem behind it, and its bytes stay on disk as the
-                # evidence a person repairs; _state_or_problem owns the parse and the exception-tuple rationale.
-                state = self._state_or_problem(iid, problems)
-                if state is None:
+                # evidence a person repairs; this guard mirrors _state_or_problem's parse and naming.
+                try:
+                    state = json.loads(self._state_path(iid).read_text(encoding="utf-8"))
+                    if not isinstance(state, dict):
+                        raise ValueError("state is not an object")
+                except (ValueError, AttributeError, OSError):
+                    problems.append(f"unreadable state: {self._state_path(iid).name}")
                     continue
                 if state.get("id") != iid:
                     problems.append(f"state id mismatch for {iid}: {self._state_path(iid).name} records "
@@ -714,11 +774,20 @@ class Tracker:
                     problem = self._park(iid, self._state_path(iid).name)
                     if problem:
                         problems.append(problem)
-                elif self._adopt_or_report_history(iid, problems):
-                    # Drift is compared only for a pair with a whole, non-empty history: the helper names a log
-                    # it cannot read and returns False, so _drift is skipped for that record this sweep and a
-                    # foreign edit surfaces once the log reads again.
-                    problems.extend(self._drift(iid, state, path))
+                else:
+                    history = self._history_or_problem(iid, problems)
+                    if history is None:
+                        # Reported unreadable; never adopt or drift-check over a damaged log.
+                        continue
+                    if not all(isinstance(row, dict) for row in history):
+                        problems.append(f"unreadable history for {iid}: {iid}.jsonl")
+                        continue
+                    if not history:
+                        problem = self._adopt(iid)
+                        if isinstance(problem, str):
+                            problems.append(problem)
+                    else:
+                        problems.extend(self._drift(iid, state, path))
         for path in sorted(self.issues.glob("*.state.json")):
             iid = path.name[: -len(".state.json")]
             if self._master_path(iid).is_file():

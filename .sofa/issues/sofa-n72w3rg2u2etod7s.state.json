@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-n72w3rg2u2etod7s",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:30:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "eff709e35b332cfdb05f4a2077faa83f17e3f412ad427c6928217094d349363e"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-argparse"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-argparse",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Argument order can change mode precedence, unknown flags are ignored, and module import has a side effect on sys.path.",
+        "expected": "Argparse enforces a mutually exclusive --scan/--review group with a required valid mode and rejects unknown arguments; sys.path adjustment, if needed, is confined to the script entrypoint or replaced by normal packaging.",
+        "evidence": "Visible source lines: `if '--scan' in argv:` before `if '--review' in argv:`; `index = argv.index('--review'); mode = argv[index + 1] if index + 1 < len(argv) else ''`; usage string repeated verbatim in invalid-mode and no-command branches; module-level `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))`.",
+        "sensor": "Add subprocess/unit tests invoking quality_scan.main with `['--review','project','--scan']`, missing review mode, unknown flags; run `python -m unittest tests.sofa.test_quality`.",
+        "suggested_change": "Replace manual argv parsing with argparse; move the sys.path insertion under the `if __name__ == '__main__':` block or remove it via package/launcher setup.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:main",
+        "expected": "Argparse enforces a mutually exclusive --scan/--review group with a required valid mode and rejects unknown arguments; sys.path adjustment, if needed, is confined to the script entrypoint or replaced by normal packaging.",
+        "observed": "Argument order can change mode precedence, unknown flags are ignored, and module import has a side effect on sys.path.",
+        "command": "Add subprocess/unit tests invoking quality_scan.main with `['--review','project','--scan']`, missing review mode, unknown flags; run `python -m unittest tests.sofa.test_quality`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "quality_scan.py hand-parses argv: `--scan` in argv wins over `--review` regardless of order, `argv.index('--review')` takes the following token as the mode, and extra/unknown arguments are ignored when a known flag is present. The module also executes `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` on import, mutating process-global interpreter state and hard-coding the checkout depth. Ambiguous CLI invocations can be accepted silently and importing the entry-point module changes global import resolution."
+      }
+    }
+  },
+  "master_sha256": "41412bd94a14b4dae827b8fb3d3c1389e2bf7e78f4ca02e2db212f9aeeb042ae"
+}

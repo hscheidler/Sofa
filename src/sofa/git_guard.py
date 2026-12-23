@@ -7,6 +7,8 @@ Force flags, force refspecs (`+...`), deletions, broad/mirror/tag pushes, and di
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
+from pathlib import Path
 
 from diwan import Refused
 
@@ -112,3 +114,52 @@ def forbid_destructive_git(args, *, allow_main=False):
     violation = _push_violation(tail, allow_main=allow_main)
     if violation:
         raise Refused(violation)
+
+
+def _common_git_dir(repo):
+    """Return the shared git directory for a checkout, bare repo or linked worktree."""
+    path = Path(repo)
+    if path.is_dir() and (path / "HEAD").is_file() and (path / "objects").is_dir():
+        return path
+    dot = path / ".git"
+    if dot.is_dir():
+        return dot
+    if dot.is_file():
+        try:
+            first = dot.read_text(encoding="utf-8").splitlines()[0]
+        except (OSError, IndexError):
+            return None
+        if first.startswith("gitdir:"):
+            target = Path(first.split("gitdir:", 1)[1].strip())
+            if not target.is_absolute():
+                target = (path / target).resolve()
+            # A linked worktree points at <common>/worktrees/<name>; its common dir is two up.
+            if target.parent.name == "worktrees":
+                return target.parent.parent
+            return target
+    return None
+
+
+@contextmanager
+def worktree_admin_lock(repo):
+    """Serialize ``git worktree`` admin operations across processes sharing a git dir.
+
+    Concurrent ``worktree add``/``remove`` calls race inside git's own ``.git/worktrees``
+    bookkeeping: one process removes a scratch admin directory while another scans it and
+    dies with ``failed to read .git/worktrees/<name>/commondir``. The lock covers only the
+    quick admin call, not the work done inside the worktree.
+    """
+    git_dir = _common_git_dir(repo)
+    if git_dir is None:
+        yield
+        return
+    lock_path = git_dir / "sofa-worktree-admin.lock"
+    try:
+        handle = lock_path.open("a")
+    except OSError:
+        yield
+        return
+    with handle:
+        import fcntl
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield

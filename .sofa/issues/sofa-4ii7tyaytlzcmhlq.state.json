@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-4ii7tyaytlzcmhlq",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:47:09Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "fb48235a31f5a62c300e5e7e45036419d4bd39fe80e1546e853ec07c5de450e3"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:active_scan_status",
+        "finding_key": "active-status-posix-doc"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:active_scan_status",
+        "finding_key": "active-status-posix-doc",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Documented condition does not match behavior on non-POSIX platforms or for malformed status files.",
+        "expected": "Document the POSIX-only limitation and the distinct None cases, or return an explicit unknown/dead distinction where callers need it.",
+        "evidence": "Docstring: \"The running quality scan record for status, or None when no scan process is alive.\" `_pid_alive` starts with `if type(pid) is not int or pid <= 0 or os.name != \"posix\": return False`. `active_scan_status` returns None both when JSON reading raises QualityError and when `_pid_alive` is false.",
+        "sensor": "Unit test mocking os.name to \"nt\" and writing a live pid into scan-status.json; active_scan_status currently returns None. Also write malformed JSON and assert the documented None behavior.",
+        "suggested_change": "Clarify in the docstring that liveness probing is POSIX-only and that unreadable or malformed status files also yield None, or extend the status API to expose an unknown/error state.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:active_scan_status",
+        "expected": "Document the POSIX-only limitation and the distinct None cases, or return an explicit unknown/dead distinction where callers need it.",
+        "observed": "Documented condition does not match behavior on non-POSIX platforms or for malformed status files.",
+        "command": "Unit test mocking os.name to \"nt\" and writing a live pid into scan-status.json; active_scan_status currently returns None. Also write malformed JSON and assert the documented None behavior.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`active_scan_status` documents returning None only when no scan process is alive, but `_pid_alive` returns False whenever `os.name != \"posix\"` and also treats malformed/unreadable status files as None. On non-POSIX hosts a live scan is always reported as absent, and unreadable state is conflated with no live process."
+      }
+    }
+  },
+  "master_sha256": "b5af03964ff9978611c3be280ee159edb9d42719f18523105999a143c6256e60"
+}
