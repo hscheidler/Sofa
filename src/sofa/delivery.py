@@ -361,17 +361,20 @@ def parse_verification(output, records=None):
     """
     integrity = output.get("integrity")
     record_map = records or {}
+    raw_criteria = output.get("criteria")
+    listed = [] if raw_criteria is None else seq(raw_criteria, "criterion verdicts", empty=True)
     rows = []
-    for row in output.get("criteria") or []:
+    for row in listed:
         if not isinstance(row, dict):
             continue
-        rec = record_map.get(row.get("id")) or {}
+        cid = row.get("id")
+        rec = record_map.get(cid) if isinstance(cid, str) else {}
         if not isinstance(rec, Mapping):
             rec = {}
         raw_evidence = row.get("evidence")
         evidence = " ".join(raw_evidence.split()) if isinstance(raw_evidence, str) else raw_evidence
         rows.append({
-            "id": row.get("id"),
+            "id": cid,
             "verdict": row.get("verdict"),
             "evidence": evidence,
             "contradicted": rec.get("status") == "executed" and rec.get("exit") not in (0, None),
@@ -391,8 +394,9 @@ def check_verification(output, defined, records=None):
     integrity, rows = parse_verification(output, records)
     need(integrity in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
     listed = seq(output.get("criteria"), "criterion verdicts")
-    need(len(rows) == len(listed) == len(defined) and {r["id"] for r in rows} == set(defined),
-         "missing or duplicated criterion")
+    ids = [r["id"] for r in rows]
+    need(len(rows) == len(listed) == len(defined) and all(isinstance(i, str) for i in ids)
+         and set(ids) == set(defined), "missing or duplicated criterion")
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),
              "invalid criterion verdict")
