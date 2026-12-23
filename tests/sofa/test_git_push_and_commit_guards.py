@@ -105,6 +105,25 @@ class CommitSafetyTests(unittest.TestCase):
             self.w.commit(str(self.repo), "feat: delete a", paths=["src/a.py"])
 
 
+class WorktreeAdminLockTests(unittest.TestCase):
+    def test_repo_and_linked_worktree_share_the_common_lock_file(self):
+        from sofa.git_guard import _common_git_dir, worktree_admin_lock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            run_git(repo, "init", "-q", "-b", "main")
+            (repo / "a.txt").write_text("a\n", encoding="utf-8")
+            run_git(repo, "add", "-A")
+            run_git(repo, "-c", "user.name=T", "-c", "user.email=t@e", "commit", "-qm", "base")
+            linked = Path(tmp) / "linked"
+            run_git(repo, "worktree", "add", "-q", "--detach", str(linked), "HEAD")
+            self.assertEqual(_common_git_dir(linked), _common_git_dir(repo))
+            with worktree_admin_lock(repo):
+                pass
+            self.assertTrue((repo / ".git" / "sofa-worktree-admin.lock").is_file())
+
+
 class MainPreservationTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

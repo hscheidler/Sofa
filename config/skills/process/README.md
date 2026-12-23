@@ -19,6 +19,7 @@ and bands.
 | 1c: reproduce the defect (sensor) | [reproduce-defect](reproduce-defect/SKILL.md) |
 | 1c/1e: create an implementation plan and generate tasks (guide) | [plan-and-tasks](plan-and-tasks/SKILL.md) |
 | 1d step 2, and 1c/1h after reproduce: turn diagnostic gaps into Operations tasks | [diagnostic-improvements](diagnostic-improvements/SKILL.md) |
+| operations planning: group open operations tasks by touched code area | [group-operations](group-operations/SKILL.md) |
 | 1c/1e: define what done means — design, criteria, acceptance tests before code changes | [define-done](define-done/SKILL.md) |
 | 1f before implement: find tasks the same change could solve | [related-tasks](related-tasks/SKILL.md) |
 | 1f before implement: the current tests must be able to catch a wrong change here (sensor) | [protect-tests](protect-tests/SKILL.md) |
@@ -44,9 +45,9 @@ step activates them.
 | 1c/1h: which change introduced a reproduced defect (sensor, after `reproduce`) | [bisect-blame](bisect-blame/SKILL.md) | `bisect-blame` |
 | 1j: assess a ktlo finding from a toolchain scan | [assess-finding](assess-finding/SKILL.md) | `assess-finding` |
 | 1j: group updates into issues and ordered tasks | [group-updates](group-updates/SKILL.md) | `group-updates` |
-| 1j: turn statistics into refactoring issues and tasks | [generate-refactoring](generate-refactoring/SKILL.md) | `generate-refactoring` |
+| 1j: turn quality-review evidence into refactoring issues and tasks | [generate-refactoring](generate-refactoring/SKILL.md) | `file-quality-issue` |
 | 1f after build: predict the review verdict at lower cost (sensor) | [review-prediction](review-prediction/SKILL.md) | `verify-quality` |
-| 2a: a different model's retrospective of a completed step (sensor) | [observer-retrospective](observer-retrospective/SKILL.md) | `retrospective`/self-improvement | The runner also appends the shared
+| 2a: legacy observer-retrospective draft (the active 2a pipeline is `scan-retrospectives` + `review-retrospectives`) | [observer-retrospective](observer-retrospective/SKILL.md) | legacy/unused | The runner also appends the shared
 [Common Activity Blurbs](../Common%20Activity%20Blurbs/README.md) selected for the milestone:
 retrospective and hand-over in M1, expert-request from M2. A necessary decision in M1
 goes to a manual gate; it does not require the future inbox.
@@ -158,7 +159,8 @@ Decisions are recorded in [Process Definition.md](../Process%20Definition.md).
   stated in the process graphs, not in `plan-and-tasks`.
 - **`diagnostic-coverage` runs after `reproduce` in 1c and 1h**, and 1d's second step runs the same
   skill rather than re-deriving the improvements. `reproduce` records `diagnostic_gaps[]`; without
-  this step they have no consumer. Resulting Operations tasks enter implementation.
+  this step they have no consumer. Resulting Operations tasks enter `operations-planning`
+  (dedupe, group, classify, define-done) before `ready-for-implementation`.
 - **Internal enhancements are not a separate graph.** 1h separates and routes; the enhancement
   graph is 1e running on `internal-enhancements`. The internal variant differs in two points only:
   scope conflicts go to the operator and the internal source skips the external adapter.
@@ -173,9 +175,10 @@ Decisions are recorded in [Process Definition.md](../Process%20Definition.md).
   Those checks run for every task at every risk and severity level — the build with every
   check enabled and the full unfiltered unit-test suite must pass with no new diagnostic — so a
   change that only stops crashing is still unproven. Fuzz and frontend tests are added later.
-- **An empty `ready-for-implementation` is not itself an alarm** (Gap G6).
+- **An empty `ready-for-implementation` is not itself an alarm.**
   Check upstream work, rework and Operations before reporting healthy idle. If work is blocked,
-  name the blocker; alarm if runnable work stalls. M1 does not promote by age.
+  name the blocker; alarm if runnable work stalls. Priority does not age: low-priority work stays
+  low, high-priority work is not held behind it, and age only breaks ties within one priority band.
 - **The anti-cheating rule is written as sensor integrity**, since "a different model verifies the
   change" cannot be enforced by a model alone: `protect-tests` proves a guard is a guard by
   introducing the wrong change in a scratch copy, checking that a test fails, and reverting it, so

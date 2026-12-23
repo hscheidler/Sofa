@@ -10,7 +10,8 @@ from pathlib import Path
 
 from .storage import Store, StoreError
 from diwan import Refused, encode
-from .planning import criteria, derived, edges, need, persist, plannable, rows, text, utcnow, writer
+from .planning import (criteria, cursor_labels, derived, edges, need, persist, plannable, rows, text,
+                       utcnow, writer)
 
 # The entry step of each scheduled process: claimed by its queue label alone, never by a cursor, so an approved
 # re-entry must not add `sofa:next-<step>` or the item becomes unclaimable (`ready` excludes cursors for a first
@@ -127,6 +128,40 @@ def open_decision(store, item, run, question, policy, queue, resume, *, deadline
     persist(store, gate)
 
 
+def risk_approval_request(task, m):
+    """The referee brief for a release-time risk approval.
+
+    High/extreme risk and critical severity route through the independent referee first instead of opening
+    a human gate directly. The referee sees the task's assessment, design, criteria and rollback and either
+    approves proceeding (allow_exception), sends a focused retry, or parks only a genuine operator decision.
+    """
+    a = m.get("assessment") or {}
+    question = ("Approve " + str(a.get("change_risk") or "unknown") + " risk for "
+                + str(task.get("title") or "") + "? Rollback: " + str(a.get("rollback") or "none"))
+    return {"kind": "risk_approval", "reason": question[:1500], "resume": "worktree"}
+
+
+def route_risk_approval(store, task, queue="ready-for-implementation", *, remove=()):
+    """Queue a task for the referee risk review instead of asking the operator."""
+    m = task["metadata"]["sofa"]
+    request = risk_approval_request(task, m)
+    from .implement import REFEREE_HISTORY, referee_question
+    impl = m.get("impl")
+    if not isinstance(impl, dict):
+        impl = m["impl"] = {}
+    question = referee_question(request)
+    asked = [q for q in (impl.get("referee_questions") or []) if isinstance(q, str)]
+    if question not in asked:
+        asked.append(question)
+    rounds = int(impl.get("referee_rounds") or 0) + 1
+    impl.update(referee_rounds=rounds, referee_questions=asked[-REFEREE_HISTORY:],
+                referee_request=dict(request, round=rounds))
+    m["next_step"] = "referee"
+    labels = set(task.get("labels") or [])
+    clear = ({"sofa:waiting", "sofa:step-pending", *cursor_labels(task), *remove}) & labels
+    persist(store, task, add=["sofa:q-" + queue, "sofa:next-referee"], remove=sorted(clear))
+
+
 def release_task(store, task, run, policy, queue):
     m = task["metadata"]["sofa"]
     if m.get("released_by") == run:
@@ -137,12 +172,41 @@ def release_task(store, task, run, policy, queue):
     m["approval_required"] = (policy["risk"][a["change_risk"]]["human_gate"] == "required"
                               or policy["severity"].get(a["severity"], {}).get("human_gate") == "required")
     if m["approval_required"]:
-        open_decision(store, task, run, "Approve " + a["change_risk"] + " risk for " + task["title"] +
-                      "? Rollback: " + a["rollback"], policy, queue, "worktree")
-        m["next_step"] = "human-gate"
-        persist(store, task, add=["sofa:waiting"])
+        route_risk_approval(store, task, queue)
     else:
         persist(store, task, add=["sofa:q-" + queue])
+
+
+def route_risk_approvals(store):
+    """Move legacy waiting release-risk gates to the referee route and close their native gates.
+
+    Before risk approvals went through the referee, release opened a native gate whose question always reads
+    "Approve <risk> risk for <title>? Rollback: ...", queued ready-for-implementation and resumed worktree.
+    Keep those unanswered gates out of the operator's inbox by superseding the decision (recorded in history)
+    and queueing the same task for the independent referee.
+    """
+    moved = []
+    for item in rows(store, "--label", "sofa:waiting"):
+        if item.get("status") != "open":
+            continue
+        sofa = (item.get("metadata") or {}).get("sofa") or {}
+        d = sofa.get("decision") if isinstance(sofa.get("decision"), dict) else {}
+        question = str(d.get("question") or "")
+        if not (sofa.get("approval_required") is True and sofa.get("next_step") == "human-gate"
+                and d.get("state") == "waiting" and d.get("queue") == "ready-for-implementation"
+                and d.get("resume") == "worktree" and question.startswith("Approve ")
+                and " risk for " in question and "? Rollback: " in question):
+            continue
+        gate_id = d.get("id")
+        supersede_decision(store, item["id"], state="superseded",
+                           reason="routed to referee risk review")
+        fresh = store.issue(item["id"])
+        m = fresh["metadata"]["sofa"]
+        m["decision"] = None
+        route_risk_approval(store, fresh, "ready-for-implementation", remove=["sofa:waiting"])
+        moved.append({"id": item["id"], "state": "referee",
+                      "gates": [gate_id] if gate_id else []})
+    return moved
 
 
 def _revisit(d):
@@ -484,6 +548,63 @@ def answer(store, gate_id, action, actor, reply):
     return decide(store, waiter, gate_id, action, actor, reply, now=now)
 
 
+MAX_OPERATOR_NOTES = 20
+MAX_OPERATOR_NOTE_CHARS = 4000
+
+
+def _operator_actor(actor):
+    """The operator name recorded on a console note; a trusted local operator has no session."""
+    return text(actor, "actor") if isinstance(actor, str) and actor.strip() else "operator"
+
+
+def _sofa_metadata(item):
+    metadata = item.get("metadata")
+    need(isinstance(metadata, dict), "item metadata is not a mapping")
+    sofa = metadata.setdefault("sofa", {})
+    need(isinstance(sofa, dict), "item metadata.sofa is not a mapping")
+    return metadata, sofa
+
+
+def record_operator_guidance(store, item_id, guidance, actor="operator"):
+    """Record step-boundary steering guidance on one work item.
+
+    Guidance is never injected into a running turn: it lives on the item and is carried by the
+    next step prompt built at a step boundary. The list is bounded so a console cannot grow an
+    item without limit.
+    """
+    message = text(guidance, "guidance").strip()[:MAX_OPERATOR_NOTE_CHARS]
+    entry = {"text": message, "actor": _operator_actor(actor), "at": utcnow().isoformat()}
+    with writer(store):
+        item = store.issue(item_id)
+        need(item.get("status") != "closed", "item is closed")
+        metadata, sofa = _sofa_metadata(item)
+        existing = sofa.get("operator_guidance")
+        entries = list(existing) if isinstance(existing, list) else []
+        entries.append(entry)
+        sofa["operator_guidance"] = entries[-MAX_OPERATOR_NOTES:]
+        store.update(item_id, metadata=metadata)
+    return entry
+
+
+def request_operator_retrospective(store, item_id, reason, human="", actor="operator"):
+    """Record an operator retrospective request for delivery at the next step boundary.
+
+    The request stays on the item until an operator replaces or clears it; the next prompt asks
+    the step to include an observer perspective and carries any human retrospective verbatim.
+    """
+    message = text(reason, "reason").strip()[:MAX_OPERATOR_NOTE_CHARS]
+    human_text = human.strip()[:MAX_OPERATOR_NOTE_CHARS] if isinstance(human, str) else ""
+    entry = {"reason": message, "human": human_text, "actor": _operator_actor(actor),
+             "at": utcnow().isoformat()}
+    with writer(store):
+        item = store.issue(item_id)
+        need(item.get("status") != "closed", "item is closed")
+        metadata, sofa = _sofa_metadata(item)
+        sofa["operator_retrospective"] = entry
+        store.update(item_id, metadata=metadata)
+    return entry
+
+
 def _stamp(value):
     """Read one ISO stamp, refusing a value the decision clock cannot be compared with.
 
@@ -578,7 +699,7 @@ def tick(store, now=None):
     """
     now = now or utcnow()
     need(now.utcoffset() is not None, "decision clock must be timezone-aware")
-    results = []
+    results = route_risk_approvals(store)
     # ``rows`` leaves ``status`` as ``None`` (planning.rows) and the store reads that as "every status": this
     # single scan already returns a closed waiter a close path left with a live decision, so the closed repair
     # needs no second query.
@@ -629,7 +750,8 @@ def tick(store, now=None):
 
 def validate_task(store, task, *, resume=False):
     m = task.get("metadata", {}).get("sofa", {})
-    need(task["issue_type"] == "task" and not m.get("untrusted") and m.get("schema_version") == 1
+    issue_type = task.get("issue_type", task.get("type"))
+    need(issue_type == "task" and not m.get("untrusted") and m.get("schema_version") == 1
          and (resume or m.get("next_step") == "worktree") and m.get("origin_run")
          and m.get("released_by") == m["origin_run"] and m.get("pool") == "chufu",
          "task is not a released Chufu plan")
@@ -663,7 +785,7 @@ def offers(store, actor=None):
         text(actor, "actor")
     with writer(store):
         ready, blocked = [], []
-        queues = ("rework", "operations", "ready-for-implementation")
+        queues = ("rework", "ready-for-implementation")
         for q in queues:
             label = "sofa:q-" + q
             native = store.ready(labels=[label], exclude=["sofa:waiting"])

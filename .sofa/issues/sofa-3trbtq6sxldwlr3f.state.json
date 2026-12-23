@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-3trbtq6sxldwlr3f",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe",
+    "sofa:deferred:internal-intake.dedupe:1"
+  ],
+  "updated": "2026-12-23T05:33:11Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "1e580800efd23d1a5b23b188b678ed21b5d0c70f939cfe01752e8c406ef01f53"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/provider_budget.py:interval",
+        "finding_key": "provider-budget-interval-literal"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/provider_budget.py:interval",
+        "finding_key": "provider-budget-interval-literal",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "An unnamed literal duplicates MAX_INTERVAL's value and is independent of it.",
+        "expected": "Named DAY_SECONDS/HOUR_SECONDS constants or the existing constants drive both threshold and returned interval.",
+        "evidence": "if left > 86400: return MAX_INTERVAL and if left > 3600: return MID_INTERVAL with MAX_INTERVAL = 3600, MID_INTERVAL = 300, MIN_INTERVAL = 60.",
+        "sensor": "Add a unit test monkeypatching MAX_INTERVAL and asserting the branch boundary follows it; run python -m unittest tests.sofa.test_gateway_optimizer plus the new interval test.",
+        "suggested_change": "Replace 86400 and 3600 with named constants; make MAX_INTERVAL the hour threshold and keep MIN/MID intervals consistent.",
+        "affected_paths": [
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/provider_budget.py:interval",
+        "expected": "Named DAY_SECONDS/HOUR_SECONDS constants or the existing constants drive both threshold and returned interval.",
+        "observed": "An unnamed literal duplicates MAX_INTERVAL's value and is independent of it.",
+        "command": "Add a unit test monkeypatching MAX_INTERVAL and asserting the branch boundary follows it; run python -m unittest tests.sofa.test_gateway_optimizer plus the new interval test.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "interval() compares against bare 3600 while MAX_INTERVAL is already named as 3600. Changing MAX_INTERVAL would not change the branch threshold, silently separating the configured cadence from the boundary that selects it."
+      },
+      "disposition": "assessed",
+      "evidence": "Item is a naming/clarity refactor of model-workflow code: src/sofa/provider_budget.py:interval uses bare thresholds `if left > 86400:` and `if left > 3600:` while module constants are `MAX_INTERVAL = 3600`, `MID_INTERVAL = 300`, `MIN_INTERVAL = 60` (src/sofa/provider_budget.py, module level, around lines 19-21). No observed wrong behavior: the docstring contract matches the code: \"a day or more left polls hourly, an hour or less every minute, in between every five minutes\"; `left > 86400` returns `MAX_INTERVAL`, `left > 3600` returns `MID_INTERVAL`, else `MIN_INTERVAL`. So this is internal structure/clarity only, hence `refactoring` rather than `defect`. Important correction to the reporter's proposal: `MAX_INTERVAL` is the returned polling cadence (3600 s = one hour), not the remaining-time threshold; coupling the `left > 3600` branch to `MAX_INTERVAL` as the item's sensor suggests would conflate two distinct quantities and change behavior if `MAX_INTERVAL` is tuned. The correct fix is separate named constants such as DAY_SECONDS = 86400 and HOUR_SECONDS = 3600 for the thresholds, preserving `MAX_INTERVAL`/`MID_INTERVAL`/`MIN_INTERVAL` as cadences. Existing tests at tests/sofa/test_provider_budget.py lines ~54-65 assert `interval(...)` returns `MAX_INTERVAL`, `MID_INTERVAL`, `MIN_INTERVAL` for ~55 h, ~14 h, and ~50 min remaining; the item cites `tests.sofa.test_gateway_optimizer`, but the relevant existing test module is tests/sofa/test_provider_budget.py. I read the source and tests; I did not run the test suite in this step.",
+      "step_runs": [
+        "91bc194de00b4864809566e054aeb9a5"
+      ],
+      "last_step_run": "e0de704bbcb145abbe9eb38d4294ae37",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe",
+      "research_carry": "- `search_issues` -> \n- `search_issues` -> \n- `sed -n '1,120p' src/sofa/provider_budget.py; echo '---'; grep -n \"interval\\|MAX_INTERVAL\\|86400\\|3600\" src/sofa/provider_budget.py tests/sofa/test_provider_budget.py 2>/dev/null` -> \"\"\"The OpenRouter provider budget: the credit its key can still spend. A budget belongs to the provider, not to a project or a model. Every OpenRouter-backed route (GLM, DeepSeek) draws down one key, and OpenRouter is the only authority on what is left, so Sofa reads the remaining credit from OpenRouter instead of counting it locally. \"\"\" import json import os import time import urllib.error impor"
+    }
+  },
+  "master_sha256": "03d4562d32679702ecbdb4f454ddf0a03187fcd301cd7216820e4741aa5aa431",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
+}
