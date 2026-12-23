@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-7cf71189aed0b3a916da0c3075e9272c",
-  "rev": 43,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 48,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8cb12d15e8721308d48a4c46",
+    "expires": 1798019893.4945261
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-7cf71189aed0b3a916da0c3075e9272c",
     "sofa:q-pull-request",
-    "sofa:next-adversarial-review"
+    "sofa:next-adversarial-review",
+    "sofa:deferred:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-23T04:14:29Z",
+  "updated": "2026-12-23T08:58:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -2347,11 +2352,58 @@
           "rationale": "Medium stands. One component only: src/ottoman/store.py. No persistent format change. Search reads front matter only. Rollback is local: revert guard. No migration needed. memory_get now raises IssueError for malformed expires. Bounded invalid-input behavior. Valid-input contract unchanged. New tests pin skip, raise, expiry and read-only paths. Three medium perspectives apply. Two reviewers fit medium cap.",
           "evidence": "Inspected supplied diff head 0a336efc. src/ottoman/store.py adds _expires_value. _read_memory_note returns corrupt-note problem for bad expires. Tracker.memory_get calls _expires_value and raises IssueError. No write path added. tests/ottoman/test_store.py adds MemoryExpiresTests: test_non_string_expires_does_not_abort_scan, test_memory_get_refuses_a_non_string_expires, test_memory_search_writes_nothing. tests/ottoman/test_memory_search_bad_expires.py adds TestMemorySearchBadExpires. No migration, no on-disk format change, no new dependency. Risk vocabulary medium allows review-behavior, review-test-evidence, review-error-handling; reviewers_max 2. Did not run tests in this step.",
           "head": "0a336efc1b1a699f9df9aa31dda4d1e1c64f816a"
+        },
+        "criterion_staleness": {
+          "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-7cf71189aed0b3a916da0c3075e9272c",
+          "notes": [
+            {
+              "kind": "range",
+              "criterion": "C1-search-no-abort",
+              "path": "tests/ottoman/test_store.py",
+              "range": "155",
+              "symbol": "MemoryExpiresTests",
+              "line": 529,
+              "message": "tests/ottoman/test_store.py:155 cites MemoryExpiresTests, which head defines at line 529",
+              "head": "class MemoryExpiresTests(unittest.TestCase):"
+            },
+            {
+              "kind": "range",
+              "criterion": "C4-expiry-contract-guard",
+              "path": "tests/ottoman/test_store.py",
+              "range": "155-158",
+              "symbol": "test_memory",
+              "line": 168,
+              "message": "tests/ottoman/test_store.py:155-158 cites test_memory, which head defines at line 168",
+              "head": "def test_memory(self):"
+            },
+            {
+              "kind": "range",
+              "criterion": "C7-read-only-fix",
+              "path": "src/ottoman/store.py",
+              "range": "428-437",
+              "symbol": "memory_search",
+              "line": 489,
+              "message": "src/ottoman/store.py:428-437 cites memory_search, which head defines at line 489",
+              "head": "def memory_search(self, *, link=None, include_expired=False, problems=None):"
+            }
+          ],
+          "checked": 4,
+          "skipped": []
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "cdc8361add353363d453763d679ae14edca159f3aee016bddda9098241d5b946",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Perspective review-behavior, task sofa-7cf71189aed0b3a916da0c3075e9272c, base 7a392d7597f4e3aeb0492f103d3285d85ecd5591 \\u2192 head 0a336efc1b1a699f9df9aa31dda4d1e1c64f816a. Diff read: src/ottoman/store.py adds `_expires_value(front)` returning None or a str and raising IssueError for any non-str non-None value; `_read_memory_note` calls it and returns `(None, f\\\"corrupt memory note {path.name}: {exc}\\\")`, so `memory_search` records the problem and continues the loop; `Tracker.memory_get` calls it before returning, so a requested damaged note raises IssueError, same failure family as the existing 'no such memory' raise. Tests read: tests/ottoman/test_store.py `MemoryExpiresTests.test_non_string_expires_does_not_abort_scan` (bad int expires at 'aaa-bad-expiry', healthy note-a/note-z returned), `test_memory_get_refuses_a_non_string_expires`, `test_memory_search_writes_nothing` (byte snapshot), and appended expiry assertions in `TrackerTests.test_memory` ('2000-01-01T00:00:00Z' absent by default, present with include_expired=True); tests/ottoman/test_memory_search_bad_expires.py uses `from ottoman import Tracker` and asserts the zzz-good-note survives. Runner-executed checks supplied: lint `python -m ruff check .` exit 0, types `python -m mypy src/sofa src/ottoman src/diwan` exit 0, unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 1479/1479. Guard proofs supplied: differential pass for C1, C3 and the memory_get promise; mutation pass for C4 (inverted clock compare) and C7 (write inside scan loop). Criteria C1/C3/C4/C7 all satisfied against test_inventory revision 0a336efc; no finding open. Review is read-only; no files edited.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one private helper, one shared read path, one public method, two test files; review completed from the supplied diff, test inventory and guard proofs.\", \"missing\": \"No shell was available in this review to re-run the suite or execute memory_search directly; the runner-supplied check records and guard proofs were used instead.\", \"wanted\": \"Runner-supplied per-criterion command executions for this review step (the criterion records are prose selectors and were marked not-run), so behavior could be confirmed by a live run rather than only by the supplied green full-suite record and differential/mutation proofs.\", \"cost\": \"Reading the diff, the new tests, the full test inventory and guard proofs, and cross-checking each criterion against src/ottoman/store.py symbols.\", \"friction\": \"Stale line hints in the criteria and diff context (test_store.py:155 vs MemoryExpiresTests at head line 529; src/ottoman/store.py:428-437 vs memory_search at head line 489) forced symbol-based lookup; the name `test_bad_expires_is_named_and_scan_continues` promises naming that the body intentionally defers to the reconcile follow-up T2.\", \"cheaper\": \"yes\", \"notes\": \"No behavior defect found. memory_put does not validate expires, but the task scope explicitly limits changes to memory_get/memory_search and the supplied tests exercise the damaged-note path; the reconcile naming is the declared T2 follow-up.\"}, \"handover\": {\"done\": \"Reviewed task sofa-7cf71189aed0b3a916da0c3075e9272c (review-behavior perspective) at head 0a336efc1b1a699f9df9aa31dda4d1e1c64f816a against base 7a392d7597f4e3aeb0492f103d3285d85ecd5591: verdict LGTM, change_risk medium, findings empty. C1-search-no-abort, C3-reproduction-sensor, C4-expiry-contract-guard and C7-read-only-fix all satisfied.\", \"remains\": \"No review rework; runner can proceed to promotion/merge. The reconcile naming assertion for a non-string expires is explicitly deferred to follow-up T2 in tests/ottoman/test_memory_search_bad_expires.py's docstring.\", \"next\": \"Runner: accept the LGTM and continue to the merge/promote step. If re-opening the code, read src/ottoman/store.py `_expires_value` and `_read_memory_note` and tests/ottoman/test_store.py `MemoryExpiresTests`.\", \"decided\": \"LGTM with no findings: every checkable criterion and promise holds at head, and the full suite is green at 1479/1479. Risk set to medium, not low, because `Tracker.memory_get` now raises IssueError for non-string expires where it previously returned the record (caller-visible behavior change without signature change); rejected low per the risk boundary that any public behavior change raises risk one level. Rejected high because there is no signature/wire/on-disk format change, coverage is present, and rollback is a plain revert.\", \"invariants\": \"Full suite command remains `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`; baseline 1475 \\u2192 head 1479 tests; `memory_search` and reconcile write no memory/*.md or issues/* bytes and `_now()` format is untouched; existing `TrackerTests.test_memory` assertions remain unweakened; `memory_get` raises the same named IssueError message produced by `_expires_value`.\", \"verified\": \"Runner-executed check records: lint exit 0, types exit 0, unit-tests exit 0 with 1479/1479. Runner-supplied guard_proofs: C1 and C3 differential pass (red at base 7a392d7 with TypeError, green at head), memory_get promise differential pass, C4 and C7 mutation pass. Diff read confirmed _expires_value guards both memory_get and the memory_search read path via _read_memory_note, and the new tests are within the declared touchpoints.\", \"assumed\": \"Assumed the supplied guard_proofs, test_inventory and green full-suite record were produced at the same head 0a336efc (test_inventory_revision matches). Assumed reconcile reads memory notes through `_read_memory_note`, so the T2 naming assertion will see the 'corrupt memory note \\u2026 note carries a non-string expires' problem; reconcile's body is not in this diff and was not executed live in this review step.\"}}",
+            "review-test-evidence": "{\"verdict\": \"LGTM\", \"change_risk\": \"medium\", \"evidence\": \"Assigned perspective: review-test-evidence. First review round; previous_findings is empty, so there is no prior open signature to re-check and no divergence.\\nRunner checks: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 1479/1479 passed.\\nC1: tests.ottoman.test_store.MemoryExpiresTests.test_non_string_expires_does_not_abort_scan is present in test_inventory; it writes an integer-expires note plus note-a and note-z and asserts only [note-a, note-z] are returned. Differential guard proof passes (red at base 7a392d7 with TypeError, green at head 0a336efc).\\nC3: tests.ottoman.test_memory_search_bad_expires.TestMemorySearchBadExpires.test_bad_expires_is_named_and_scan_continues imports Tracker (no `from ottoman.store import memory_search`), writes a bad int-expires note and zzz-good-note, and asserts only zzz-good-note is returned. Differential guard proof passes.\\nC4: TrackerTests.test_memory retains its existing assertions and appends a note with expires '2000-01-01T00:00:00Z'; it asserts absence by default and presence with include_expired=True. Mutation guard proof passes with the expiry comparison inverted.\\nC7: The supplied diff adds no writes to _read_memory_note, _expires_value or memory_get and leaves `_now()` unchanged. tests.ottoman.test_store.MemoryExpiresTests.test_memory_search_writes_nothing snapshots memory bytes before and after both search modes; its mutation proof passes when a write is injected into the scan loop.\\nDiff inspection: only src/ottoman/store.py, tests/ottoman/test_store.py and tests/ottoman/test_memory_search_bad_expires.py are changed; existing test assertions are not removed or weakened. The new branches are executed: non-string expires through memory_search via _read_memory_note, non-string expires through memory_get, string expires through test_memory, and absent expires through ordinary notes.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one private helper, two call sites, two test files; the full suite is green.\", \"missing\": \"No required evidence was missing; the runner supplied lint, types, the full unit suite, test inventory and guard proofs.\", \"wanted\": \"None.\", \"cost\": \"Inspecting the supplied diff, criteria, guard proofs, test inventory and the new test assertions; no re-runs.\", \"friction\": \"Criterion line hints are stale (MemoryExpiresTests at head line 529, test_memory at 168, memory_search at 489); code and tests were located by symbol instead.\", \"cheaper\": \"unsure\", \"notes\": \"First review round; no previous findings; no divergence.\"}, \"handover\": {\"done\": \"Review-test-evidence for task sofa-7cf71189aed0b3a916da0c3075e9272c at head 0a336efc (base 7a392d7) is complete: C1, C3, C4 and C7 pass, no findings, verdict LGTM.\", \"remains\": \"Nothing for this perspective. There are no open findings requiring rework.\", \"next\": \"The runner may advance the task. If re-opening, inspect tests/ottoman/test_store.py MemoryExpiresTests and TrackerTests.test_memory plus src/ottoman/store.py _expires_value.\", \"decided\": \"change_risk=medium because Tracker.memory_get now raises IssueError for a non-string expires, a caller-visible behavior change; signatures and on-disk format are unchanged and the behavior is pinned by tests. Rejected low because the behavior changed; rejected high because the change is one component with no migration or coordinated rollback.\", \"invariants\": \"memory_search returns list[dict], skips a non-string-expires note and keeps later notes reachable; memory_get raises IssueError for non-string non-None expires; the string expiry default/include_expired contract and `_now()` format are unchanged; search writes no files.\", \"verified\": \"Runner-executed ruff, mypy and the full unit suite (1479/1479), plus guard proofs: differential pass for C1, C3 and the memory_get promise; mutation pass for C4 and C7. The diff and test assertions were read directly.\", \"assumed\": \"The supplied checks, guard proofs and test_inventory were collected at head 0a336efc; no local shell was used to replay them.\"}}"
+          },
+          "complete": false
         }
       }
     }
   },
   "acceptance_criteria": "tests.ottoman.test_store.MemoryExpiresTests.test_non_string_expires_does_not_abort_scan (new; Tracker(tmpdir) fixture like tests/ottoman/test_store.py:155) -> memory_search() returns keys [bad-free note A, note Z] with no TypeError; note sorted after bad note reachable; bad note skipped, not fatal\ntests.ottoman.test_memory_search_bad_expires.TestMemorySearchBadExpires.test_bad_expires_is_named_and_scan_continues (repaired: no `from ottoman.store import memory_search`; use Tracker) -> module imports and test passes on new behavior; before change it is red (currently ImportError, not the defect)\nexisting test_memory plus new assertion: note with expires '2000-01-01T00:00:00Z' absent by default, present with include_expired=True -> documented expiry still excludes string-dated notes (docs/design/issue-tracker-design.md:196-199); well-formed search unchanged\ndiff read: memory_search and its helpers write nothing; only front matter read; _now() format untouched -> no memory/*.md or issues/* bytes modified by search or reconcile",
   "master_sha256": "9cee7c3145bbfb7611025bd83a2337faa0f1714991486c668ad2dab2cd247313",
-  "notes": "Sofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
+  "notes": "Sofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged"
 }
