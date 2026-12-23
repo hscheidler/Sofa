@@ -34,6 +34,22 @@ class ProcessGuidanceTests(unittest.TestCase):
         self.assertIn("the pin is recorded with the criterion but not yet enforced by run_criteria", contract)
         self.assertIn("which still runs the check in the candidate tree", contract)
 
+    def test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment(self):
+        """The revision-pin caveat rides the SKILL front matter as a YAML comment, not skill metadata."""
+        import yaml
+
+        raw = (ROOT / "config/skills/process/define-done/SKILL.md").read_text(encoding="utf-8")
+        parts = raw.split("---", 2)
+        self.assertGreaterEqual(len(parts), 3)
+        header = yaml.safe_load(parts[1])
+        self.assertIsInstance(header, dict)
+        self.assertEqual(header.get("name"), "define-done")
+        self.assertTrue(header.get("description"))
+        caveat_lines = [line for line in parts[1].splitlines() if "Revision pin caveat" in line]
+        self.assertEqual(len(caveat_lines), 1)
+        self.assertTrue(caveat_lines[0].lstrip().startswith("#"))
+        self.assertNotIn("Revision pin caveat", " ".join(str(key) for key in header))
+
     def test_define_done_forbids_stubbing_another_items_surface(self):
         text = self._norm("config/skills/process/define-done/SKILL.md")
         self.assertIn("A change that only makes a string or a contract truthful resolves by matching the "
