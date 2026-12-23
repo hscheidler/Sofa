@@ -588,6 +588,22 @@ class Delivery:
             db.execute("CREATE TABLE IF NOT EXISTS deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,"
                        "repo TEXT,state TEXT,evidence TEXT)")
 
+    @classmethod
+    def for_task(cls, state, ledger, store, bundles, *, ports=None):
+        """Build a delivery for one task without hand-wiring every collaborator.
+
+        ``ports`` is an optional object or mapping carrying gateway, traces, transport and select_route;
+        omitted ports stay None, so a consumer that only drives a local transition does not recreate the runtime.
+        """
+        def port(name):
+            if ports is None:
+                return None
+            if isinstance(ports, Mapping):
+                return ports.get(name)
+            return getattr(ports, name, None)
+        return cls(state, ledger, store, bundles, gateway=port("gateway"), traces=port("traces"),
+                   transport=port("transport"), select_route=port("select_route"))
+
     def capacity(self):
         limits = self.bundles["implement"]["host_limits"]
         c = json.loads(subprocess.check_output([sys.executable, "-c", CAPACITY_PROBE, str(self.state)]))
