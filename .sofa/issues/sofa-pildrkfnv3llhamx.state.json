@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-pildrkfnv3llhamx",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6db432504c527131c084a78f",
+    "expires": 1798046454.2183025
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:37:28Z",
+  "updated": "2026-12-23T16:22:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "41aa2a3a60dec608346a515aa5a42730f67f41aef356f116119433326793f108"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "python -m unittest tests.sofa.test_quality -v, plus a test that writes a scan-status.json with the current pid and an old token/timestamp and asserts active_scan_status treats it as stale.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "scan_project rewrites the single scan-status.json on every progress tick with pid and message, and active_scan_status only checks os.kill(pid, 0). There is no owner token, start time or locking, yet the docstring states both the on-demand CLI and the scheduled compute worker write this file. Overlapping scans overwrite each other's record, and a recycled PID makes a stale record look live, so status can describe a scan that is not the one running."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter's core claims verified in src/sofa/quality.py at revision f80fa52: SCAN_STATUS_FILE = \"scan-status.json\" (line 39); _pid_alive(pid) returns False for non-int/<=0/non-posix, otherwise only os.kill(pid, 0) plus PermissionError -> True, with no token, start-time or staleness bound. active_scan_status(repo) reads one record and accepts any dict whose pid passes _pid_alive(value.get(\"pid\")) \u2014 no owner token comparison, no age check. scan_project(repo, ...) builds status = {\"schema\", \"pid\": os.getpid(), \"started_at\", \"updated_at\", \"revision\", \"message\"} and its report() rewrites that same status_path via _write_json on every progress tick; finish_status() only unlinks when current.get(\"pid\") == os.getpid(), so a second scan with a different pid can be overwritten/unlinked only by pid equality and a recycled PID is indistinguishable from a live owner. active_scan_status docstring indeed states \"Both the on-demand CLI and the scheduled compute worker write this file while scan_project runs\", and scan_project docstring says the record is written so `sofa status` can report scans run outside the controller too. Corrections to the report: started_at/updated_at are already written, and finish_status has a pid match \u2014 the missing parts are a per-run token and a documented staleness rule. src/sofa/quality_scan.py only calls scan_project(Path(root), progress=progress) (line 33), adding no lock or token. Existing tests/sofa/test_quality.py cover scan status write and dead-process ignore (test_scan_writes_an_active_scan_status_for_status_reporting, test_active_scan_status_ignores_dead_process_records, line ~173-181) but no stale/reused-PID or concurrent-owner case; the suggested sensor test is absent. Tests were read, not run (no execution tool beyond read-only source inspection in this step). Core observed behavior (unowned record, reused PID treated as live, unconditional-by-token clear) differs from expected contract, so route as defect; scope is clear, but implementation details (token format, staleness bound value) are engineering choices, not operator scope questions.",
+      "step_runs": [
+        "bb2ea822a25246f8ad5894a1c7e78bb7"
+      ],
+      "last_step_run": "e17a521d79fe457fb5eeb530e0b0a0eb",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "561b7eb375f30fd48e7a8934d8eb26d2884c23514c9a0db1eaa9bc951a17e5ec"

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-vh2s34jc3u2jwfio",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5e6600026b554ed39bc35178",
+    "expires": 1798046651.8003974
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:37:47Z",
+  "updated": "2026-12-23T16:28:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "python -m unittest tests.sofa.test_quality -v, plus a test asserting scan_project(repo, now=datetime(2026,1,1)) raises QualityError and scan_project(repo, now=datetime(2026,1,1,tzinfo=timezone.utc)) records 2026-01-01T00:00:00Z.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`now` is polymorphic (None, datetime, number-as-epoch-seconds) and `_utc` calls `now.astimezone(timezone.utc)` on any datetime. For a naive datetime that interprets the value in the host's local zone, so `scan_project(repo, now=datetime(2026, 1, 1))` produces different generated_at values depending on the machine's TZ, and those timestamps drive snapshot ordering and previous-snapshot selection. Tests mask this by passing raw epoch integers."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item: reject naive datetime in src/sofa/quality.py:_utc and document accepted `now` types/units. Verified at revision: `_utc` (src/sofa/quality.py:151-156) has three branches: `now is None` -> `datetime.now(timezone.utc)`, `isinstance(now, datetime)` -> `now.astimezone(timezone.utc)`, else `datetime.fromtimestamp(float(now), timezone.utc)`. No validation rejects naive datetimes and `_utc`/`scan_project` (src/sofa/quality.py:1450-1457) document neither accepted types nor units. `scan_project` threads `now` only into `_score_snapshot` -> `\"generated_at\": _iso(_utc(now))` (src/sofa/quality.py:1262); generated_at also builds snapshot run_id in `_save_snapshot` (src/sofa/quality.py:1430) and `_load_history` orders snapshots by sorted filename (src/sofa/quality.py:1280-1291), with `_previous_snapshot` taking `history[-1]` (src/sofa/quality.py:1441-1443), so a local-time reinterpretation would alter ordering. `fire_due_quality_scans` converts `now` to float before `_utc` (src/sofa/quality.py:1570-1571), `run_project_review`/`run_daily_review` call `_iso(_utc(now))` (src/sofa/quality.py:2143,2178,2211,2221). Existing tests pass only epoch literals or aware datetimes: tests/sofa/test_quality.py:120,144,164,188,201-208,308-353,398-415,582-593 and aware `datetime(2024,1,1,6,30,tzinfo=timezone.utc).timestamp()` at line 404; no test covers naive datetime or TypeError/QualityError for `now`. Repo precedent: src/sofa/decisions.py:199,320,457,580 require `now.utcoffset() is not None` (\"decision clock must be timezone-aware\"); storage.py:64 and report.py:53-54 treat naive stored stamps as UTC. Runtime check executed: `PYTHONPATH=src python3` on `_utc(datetime(2026,1,1))` returned `2026-01-01T00:00:00Z` and `_utc(datetime(2026,1,1,tzinfo=timezone.utc))` / `_utc(1767225600)` returned `2026-01-01T00:00:00Z`; `unittest tests.sofa.test_quality -v` ran 20 tests but 14 errored at fixture `git init` (`/git/hooks/: Read-only file system`), so full suite green/red is unverified. TZ demonstration is unverified in this sandbox: `/usr/share/zoneinfo` is absent and `TZ=America/New_York` still reports `+0000`, so the local-time offset could not be reproduced here; the naive-datetime branch in source is clear (`now.astimezone(timezone.utc)` with `now.tzinfo is None`). Classification: requested change is API-contract hardening of an internal helper (reject invalid naive input with QualityError, document types/units), not a new capability and no behavior change for valid callers; matches `refactoring` (item metadata also says refactoring; perspective review-api-contract). Disposition `assessed`: intent is concrete; no operator scope choice needed.",
+      "step_runs": [
+        "16dad1b6d80440189f5ea6d255ea8082"
+      ],
+      "last_step_run": "22cd5841e6c34b3e9b25af6c2e6d2788",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "dcd68ed60fa9da5f97623cb5bb2e9adf7e13c17945de7ccaa08ca70b32e59588"

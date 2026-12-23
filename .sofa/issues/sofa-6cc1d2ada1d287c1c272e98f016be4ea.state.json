@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-6cc1d2ada1d287c1c272e98f016be4ea",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-6cc1d2ada1d287c1c272e98f016be4ea",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-23T16:34:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "b2f4596ea5ab4c8d938f550df19b14e7",
+      "parent": "sofa-4knxez4jm3a7tcxv",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Code read at /source: src/sofa/gateway.py:42-74 daily_budget_reset/daily_budget_reason/reset_in_reason. Callers: src/sofa/project_planner.py:14,520-521; src/sofa/controller.py:28,1308,1340,1412. Tests: tests/sofa/test_runner.py:1295-1310 and :1554-1585. Executed: `python -m unittest tests.sofa.test_gateway_local_json` -> 7 tests OK. Executed: `python -m unittest tests.sofa.test_runner.GatewayAdapterTests.test_daily_free_budget_429_is_recognized_and_zeroes_the_model_until_reset` -> FAILED (errors=1), sqlite3.OperationalError: disk I/O error at ledger creation (environment, not code); Ledger.create also fails in standalone snippet. Verified directly by python import of sofa.gateway: valid daily body -> 1796688000; body missing provider_specific_fields -> None; reset_in_reason(daily_budget_reason(1796688000)) == 1796688000; changing 'resets ' wording -> reset_in_reason returns None. Severity minor: matches 'diagnostics defects: ... missing diagnostic' and 'real defect that a workaround covers, with rare occurrence and localized blast radius' (normal round trip works and is tested; failure needs body-shape drift or wording change). Priority normal: refactoring class default and 'documented benefit to a supported workflow'; low rejected because current identified callers exist and two prose writers exist. Cost band l: 4 files (src/sofa/gateway.py, src/sofa/project_planner.py, src/sofa/controller.py, tests/sofa/test_runner.py) and existing assertions on int return/None need rewrite; medium rejected. Change risk medium: internal functions, no public API/wire/on-disk b-tree format change (ledger detail JSON additive), working tests pin behavior; high rejected. Measurement from runner evidence: value_threshold basis ledger-median-completed-item, median_cost_usd 0.033593, median_requests 19, median_runs 9, sample_items 1187, window_seconds 2592000; item has evidenced maintenance value above that floor, so not not-worth-it. Threshold that named item: no numeric threshold; quality review finding type (finding_key budget-reset-prose-roundtrip), heatmap component score 30.4 (revision f80fa52, 2026-12-20T02:57:34Z, coverage 1.0). Could not measure: open items naming gateway touchpoints (issue search unavailable).",
+        "change_risk": "medium",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "value_threshold: ledger-median-completed-item, median_cost_usd 0.033593, median_requests 19, median_runs 9, sample_items 1187; window_seconds 2592000",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Classify indirect-value refactoring item: reset epoch carried in prose and parse failures collapsed into other-429 None.",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert of commits touching src/sofa/gateway.py, src/sofa/project_planner.py, src/sofa/controller.py and tests/sofa/test_runner.py; no migration, no external consumer change. Affected data: ledger 'model-budget-exhausted' event detail JSON written by src/diwan/__init__.py exhaust_model ({'model','reset_at','reason'}) and in-memory controller unavailable/defer state rebuilt from ledger on restart. Recovery evidence: old code parses preserved prose via gateway.reset_in_reason; new code can read existing reset_at. Residual effect: none beyond the in-memory deferral rebuilt at restart.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Per factor:\n- local reasoning: weak. Reset instant lives only in prose built by daily_budget_reason (src/sofa/gateway.py:66-68); reset_in_reason (:71-74) recovers via regex r\"resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b\" + datetime.strptime. Reader must hold both functions in mind. Typed carrier shrinks surface.\n- later work cheaper: moderate. Callers: src/sofa/project_planner.py:520-521 (`if reset := daily_budget_reset(exc): raise NotDispatched(daily_budget_reason(reset))`), src/sofa/controller.py:1308, :1340 (reset_in_reason), :1412 comment says the 'resets <ISO>Z' clause must stay intact. Typed state removes re-derivation and wording coupling.\n- development weight: one component (gateway), 3 callers in 2 files plus failure.py _BUDGET_SIGNALS 'daily budget' wording dependency. Not a dominant loop; shared provider-budget path.\n- confusion cost: medium. daily_budget_reset (:48-56) returns None both for non-free-tier 429 and for any AttributeError/KeyError/TypeError/ValueError/OSError parse failure; docstring (:43) says 'None for any other 429'. Reader cannot distinguish 'other 429' from 'unparsable free-tier body'.\n- spread: low-to-medium. Second prose writer exists at src/sofa/controller.py:1405-1415 enforce_daily_budgets. Ledger src/diwan/__init__.py exhaust_model already stores structured reset_at.\n- fix risk: low-medium. Existing tests pin normal path: tests/sofa/test_runner.py:1295-1310 (asserts int return of daily_budget_reset, None for non-json body, round trip) and :1554-1585 (prefixed stored text parses). Ledger.create fails in this sandbox with sqlite3.OperationalError: disk I/O error, so AccountingTests could not run here; gateway functions were executed directly instead.\nBalance: real but localized maintenance drag with known callers; no blocked workflow."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Round-trip test over a range of epochs: reset_in_reason(daily_budget_reason(t)) == t; mutation test that changes the 'resets ' wording and asserts the reset tests go red; unit test with a daily-limit 429 body missing metadata asserting a diagnosable outcome instead of None. Run `python -m unittest tests.sofa.test_gateway_local_json` and the new budget-reset test.",
+          "expected": "The reset instant is carried as a typed value (epoch) in structured deferral state; the prose is display-only. Parse failure of a 429 body that is otherwise identifiable as a free-tier limit is surfaced/diagnosed, not collapsed into the 'other 429' default. (observed: A 429 body whose provider_specific_fields metadata is missing/renamed yields None and is handled as a non-budget 429; the only copy of the reset epoch is a substring of a display string.)",
+          "artifact": "Round-trip"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-4knxez4jm3a7tcxv",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/gateway.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "b2f4596ea5ab4c8d938f550df19b14e7",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Round-trip test over a range of epochs: reset_in_reason(daily_budget_reason(t)) == t; mutation test that changes the 'resets ' wording and asserts the reset tests go red; unit test with a daily-limit 429 body missing metadata asserting a diagnosable outcome instead of None. Run `python -m unittest tests.sofa.test_gateway_local_json` and the new budget-reset test. -> The reset instant is carried as a typed value (epoch) in structured deferral state; the prose is display-only. Parse failure of a 429 body that is otherwise identifiable as a free-tier limit is surfaced/diagnosed, not collapsed into the 'other 429' default. (observed: A 429 body whose provider_specific_fields metadata is missing/renamed yields None and is handled as a non-budget 429; the only copy of the reset epoch is a substring of a display string.)",
+  "master_sha256": "8fd3e04833b1830cb6659fe156d7f93198dba0fb463f7c80b078c3d89c4ab7dc"
+}

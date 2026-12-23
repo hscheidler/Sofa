@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-b3guhaq7vbb6em5v",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "58bc6ab7ec26e3576a4d0b28",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T16:13:28Z",
+  "updated": "2026-12-23T16:16:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +64,15 @@
         "command": "Integration-style test that starts two `scan_project` calls on the same temporary repo behind a barrier and asserts one waits/fails cleanly, components.json parses and matches latest.json, and no losing scan's status remains.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Per-file atomic replacement is not enough for a multi-file scan: components.json, latest.json, heatmap snapshots, reports and status are read-modify-written without a repo-level lock or version check, so overlapping CLI and scheduled scans can lose each other's updates."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Checked /source at HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (git rev-parse HEAD matches item revision).\nVerified src/sofa/quality.py `_atomic_write`: only per-file mkstemp + os.replace.\nVerified `_load_or_discover_map`: reads components.json, calls `_fill_unowned`, then unconditional `_write_json(path, value)`.\nVerified `scan_project`: writes scan-status.json via `_write_json`; no repo-level lock, lease or generation.\nVerified `_save_snapshot`: run_id = generated_at + revision[:8]; `while path.exists()` suffix loop; writes heatmap then latest.json via `_write_json`.\nVerified race shape: same-second same-revision scans pick same run_id, both see no path, last os.replace wins; latest.json also last-writer-wins.\nVerified status race: `finish_status` unlinks only when status pid matches; overlapping writers can overwrite or retain the wrong scan status.\nVerified `active_scan_status` docstring: both on-demand CLI and scheduled compute worker write scan-status.json while `scan_project` runs.\nVerified src/sofa/quality.py has no fcntl/flock/lock/lease/generation; grep hits were only ignore-list names and prose.\nVerified locking precedent exists: src/sofa/runner.py uses fcntl.flock on worktree.lock.\nVerified no serialization tests: grep `concurrent|barrier|Thread|multiprocessing|lock` over tests/sofa/test_quality.py and tests/sofa/test_quality_schedule.py exited 1.\nReporter's observed race not reproduced by running two scans; no barrier integration test exists.\nReporter's proposed lock/lease and generation/hash are both absent.\nUnknown: real overlap frequency and exact inconsistent-state outcomes between CLI and compute-worker scans.",
+      "step_runs": [
+        "c56c2f1d8281474e9ed3e73f7921692f"
+      ],
+      "last_step_run": "abacd1cee90b46a5ad29789d033d4a86",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "bc958804d3a9e3efb3d6386ed614472e4a294a4936f474c0dddf705ccc244730"

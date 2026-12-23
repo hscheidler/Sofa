@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-fvlilrxxnwlafhvz",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "aad70bb59e2dcca990c08e4b",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T16:15:08Z",
+  "updated": "2026-12-23T16:19:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "ebde9051552f2c1d006dbd86aad4b77e802c2855beb9492fdab6a0cc8b46af03"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -63,7 +65,15 @@
         "command": "python -m unittest tests.sofa.test_quality -v, plus new cases: corrupt scan-status.json, non-POSIX os.name patched, PermissionError from os.kill.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "active_scan_status returns None both when no scan is recorded, when the record is unreadable/corrupt, and when the recorded process is gone; _pid_alive also collapses alive/dead/unknown into a bool that is unconditionally False on non-POSIX hosts and True on PermissionError but False on any other OSError. Callers (status reporters, the controller worker table) cannot tell 'idle' from 'status unknown', and on Windows/macOS-non-POSIX they always see 'no scan' even while scan_project is running."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item asks for a new distinguishable result contract from active_scan_status/_pid_alive: missing vs unreadable vs liveness-unknown, warning field, alive/dead/unknown, documented POSIX limitation. Source confirms current behavior: src/sofa/quality.py:182 _pid_alive returns False for non-posix, True for PermissionError, False for other OSError; :197 active_scan_status returns None for missing file, QualityError from _read_json, non-dict payload or dead pid. Checkout execution in /source confirmed: missing -> None; corrupt JSON -> None; live -> dict; _pid_alive(os.getpid()) -> False under patched os.name='nt', True under PermissionError, False under other OSError/ProcessLookupError, False for non-int pid. Tests/sofa/test_quality.py only covers live pid, dead pid 99999999, status during scan and controller status; no corrupt-file, non-POSIX or PermissionError cases (grep found none). Callers src/sofa/controller.py:1070-1073 and :1200-1213 only test truthiness and expose the dict as quality_scan. docs/design/process-definition.md:965-967 documents quality_scan with pid, revision, message and update time, no tri-state/unreadable contract. docs/design/requirements.md:17 states cross-platform development (Linux, macOS, Windows), so non-POSIX Windows silently reporting no scan for a live scan is a real behavior gap, but the main requested change is a new return contract/capability. Metadata work_class 'refactoring' comes from quality.py _review_issue_body hardcoding 'Work class: refactoring' (src/sofa/quality.py:1971) and is not evidence that behavior is preserved. Since adding distinct result states and warnings changes the API behavior rather than preserving it, enhancement is best-supported; defect is the rejected alternative because only the non-POSIX case clearly violates an existing stated requirement while the tri-state contract is a new capability.",
+      "step_runs": [
+        "5a925a294d3f408397606df4eb939f7a"
+      ],
+      "last_step_run": "f9eedeb1b2bb4f59827bd63cdb46ec64",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c7dbbb22f206960a28e8c3a4a22e226ca8d679532216add2ec9d12e08e3bb1d1"

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ctwxbr7zntzilozs",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7a8414a2524c967bd89b5982",
+    "expires": 1798046858.0992806
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:38:05Z",
+  "updated": "2026-12-23T16:30:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests -v, plus a test asserting discover_components(..., refresh=True) always calls the model and a load_component_map path that performs no writes.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "discover_components both discovers and persists components.json, and on a second call it silently returns the persisted map without invoking the model. The returned `origin` value (structural/model/memory) therefore describes where the persisted map came from rather than what this call did, so a caller cannot request a fresh discovery or a read-only inspection, and cannot tell whether any work was performed."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. `discover_components` (src/sofa/quality.py:791) is documented as \"Return and persist the component map\" and delegates to `_load_or_discover_map` (src/sofa/quality.py:734). That helper has a cache branch `if path.is_file() and not refresh_components:` that reads `.sofa/quality/components.json`, fills residual components, calls `_write_json(path, value)` and returns `existing.get(\"origin\") or \"map\"` \u2014 i.e. the stored map's provenance, not the origin of work done in this call. The fresh-discovery branch also unconditionally calls `_write_json(path, value)` before returning. No `load_component_map` or `persist_component_map` exists anywhere in the repo (repo-wide grep found only `_load_or_discover_map`, `discover_components`, `scan_project` and `project.py` references). So statement 'no way to force refresh' is partly stale: `discover_components(..., refresh=False)` already accepts `refresh`, `scan_project(..., refresh_components=False)` (src/sofa/quality.py:1450) and CLI `--refresh-components` (src/sofa/project.py:526,613); what is missing is read-only load, pure discovery without writes, explicit persist, and a returned origin describing the call rather than the stored map. Tests pin the current side effect: tests/sofa/test_quality.py:86 asserts `(repo / \".sofa\" / \"quality\" / \"components.json\").is_file()` after `discover_components(repo)`; tests/sofa/test_quality.py:98-104 asserts first call origin \"model\", `len(calls)==1` after a second `discover_components(repo, model_call=model)` (proving silent cache reuse), and \"structural\" fallback at line 112. Public API contract split, internal structure change; scan behavior expected unchanged. Ran no tests in this step; only read source and tests.",
+      "step_runs": [
+        "04d1a07cef0647ff875e7f38dfe6f575"
+      ],
+      "last_step_run": "f33847d1f4b74c99ba749613ca9b0e2e",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "bcb355078f31a2d5c5275d90cd85cfede708734fae40a2dde12f74ee76082ffa"
