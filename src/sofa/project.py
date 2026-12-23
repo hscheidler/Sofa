@@ -528,6 +528,12 @@ def build_parser():
     # metavar task added `list` without it, so `sofa list` crashed (the dispatch reads args.project) and
     # `sofa list .` was an argparse error - a guard that only checked the usage metavar passed.
     _add_project_argument(listing, documented=True)
+    # The table can be capped without a second global flag: --count only shortens the rows the
+    # controller's own ordering produced, so the scheduler and the listing still agree on which
+    # task comes first. Default zero keeps `sofa list` printing every claimable task, and the
+    # subparser help text and the parent usage metavar stay exactly what the guards pin.
+    listing.add_argument("--count", type=int, default=0, metavar="N",
+                         help="cap the listed rows (default: every claimable task)")
     # No help= on purpose: see the subparsers comment above, where listing a new name in the usage
     # metavar would break the pinned help contract. description= still reaches `reconcile-prs --help`.
     reconciling = actions.add_parser("reconcile-prs",
@@ -683,8 +689,29 @@ def main():
             # Read-only listing: initialize=False refuses a missing store instead of creating one,
             # so `sofa list` cannot mutate a project it only reports on.
             project_store(repo, env, initialize=False)
-            for path in sorted((repo/".sofa"/"issues").glob("*.md")):
-                print(path.stem)
+            # Lazy imports: a repo with no workflow must fall back to the bare stem listing without
+            # dragging the controller and the table renderer in, and a workflow that cannot be
+            # resolved degrades to that listing instead of refusing a read-only command.
+            try:
+                from . import controller, project_config, tasklist
+                try:
+                    # selection resolves the whole project configuration, so a checkout that carries only
+                    # .sofa/project.json refuses there - that refusal is not a missing workflow. The
+                    # declared name still reaches controller.workflow, and that call alone decides
+                    # between the claimable table and the bare-id fallback.
+                    name = str(project_config.selection(repo)[1])
+                except (ValueError, OSError, IndexError, KeyError, AttributeError):
+                    declared = json.loads((repo/".sofa"/"project.json").read_text(encoding="utf-8"))
+                    name = str(declared.get("workflow") or "") if isinstance(declared, dict) else ""
+                steps = controller.workflow(name, repo)
+            except (ValueError, OSError):
+                print("no workflow configured; listing issue ids", file=sys.stderr)
+                for path in sorted((repo/".sofa"/"issues").glob("*.md")):
+                    print(path.stem)
+                return 0
+            # The rows come from tasklist.build_queue, the controller's own claim order, so the
+            # listing and the scheduler cannot disagree about what would run next.
+            print(tasklist.render_table(tasklist.build_queue(Store(repo), steps, args.count)), end="")
             return 0
         if args.action == "reconcile-prs":
             result = reconcile_prs(repo, env)
