@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-dwi2yr6u3txttttt",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "bb7e80cbbb63c18b8da72894",
+    "expires": 1798025057.9086533
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:56:47Z",
+  "updated": "2026-12-23T10:25:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "bdd9071e294269f30a579f25323688f92dedf0350fa5511de96067f478dee0e3"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add tests using FakeResponse to return bodies above the configured maximum for local_json and provider_budget.remaining, asserting Refused/oversize failure; also assert daily_budget_reset parses at most 65536 bytes when exc.body is pre-populated.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "gateway.local_json buffers full success and HTTP error bodies without a size limit, and daily_budget_reset's 65536-byte read cap is bypassed when local_json has already populated exc.body. provider_budget.remaining also decodes the full response without a bound. A large or adversarial upstream/proxy response can force unbounded allocation before JSON parsing, and the error-body truncation contract is inconsistent."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source revision: src/sofa/gateway.py `local_json`: success path `raw = response.read()` has no size bound; `except HTTPError as exc:` with `on_response` does `exc.body = exc.read()` with no cap. src/sofa/gateway.py `daily_budget_reset`: `raw = getattr(exc, \"body\", None)`; `if raw is None: raw = exc.read(65536)` \u2014 so the 65536 cap applies only when body was not pre-read by `local_json`. src/sofa/provider_budget.py `remaining`: `data = json.loads(response.read().decode(\"utf-8\")).get(\"data\") or {}` \u2014 unbounded read before decode. Expected contract (bounded read with named maximum, capped error prefix, oversize refused) is missing, so observed behavior differs from expected; change alters behavior (refusal on oversize), so `defect` rather than pure internal `refactoring`. No tests were run in this step; the sensor test requirements (FakeResponse oversize tests for local_json, provider_budget.remaining, daily_budget_reset with pre-populated exc.body) remain to be added by the implementation step.",
+      "step_runs": [
+        "7e9867d9b95c4e7a97f53a22df6071b5"
+      ],
+      "last_step_run": "a1e51d88345946b4aaa28ea0a7bf2504",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "ea9bea80006977530bd2eeffb4703f73321aef844be47a8b50c0bdbd38076538"

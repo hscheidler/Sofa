@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-szren4556iwekzdf",
-  "rev": 4,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 9,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2e331f08ab725654a3d182bc",
+    "expires": 1798025135.9061966
+  },
   "priority": 2,
   "labels": [
     "sofa:q-internal-enhancements",
     "sofa:step-pending",
-    "sofa:next-scope-check"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T05:33:16Z",
+  "updated": "2026-12-23T10:25:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -22,7 +26,7 @@
         "entry_sha256": "fd9c76ccab921f8ed4b5e4ab6cbfd104be38b69da012739f563dfbf1a2a88130"
       },
       "work_class": "enhancement",
-      "next_step": "scope-check",
+      "next_step": "classify",
       "origin": {
         "kind": "retrospective-review",
         "memories": [
@@ -69,10 +73,17 @@
       },
       "problem": "Observed: search_issues ranked query path (no path/labels/closed) calls shortlist with limit=8 and total=len(found), descriptions capped at 800 via search_row, filtered path calls return only exact equality on metadata.sofa.source path with 100 cap and no offset, and query text is ignored on any filtered branch (src/sofa/runner.py:tracker_for, src/sofa/research.py:search, src/sofa/runner.py:search_row, src/sofa/planning.py:shortlist). Expected: a classification/dedupe step can narrow the candidate pool by path plus exact text, page past any cap with an explicit offset, see whether the cap cut rows, and read enough body context to decide touchpoint overlap or rejection without repeated identical broad queries. Gap: search_issues cannot express or page a filtered text query and hides truncation/candidate position, so models re-run broad queries and hand-scan 20-151 rows.\n\nScenario class: every research step that calls search_issues over the dedupe pool (RESEARCH_STEPS in src/sofa/research.py), especially classify/dedupe/understand-problem/group-operations/review-* steps judging overlap against known file paths or exact identifiers. Path is tracker_for -> research.search -> planning.shortlist.\n\nProposed edit scope: the request (add filters, expose cap/offset, longer body context, dedupe repeated queries) addresses the whole gap if it covers both ranked and filtered branches and keeps the envelope; existing tests in tests/sofa/test_research_search_filters.py pin today's format (set(result)=={matches,total,truncated,window_seconds}; exact matches row keys) so they are a partial-fix guard and not the new contract.\n\nDeciding question: whether extra offsets/body limits are allowed to change the documented response schema or only add fields; evidence says current tests hard-pin exact dict keys, so any widening is a contract choice for design, not a blocker to naming the problem. No Ask a Human needed for the core gap; only the schema-additive versus breaking choice is a product decision recorded for design.",
       "step_runs": [
-        "22180ada47fc4279ac4a508d702360e2"
+        "22180ada47fc4279ac4a508d702360e2",
+        "df34dbfd76624721b5e1926e74fe9869",
+        "33cf6e017f4240bf8a750d9d33bcf6ee"
       ],
-      "last_step_run": "8436949350d64a76abcf4f5c5f1d1c82",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef"
+      "last_step_run": "709f524812794bce960bdeb88edc31ea",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "In scope: request changes search_issues behaviour that sofa owns. Gap in src/sofa/research.py search plus SEARCH schema, src/sofa/runner.py tracker_for, src/sofa/planning.py shortlist. These supply the research steps' candidate pool. Schema-additive versus breaking choice is design decision, not scope change."
+      },
+      "design": "CHOSEN APPROACH: additive search_issues contract spanning src/sofa/research.py:SEARCH + search, src/sofa/runner.py:tracker_for + search_row + SearchResults, src/sofa/planning.py:shortlist (optional scoring helper); no store or on-disk change. 1) New optional args validated in research.search: text (string, nonblank, <=2000, no NUL; literal case-insensitive substring over title+body, no regex); offset (int >=0 default 0); limit (int 1..100; default 8 ranked / 100 filtered); description_limit (int 200..4000, default 800). Allowed set and SEARCH schema description updated. 2) Filters: existing path exact equality, labels all-of, closed/closed_within_seconds unchanged. text is an additional narrowing predicate on both branches. Pinned behaviour kept: on filtered branch query wording still ignored (PathFilter test expects query 'planning' + path to return id-sorted unrelated wording); filtered result stays sorted by id then sliced offset:limit. 3) Ranked branch (no path/labels/closed/text): shortlist returns full positive-score ranking into runner; tracker slices offset:limit; total = full positive count; truncated = offset+len(rows) < total. 4) Envelope: SearchResults gains offset, limit (and cached flag); research.search returns {matches,total,truncated,window_seconds,offset,limit}; truncated means more rows after this page (ranked no longer always false). Filtered also sets offset/limit. 5) Body context: search_row takes description_limit and cuts to it; row keys stay exactly the pinned nine ({id,title,description,path,labels,status,closed_at,type,links}, SEARCH_LIST_CAP 20 unchanged). Default 800 preserves guard. 6) Repeat suppression: tracker_for closure holds bounded per-step cache (e.g. 64 entries) keyed by normalized (query,path,labels,closed,closed_within_seconds,text,offset,limit,description_limit); identical repeat returns same rows without rescoring and still records _shown ids. SEARCH description tells model: filter by path/text, page with offset, identical calls cached. gateway.py:_completion needs no change (dispatches search(tracker,call) and catches Refused); prompt text optional. REQUIREMENT RECONCILIATION: path filter (exists exact, kept; prefix not added, text covers narrowing), exact-text filter (added as text because query ignored on filtered branch is pinned by tests \u2013 conflict resolved in favour of pinned tests + new arg), expose cap/offset (offset/limit/truncated/total in envelope), body context (description_limit arg, default unchanged), dedupe repeated queries (per-step cache), keep envelope (keys kept, fields added). REJECTED ALTERNATIVES: (a) reinterpreting query on filtered branch \u2013 breaks tests/sofa/test_research_search_filters.py:PathFilter and pinned wording-ignore semantics; (b) raising SEARCH_TEXT_CAP globally to 4000 \u2013 inflates every 100-row response ~4x token cost for rows never read; (c) adding row key description_truncated \u2013 breaks exact-nine-key assertions in Envelope/SearchRowsProjectTheFullPoolMetadata; (d) regex text param \u2013 injection/ReDoS surface, literal substring sufficient; (e) separate search tool \u2013 schema/gateway growth, one tool preferred. TRADE-OFFS/RISKS: envelope key addition breaks exact set(result)=={matches,total,truncated,window_seconds} assertion in tests/sofa/test_research_search_filters.py:ArgumentGuards \u2013 those tests documented as partial-fix guard, must be updated to assert superset; ranked total now counts positives (could exceed old len(found)=8) \u2013 truthful but changes displayed numbers; max response 100\u00d74000 chars ~400KB, gateway compaction drains; cache returns stale within same step only (pool immutable). SECURITY: all new args model-supplied untrusted; validated type/range/NUL/length before tracker call and again Refused in tracker_for; literal substring no regex; offset/limit/description_limit bounded -> no resource exhaustion; no new filesystem/network/store access; secrets none; pool already excludes untrusted/duplicate/foreign-path rows. PERFORMANCE: per call O(pool size) substring scan over in-memory pool (hundreds\u2013low thousands rows), bounded output; cache avoids repeated O(n) TF-IDF; no hot-path cost. UX: model-facing tool; states empty (matches [], total 0), error (Refused with field+rule, gateway returns {\"error\":...}), partial (truncated true + offset hints next page), happy (filtered rows with longer body). Comparators: GitHub issue search filters/pagination, ripgrep literal match. ASSUMPTIONS: editing pinned guard tests allowed as intended contract change; ranked positive count bounded; description_limit defaults preserve prompt budgets. DESIGN_VERDICT: none; no Ask a Human required \u2013 additive envelope choice decided with evidence. Research consulted: none external."
     }
   },
   "master_sha256": "73747b9ce015098efdcd2cab16a83d38c34152c1d4e5ebd5519062651873e382"

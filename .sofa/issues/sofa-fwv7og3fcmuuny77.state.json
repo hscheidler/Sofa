@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-fwv7og3fcmuuny77",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ee705f9bf0ab12aa8ee4cd5b",
+    "expires": 1798024538.8756835
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:53:01Z",
+  "updated": "2026-12-23T10:17:48Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Profile `python -m cProfile -s cumtime -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request` and grep for json.dumps/encode frames above the inference call; keep tests.sofa.test_gateway_context green (bound equality assertions in test_over_threshold_research_is_compacted_before_the_request and test_compaction_stops_at_the_window_threshold must still hold).",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The per-round size accounting in _completion serializes the whole conversation to measure it. The caller's own messages are byte-identical across every request in a run (that invariant is documented and guarded by tests/sofa/test_gateway_context.py), and the earlier assistant/tool turns only grow by append, so the invariant per-message byte sizes are being recomputed from scratch each round. Inside the compaction branch the same sum is evaluated inside a while loop that drops one blurb line per pass, which makes compaction quadratic in the number of dropped lines. Two different inline formulas are used (one content-only shortcut when source is None, one full json.dumps of each message), both bypassing _window_size, so a future fix to the estimator would not reach either call site. Cost scales with research rounds x total payload (the tests already exercise 'x' * 6000 and 'x' * 20000 payloads), and the JSON encoding work is pure Python CPU on the critical path before each inference call"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (git rev-parse HEAD in /source). Observed code in src/sofa/gateway.py:_completion: line 603 `bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`, and inside the compaction `while True` loop (lines 613-616) `bound = sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64` re-summed after each single `_drop_oldest_blurb_line(messages)` / `_shrink_latest_round(messages)` step. Both sites bypass `_window_size(size_bytes, output)` (gateway.py:341), which only converts bytes to tokens via `token_estimate` (gateway.py:310); the two inline byte formulas diverge when `source is None` (content-only vs full json.dumps). Messages are only appended (`messages.append({...})` at gateway.py:702, `messages = [*messages, ...]` for timing/assistant turns) and rebuilt by copy in `compact_research` (gateway.py:358-412), `_drop_oldest_blurb_line` (gateway.py:415) and `_shrink_latest_round` (gateway.py:434), so per-message sizes are invariant and could be cached. Test evidence: tests/sofa/test_gateway_context.py docstring line 5 'stay byte-identical in every request'; payloads 'x' * 6000 (line 171-172) and 'x' * 20000 (lines 232, 369); `test_over_threshold_research_is_compacted_before_the_request` (line 181) recomputes raw with MESSAGE_SLACK=64; `test_compaction_stops_at_the_window_threshold` (line 468) pins exact-threshold stop. Ran `python -m unittest tests.sofa.test_gateway_context -v`: 18 tests OK; cProfile of the named test: 104813 calls, 0.003s test time. Reporter's claim of formula divergence and per-round re-serialization is confirmed. Note: a cache keyed by message id() is safe only if ids are not reused after messages are dropped; an explicit dict keyed by message object identity or caching during list rebuilds is the safer seam. Whether any other caller depends on the `source is None` content-only shortcut is not exercised by these tests, so preserve the bound equality assertions.",
+      "step_runs": [
+        "40dbe5ef7c5149bbb764e72f23fc8b9f"
+      ],
+      "last_step_run": "2db2ff9ea02045cbb00c01903b0ca0d7",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "f61aaaf6795a53c76fffddfe6ca720c15d0e7f596f460b24605c90eef5d35a0c"
