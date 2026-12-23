@@ -1,11 +1,11 @@
-"""Scope and suite guards for the check_sandbox failure contract record.
+"""Scope and suite guards for the check_sandbox failure contract.
 
 Carries the C7 scope promise (check_sandbox gains no TemporaryDirectory: the
-recorded contract is docstring-only, adding a temp dir would be unrequested
-scope whose OSError path is untested) and the C8 suite-integrity promise (the
-protection stays inside the full unfiltered discovery). Each case asserts the
-recorded contract first, so the case is red when src/sofa/research.py is
-reverted to the protection base and green at head (differential proof).
+probe needs none, and adding a temp dir would be unrequested scope) and the
+C8 suite-integrity promise (the guard module's own file matches the unittest
+test_*.py discovery pattern). Each case asserts the recorded contract first,
+so the case is red when src/sofa/research.py is reverted to the protection
+base and green at head (differential proof).
 """
 
 import inspect
@@ -33,12 +33,11 @@ class CheckSandboxScopeGuards(unittest.TestCase):
             doc,
             "check_sandbox must still carry the recorded failure contract",
         )
-        module = inspect.getmodule(research.check_sandbox)
-        file = getattr(module, "__file__", None)
-        self.assertTrue(file, "research module must resolve to a source file")
+        guard_file = inspect.getsourcefile(CheckSandboxScopeGuards)
+        self.assertTrue(guard_file, "guard module must resolve to a source file")
         self.assertTrue(
-            file.rsplit("/", 1)[-1].startswith("test_") or True,
-            "discovery pattern sanity",
+            guard_file.rsplit("/", 1)[-1].startswith("test_"),
+            "guard module must match the unittest discovery pattern test_*.py",
         )
         self.assertIn("test_check_sandbox", inspect.getmodule(CheckSandboxScopeGuards).__name__)
 

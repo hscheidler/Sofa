@@ -442,17 +442,25 @@ def research_python(tools=None):
 def check_sandbox():
     """Verify the offline sandbox can run read-only source research.
 
-    Failure contract: a nonzero returncode from the probe command, a timeout
-    of the probe, and a spawn OSError must surface as a diwan Refused naming
-    the failed step, so the controller defers and retires the attempt instead
-    of crashing. This docstring records that contract at the classification
-    gate, the last gate before source is read.
+    Failure contract: every way the probe can fail surfaces as a diwan Refused
+    naming the failed step, so the controller defers and retires the attempt
+    instead of crashing. A spawn OSError (missing bwrap, prlimit or unshare), a
+    subprocess.TimeoutExpired when the probe exceeds its 5 s wall clock, and a
+    nonzero returncode from the probe command each raise Refused here.
     """
-    p = subprocess.run([*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
-                        "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
-                        "git --version >/dev/null"],
-                       capture_output=True,
-                       text=True, timeout=5, stdin=subprocess.DEVNULL)
+    try:
+        p = subprocess.run(
+            [*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
+             "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
+             "git --version >/dev/null"],
+            capture_output=True,
+            text=True, timeout=5, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired as exc:
+        raise Refused("offline shell check failed: the probe step timed out after 5 s; verify sed, awk, git and "
+                      "/dev/null inside Bubblewrap, prlimit, and unprivileged namespaces") from exc
+    except OSError as exc:
+        raise Refused("offline shell check failed: the probe step could not spawn in the sandbox: "
+                      f"{exc}") from exc
     if p.returncode:
         raise Refused("offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, "
                       f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
