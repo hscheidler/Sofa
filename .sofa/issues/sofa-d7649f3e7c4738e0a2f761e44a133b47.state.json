@@ -1,16 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-d7649f3e7c4738e0a2f761e44a133b47",
-  "rev": 5,
+  "rev": 47,
   "status": "open",
   "assignee": null,
-  "lease": null,
-  "priority": 2,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "77eca25cc4ef5b9efea8bc71",
+    "expires": 1798007644.650636
+  },
+  "priority": 1,
   "labels": [
     "sofa:task-sofa-d7649f3e7c4738e0a2f761e44a133b47",
-    "sofa:q-operations"
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests",
+    "sofa:retry:implement.related-tasks:1",
+    "sofa:deferred:implement.protect-tests:12"
   ],
-  "updated": "2026-12-17T02:21:36Z",
+  "updated": "2026-12-23T05:41:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,38 +27,87 @@
       "base": "1cbdbd38756b54517512d671152158a79732f741",
       "work_class": "operations",
       "assessment": {
-        "basis": "controller.py:777-791 logs only paused_reason; controller.py:690 deletes worker; no reserved-run/worker join exists; report \u00a7Observed shows 10+ min silence.",
-        "change_risk": "low",
+        "basis": "operations class: product is factory diagnostics, not customer behavior. Runner evidence: tests/sofa/test_ledger_wedge_repro.py reproduces reserved run + pending request with worker gone (status reproduced), so underlying failure is real. Check: src/sofa/controller.py Controller.ledger_gate emits activity(\"ledger.blocked\", reason=paused) only when paused text changes, no run/worker join \u2014 confirms gap. Check: grep 'ledger.supervision' across src and tests: zero matches, no debounced supervision event exists. Check: src/sofa/controller.py keeps self.workers dict and deletes self.workers[iid] on finish, so liveness join is in-memory. Check: src/sofa/controller.py advance sets self.poll_at = time.monotonic() + 2, so a bounded per-tick read matches the 2s cadence claimed. Check: tests/sofa/test_controller_ledger_gate.py FakeLedger exposes only clear_reconciled_pause and paused_reason, and test_the_blocker_is_logged_once_not_every_poll pins single blocked log \u2014 no ledger-backed gate test exists, so new event needs new tests (cost m, not s). Risk boundary: low needs an existing test pinning behavior and no API change; neither holds, so medium. Not performance_only: benefit is visibility, not throughput; measurement null. Value above not-worth-it floor: value_threshold median_cost_usd 0.052256 over 900 sample items, well below cost of a diagnostic that removes 10+ min factory-idle detection. Priority factors \u2014 impact: underlying wedge blocks all dispatch, whole factory idle until operator retires the run, raises; cost: m, several files plus new tests, lowers slightly; risk: medium, lowers slightly; net high because the failure it detects is blocking, not degraded.",
+        "change_risk": "medium",
         "cost_band": "m",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
-        "priority": "normal",
-        "question": "",
+        "priority": "high",
+        "question": "Does the reserved-run query need a new public Ledger read method? If yes, diwan surface grows and risk stays medium; if an existing read covers it, risk drops to low.",
         "reversibility": "readily-reversible",
-        "rollback": "revert the added query and event fields; ledger schema untouched, no stored data changed",
+        "rollback": "revert the added ledger query and the runs field plus ledger.supervision event in src/sofa/controller.py Controller.ledger_gate; no schema or stored-data change; no consumer depends on the new fields until shipped",
         "scope_changes_cost": false,
         "severity": "not-applicable",
         "source_trust": "confirmed-in-code",
-        "value": "operator and logs can see which reserved run lost its worker without opening ledger.db by hand"
+        "value": "Operator sees, from ledger events alone, which reserved run lost its worker and how long the request is pending. No sqlite inspection, no source reading. Cuts detection of the dispatch-blocking wedge from 10+ min of manual probing to one logged event."
       },
       "pool": "chufu",
-      "process_version": "081f8a3ea9c24729d2a6cd8fe917d704c87480d5815366c8709b06d4b110e92c",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_controller_ledger_gate.py new case against real Ledger in a temp dir",
-          "check": "Build a ledger with one reserved run plus one pending request and a controller whose self.workers lacks that issue; call Controller.ledger_gate() and capture activity events.",
-          "expected": "ledger.blocked (or the supervision event) carries run id, item, step, worker=gone and pending request age; the same fixture with a live worker reports worker=live",
+          "artifact": "tests/sofa/test_ledger_wedge_repro.py DeadDeliveryLedgerWedgeRepro",
+          "check": "Run reproduce test tests/sofa/test_ledger_wedge_repro.py DeadDeliveryLedgerWedgeRepro.test_advance_reconciles_reserved_run_without_live_worker (original reproduction sensor, status reproduced per runner)",
+          "expected": "Fails before the fix; after fix passes",
+          "id": "repro-ledger-wedge",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_ledger_gate.py new case against real Ledger",
+          "check": "Build Ledger in temp dir with reserved run + pending request; controller self.workers lacks issue; call Controller.ledger_gate(); capture activity events. Repeat with live worker in self.workers",
+          "expected": "ledger.blocked (or ledger.supervision) carries runs list with run,item,step,worker=gone,pending_age_s>=0; live worker reports worker=live",
           "id": "c1-worker-gone-visible",
           "kind": "executable"
         },
         {
-          "artifact": "tests/sofa/test_controller_ledger_gate.py",
-          "check": "Call ledger_gate() twice with the same worker-gone reserved set.",
-          "expected": "supervision event emitted once, not once per tick; blocked reason still logged once as today (test_controller_ledger_gate.py:58)",
+          "artifact": "tests/sofa/test_controller_ledger_gate.py LedgerGateTests",
+          "check": "Call ledger_gate() twice with same worker-gone reserved set; then change set (add gone run) and call again",
+          "expected": "ledger.supervision emitted once per distinct gone-set; blocked reason logged once as today (test_the_blocker_is_logged_once_not_every_poll)",
           "id": "c2-no-spam",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_ledger_gate.py test_an_unpaused_ledger_allows_dispatch",
+          "check": "Call ledger_gate() with unpaused real/FakeLedger and with no reserved runs",
+          "expected": "Returns True; no ledger.blocked and no ledger.supervision events; existing unpaused test passes",
+          "id": "c3-idle-ledger-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py new case near test_only_project_local_attempts_can_retire_without_a_receipt",
+          "check": "Create pause 'unreconciled provider request' with one reserved run with pending request; call clear_unreconciled_pause(), clear_reconciled_pause() and resume(operator='x')",
+          "expected": "each refusal names run id, state and failing check (pending request vs active run), not generic 'unreconciled request'",
+          "id": "7217dd39-c1-named-precondition",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_runner.py AccountingTests pause tests",
+          "check": "Run existing clear_reconciled_pause/clear_unreconciled_pause success cases with no pending request",
+          "expected": "both still clear pause and emit existing resume events; only failure text changes",
+          "id": "7217dd39-c2-clear-path-unchanged",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+          "check": "Reserve run tokens=2500, begin_request(run, route, max_input=4000, max_output=200) on priced route; assert Refused message and ledger event detail",
+          "expected": "Refused names unit and both sides (booked input=4000, request output=200, tokens_used=0, reserve=2500, ceiling/worst); event kind 'request-refused' carries run, step, max_input, max_output, tokens_used, tokens_reserve, worst, ceiling",
+          "id": "7217dd39-7284995e-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+          "check": "Query events table after three such refusals for one step; count kind='request-refused' rows with detail.run match",
+          "expected": "Count is 3, readable per step",
+          "id": "7217dd39-7284995e-c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa",
+          "check": "Run process.sofa.yaml project_checks: python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0 for lint/types; full unfiltered suite passed; zero failures; no new ruff or mypy diagnostic",
+          "id": "build-and-suite",
           "kind": "executable"
         }
       ],
@@ -61,12 +117,296 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/diwan/__init__.py",
+        "tests/sofa/test_runner.py",
+        "tests/diwan/test_ledger_refusal_diagnostics.py",
+        "src/sofa/controller.py",
+        "tests/sofa/test_controller_ledger_gate.py"
+      ],
+      "next_step": "protect-tests",
       "released_by": "b8bd4eefd1c14a9e9498283f9d9997b7",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "1cbdbd38756b54517512d671152158a79732f741",
+        "entry_sha256": "8fa59c0d447e729fdb8b5c36843366fb896051f5d24664eed7e5c864e88bedaa"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Search: 6 search_issues queries (~8 matches each, dedupe pool open+closed 2592000s), grep `ledger.blocked|supervision` in src/sofa, src/diwan, tests/sofa.\n- Item: pre-retirement wedge visibility at ledger_gate; add reserved-run/workers join, `runs=[...]` field on ledger.blocked, debounced ledger.supervision.\n- Nearest candidate sofa-b33d1d128d59fdcf615773507217dd39 (\"Name the failed precondition in ledger pause refusals\"): different component/root \u2014 diwan clear_unreconciled_pause / resume refusal text returning a reason string. No run/worker liveness query, no supervision event. Its output can feed the blocked event, but one fix does not resolve both. Related, not duplicate.\n- sofa-c31090abb3d194c0d16d36737284995e, sofa-87904860afb6bf66a94492d7dcb27283: begin_request reservation refusal messages/units. Different fix site.\n- sofa-a0fed1fe592f06da433b3c1f8d5ef446, sofa-19c348a208ddd4df69cf703ba8109b43: request pricing/headroom events. Different purpose.\n- No candidate asks for reserved-run vs self.workers join or a per-tick supervision event.\n- Code check: src/sofa/controller.py ledger_gate logs `activity(\"ledger.blocked\", reason=paused)` only when paused text changes; src/sofa/controller.py finish path does `del self.workers[iid]`; tests/sofa/test_controller_ledger_gate.py uses a FakeLedger with only clear_reconciled_pause/paused_reason \u2014 no reserved-run query exists. Missing check: did not read src/diwan reservation tables or run the proposed test; not needed for uniqueness.\n- Closed-in-window items found (sofa-2f3c0ec08d478874db0d85bbcc4f5eff, sofa-f32bbcfdb2dd3da6adbe8f670aadca65, sofa-7a9bd398d15b8b2358edd7e1b1bea7ed, sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e, sofa-4b2baa4a...) all unrelated to ledger liveness.\n- Merge: none (no confirmed duplicate). Links proposed: none required; sofa-b33d1d128d59fdcf615773507217dd39 is a related feeder, not duplicate-of.",
+        "compared": [
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-2f3c0ec08d478874db0d85bbcc4f5eff",
+          "sofa-336ee81f1454016ba1357cb50b264e48",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-7a9bd398d15b8b2358edd7e1b1bea7ed",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-b331c87a98b5bd567313b8a04639a0e8",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-de057d82c7bb64d8bc7a4e4935411fcd",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b"
+        ]
+      },
+      "step_runs": [
+        "cc66c6cac3c545dea8b419bd775b8164",
+        "9017ee02c45a4f5ab6afd69e0180d7d1",
+        "47196e648e834d47b0e7b33596fea40c",
+        "9bc638c60d084b4286ce88fe29036b2f"
+      ],
+      "last_step_run": "2cc78ad199ad487ebd52e7bf8f3c48e2",
+      "grouped_tasks": [
+        {
+          "id": "sofa-b33d1d128d59fdcf615773507217dd39",
+          "title": "Name the failed precondition in ledger pause refusals",
+          "description": "A refused pause clear must say which check failed and for which run, instead of one generic phrase.\nLocation: diwan/__init__.py:273-287 clear_unreconciled_pause (pending request and active run checks), :314-328 resume ('unreconciled request' / 'reconcile active reservation'), :362-369 defer_local_attempt.\nMessage shape: 'unreconciled provider request: run <id> step <step> has pending request <req> age <n>s' and 'run <id> still active (state <state>)'.\nReturn the refusal reason rather than a bare False where the caller currently treats it as 'did not clear' (clear_* keep False but log the reason), so ledger_gate can carry it into the blocked event.\nCost: message formatting only on the refusal path; no extra query when nothing is pending or the pause is absent.",
+          "parent": "sofa-gi2qradecz3dmace",
+          "touchpoints": [
+            "src/diwan/__init__.py",
+            "tests/sofa/test_runner.py",
+            "tests/diwan/test_ledger_refusal_diagnostics.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_runner.py new case beside test_only_project_local_attempts_can_retire_without_a_receipt (test_runner.py:1016)",
+              "check": "Create a pause 'unreconciled provider request' with one reserved run that has a pending request; call clear_unreconciled_pause(), clear_reconciled_pause() and resume(operator='x').",
+              "expected": "each refusal names the run id, its state and the failing check (pending request vs active run), not the generic 'unreconciled request'",
+              "id": "c1-named-precondition",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_runner.py existing pause tests",
+              "check": "Run the existing clear_reconciled_pause/clear_unreconciled_pause success cases with no pending request.",
+              "expected": "both still clear the pause and emit their existing resume events; only failure text changed",
+              "id": "c2-clear-path-unchanged",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+              "check": "Reserve a run with tokens=2500, begin_request(run, route, max_input=4000, max_output=200) on a priced route; assert Refused message and ledger event detail.",
+              "expected": "Refused message names unit and both sides: booked input=4000 tokens, request output=200, step tokens used=0, step tokens reserve=2500, ceiling/worst numbers; event kind 'request-refused' carries run, step, max_input, max_output, tokens_used, tokens_reserve, worst, ceiling.",
+              "id": "7284995e-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+              "check": "Query events table after three such refusals for one step; count rows where kind='request-refused' and detail.run matches.",
+              "expected": "Count is 3, readable per step, so a consumption spike shows as a raised refusal count.",
+              "id": "7284995e-c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "diwan/__init__.py:273-286 returns False on pending request or active run; :319-326 raises generic Refused; report shows operator forced to retire run 6c28c79bea manually.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "revert message text; refusal booleans and store state unchanged",
+            "scope_changes_cost": false,
+            "severity": "not-applicable",
+            "source_trust": "confirmed-in-code",
+            "value": "operator learns which run blocks the pause from the refusal itself, no sqlite inspection"
+          },
+          "base": "1cbdbd38756b54517512d671152158a79732f741"
+        },
+        {
+          "id": "sofa-c31090abb3d194c0d16d36737284995e",
+          "title": "Name unit and compared numbers in ledger begin_request refusals, with a per-step refusal event",
+          "description": "At diwan/__init__.py:484-491, both 'request exceeds step reservation' refusals print no numbers and name no unit, so a reporter cannot tell which side failed or in which unit. Report the facts: booked max_input, max_output, tokens already used, the step's token reserve, worst-case USD, the step ceiling, and the unit of each input figure. Also insert a ledger event 'request-refused' (see diwan/__init__.py:211 event table) with those fields, run and step, so refusal counts per step are visible from ledger events without source reading. Current line is reached from src/sofa/gateway.py:598 and src/sofa/implement.py:526 with a byte sum (gateway.py:570, implement.py:512); the message must state the unit it was given so the mismatch is visible either way. Keep the guard 'invalid request token bounds' unchanged. Cost: one message build and one insert on a refusal path only, no hot-path cost.",
+          "parent": "sofa-4qlrvoyacfytirqh",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+              "check": "Reserve a run with tokens=2500, begin_request(run, route, max_input=4000, max_output=200) on a priced route; assert Refused message and ledger event detail.",
+              "expected": "Refused message names unit and both sides: booked input=4000 tokens, request output=200, step tokens used=0, step tokens reserve=2500, ceiling/worst numbers; event kind 'request-refused' carries run, step, max_input, max_output, tokens_used, tokens_reserve, worst, ceiling.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/diwan/test_ledger_refusal_diagnostics.py",
+              "check": "Query events table after three such refusals for one step; count rows where kind='request-refused' and detail.run matches.",
+              "expected": "Count is 3, readable per step, so a consumption spike shows as a raised refusal count.",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": ">>request exceeds step reservation or model cap<< lacks numbers. diwan/__init__.py:487,489-491 compute worst, max_input+max_output+tokens, r['tokens'], ceiling but print none. implement.py:527 logs only byte input_bound. No refusal event kind exists (diwan/__init__.py:211 event table unused for refusals).",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "once",
+            "measurement": ".",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the message and the added event insert in diwan/__init__.py begin_request; no schema or data change.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Staff can read why a request was refused from system output, without source reading or the held run."
+          },
+          "base": "eb9942d60c2add6fd27390b2e5c5ede931a72ea5"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: ledger_gate dispatch diagnostics in src/sofa/controller.py `Controller.ledger_gate` plus the diwan ledger refusal/query surface it reads (`Ledger.clear_reconciled_pause`, `Ledger.clear_unreconciled_pause`, `Ledger.paused_reason`, `Ledger.resume` in src/diwan/__init__.py). Current task adds a reserved-run/self.workers join, a `runs=[...]` field on `ledger.blocked` and debounced `ledger.supervision`. sofa-b33d1d128d59fdcf615773507217dd39 changes the same refusal path (clear_unreconciled_pause/resume checks, defer_local_attempt) to name the failed precondition per run and states its reason should reach the blocked event, so one implementation of the gate query + refusal reason covers both. Both also need the new diwan refusal-diagnostics test module and touch tests/sofa/test_runner.py pause tests. Excluded as different fix site: sofa-3cad4bdd20886d592b92807baeb5efd0 (settle usage-mismatch quarantine reason, alarm detail), sofa-498c21dbfacf40973ffa1bd83b5f5653 (report.py deferral metric).",
+        "members": [
+          "sofa-b33d1d128d59fdcf615773507217dd39"
+        ],
+        "run": "4be4eeb2c0044f539093e62c845f4582"
+      },
+      "disposition": "assessed",
+      "design": "Controller.ledger_gate reads reserved runs each poll tick via a bounded read-only SQL query in Ledger (new Ledger.reserved_runs() reading runs state='reserved' joined left to pending requests, returning run, item, step, pending_age_s from pending request age; bounded LIMIT, one read-only transaction, no writes). Joins result against in-memory self.workers keys: worker=live if run item in workers, else gone. Extends ledger.blocked event with runs=[{run,item,step,worker,pending_age_s}] (ids only, no secrets); emits ledger.supervision with same runs list only when the set of worker-gone reserved run ids changes between gate ticks (controller holds last_gone set), so no per-tick spam. Boundaries: ledger.blocked and blocked-once semantics unchanged when runs list unchanged; unpaused ledger still returns True with no events; clear_reconciled_pause path unchanged; no probe outside self.workers; no schema change; FakeLedger in tests/sofa/test_controller_ledger_gate.py needs reserved_runs optional (additive). Rejected alternative: retire or auto-clear wedged run in ledger_gate \u2014 that is the parent defect sofa-gi2qradecz3dmace's fix, not this diagnostics item; rejected because it changes reconciliation behavior and risk. Grouped task sofa-b33d1d128d59fdcf615773507217dd39 remains in scope: refusal messages in diwan clear_unreconciled_pause/clear_reconciled_pause/resume and request refusal numbers are separate message edits in same files; no schema change, reader visible. Files touched: src/diwan/__init__.py (new reserved_runs read; refusal message text), src/sofa/controller.py (ledger_gate), tests/sofa/test_controller_ledger_gate.py, tests/sofa/test_runner.py (pause refusal tests), tests/diwan/test_ledger_refusal_diagnostics.py (new). Repro test tests/sofa/test_ledger_wedge_repro.py is not present in /source at base revision 1cbdbd38; runner evidence reported it reproduced on the reproduce branch, so kept as criterion and flag for plan to confirm path.",
+      "impl": {
+        "base": "9e1a3cb81c0dad152e6b1718aabb0f116a16db8c",
+        "branch": "sofa/task-sofa-d7649f3e7c4738e0a2f761e44a133b47",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-d7649f3e7c4738e0a2f761e44a133b47",
+        "head": "9e1a3cb81c0dad152e6b1718aabb0f116a16db8c",
+        "candidate_ids": [
+          "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-0703046cbfb1906a9dc03101f70ae182",
+          "sofa-0ef9a88ff1773849d69645d0fb4ad22d",
+          "sofa-12a6b8fd98f3c7e84f74d22f93b08a5e",
+          "sofa-146d89aa4f33355155040bb5086ecc14",
+          "sofa-14b367f24fd72eeec720f39f44c6f8a7",
+          "sofa-156e1b5c977d261d78f59f925e7a6495",
+          "sofa-17160c4a8dc91187cb462c95da4706cd",
+          "sofa-1b5916e60d3a089a0fd235c4a9744759",
+          "sofa-1cc26eccb3475a3e83e4c9dfc19b8bcf",
+          "sofa-1f6c8151e37514c2d7494ac4686144da",
+          "sofa-25fbc596c7ecd55b4996b96feae2a0e9",
+          "sofa-26ec23f27f852304d0615d943671b7bc",
+          "sofa-29041b8ad407cd3df3f40627b5dbf81f",
+          "sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+          "sofa-2d9b0257143792e68bbe1b6a72e89fbe",
+          "sofa-2eadbdea2081dbd638407a9ac42fb275",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3084675eb5836c01c07ad6d2107500b1",
+          "sofa-31bf8634db2b613e4c161ecd0450dd8f",
+          "sofa-33acd89b29854ba8ded430064135a0c1",
+          "sofa-34cdd78e2a43b07ba6ff5b0002e64ab1",
+          "sofa-39fc49635db834ad8083863181186afd",
+          "sofa-3bbdafaafde4567345e36f1e5cf78437",
+          "sofa-3cc98f3922d3f3fa249177a13d6d1fbc",
+          "sofa-3d34d20d50760e52fd6820f1904f3877",
+          "sofa-3f7d6f5eceb09f3407742596c3af10a6",
+          "sofa-44699cc5c14dcf58a8dc9b0ec7e88c41",
+          "sofa-49708c3d5a33a8c6812bd7e2c1e1880b",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4c6f1e0e30a8d0c4b666c943844197bf",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-511119b5e59c9e8c0e4a4f132a372fb2",
+          "sofa-5115d82f02bd90c76fdcd75d04260487",
+          "sofa-527f470ab611e22da804aa0b1a333591",
+          "sofa-529067391859c36e8a76c3a824b6a850",
+          "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-55bad4648940e3ea24bd365e4dcf7554",
+          "sofa-55f8455a48c57ee20dd0799e7e0edd60",
+          "sofa-582dc502baed0f97c300f03114134bfc",
+          "sofa-5a50425daff6d26d1e1835d71e5ac5ac",
+          "sofa-64cd9ba4d9f7a95eb1bf3e1e20fb9413",
+          "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-67d0792b1a662686acfe3c0b8ed9c0b9",
+          "sofa-6ca05cab5d1e2ab34e33732b927c5f46",
+          "sofa-6dc410b07bfb255aeead18a79c7f42d4",
+          "sofa-6e92e9bbf2f39b67f8cccefa5f609198",
+          "sofa-6ee0b1fbb03ef5e3224adb8b51c3f3f1",
+          "sofa-7269ac30273e10369b47ba61f42beb15",
+          "sofa-7efe76cc60b7223e11ab490f99c30e98",
+          "sofa-7f1f56bb57a5159dcf96872af266d46b",
+          "sofa-8059515b215af5e847d015900bf77996",
+          "sofa-8aa8e0ed2cd84295d1310093c43f36bf",
+          "sofa-8b4b05b31626638364d3f27f08388246",
+          "sofa-9066cc8726f28cb35a05769a8e653fd6",
+          "sofa-961d6b4ebc8519f315393c6e9538e917",
+          "sofa-986f4c1bfcf5b123c7477afc9596b49b",
+          "sofa-9952e593edeadfadd4a26ad4dc7caea7",
+          "sofa-99e851a4324a0fb2c26cd2d71c16fe73",
+          "sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
+          "sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
+          "sofa-a4d970d2bfac690ea86ea31485dc0870",
+          "sofa-a6157f25ff7cf42e5a0feec8db35f0ca",
+          "sofa-a67e4cd5481b787dba86b7a68254ba21",
+          "sofa-b3698c0f9ec300d6ea51c6742d04114b",
+          "sofa-b934d03aec19e50b41d3beed9b838575",
+          "sofa-bdfc0d3df6162e05d0781a17cf61b87e",
+          "sofa-c90bac1efc42e20b3f524d1d4d35d12c",
+          "sofa-c9e48054c069f770d81d8b67b37de712",
+          "sofa-cca1b3cbf40852b555b334c826263426",
+          "sofa-cd2d2b929d9bb74e04cf22781de854a4",
+          "sofa-cfbc7e288700b94ec15132c132279843",
+          "sofa-cfc85c10e11cd6d8abc0e232a95e072b",
+          "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d620278c199634e52399abd88fda0041",
+          "sofa-db1d282a6b558a3e5a663cd0ee988183",
+          "sofa-dd6f371dab37ca49c0e4f68e851183da",
+          "sofa-dfa6b160a2861d63b97bb9d06eb69d98",
+          "sofa-e28608143ee0f3f720468426a93ebdcd",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-eac48b22227e7f74d349cf267281d755",
+          "sofa-ecc24f79156586fb2cc11a36423193d8",
+          "sofa-f0a7e7481c6074b4182c8335df98ef86",
+          "sofa-f5a58820af7958c34ea3ef6744b75a07",
+          "sofa-f8ddfb41fd851641a08357dac7f54bac",
+          "sofa-fb24c73c90fcba9e7b0a898642dcf410",
+          "sofa-fbf5c39115bdc36b7e7460fa0fb12165",
+          "sofa-fd6156f1529516128a09b95b2ff6b004",
+          "sofa-ff530aa59aac92142b320f655c26662a",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-taacsu5w444lndkw"
+        ],
+        "related": []
+      }
     }
   },
   "acceptance_criteria": "Build a ledger with one reserved run plus one pending request and a controller whose self.workers lacks that issue; call Controller.ledger_gate() and capture activity events. -> ledger.blocked (or the supervision event) carries run id, item, step, worker=gone and pending request age; the same fixture with a live worker reports worker=live\nCall ledger_gate() twice with the same worker-gone reserved set. -> supervision event emitted once, not once per tick; blocked reason still logged once as today (test_controller_ledger_gate.py:58)",
-  "master_sha256": "f049f39028d532c3b9b213d985a9e73f5b9f2a443c6d8f30777c49a4382fc6c7"
+  "master_sha256": "893629174bd967ebcf1a8c6f4638b5c8307c2494980e829c454c15ae1e31fff6",
+  "notes": "worker stopped before completion; attempt 1/3, queued for retry; cause: planning; last progress: not-started\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 4; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 5; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 6; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 7; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 8; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 9; no retry charged\nPlanning paused: Refused: project settings changed; drain and relaunch; deferred 10; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 11; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 12; no retry charged"
 }

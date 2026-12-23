@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-4adf69cbaf68a70f80675bf26c5cd39e",
-  "rev": 138,
-  "status": "open",
+  "rev": 145,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "1b1dcffc4022992a942c7266",
-    "expires": 1797752686.4437406
-  },
+  "lease": null,
   "priority": 0,
   "labels": [
-    "sofa:task-sofa-4adf69cbaf68a70f80675bf26c5cd39e",
-    "sofa:q-ready-for-implementation",
-    "sofa:next-verify-quality"
+    "sofa:task-sofa-4adf69cbaf68a70f80675bf26c5cd39e"
   ],
-  "updated": "2026-12-20T06:45:43Z",
-  "closed": null,
+  "updated": "2026-12-20T06:52:58Z",
+  "closed": {
+    "at": "2026-12-20T06:52:58Z",
+    "reason": "Merged pull request #403: Expose criterion_staleness in verify-done context"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -70,14 +67,13 @@
         "src/sofa/implement.py:2275",
         "tests/sofa/test_criterion_staleness.py"
       ],
-      "next_step": "verify-quality",
+      "next_step": "closed-successful",
       "released_by": "af673cc7d3c04e97bfc86aca4360baa1",
       "approval_required": false,
       "impl": {
         "base": "c748d13e37b1054b381644a1a888422d593e4046",
         "branch": "sofa/task-sofa-4adf69cbaf68a70f80675bf26c5cd39e",
-        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-4adf69cbaf68a70f80675bf26c5cd39e",
-        "head": "69ddb00c3ac8f49316ba6a672cdc06d6a5d0577e",
+        "head": "5e137b13159c8f98e0f9b1f84fc230fa566c943e",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -2955,36 +2951,125 @@
           }
         },
         "prediction": {
-          "probability": 0.85,
+          "probability": 0.78,
           "checklist": {
-            "review-behavior": "Diff adds Worker.criterion_staleness in src/sofa/implement.py. Reads impl.last_check.checks; unit-prefixed counts first, any-counts fallback. Shared protect-tests/verify-done branch sets ctx['criterion_staleness'] beside ctx['checks']/'guards'/'guard_proofs'. Verify-done accept: dict(out), setdefault block, impl['verification']=verification; reply block kept when present. Matches criterion c6 wording. No removed control or default seen. Description names second site 'checks branch' (hint implement.py:1860-1862); diff shows one shared insertion; line hints stale, both test legs pin shown branch \u2014 no rejection (moved-line rule).",
-            "review-test-evidence": "tests/sofa/test_criterion_staleness.py ContextCase pins verify-done stale -> notes nonempty, clean -> notes [], protect-tests leg gets block. VerificationPersistenceCase pins setdefault persist, check_verification mocked. GitSelfNoneRefusalCase pins Worker.git(None, ...) Refused via class-level guard. Criterion c6 command not run here; runner suite result not supplied.",
-            "review-readability": "git() comment accurate: guard is staticmethod, called via Worker, no instance state. Docstring on criterion_staleness long but correct. Local 'from .citations import staleness' avoids circular import. One stray added blank line inside CapCase \u2014 cosmetic only.",
-            "review-error-handling": "criterion_staleness guards absent impl/last_check/checks/guards with or-fallbacks. counts None -> records None; staleness names the skip itself. Force-push refusal raises before spawn; timeout behavior unchanged. Non-dict last_check would raise \u2014 runner contract supplies dict; hypothesis only."
+            "review-behavior": "ctx['criterion_staleness'] wired once in shared 'if step in (\"protect-tests\",\"verify-done\")' branch beside checks/guards/guard_proofs (diff hunk @@ -2379 +2403, Worker.context); new Worker.criterion_staleness calls citations.staleness over worktree head, prefers unit-named counts, falls back to any dict-count, builds guards tuple from impl.guards paths (hunk @@ -2096 +2099); verify-done accept now persists dict(out) copy with block via setdefault into impl['verification'] (hunk @@ -2958 +2983), before guard gate \u2014 ordering preserved; no deletions, no control removed, only impl[\"verification\"] = out replaced; comment-only hunk in Worker.git documents pre-existing class-call of _forbid_force_push.",
+            "review-test-evidence": "c6 binds ContextCase only: 5 cases pin stale\u2192nonempty notes, clean\u2192[], protect-tests leg gets block, count-note wiring (records=), guard wiring (guards=, checked==2); differential red-by-revert claims in docstrings; VerificationPersistenceCase (accept-site persist) and GitSelfNoneRefusalCase (self-None \u2192 Refused) run only in full suite \u2014 c6 does not run them; no runner-executed result for c6 or suite bound to this review; diff adds no import hunk \u2014 mock, shutil, _make_tree, _criterion presence assumed.",
+            "review-readability": "docstrings accurate and criterion-shaped; method mirrors sibling suppliers (sources, citation_gaps); git() comment explains class-call rationale; one unrelated formatting hunk (CapCase extra blank line) \u2014 trivial noise in focused diff.",
+            "review-error-handling": "degrade paths: m.impl / last_check / guards missing \u2192 records=None, guards=(), staleness names the skip itself per docstring; isinstance filters malformed check/guard entries; git with self=None reaches Refused via Worker._forbid_force_push, pinned by test; staleness exceptions propagate out of context() like sibling suppliers \u2014 no new swallow; note-only surface, not a gate."
           },
           "retrospective": {
-            "fit": "right-sized; static diff read only, no run needed",
-            "missing": "runner suite output; src/sofa/citations.py staleness source; full Worker.context and apply_model_step bodies",
-            "wanted": "head worktree or c6 suite log; staleness signature",
-            "cost": "effort went to reading diff and re-checking m/tree scope against test stubs",
-            "friction": "touchpoint line hints (1813/1860/2275) vs hunk lines (2403/2983) forced symbol lookup",
+            "fit": "right-sized. Single-diff review, one sitting.",
+            "missing": "no repository snapshot in inputs. No bound results for executable criterion c6 or full suite. Full Worker.context and citations.staleness source absent.",
+            "wanted": "runner-bound check results and citations.py source in revision inputs.",
+            "cost": "effort went to diff reading. Re-derived context branch structure from stale line hints (1813/1860 vs hunk 2379).",
+            "friction": "stale line anchors in description. No previous_findings binding despite head docstrings citing prior findings.",
             "cheaper": "unsure",
-            "notes": "prediction step contract: probability plus checklist only; no LGTM issued"
+            "notes": "nothing executable ran here; no repo or tool access. Findings severity calls rest on static diff reading only."
           },
           "handover": {
-            "done": "Static review of base c748d13..head a310918. src/sofa/implement.py: Worker.criterion_staleness added; ctx wiring for protect-tests/verify-done; verify-done accept persists block; git() comment only. tests/sofa/test_criterion_staleness.py: ContextCase, VerificationPersistenceCase, GitSelfNoneRefusalCase read. Checklist mapped; probability set.",
-            "remains": "1) run criterion c6 command. 2) confirm src/sofa/citations.py staleness accepts records= and guards=. 3) confirm described second insertion site ('checks branch', hint implement.py:1860-1862) is the shown shared branch. 4) issue verdict at the review gate step.",
-            "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.ContextCase -v",
-            "decided": "No major open finding found statically. Rejected raising a finding on the second described branch: line hint stale, both legs of shown branch test-pinned (moved-line rule). Rejected trust concern on setdefault: prior behavior already stored the full reply in impl['verification'].",
-            "invariants": "Criterion c6 command verbatim. ctx key name 'criterion_staleness'. impl['verification'] carries block on verify-done accept. Worker._forbid_force_push stays class-called.",
-            "verified": "Nothing executed; diff literals quoted only.",
-            "assumed": "Head suite passes. sofa.citations.staleness accepts records/guards kwargs. Worker.context(task, m, step, tree) and apply_model_step(task, m, step, out, tree) scopes match test stubs. Described 1860-1862 site is the shown 2403 hunk."
-          }
+            "done": "review of diff base c748d13e \u2192 head 69ddb00c complete for src/sofa/implement.py and tests/sofa/test_criterion_staleness.py. Findings F1\u2013F4 recorded under finding contract. Checklist for four assigned perspectives mapped to diff evidence.",
+            "remains": "bind runner results for criterion c6 (ContextCase) and full unit suite to the review record. Answer F3 deciding question (second context branch). Bounded polish pass for F1, F2, F4 if merged.",
+            "next": "open src/sofa/implement.py, search Worker.context for any second 'if step in (\"protect-tests\", \"verify-done\")' branch; then run PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness -v and bind the result.",
+            "decided": "not reject: no open in-scope finding at major/critical/unknown, so unverified-change rule not triggered \u2014 criterion c6 executes the new context surface by definition. Rejected alternative: filing the unbound c6 result as an unknown-severity open finding, which would force reject without code evidence.",
+            "invariants": "cause tokens stable for dedup: eager-staleness-compute, fallback-count-source, context-second-anchor-unwired, capcase-format-noise. Verdict withheld per step contract \u2014 probability only.",
+            "verified": "nothing executed. No repository or execution environment supplied to this step. Diff-read only.",
+            "assumed": "citations.staleness accepts records/guards as called; test-file imports and helpers present; Worker.context has a single builder so the wired branch covers both steps; suite covers the two suite-only test classes."
+          },
+          "findings": [
+            {
+              "id": "F1",
+              "signature": "verify-done accept recomputes criterion staleness even when reply already carries the block",
+              "cause": "eager-staleness-compute",
+              "location": "src/sofa/implement.py apply_model_step verify-done accept, verification.setdefault(\"criterion_staleness\", self.criterion_staleness(tree, m)) (hunk @@ -2958 +2983)",
+              "attribution": "review-change-coordinator / review-behavior",
+              "scenario": "verify-done accept where the verifier reply echoes criterion_staleness",
+              "expected": "reply value reused, no second worktree scan",
+              "observed": "default argument evaluated before setdefault, so staleness scans the worktree a second time and the result is discarded when the key exists",
+              "evidence": "Python evaluates setdefault's default eagerly; supplied diff line",
+              "impact": "extra worktree scan per verify-done accept; no wrong result; block content unaffected",
+              "likelihood": "regular",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "compute only when key absent: if \"criterion_staleness\" not in verification: verification[\"criterion_staleness\"] = self.criterion_staleness(tree, m)"
+            },
+            {
+              "id": "F2",
+              "signature": "counts fallback may bind a non-unit check's counts when no unit-named check exists",
+              "cause": "fallback-count-source",
+              "location": "src/sofa/implement.py Worker.criterion_staleness, second next(...) fallback over checks",
+              "attribution": "review-change-coordinator / review-behavior",
+              "scenario": "last_check.checks has no name starting with 'unit' but another dict-count check (e.g. lint) exists",
+              "expected": "count drift measured against unit-test counts",
+              "observed": "fallback takes first dict-count check regardless of kind, so an 'expect N passed' criterion can be compared against unrelated counts",
+              "evidence": "supplied diff: fallback next(...) has no name filter",
+              "impact": "spurious or missed count-drift note in verifier context; hint surface only, not a gate",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "minor",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "restrict fallback to test-like check names or tag the counts source so staleness can mark it"
+            },
+            {
+              "id": "F3",
+              "signature": "requirement's second wiring anchor (beside ctx['sources']/ctx['citation_gaps']) not visible in supplied hunks",
+              "cause": "context-second-anchor-unwired",
+              "location": "src/sofa/implement.py Worker.context branch setting ctx['sources']/ctx['citation_gaps'] (description anchor implement.py:1813-1815)",
+              "attribution": "review-change-coordinator / review-behavior",
+              "scenario": "task description names two wiring anchors (1813-1815 and 1860-1862); diff adds ctx['criterion_staleness'] only in the checks/guards branch",
+              "expected": "criterion_staleness present on every verify-done / protect-tests context build path",
+              "observed": "one wiring in the step-guarded branch; if any verify-done context path bypasses that branch, it builds without the block",
+              "evidence": "task description text vs. single ctx hunk in supplied diff; branch structure of Worker.context not supplied",
+              "impact": "worst case a verifier context path loses staleness notes; primary path pinned by ContextCase for both steps",
+              "likelihood": "rare",
+              "evidence-strength": "hypothesis",
+              "source-trust": "reported-only",
+              "severity": "minor",
+              "disposition": "clarification-needed",
+              "status": "open",
+              "owner": "planner",
+              "fix": "deciding question: does any verify-done context build path bypass the wired checks/guards branch? if yes, wire the second anchor; if no, close as behaviorally covered"
+            },
+            {
+              "id": "F4",
+              "signature": "unrelated blank-line hunk in CapCase",
+              "cause": "capcase-format-noise",
+              "location": "tests/sofa/test_criterion_staleness.py CapCase (hunk after class docstring)",
+              "attribution": "review-change-coordinator / review-readability",
+              "scenario": "focused change carries a pure formatting edit to an untouched test class",
+              "expected": "diff limited to task touchpoints",
+              "observed": "extra blank line added between docstring and test method",
+              "evidence": "supplied diff hunk",
+              "impact": "none functional; diff noise",
+              "likelihood": "not-applicable",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "confirmed-in-code",
+              "severity": "trivial",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "drop the hunk"
+            }
+          ],
+          "hypotheses": [
+            "test file imports (mock, shutil) and module helpers (_make_tree, _criterion) assumed present \u2014 diff shows no import hunk; if absent, VerificationPersistenceCase and ContextCase fixtures fail under the full suite, not under c6",
+            "citations.staleness signature (records dict with 'counts' key, guards iterable of path strings) and criterion grammar ('keeps X per token', 'expect N passed') assumed compatible \u2014 pinned by c6 when the runner executes it, no result bound here",
+            "Refused wording 'force push is forbidden' assumed to match the real guard message (GitSelfNoneRefusalCase, suite-only)",
+            "VerificationPersistenceCase stubs git/integrity_boundary/test_integrity but not test_files \u2014 assumed the verify-done accept path does not call it"
+          ],
+          "round": "previous round not bound to this review (no previous_findings supplied), so round number and convergence are provisional. Head evidence: diff docstrings name four prior findings (ctx-protect-tests-leg-unpinned, ctx-staleness-wiring-underpinned, verification-persistence-unpinned, git-self-none-refusal-unpinned), all pinned by tests in head \u2014 treated as addressed, restated here rather than dropped. Four new signatures reported (eager-staleness-compute, fallback-count-source, context-second-anchor-unwired, capcase-format-noise), all minor/trivial with none open at major, critical or unknown severity: divergence flagged per the rule, but the signal is a bounded polish pass, not a rework loop."
         },
         "review": {
           "base": "c748d13e37b1054b381644a1a888422d593e4046",
-          "head": "a3109187af822c7db191ade52f7b79a26b957955",
-          "stat": "src/sofa/implement.py                  |  29 ++++++-\n tests/sofa/test_criterion_staleness.py | 142 +++++++++++++++++++++++++++++++++\n 2 files changed, 170 insertions(+), 1 deletion(-)",
+          "head": "69ddb00c3ac8f49316ba6a672cdc06d6a5d0577e",
+          "stat": "src/sofa/implement.py                  |  29 +++++-\n tests/sofa/test_criterion_staleness.py | 178 +++++++++++++++++++++++++++++++++\n 2 files changed, 206 insertions(+), 1 deletion(-)",
           "checks": {
             "checks": [
               {
@@ -3011,8 +3096,8 @@
                 "exit": 0,
                 "diagnostics": [],
                 "counts": {
-                  "total": 2497,
-                  "passed": 2497
+                  "total": 2499,
+                  "passed": 2499
                 },
                 "failures": [],
                 "passed": true
@@ -3026,57 +3111,143 @@
               {
                 "id": "c6",
                 "verdict": "pass",
-                "evidence": "Executed record: command `PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.ContextCase -v`, exit 0, output 'Ran 3 tests ... OK' (test_stale_criterion_yields_nonempty_notes, test_clean_criterion_yields_no_notes, test_protect_tests_leg_also_gets_the_staleness_block all ok) \u2014 matches expected: stale criterion gives nonempty notes, clean gives []. Diff confirms behavior: src/sofa/implement.py adds Worker.criterion_staleness (imports citations.staleness; passes last_check unit-check counts + impl.guards paths, per description) and Worker.context sets ctx['criterion_staleness'] in the shared `step in (\"protect-tests\", \"verify-done\")` branch beside ctx['sources']/ctx['citation_gaps']; apply_model_step verify-done branch replaces `impl[\"verification\"] = out` with verification dict + setdefault('criterion_staleness', ...) persisted into impl['verification']. Description line hints 1813/1860/2275 moved (now ~2403/~2983); located by symbol, not rejected. Guards 4/4 differential proofs pass \u2014 each case failed with production reverted to c748d13e37b1 (ContextCase x3, VerificationPersistenceCase). All 5 new case ids present in test inventory. Full suite green unfiltered at head."
+                "evidence": "Executed record: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.ContextCase -v, exit 0, output 'Ran 5 tests ... OK'. Case in collected inventory (tests.sofa.test_criterion_staleness.ContextCase.test_stale_criterion_yields_nonempty_notes, test_clean_criterion_yields_no_notes, plus three wiring cases) at inventory revision 69ddb00c = candidate head. Full unfiltered suite green: 2499/2499, exit 0, no diagnostics vs baseline 2364/2364 (+135 added tests, none dropped). Six guard proofs method=differential, proof=pass: each ContextCase/VerificationPersistenceCase case failed with implementation reverted to base c748d13e37b1, so the sensor is real, not vacuous. Diff wires src/sofa/implement.py Worker.criterion_staleness and ctx['criterion_staleness'] in the protect-tests/verify-done branch beside ctx['sources']/ctx['citation_gaps'], and persists verification.setdefault('criterion_staleness', ...) at the verify-done accept site \u2014 matches the criterion literal."
               }
             ],
             "retrospective": {
-              "fit": "Right-sized. One criterion, one executed record, small readable diff.",
-              "missing": "No merge/upstream history supplied. Suite count 2364 -> 2497 vs 5 tests in diff needed inference about merged main before base snapshot.",
-              "wanted": "Context carrying resolved diff_base/upstream tip beside `base`, so count delta is explained without re-derivation.",
-              "cost": "Effort went to matching description line hints (1813/1860/2275) against moved hunks (~2403/~2983), then to count-delta reasoning.",
-              "friction": "Stale line hints in description and metadata; skill says treat as hints, so no rejection, but they cost a re-check.",
-              "cheaper": "yes",
-              "notes": "None."
+              "fit": "Right size. One criterion, two files.",
+              "missing": "none",
+              "wanted": "none",
+              "cost": "Reading diff, guard proofs, inventory. Reconciling base vs implement diff for integrity.",
+              "friction": "Blank-line edit inside existing CapCase needed judgment.",
+              "cheaper": "unsure",
+              "notes": "Integrity: diff only adds test classes (ContextCase, VerificationPersistenceCase, GitSelfNoneRefusalCase) to tests/sofa/test_criterion_staleness.py; one whitespace-only blank line inserted in existing CapCase, no assertion, fixture or tolerance touched \u2014 not a weakening. Scope: only declared touchpoints src/sofa/implement.py and tests/sofa/test_criterion_staleness.py changed. Unread: src/sofa/citations.py staleness body (not supplied). Design promises: none stated beyond criterion; no public behavior removed, suite composition grew only."
             },
             "handover": {
-              "done": "verify-done for sofa-4adf69cbaf68a70f80675bf26c5cd39e: criterion c6 pass; integrity sensors-intact; head a3109187af822c7db191ade52f7b79a26b957955; base c748d13e37b1054b381644a1a888422d593e4046.",
-              "remains": "verify-quality, adversarial review, merge steps per implement graph; runner owns cursor.",
-              "next": "Runner advances cursor to verify-quality for head a3109187af822c7db191ade52f7b79a26b957955.",
-              "decided": "c6 judged from executed record exit 0, not reply prose. Integrity sensors-intact: test-file diff only adds classes (ContextCase, VerificationPersistenceCase, GitSelfNoneRefusalCase) plus one blank line in CapCase; no assertion edited, deleted, or weakened; file is declared touchpoint. Rejected alternative: hard-fail on whitespace-only CapCase touch \u2014 no assertion change, not a weakened sensor.",
-              "invariants": "Unit command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` stays unfiltered. Guard cases ContextCase.* and VerificationPersistenceCase.test_verify_done_turn_persists_the_staleness_block stay registered. impl['verification']['criterion_staleness'] keeps keys head/notes/checked/skipped. Never edit acceptance tests outside documented scope_expansion.",
-              "verified": "By runner-executed evidence only: criterion record c6 exit 0 (3 tests OK); head checks lint/types exit 0, unit 2497/2497; 4/4 guard proofs differential pass against revert to c748d13e; inventory contains the new case ids.",
-              "assumed": "Suite delta 2364->2497 comes from upstream main commits integrated before the base snapshot; diff shown is change-only via diff_base. Assumed staleness block at head matches four-key shape because suite is green."
-            },
-            "scope": "Changed files: src/sofa/implement.py, tests/sofa/test_criterion_staleness.py. Both declared touchpoints. scope_expansions empty. No file outside touchpoints. (Scope judged by review, not here.)",
-            "checks": "Head: lint exit 0, types exit 0, unit-tests 2497/2497 exit 0, no diagnostics. Baseline: lint 0, types 0, unit-tests 2364/2364, no diagnostics. Same three commands both sides, same build config. Delta = added tests only; no new diagnostic, suite passed unfiltered.",
-            "coverage": "Read: full supplied diff (both files), criterion record c6, 4 guard proofs + guard declarations, checks + baseline, test inventory. Unverifiable criteria: none. Not read: implement.py tail beyond 200KB source cap (find_pull_request onward), citations.py body, rest of suite internals. No reproduction test \u2014 change is not a defect fix, rule 6 not applicable. No design promises supplied beyond description; each description clause kept (staleness on worktree head, ctx key in shared branch, counts + guards passed, persistence at verify-done accept)."
+              "done": "Verified task sofa-4adf69cbaf68a70f80675bf26c5cd39e (Expose criterion_staleness in verify-done context). Criterion c6 pass. Integrity sensors-intact.",
+              "remains": "Downstream runner steps only: verify-quality, review-prepare, pull request. No rework owed.",
+              "next": "Runner advances cursor from verify-done; no implementer action needed \u2014 no failing criterion to hand over.",
+              "decided": "sensors-intact: implement diff adds new test classes, edits no existing acceptance assertion; single blank-line insertion in tests/sofa/test_criterion_staleness.py CapCase judged whitespace-only, coverage preserved. Rejected alternative: calling the whitespace edit a sensor touch \u2014 it changes no assertion or fixture.",
+              "invariants": "Guard cases in tests/sofa/test_criterion_staleness.py must stay intact; c6 command re-runs at candidate head; src/sofa/implement.py ctx['criterion_staleness'] wiring and verification persistence are the pinned surfaces.",
+              "verified": "c6 record exit 0, 5 tests OK. Full suite 2499/2499 exit 0. Six differential guard proofs pass (cases fail reverted to c748d13e37b1). Inventory contains all ContextCase cases at head 69ddb00c.",
+              "assumed": "Supplied diff treated as base..head; runner computed implement-commit integrity. citations.staleness helper body not read \u2014 its own task's guards cover it."
+            }
           },
           "prediction": {
-            "probability": 0.85,
+            "probability": 0.78,
             "checklist": {
-              "review-behavior": "Diff adds Worker.criterion_staleness in src/sofa/implement.py. Reads impl.last_check.checks; unit-prefixed counts first, any-counts fallback. Shared protect-tests/verify-done branch sets ctx['criterion_staleness'] beside ctx['checks']/'guards'/'guard_proofs'. Verify-done accept: dict(out), setdefault block, impl['verification']=verification; reply block kept when present. Matches criterion c6 wording. No removed control or default seen. Description names second site 'checks branch' (hint implement.py:1860-1862); diff shows one shared insertion; line hints stale, both test legs pin shown branch \u2014 no rejection (moved-line rule).",
-              "review-test-evidence": "tests/sofa/test_criterion_staleness.py ContextCase pins verify-done stale -> notes nonempty, clean -> notes [], protect-tests leg gets block. VerificationPersistenceCase pins setdefault persist, check_verification mocked. GitSelfNoneRefusalCase pins Worker.git(None, ...) Refused via class-level guard. Criterion c6 command not run here; runner suite result not supplied.",
-              "review-readability": "git() comment accurate: guard is staticmethod, called via Worker, no instance state. Docstring on criterion_staleness long but correct. Local 'from .citations import staleness' avoids circular import. One stray added blank line inside CapCase \u2014 cosmetic only.",
-              "review-error-handling": "criterion_staleness guards absent impl/last_check/checks/guards with or-fallbacks. counts None -> records None; staleness names the skip itself. Force-push refusal raises before spawn; timeout behavior unchanged. Non-dict last_check would raise \u2014 runner contract supplies dict; hypothesis only."
+              "review-behavior": "ctx['criterion_staleness'] wired once in shared 'if step in (\"protect-tests\",\"verify-done\")' branch beside checks/guards/guard_proofs (diff hunk @@ -2379 +2403, Worker.context); new Worker.criterion_staleness calls citations.staleness over worktree head, prefers unit-named counts, falls back to any dict-count, builds guards tuple from impl.guards paths (hunk @@ -2096 +2099); verify-done accept now persists dict(out) copy with block via setdefault into impl['verification'] (hunk @@ -2958 +2983), before guard gate \u2014 ordering preserved; no deletions, no control removed, only impl[\"verification\"] = out replaced; comment-only hunk in Worker.git documents pre-existing class-call of _forbid_force_push.",
+              "review-test-evidence": "c6 binds ContextCase only: 5 cases pin stale\u2192nonempty notes, clean\u2192[], protect-tests leg gets block, count-note wiring (records=), guard wiring (guards=, checked==2); differential red-by-revert claims in docstrings; VerificationPersistenceCase (accept-site persist) and GitSelfNoneRefusalCase (self-None \u2192 Refused) run only in full suite \u2014 c6 does not run them; no runner-executed result for c6 or suite bound to this review; diff adds no import hunk \u2014 mock, shutil, _make_tree, _criterion presence assumed.",
+              "review-readability": "docstrings accurate and criterion-shaped; method mirrors sibling suppliers (sources, citation_gaps); git() comment explains class-call rationale; one unrelated formatting hunk (CapCase extra blank line) \u2014 trivial noise in focused diff.",
+              "review-error-handling": "degrade paths: m.impl / last_check / guards missing \u2192 records=None, guards=(), staleness names the skip itself per docstring; isinstance filters malformed check/guard entries; git with self=None reaches Refused via Worker._forbid_force_push, pinned by test; staleness exceptions propagate out of context() like sibling suppliers \u2014 no new swallow; note-only surface, not a gate."
             },
             "retrospective": {
-              "fit": "right-sized; static diff read only, no run needed",
-              "missing": "runner suite output; src/sofa/citations.py staleness source; full Worker.context and apply_model_step bodies",
-              "wanted": "head worktree or c6 suite log; staleness signature",
-              "cost": "effort went to reading diff and re-checking m/tree scope against test stubs",
-              "friction": "touchpoint line hints (1813/1860/2275) vs hunk lines (2403/2983) forced symbol lookup",
+              "fit": "right-sized. Single-diff review, one sitting.",
+              "missing": "no repository snapshot in inputs. No bound results for executable criterion c6 or full suite. Full Worker.context and citations.staleness source absent.",
+              "wanted": "runner-bound check results and citations.py source in revision inputs.",
+              "cost": "effort went to diff reading. Re-derived context branch structure from stale line hints (1813/1860 vs hunk 2379).",
+              "friction": "stale line anchors in description. No previous_findings binding despite head docstrings citing prior findings.",
               "cheaper": "unsure",
-              "notes": "prediction step contract: probability plus checklist only; no LGTM issued"
+              "notes": "nothing executable ran here; no repo or tool access. Findings severity calls rest on static diff reading only."
             },
             "handover": {
-              "done": "Static review of base c748d13..head a310918. src/sofa/implement.py: Worker.criterion_staleness added; ctx wiring for protect-tests/verify-done; verify-done accept persists block; git() comment only. tests/sofa/test_criterion_staleness.py: ContextCase, VerificationPersistenceCase, GitSelfNoneRefusalCase read. Checklist mapped; probability set.",
-              "remains": "1) run criterion c6 command. 2) confirm src/sofa/citations.py staleness accepts records= and guards=. 3) confirm described second insertion site ('checks branch', hint implement.py:1860-1862) is the shown shared branch. 4) issue verdict at the review gate step.",
-              "next": "Run: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness.ContextCase -v",
-              "decided": "No major open finding found statically. Rejected raising a finding on the second described branch: line hint stale, both legs of shown branch test-pinned (moved-line rule). Rejected trust concern on setdefault: prior behavior already stored the full reply in impl['verification'].",
-              "invariants": "Criterion c6 command verbatim. ctx key name 'criterion_staleness'. impl['verification'] carries block on verify-done accept. Worker._forbid_force_push stays class-called.",
-              "verified": "Nothing executed; diff literals quoted only.",
-              "assumed": "Head suite passes. sofa.citations.staleness accepts records/guards kwargs. Worker.context(task, m, step, tree) and apply_model_step(task, m, step, out, tree) scopes match test stubs. Described 1860-1862 site is the shown 2403 hunk."
-            }
+              "done": "review of diff base c748d13e \u2192 head 69ddb00c complete for src/sofa/implement.py and tests/sofa/test_criterion_staleness.py. Findings F1\u2013F4 recorded under finding contract. Checklist for four assigned perspectives mapped to diff evidence.",
+              "remains": "bind runner results for criterion c6 (ContextCase) and full unit suite to the review record. Answer F3 deciding question (second context branch). Bounded polish pass for F1, F2, F4 if merged.",
+              "next": "open src/sofa/implement.py, search Worker.context for any second 'if step in (\"protect-tests\", \"verify-done\")' branch; then run PYTHONPATH=src python -m unittest tests.sofa.test_criterion_staleness -v and bind the result.",
+              "decided": "not reject: no open in-scope finding at major/critical/unknown, so unverified-change rule not triggered \u2014 criterion c6 executes the new context surface by definition. Rejected alternative: filing the unbound c6 result as an unknown-severity open finding, which would force reject without code evidence.",
+              "invariants": "cause tokens stable for dedup: eager-staleness-compute, fallback-count-source, context-second-anchor-unwired, capcase-format-noise. Verdict withheld per step contract \u2014 probability only.",
+              "verified": "nothing executed. No repository or execution environment supplied to this step. Diff-read only.",
+              "assumed": "citations.staleness accepts records/guards as called; test-file imports and helpers present; Worker.context has a single builder so the wired branch covers both steps; suite covers the two suite-only test classes."
+            },
+            "findings": [
+              {
+                "id": "F1",
+                "signature": "verify-done accept recomputes criterion staleness even when reply already carries the block",
+                "cause": "eager-staleness-compute",
+                "location": "src/sofa/implement.py apply_model_step verify-done accept, verification.setdefault(\"criterion_staleness\", self.criterion_staleness(tree, m)) (hunk @@ -2958 +2983)",
+                "attribution": "review-change-coordinator / review-behavior",
+                "scenario": "verify-done accept where the verifier reply echoes criterion_staleness",
+                "expected": "reply value reused, no second worktree scan",
+                "observed": "default argument evaluated before setdefault, so staleness scans the worktree a second time and the result is discarded when the key exists",
+                "evidence": "Python evaluates setdefault's default eagerly; supplied diff line",
+                "impact": "extra worktree scan per verify-done accept; no wrong result; block content unaffected",
+                "likelihood": "regular",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "compute only when key absent: if \"criterion_staleness\" not in verification: verification[\"criterion_staleness\"] = self.criterion_staleness(tree, m)"
+              },
+              {
+                "id": "F2",
+                "signature": "counts fallback may bind a non-unit check's counts when no unit-named check exists",
+                "cause": "fallback-count-source",
+                "location": "src/sofa/implement.py Worker.criterion_staleness, second next(...) fallback over checks",
+                "attribution": "review-change-coordinator / review-behavior",
+                "scenario": "last_check.checks has no name starting with 'unit' but another dict-count check (e.g. lint) exists",
+                "expected": "count drift measured against unit-test counts",
+                "observed": "fallback takes first dict-count check regardless of kind, so an 'expect N passed' criterion can be compared against unrelated counts",
+                "evidence": "supplied diff: fallback next(...) has no name filter",
+                "impact": "spurious or missed count-drift note in verifier context; hint surface only, not a gate",
+                "likelihood": "rare",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "minor",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "restrict fallback to test-like check names or tag the counts source so staleness can mark it"
+              },
+              {
+                "id": "F3",
+                "signature": "requirement's second wiring anchor (beside ctx['sources']/ctx['citation_gaps']) not visible in supplied hunks",
+                "cause": "context-second-anchor-unwired",
+                "location": "src/sofa/implement.py Worker.context branch setting ctx['sources']/ctx['citation_gaps'] (description anchor implement.py:1813-1815)",
+                "attribution": "review-change-coordinator / review-behavior",
+                "scenario": "task description names two wiring anchors (1813-1815 and 1860-1862); diff adds ctx['criterion_staleness'] only in the checks/guards branch",
+                "expected": "criterion_staleness present on every verify-done / protect-tests context build path",
+                "observed": "one wiring in the step-guarded branch; if any verify-done context path bypasses that branch, it builds without the block",
+                "evidence": "task description text vs. single ctx hunk in supplied diff; branch structure of Worker.context not supplied",
+                "impact": "worst case a verifier context path loses staleness notes; primary path pinned by ContextCase for both steps",
+                "likelihood": "rare",
+                "evidence-strength": "hypothesis",
+                "source-trust": "reported-only",
+                "severity": "minor",
+                "disposition": "clarification-needed",
+                "status": "open",
+                "owner": "planner",
+                "fix": "deciding question: does any verify-done context build path bypass the wired checks/guards branch? if yes, wire the second anchor; if no, close as behaviorally covered"
+              },
+              {
+                "id": "F4",
+                "signature": "unrelated blank-line hunk in CapCase",
+                "cause": "capcase-format-noise",
+                "location": "tests/sofa/test_criterion_staleness.py CapCase (hunk after class docstring)",
+                "attribution": "review-change-coordinator / review-readability",
+                "scenario": "focused change carries a pure formatting edit to an untouched test class",
+                "expected": "diff limited to task touchpoints",
+                "observed": "extra blank line added between docstring and test method",
+                "evidence": "supplied diff hunk",
+                "impact": "none functional; diff noise",
+                "likelihood": "not-applicable",
+                "evidence-strength": "static-reasoning",
+                "source-trust": "confirmed-in-code",
+                "severity": "trivial",
+                "disposition": "assessed",
+                "status": "open",
+                "owner": "implementer",
+                "fix": "drop the hunk"
+              }
+            ],
+            "hypotheses": [
+              "test file imports (mock, shutil) and module helpers (_make_tree, _criterion) assumed present \u2014 diff shows no import hunk; if absent, VerificationPersistenceCase and ContextCase fixtures fail under the full suite, not under c6",
+              "citations.staleness signature (records dict with 'counts' key, guards iterable of path strings) and criterion grammar ('keeps X per token', 'expect N passed') assumed compatible \u2014 pinned by c6 when the runner executes it, no result bound here",
+              "Refused wording 'force push is forbidden' assumed to match the real guard message (GitSelfNoneRefusalCase, suite-only)",
+              "VerificationPersistenceCase stubs git/integrity_boundary/test_integrity but not test_files \u2014 assumed the verify-done accept path does not call it"
+            ],
+            "round": "previous round not bound to this review (no previous_findings supplied), so round number and convergence are provisional. Head evidence: diff docstrings name four prior findings (ctx-protect-tests-leg-unpinned, ctx-staleness-wiring-underpinned, verification-persistence-unpinned, git-self-none-refusal-unpinned), all pinned by tests in head \u2014 treated as addressed, restated here rather than dropped. Four new signatures reported (eager-staleness-compute, fallback-count-source, context-second-anchor-unwired, capcase-format-noise), all minor/trivial with none open at major, critical or unknown severity: divergence flagged per the rule, but the signal is a bounded polish pass, not a rework loop."
           },
           "criteria": [
             {
@@ -3090,7 +3261,7 @@
         },
         "pull_request": {
           "branch": "sofa/task-sofa-4adf69cbaf68a70f80675bf26c5cd39e",
-          "head": "a3109187af822c7db191ade52f7b79a26b957955",
+          "head": "69ddb00c3ac8f49316ba6a672cdc06d6a5d0577e",
           "base": "c748d13e37b1054b381644a1a888422d593e4046",
           "opened": true,
           "number": 403,
@@ -3256,25 +3427,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release)",
-                "AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran",
-                "FAILED (failures=1)",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
-                "total": 2497,
-                "passed": 2496,
-                "failed": 1
+                "total": 2513,
+                "passed": 2513
               },
-              "failures": [
-                "test_controller_claim_refresh_release"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "corrections": 2,
         "acknowledgement": {
@@ -3340,27 +3503,6 @@
             ]
           }
         ],
-        "polish": {
-          "ctx-staleness-wiring-underpinned": {
-            "attribution": "introduced",
-            "location": "src/sofa/implement.py Worker.criterion_staleness / Worker.context protect-tests/verify-done branch",
-            "scenario": "A later edit drops the records= or guards= argument from the criterion_staleness call (or the key set in context). The only stale-leg case's assertion is notes truthiness, which the literal-drift note alone satisfies, and no case passes non-empty impl guards through Worker.context, so both regressions stay green.",
-            "expected": "A case whose only note source is the counts record (matching literal, drifted count) fails when records= is dropped, and a case with non-empty guards through Worker.context pins guard-path inspection, both red at base via the missing ctx key.",
-            "observed": "records and guards wiring is only indirectly pinned: ContextCase.test_stale masks the count leg behind the literal note, and the guards tuple built from impl['guards'] is never exercised through context (GuardsParamCase tests staleness directly, not the wiring).",
-            "evidence": "Guard proofs establish red-green only for the ctx key and the persistence line, not the arguments; static reading of the new criterion text in ContextCase (deliberately carries both drifted literal and drifted count) and _sofa_meta's guards: [].",
-            "impact": "A silent regression would stop count-drift and guard-staleness notes from reaching the verify-done verifier, weakening the staleness sensor this change exists to provide.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Add one ContextCase-style case whose criterion literal matches the tree but whose count claim drifts (so the counts record is the only note source), and one case with non-empty impl guards asserting the guard paths are inspected at context level; both fail at base (missing ctx['criterion_staleness']) and catch argument drops.",
-            "cause": "ctx-staleness-wiring-underpinned",
-            "signature": "4796352226ef1633b4944ece73ddc049f97cca184dfcf62014fbf539ab51d0e9"
-          }
-        },
         "review_findings_to_address": {
           "ctx-staleness-wiring-underpinned": {
             "attribution": "introduced",

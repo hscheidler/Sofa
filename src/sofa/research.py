@@ -23,7 +23,7 @@ _SEARCH_ARGS = "invalid search_issues arguments"
 # claims to describe.
 RESEARCH_STEPS = CLASSIFIERS | {"dedupe", "define-done", "plan-tasks", "understand-problem", "scope-check",
                                 "design", "bisect-blame", "diagnostic-coverage", "assess-finding",
-                                "review-file-memory", "review-low-value-candidates"}
+                                "review-file-memory", "review-low-value-candidates", "group-operations"}
 CAP = 16384
 # A task branch an item names, e.g. "Orphaned branch `sofa/task-sofa-9321de6d…`". A reconciliation item must diff
 # that branch against the revision, so the snapshot carries it when the item names one that still exists. The

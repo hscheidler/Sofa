@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-c78a65246569b8171eb14348074d3ad4",
-  "rev": 6,
+  "rev": 17,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-c78a65246569b8171eb14348074d3ad4",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-17T02:21:30Z",
+  "updated": "2026-12-23T04:31:00Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,26 +22,26 @@
       "base": "aecacf4eecded404b87c211b834deaee9106a613",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/checks.py:63-67 plain subprocess.run shell=True, no start_new_session; src/sofa/checks.py:75-76 timeout sets exit 124 output 'timed out' only; no killpg in checks.py (grep src/sofa: killpg only opencode.py:184, controller.py:1145); reproduction red run test_timeout_kills_forked_grandchildren survivors [406904,406905]; src/sofa/implement.py:681-683 run_checks calls this executor.",
+        "basis": "Item is operations diagnostic: add start_new_session and killpg on check timeout. Code confirms src/sofa/checks.py `_subprocess` uses plain subprocess.run (lines 63-67) and `run` timeout branch sets exit 124 / \"timed out\" only (lines 75-76). Only existing test for timeout raises TimeoutExpired with injected executor (`tests/sofa/test_checks.py`, quoted: `def boom(tree, command, timeout): raise subprocess.TimeoutExpired(command, timeout)`); asserts exit 124 only. Pattern exists at src/sofa/opencode.py execute(): Popen(..., start_new_session=True) and `os.killpg(process.pid, signal.SIGKILL)` on BaseException. Executor used by src/sofa/implement.py:681,713 `from .checks import run as run_checks`. Runner evidence reproduced: tests/sofa/test_check_timeout_grandchildren.py::CheckTimeoutGrandchildLeakTest::test_timeout_kills_forked_grandchildren fails; survivors [406904,406905]. Work class operations per skill (factory diagnostics); downstream item has no direct customer-workflow impact, indirect. Diagnostic value: makes group kill vs child-only kill distinct and names pgid. Likelihood rare (timeout-plus-fork path). Cost S: one function in src/sofa/checks.py plus tests/sofa/test_checks.py; no API change beyond additive timeout record object. Risk medium: timeout behavior correction in one component, existing tests thin (only injected TimeoutExpired); rollback is revert of checks.py timeout branch. Priority normal: usable diagnostic in timeout path, no blocked workflow; not urgent.",
         "change_risk": "medium",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "rare",
-        "measurement": "none",
+        "measurement": ":63-67",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Revert checks.py timeout branch and test; exit 124 and existing report keys restored; no data migration.",
+        "rollback": ":67-76 `_subprocess`/`run`",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Timeout record names pgid and kill scope; next leak visible in the report, not only in /proc."
+        "value": "Timeout record names pgid and kill scope; next leak visible in report, not only /proc."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_checks.py",
@@ -61,6 +63,62 @@
           "expected": "no marker process survives after the timeout record is written",
           "id": "grandchildren-reaped",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py DrainSurvivorTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainSurvivorTests.test_survivor_pid_and_session_recorded_after_timeout",
+          "expected": "PASS; timeout record lists survivor pid equal to escapee pid and a marker that it left the killed group, no /proc read required by the reporter",
+          "id": "5792ac9c-c1-survivor-identity",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py DrainSurvivorTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainSurvivorTests.test_no_survivor_reports_empty_list_not_error",
+          "expected": "PASS; clean timeout (no escapee) records survivors [] and drain completed, worst-case scan time bounded so run() stays within 5x timeout",
+          "id": "5792ac9c-c2-no-survivor",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "tests/sofa/test_checks.py: forking command through run(timeout=1), then read the check record",
+          "expected": "record carries survivors == [] and the timeout log line says survivors=none",
+          "id": "5792ac9c-b7c01062-survivors-empty-after-kill",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "tests/sofa/test_checks.py: fake or injected kill that leaves a detached child alive through the timeout",
+          "expected": "record['checks'][0]['survivors'] contains that pid and the log line names it",
+          "id": "5792ac9c-b7c01062-survivors-named",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py",
+          "check": "tests/sofa/test_checks.py: successful command through run()",
+          "expected": "no survivors key and no /proc sweep on the passing path (record unchanged from today)",
+          "id": "5792ac9c-b7c01062-passing-check-no-sweep",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py DrainOutcomeTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainOutcomeTests.test_record_names_abandoned_drain",
+          "expected": "PASS; test runs a setsid escapee holding captured pipes at timeout=1, run() returns within 5 s, timeout record has drain in {bounded, abandoned}, not absent",
+          "id": "d3fdedf4-c1-drain-field",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py DrainOutcomeTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainOutcomeTests.test_abandoned_drain_logs_warning_with_survivor_count",
+          "expected": "PASS; a log record at WARNING names the timed-out check and survivor count >= 1 when drain is abandoned",
+          "id": "d3fdedf4-c2-drain-warning",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_checks.py DrainOutcomeTests",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainOutcomeTests.test_timeout_returns_within_bounded_multiple_with_pipe_holder",
+          "expected": "PASS; elapsed >= timeout and < 5x timeout, exit 124, report passed False \u2014 pins bounded return an escapee cannot extend",
+          "id": "d3fdedf4-c3-bounded-return",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -69,12 +127,224 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/checks.py",
+        "tests/sofa/test_checks.py",
+        "tests/sofa/test_check_timeout_grandchildren.py"
+      ],
+      "next_step": "define-done",
       "released_by": "a62982faa1654e90975895d283409c88",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "aecacf4eecded404b87c211b834deaee9106a613",
+        "entry_sha256": "03f235fba5f2d82e7a1e74eb3fb197d3388d1cc7be9101bd656e06c5d8f1984c"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "None of the searched candidates is the same work. Source at revision aecacf4e: src/sofa/checks.py::_subprocess is plain subprocess.run(command, shell=True, timeout=timeout) with no start_new_session, and run() at src/sofa/checks.py:75-76 does `except subprocess.TimeoutExpired: exit_code, output = 124, \"timed out\"`; no killpg in checks.py. This item adds group spawn (start_new_session), killpg on timeout, and a `timeout` record object with pgid and group_killed. Closest candidates differ in fix and field: sofa-a40b5b19fffb2714cb8874825792ac9c adds a `survivors` list via /proc scan after kill (assumes kill exists; does not spawn a group or record pgid/group_killed); sofa-96eadf8595f27534704634dfd3fdedf4 bounds post-timeout drain and records a `drain` outcome with WARNING log (references PR #164 killpg as baseline, different field and mechanism); sofa-a9f6601bcd2add8b068f8e403e4db410 keeps child output on TimeoutExpired (reads exc.output, record `output` key; explicitly does not rewrite `_subprocess`). Searched pool open + 30-day closed (window_seconds 2592000): queries `killpg timeout pgid group_killed check record` and exact title, 8 matches each, no duplicate.",
+        "compared": [
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "sofa-c6b4385d706eaf6dbd1aef265d398016",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b"
+        ]
+      },
+      "step_runs": [
+        "e3409bc3c0614a2a84a9d5f245e32b0c",
+        "441e7febc90845f48dac67bf50fab5af",
+        "7ce5f9749acc4651bf9f7c87c5d03713"
+      ],
+      "last_step_run": "29ef8cea60bb4547a5f7f2530c88108f",
+      "grouped_tasks": [
+        {
+          "id": "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "title": "Report surviving pipe holders after check timeout",
+          "description": "Location: src/sofa/checks.py:66-99, after kill in timeout path.\nScan group members before/after kill: pid, state (D/R), session id.\nRecord survivors list on the timed-out check record.\nWould show: which process held the pipes, without external ps or session reasoning.\nCost: one /proc (or killpg(0) probe) pass on timeout only; Linux/POSIX assumption stated.\nBound scan wall time so reporting cannot itself extend run().\nCloses gap: reproduction needed program-external inspection.",
+          "parent": "sofa-rvblvfblqleheoyr",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_checks.py DrainSurvivorTests",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainSurvivorTests.test_survivor_pid_and_session_recorded_after_timeout",
+              "expected": "PASS; timeout record lists survivor pid equal to escapee pid and a marker that it left the killed group, no /proc read required by the reporter",
+              "id": "c1-survivor-identity",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py DrainSurvivorTests",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainSurvivorTests.test_no_survivor_reports_empty_list_not_error",
+              "expected": "PASS; clean timeout (no escapee) records survivors [] and drain completed, worst-case scan time bounded so run() stays within 5x timeout",
+              "id": "c2-no-survivor",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "tests/sofa/test_checks.py: forking command through run(timeout=1), then read the check record",
+              "expected": "record carries survivors == [] and the timeout log line says survivors=none",
+              "id": "b7c01062-survivors-empty-after-kill",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "tests/sofa/test_checks.py: fake or injected kill that leaves a detached child alive through the timeout",
+              "expected": "record['checks'][0]['survivors'] contains that pid and the log line names it",
+              "id": "b7c01062-survivors-named",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "tests/sofa/test_checks.py: successful command through run()",
+              "expected": "no survivors key and no /proc sweep on the passing path (record unchanged from today)",
+              "id": "b7c01062-passing-check-no-sweep",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Gap 3 quoted: reproduction needed external ps/session inspection. Code check: run() record carries no process ids (src/sofa/checks.py:77-79); run_criteria reason names timeout only (:179). Dedupe evidence: no open item asserts survivor reporting; sofa-pxljybqnzopflcut covers grandchild survival fix, not reporting.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ":179",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ":77-79",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "escapee identity and session visible in report; reporter needs no external process tooling"
+          },
+          "base": "b3cda375f23275beb2450f05008e44f0ff2690ce"
+        },
+        {
+          "id": "sofa-a023c8d86a09e394a0ea3523b7c01062",
+          "title": "Log surviving pids after a check timeout",
+          "description": "Location: src/sofa/checks.py:69-76 timeout branch.\nMechanism: after the group kill, sweep /proc for pids whose process group equals the recorded pgid; append a `survivors` list to the check record and write one log line naming the pids.\nWhat it would have shown: an empty survivors list would prove cleanup; a non-empty list would name the leak instead of requiring manual ps/proc inspection.\nCost: one /proc directory scan on each timeout only; no cost on a passing check. Platform: Linux /proc; on other platforms record survivors as unknown rather than assume clean.\nThis is a reporting gap, separate from the kill fix above, so it is its own task.",
+          "parent": "sofa-pxljybqnzopflcut",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "tests/sofa/test_checks.py: forking command through run(timeout=1), then read the check record",
+              "expected": "record carries survivors == [] and the timeout log line says survivors=none",
+              "id": "survivors-empty-after-kill",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "tests/sofa/test_checks.py: fake or injected kill that leaves a detached child alive through the timeout",
+              "expected": "record['checks'][0]['survivors'] contains that pid and the log line names it",
+              "id": "survivors-named",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py",
+              "check": "tests/sofa/test_checks.py: successful command through run()",
+              "expected": "no survivors key and no /proc sweep on the passing path (record unchanged from today)",
+              "id": "passing-check-no-sweep",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/checks.py:69-90 run() builds report from exit/diagnostics only; no liveness sweep or log site in checks.py (grep logging: checks.py has none); tests/sofa/test_checks.py:96-101 asserts only exit 124; orphan handling exists only for reaper path tests/sofa/test_reaper.py:23-33.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": "none",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Remove sweep helper and survivors key; passing path untouched, timeout record returns to exit 124 plus output.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Leak evidence lands in the check report; reporter or operator reads pids without /proc hunting."
+          },
+          "base": "aecacf4eecded404b87c211b834deaee9106a613"
+        },
+        {
+          "id": "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "title": "Bound post-timeout drain; record drain outcome and log give-up",
+          "description": "Location: src/sofa/checks.py:66-99, _subprocess and run() timeout path (PR #164 adds killpg + second communicate() at :77-81; base plain subprocess.run at :66-68).\nBatch gaps: outcome field, give-up log, contract test.\nBounding: post-kill drain grace, then abandon Popen and close pipes.\nField: drain completed|bounded|abandoned on check record.\nLog: WARNING with check name and survivor count when abandoned.\nWould show: a held-pipe hang diagnosable from results alone, no ps needed.\nCost: timeout path only, no hot-path cost; one helper plus tests.\nUntrusted: gap from reporter content; reproduction executed by process.",
+          "parent": "sofa-rvblvfblqleheoyr",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_checks.py DrainOutcomeTests",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainOutcomeTests.test_record_names_abandoned_drain",
+              "expected": "PASS; test runs a setsid escapee holding captured pipes at timeout=1, run() returns within 5 s, timeout record has drain in {bounded, abandoned}, not absent",
+              "id": "c1-drain-field",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py DrainOutcomeTests",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainOutcomeTests.test_abandoned_drain_logs_warning_with_survivor_count",
+              "expected": "PASS; a log record at WARNING names the timed-out check and survivor count >= 1 when drain is abandoned",
+              "id": "c2-drain-warning",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_checks.py DrainOutcomeTests",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_checks.DrainOutcomeTests.test_timeout_returns_within_bounded_multiple_with_pipe_holder",
+              "expected": "PASS; elapsed >= timeout and < 5x timeout, exit 124, report passed False \u2014 pins bounded return an escapee cannot extend",
+              "id": "c3-bounded-return",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "Gap quoted from reproduction.diagnostic_gaps. Code check: run() timeout path records only exit 124 and 'timed out' (src/sofa/checks.py:77-79); no drain, survivor or pipe state. Existing timeout test injects TimeoutExpired only (tests/sofa/test_checks.py:97-102); no test runs an escapee. Item reproduction status 'reproduced' with a pipe-holding setsid escapee; impl.last_check shows that test red.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "rare",
+            "measurement": ":66-69",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": ":77-79",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "next held-pipe hang is visible in the check report without external ps inspection"
+          },
+          "base": "b3cda375f23275beb2450f05008e44f0ff2690ce"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: timeout path of _subprocess/run in src/sofa/checks.py. Current item adds start_new_session, killpg, timeout object (pgid, group_killed) at run() except TimeoutExpired (src/sofa/checks.py timeout branch). sofa-a40b5b19 runs post-kill /proc survivor scan and records survivors on same timed-out check record, relies on group kill existing. sofa-96eadf85 restructures _subprocess/run timeout path to bound post-kill drain and record drain outcome plus WARNING log; same executor and handler edits. tests/sofa/test_checks.py pins timeout record. Excluded a9f660 (output retention only, explicitly rejects _subprocess rewrite), import/collection tasks, run_criteria tasks.",
+        "members": [
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-96eadf8595f27534704634dfd3fdedf4"
+        ],
+        "run": "a3f2145fc1444a4cb7c0cf30dd1bfb34"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "tests/sofa/test_checks.py: run() with a forking compound command, timeout=1, real executor -> report['checks'][0]['timeout']['pgid'] equals the spawned group id and timeout['group_killed'] is True; exit stays 124\ntests/sofa/test_checks.py: run() with an injected executor raising subprocess.TimeoutExpired and no group handling -> record says group_killed False (no pgid), so a child-only kill is distinguishable from a group kill at exit 124\ntests/sofa/test_check_timeout_grandchildren.py::test_timeout_kills_forked_grandchildren -> no marker process survives after the timeout record is written",
-  "master_sha256": "6e952bdaf2e1b8c8a9697380ea6b6f7772781f87ce3950dc1ec245811fd0205a"
+  "master_sha256": "a663c123ba490c3078f38de12e19a29a30797eff2bba84a46b348be1587f556a"
 }
