@@ -336,6 +336,74 @@ class ReviewHookupTests(unittest.TestCase):
             self.assertIn("Re-observed by quality project review", store.items[0]["notes"])
             self.assertIn("src/alpha/a.py:dispatch", store.items[0]["notes"])
 
+    def test_component_review_prompt_keeps_test_family_observations_after_many_others(self):
+        observations = [
+            {"family": "architecture", "category": "long-function",
+             "location": f"src/alpha/a.py:{index}", "evidence": f"architecture filler {index}",
+             "confidence": "high", "component_ids": ["alpha"]}
+            for index in range(80)]
+        observations.append({
+            "family": "test-structure", "category": "assertion roulette",
+            "location": "tests/test_a.py:test_a", "evidence": "TEST_STRUCTURE_MARKER evidence",
+            "confidence": "high", "component_ids": ["alpha"]})
+        observations.append({
+            "family": "test-reliability", "category": "flaky test",
+            "location": "tests/test_a.py:test_b", "evidence": "TEST_RELIABILITY_MARKER evidence",
+            "confidence": "high", "component_ids": ["alpha"]})
+        prompt = quality._component_review_prompt(
+            Path("."), {"id": "alpha", "name": "Alpha", "score": 0.0},
+            "component", "review-test-evidence", "skill", {"families": {}},
+            observations, ["src/alpha/a.py", "tests/test_a.py"], "bundle")
+        self.assertIn("TEST_STRUCTURE_MARKER", prompt)
+        self.assertIn("TEST_RELIABILITY_MARKER", prompt)
+
+    def test_review_bundle_fair_shares_budget_so_large_source_does_not_hide_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            (repo / "src").mkdir()
+            (repo / "tests").mkdir()
+            (repo / "src" / "a.py").write_text("A" * 5000, encoding="utf-8")
+            (repo / "tests" / "test_a.py").write_text("TEST_FILE_MARKER " * 100, encoding="utf-8")
+            bundle, included, _omitted = quality._review_files_bundle(
+                repo, ["src/a.py", "tests/test_a.py"], max_chars=600)
+            self.assertIn("TEST_FILE_MARKER", bundle)
+            self.assertEqual(len(included), 2)
+            self.assertTrue(any(path.startswith("tests/test_a.py") for path in included))
+
+    def test_quality_issue_dedupe_does_not_match_another_symbol_in_the_same_file(self):
+        store = ReviewStore()
+        store.create(title="Module docstring is stale", description="stale prose",
+                     labels=["sofa:q-internal-issues"],
+                     metadata={"sofa": {"origin": {"location": "src/sofa/runner.py:1"}}})
+        self.assertIsNone(quality._find_existing_quality_issue(
+            store, "Delivery result is untested", "independent evidence about missing test coverage",
+            "src/sofa/runner.py:result / src/sofa/runner.py:bundle_for_step"))
+
+    def test_quality_issue_dedupe_does_not_collapse_distinct_findings_at_one_location(self):
+        store = ReviewStore()
+        store.create(title="Decompose dispatch orchestration", description="dispatch mixes phases",
+                     labels=["sofa:q-internal-issues"],
+                     metadata={"sofa": {"origin": {"location": "src/sofa/runner.py:dispatch"}}})
+        self.assertIsNone(quality._find_existing_quality_issue(
+            store, "Dispatch crashes on a malformed created_at record",
+            "independent evidence about the sort key crash",
+            "src/sofa/runner.py:dispatch"))
+
+    def test_quality_issue_dedupe_includes_in_progress_intake_issues(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = make_repo(tmp)
+            quality.scan_project(repo, now=1_700_000_000, model_call=review_model())
+            store = ReviewStore()
+            quality.run_daily_review(
+                repo, now=1_700_000_100,
+                model_call=review_model(issue=sample_review_issue(location="src/alpha/a.py:dispatch")),
+                store=store)
+            self.assertEqual(len(store.items), 1)
+            row = store.items[0]
+            row["status"] = "in_progress"
+            self.assertEqual(quality._find_existing_quality_issue(
+                store, row["title"], row["description"], "src/alpha/a.py:dispatch")["id"], row["id"])
+
     def test_daily_review_runs_all_perspectives_for_one_component_per_day(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = make_repo(tmp)
@@ -561,6 +629,37 @@ class QualitySchedulingTests(unittest.TestCase):
         self.assertIsNone(spec["next"])
         self.assertTrue(str(spec["command"][-2]).endswith("quality_scan.py"))
         self.assertEqual(spec["command"][-1], "--scan")
+
+    def test_smell_skills_cover_metrics_loops_seams_and_coverage(self):
+        root = Path(__file__).resolve().parents[2]
+        smell_dir = root / "config" / "skills" / "smell"
+
+        def normalized(path):
+            return " ".join(path.read_text(encoding="utf-8").split()).lower()
+
+        implementation = normalized(smell_dir / "map-implementation-smells" / "SKILL.md")
+        coordinator = normalized(smell_dir / "map-code-smells" / "SKILL.md")
+        reliability = normalized(smell_dir / "map-test-reliability-smells" / "SKILL.md")
+        catalog = normalized(root / "docs" / "reference" / "code-smells.md")
+        for needle in ("cyclomatic complexity", "ccn", "function length", "parameter count", "nesting depth",
+                       "raw loop", "extract-function", "static-analysis warning", "comments should explain why"):
+            self.assertIn(needle, implementation)
+        for needle in ("test coverage", "compiler", "cyclomatic complexity", "function length",
+                       "blast radius", "measured", "unknown"):
+            self.assertIn(needle, coordinator)
+        for needle in ("behavior coverage", "coverage", "characterization", "unknown"):
+            self.assertIn(needle, reliability)
+        for needle in ("high cyclomatic complexity", "loops / raw loops", "comment as deodorant",
+                       "unverified behavior", "small behavior-preserving"):
+            self.assertIn(needle, catalog)
+        prompt = quality._smell_prompt(
+            "implementation", "map-implementation-smells", implementation, coordinator,
+            "component alpha", [{"path": "alpha.py", "lines": 1, "text": "def a():\n    return 1\n"}])
+        self.assertIn("cyclomatic complexity/ccn", prompt.lower())
+        refactor = normalized(root / "config" / "skills" / "process" / "generate-refactoring" / "SKILL.md")
+        for needle in ("behavior-preserving", "blast radius", "migration path", "characterization",
+                       "prevent the old pattern"):
+            self.assertIn(needle, refactor)
 
     def test_default_workflow_enables_heatmap_for_init(self):
         resolved = resolve_workflow(Path(__file__).resolve().parents[2] / "config" / "workflows" /

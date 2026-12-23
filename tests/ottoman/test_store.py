@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import ottoman.store
 from ottoman import IssueError, Tracker, merge_metadata
 
 
@@ -866,6 +867,63 @@ class TrackerTests(unittest.TestCase):
         self.assertTrue(
             any("memory/dangling-source.md" in problem and "missing-key" in problem
                 for problem in problems), problems)
+
+    def test_reconcile_reports_an_unreadable_master_and_keeps_the_rest_of_the_report(self):
+        # The loop head of reconcile() is the only reader that guards its own parse: a truncated master raises
+        # yaml.YAMLError, which is not a ValueError, so the sweep must name it and keep the problems behind it.
+        broken = self.tracker.issues / "sofa-broken.md"
+        broken_text = "---\nid: sofa-broken\ntitle: [unclosed\n---\n\nbody\n"
+        broken.write_text(broken_text, encoding="utf-8")
+        missing = self.tracker.create(title="missing-state")
+        (self.tracker.issues / f"{missing['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(all(isinstance(row, str) for row in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-broken.md" in problem for problem in problems), problems)
+        self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
+        self.assertEqual(broken.read_text(encoding="utf-8"), broken_text)
+
+    def test_reconcile_reports_a_master_whose_front_matter_is_not_a_mapping(self):
+        # front.get below assumes a mapping: a YAML flow sequence that is valid YAML parses successfully and
+        # binds a list, a bare scalar binds an int, and neither is the AttributeError-abort this guard exists
+        # to prevent. '---\n---\n' is no use here: _split_master's `or {}` already turns empty front matter
+        # into {}, so the list and the scalar are the two shapes that actually reach the isinstance branch.
+        listed = self.tracker.issues / "sofa-listed.md"
+        listed_text = "---\n- a\n- b\n---\n\nbody\n"
+        listed.write_text(listed_text, encoding="utf-8")
+        scalar = self.tracker.issues / "sofa-scalar.md"
+        scalar_text = "---\n42\n---\n\nbody\n"
+        scalar.write_text(scalar_text, encoding="utf-8")
+        missing = self.tracker.create(title="missing-state")
+        (self.tracker.issues / f"{missing['id']}.state.json").unlink()
+        problems = self.tracker.reconcile()
+        self.assertTrue(all(isinstance(row, str) for row in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-listed.md" in problem for problem in problems), problems)
+        self.assertTrue(any("unreadable master: sofa-scalar.md" in problem for problem in problems), problems)
+        self.assertTrue(any(missing["id"] in problem for problem in problems), problems)
+        self.assertEqual(listed.read_text(encoding="utf-8"), listed_text)
+        self.assertEqual(scalar.read_text(encoding="utf-8"), scalar_text)
+
+    def test_reconcile_scope_leaves_the_other_state_readers_untouched(self):
+        # C6: the unreadable-master guard is confined to the reconcile loop head. The other
+        # readers of the state half - the _read reader, the _records reader and reconcile's
+        # own state parse - are owned by other items, so a loop-head edit that leaks the guard
+        # onto them is a wrong change. Each pinned line is matched as a full line, indentation
+        # through trailing newline, so an appended guard argument cannot hide inside a superset.
+        source = Path(ottoman.store.__file__).read_text(encoding="utf-8")
+        readers = (
+            # _read: the whole-record reader every get/update/claim path depends on.
+            '        state = json.loads(state_path.read_text(encoding="utf-8"))\n'
+            '        return front, state, body\n',
+            # _records: the listing scan.
+            '            state = json.loads(self._state_path(front["id"]).read_text(encoding="utf-8"))\n',
+            # reconcile's own state parse sits in _state_or_problem, after the loop-head guard: pin
+            # that reader's own path binding, since reconcile no longer holds the parse inline.
+            '        path = self._state_path(iid)\n'
+            '        try:\n'
+            '            state = json.loads(path.read_text(encoding="utf-8"))\n',
+        )
+        for reader in readers:
+            self.assertIn(reader, source, reader)
 
     def test_a_copied_in_pair_with_an_invalid_rev_or_status_is_refused_and_parked(self):
         # Refusal surface demanded by findings 263fe533/7d286fd6/629943dd: a copied-in pair whose

@@ -57,8 +57,8 @@ project_memory:
 
 classification:
   dispositions:
-    clarification-needed: Two plausible intents, contracts, or scopes change a rating or whether work exists. Record the deciding question and withhold only the affected ratings.
-    evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. Record the check, not a speculative rating.
+    clarification-needed: Only an operator-owned intent, contract, or product-scope choice that repository evidence and project rules cannot settle. Code facts, measurements, test coverage, cost-band tradeoffs and internal design choices are resolved by the model itself; record the best-supported assessment and the rejected alternative.
+    evidence-needed: The intent is clear but a measurement, reproduction, or code check is missing. The model runs the check itself when it has the tools; record the check and result, never a speculative rating.
     assessed: The evidence supports the triage decision for the stated scope. This does not make the item ready for implementation.
     not-worth-it: The expected benefit is below the system's measured resolution overhead for the estimated work. Park in low-value-candidates for periodic grouping; do not schedule directly.
     context-only: Historical explanation or context with no standalone change or open decision. Record the reason and leave priority unknown.
@@ -159,6 +159,8 @@ steps:
   diagnostic-coverage: { mechanism: model, role: work, skill: diagnostic-improvements,
                          requires: [reproduction, reproduction.diagnostic_gaps],
                          emits_tasks_to: operations, max_tasks_per_item: operator.diagnostic_task_limit, cost: s }
+  group-operations:    { mechanism: model, role: work, skill: group-operations,
+                         requires: [item, operations_tasks, source_defect, project_vocabulary], cost: s }
   # §1e/§1h enhancement design
   understand-problem:  { mechanism: model, role: work, skill: understand-problem, requires: [item], cost: m }
   scope-check:         { mechanism: model, role: route, skill: scope-check,
@@ -192,6 +194,8 @@ steps:
   # §2a self-improvement
   scan-retrospectives: { mechanism: compute, role: sensor, requires: [step_run_traces], writes_to: internal-issues,
                          command: "PYTHONPATH=src python -m sofa.self_improvement scan-retrospectives" }
+  review-retrospectives: { mechanism: model, role: work, skill: review-retrospectives,
+                           requires: [retrospective_memories, project_memory], cost: s }
   generate-retrospectives: { mechanism: model, role: work, skill: observer-retrospective, requires: [step_runs], cost: s }
   compare-actual-to-estimate: { mechanism: compute, role: sensor, requires: [ledger, estimate_vs_actual] }
   # §1j heatmap producer and §1g review scans
@@ -301,8 +305,8 @@ processes:
     routes:
       separate-defects: { clarification-needed: human-gate }
       dedupe: { duplicate: closed-duplicate, unresolved: human-gate }
-    # Intake never routes to `operations`: that queue is produced by diagnostic-coverage, not by the
-    # category classifier, and has no entry step of its own.
+    # Intake never routes to `operations`: that queue is produced by diagnostic-coverage and processed
+    # by operations-planning before ready-for-implementation.
     out_by_class: { defect: internal-defects, enhancement: internal-enhancements, refactoring: refactoring, ktlo: ktlo, other: closed-with-reason }
   - name: internal-defect              # §1c/§1h
     in: internal-defects
@@ -310,7 +314,6 @@ processes:
     out: ready-for-implementation
     routes:
       reproduce: { not-reproduced: unreproducible-defects }
-      classify: { clarification-needed: human-gate }
   - name: unreproducible               # §1d
     in: unreproducible-defects
     graph: diagnostic-coverage
@@ -321,21 +324,22 @@ processes:
     out: ready-for-implementation
     routes:
       scope-check: { out-of-scope: human-gate }
-      classify: { clarification-needed: human-gate }
   - name: imported-refactoring         # §1j
     in: refactoring
     graph: classify-indirect -> define-done -> plan-tasks
     out: ready-for-implementation
-    routes:
-      classify-indirect: { clarification-needed: human-gate }
   - name: imported-ktlo                # §1i, item that needs code work
     in: ktlo
     graph: assess-finding -> classify-indirect -> define-done -> plan-tasks
     out: ready-for-implementation
+  - name: operations-planning          # diagnostic tasks: dedupe, group, prioritize, define done
+    in: operations
+    graph: dedupe -> group-operations -> classify -> define-done
+    out: ready-for-implementation
     routes:
-      classify-indirect: { clarification-needed: human-gate }
+      dedupe: { duplicate: closed-duplicate, unresolved: human-gate }
   - name: implement                    # §1f
-    in: [ready-for-implementation, operations, rework]
+    in: [ready-for-implementation, rework]
     graph: worktree -> related-tasks -> protect-tests -> implement -> check-build
            -> verify-done -> verify-quality -> review-prepare -> referee
     out: pull-request
@@ -361,9 +365,9 @@ processes:
     routes:
       adversarial-review: { fail: rework, blocked: human-gate }
       merge: { fail: rework, conflict: rework }
-    before_merge: human-gate
+    before_merge: human-gate             # legacy key required by profile validation; runtime escalations route through referee
     on_correction_limit: human-gate
-    merge_queue: absent
+    merge_queue: absent                  # intentional: Sofa is small; merge one validated change at a time
   - name: ktlo-producer                # §1i scheduled/event producer
     in: []
     graph: scan-toolchain -> assess-finding -> group-updates
@@ -380,6 +384,10 @@ processes:
     in: []
     graph: scan-retrospectives -> compare-actual-to-estimate
     out: internal-enhancements
+  - name: retrospective-review         # weekly grouping of retrospective memory into friction issues
+    in: []
+    graph: review-retrospectives
+    out: closed-successful
   - name: code-quality-heatmap          # monthly smell scan + quality report; no work issues
     in: []
     graph: compute-heatmap
@@ -570,6 +578,12 @@ scheduling:
     - { kind: schedule, at: '06:00', name: daily-quality-scan, processes: [quality-review-scan], note: daily until next heatmap }
     - { kind: interval, every: 30d, name: improvement-review, processes: [improvement-review], note: monthly by default; use 90d for quarterly }
     - { kind: event, name: cve-match, processes: [ktlo-producer], note: a matching CVE files a ktlo item labelled sofa:cve at once }
+  # Retrospective self-improvement cadence. Kept in its own list so the legacy trigger block and
+  # its schedule contract stay intact: hourly scans merge new retrospectives into memory notes;
+  # the weekly review groups the accumulated memories into friction issues and removes addressed ones.
+  retrospectives:
+    - { kind: interval, every: 1h, name: retrospective-scan, processes: [self-improvement] }
+    - { kind: interval, every: 7d, name: retrospective-review, processes: [retrospective-review] }
   pause: manual
   resource_limits: operator.host_limits
   retention_and_backup: operator.recovery_limits
@@ -578,23 +592,29 @@ scheduling:
 absent:
   - >-
     external processes 1a-1e: no GitHub/Codeberg/Jira adapter, sanitizer or
-    quarantine. All input is trusted internal work; an internal item derived from
-    untrusted content still inherits sofa:untrusted.
+    quarantine. All input is trusted internal work; sofa:untrusted marks external
+    input that cannot be perfectly scanned for malicious content, and the policy
+    for when and how to process attachments is not defined yet.
   - >-
     the agent message board (Ask the Expert) and the Workbench human inbox: M2.
     Decisions and risk approvals are answered manually in Beads.
   - >-
-    merge queue and hosted CI (Gaps G3, G4): merge runs as one serialized compute
-    step; the merge metric is the local lint, type-check and unit-suite pass on the
-    candidate revision, then a manual approval.
+    merge queue and hosted CI (Gap G4): Sofa is small and does not need a merge queue;
+    merge runs as one serialized compute step; the merge metric is the local lint,
+    type-check and unit-suite pass on the candidate revision, then a manual approval.
   - >-
-    the remaining scheduled producers are declared but not scheduled here: the trigger
-    engine stays partial, so no schedule fires for them and no declared producer is
-    dispatched. The compute steps scan-toolchain and gather-statistics have no
-    implementation yet, so ktlo-producer and refactoring-producer bind no work until
-    they do, and the self-improvement producer is not dispatched until the trigger
-    engine lands. The quality schedules are wired to the controller: monthly-heatmap
-    queues code-quality-heatmap, monthly-cross-cutting-scan queues
+    the remaining legacy scheduled producers are declared but not scheduled here: the
+    trigger engine stays partial for them, so no schedule fires for the legacy ktlo-producer,
+    retired refactoring-producer or self-improvement schedule entry and they remain declared but
+    unbound. The compute step scan-toolchain has no implementation yet, so ktlo-producer binds
+    no work until it does (an intentional gap for now); refactoring sidesteps its standalone
+    producer because the quality-review perspectives now produce refactoring issues, and
+    gather-statistics is no longer required. The self-improvement compare-actual-to-estimate leg
+    remains a legacy declaration, and generate-retrospectives is a superseded legacy name: the
+    scheduling.retrospectives list wires the self-improvement hourly retrospective scan leg into
+    memory notes and the retrospective-review process weekly to group those memories into issues
+    and remove addressed memories. The quality schedules are wired to the controller:
+    monthly-heatmap queues code-quality-heatmap, monthly-cross-cutting-scan queues
     cross-cutting-review-scan right after it, and daily-quality-scan queues
     quality-review-scan to run every component/class/function/file review perspective
     for one component per day, starting from the heatmap's lowest-quality component. Their compute worker

@@ -60,6 +60,33 @@ FIELDS = {
 }
 
 
+def operator_boundary_note(meta):
+    """Step-boundary operator notes: recorded steering guidance and retrospective requests.
+
+    Both are delivered only when a new step prompt is built, never injected into an already
+    running turn. The context is plain item metadata, so a prompt builder can call this without
+    touching the store.
+    """
+    if not isinstance(meta, dict):
+        return ""
+    parts = []
+    guidance = meta.get("operator_guidance")
+    if isinstance(guidance, list):
+        texts = [str(entry.get("text")).strip() for entry in guidance
+                 if isinstance(entry, dict) and entry.get("text")]
+        texts = [value for value in texts if value][-5:]
+        if texts:
+            parts.append("Operator steering guidance recorded for this step boundary: " +
+                         " | ".join(texts))
+    retro = meta.get("operator_retrospective")
+    if isinstance(retro, dict) and (retro.get("reason") or retro.get("human")):
+        note = "Operator requested an observer retrospective for this step: " + str(retro.get("reason") or "")
+        if retro.get("human"):
+            note += " Human retrospective: " + str(retro["human"])
+        parts.append(note)
+    return ("\n\n" + "\n".join(parts)) if parts else ""
+
+
 def operator_answer_note(step, answer):
     """Guidance appended to a classification prompt once the operator has answered the deciding question. The
     answer is a binding premise: apply it, changing work_class or any rating it changes, instead of re-deriving
@@ -73,6 +100,33 @@ def operator_answer_note(step, answer):
             "puts the wider scope out of this item) and setting any rating the operator names. Return a final "
             "assessment with disposition=assessed. Do not ask a question the answer settles, never repeat a "
             "question already answered, and do not raise a question that cannot change a rating.")
+
+
+def classification_referee_note(meta):
+    """Binding referee brief appended when a classification pass deferred its own question.
+
+    The operator is not a research assistant. A classification question is answered by the same evidence-bound
+    loop that produced it: choose the best-supported interpretation and ratings, record the rejected alternative,
+    and continue. This note is only for the retry after a non-plannable classification result.
+    """
+    if not isinstance(meta, dict):
+        return ""
+    question = meta.get("classification_referee_question")
+    if not isinstance(question, str) or not question.strip():
+        return ""
+    if meta.get("classification_referee_resume") == "dedupe":
+        return ("\nA previous dedupe pass deferred this question to a human:\n" + question.strip() +
+                "\nNo operator answer exists and none will be requested. Act as the independent referee: settle "
+                "whether the item is unique or duplicates one of the supplied candidates from the work item, "
+                "repository, tests, history, project memory and project rules. Return decision unique, or "
+                "duplicate with the candidate original and evidence; do not defer an internal implementation "
+                "detail or return unresolved unless the evidence is genuinely unavailable.")
+    return ("\nA previous classification pass deferred this question to a human:\n" + question.strip() +
+            "\nNo operator answer exists and none will be requested. Act as the independent referee: settle the "
+            "question from the work item, repository, tests, history, project memory and project rules. Choose "
+            "the best-supported work class, scope and ratings, record the rejected alternative in basis or "
+            "evidence, and return a complete assessment with disposition assessed (or not-worth-it when the "
+            "measured-value rule applies). Do not defer the question again.")
 
 REPORT_ENUM = {"retrospective.cheaper": ("yes", "no", "unsure")}
 REPORT_CONTRACT = {
@@ -109,6 +163,7 @@ def _report_note():
 
 
 def report_prompt():
+    """The shared instruction that asks for the retrospective and hand-over JSON blocks."""
     return ("Return one raw JSON object including " + " and ".join(reversed(tuple(FIELDS))) +
             "; their fields must be nonempty strings. Required keys: " + encode(FIELDS) + _report_note())
 
@@ -141,7 +196,11 @@ def stall_seconds(settings):
 
 
 def freeze(settings, capacity, *, process="internal-intake", step="separate-defects", gate_owner=None):
-    """Return the reviewed skill, policy and budget for one graph step."""
+    """Return the reviewed skill, policy and budget for one graph step.
+
+    Raises Refused when the operator file is inconsistent with host capacity, or when a pinned
+    resource changed between the digest pass and the freeze itself.
+    """
     from .operator import blockers, resolve
     from .profile import ROOT, digest, load_profile, resource
     p, versions = load_profile()
@@ -174,21 +233,181 @@ INPUT_GUIDANCE = (
     "boundaries. Current workspace sources, the supplied diff and runner-executed results are authoritative; "
     "work-item metadata, criteria, descriptions and prior findings may carry stale line numbers or line ranges "
     "because other tasks change the same files. Treat every line number as a hint and locate code by path, "
-    "symbol or quoted content; do not reject work or spend time re-deriving a moved line.")
+    "symbol or quoted content; do not reject work or spend time re-deriving a moved line. Required JSON keys and "
+    "enum fields are machine tokens: even when prose is written in another language, use the exact English keys "
+    "and enum values named in the contract for every required field; never translate machine tokens.")
+
+
+_STEP_SCHEMA_KEYS: dict[str, tuple[str, ...]] = {
+    "separate-defects": ("work_class", "disposition", "evidence"),
+    "dedupe": ("decision", "evidence", "original", "question"),
+    "group-operations": ("members", "touchpoints", "evidence"),
+    "assess-finding": ("impact", "likelihood", "evidence-strength", "source-trust",
+                       "disposition", "check", "risk"),
+    "classify": ("assessment",),
+    "classify-indirect": ("assessment",),
+    "define-done": ("design", "criteria"),
+    "plan-tasks": ("tasks",),
+    "diagnostic-coverage": ("tasks",),
+    "review-file-memory": ("promotions", "stale", "evidence"),
+    "review-low-value-candidates": ("groups", "evidence"),
+    "risk-audit": ("change_risk", "perspectives", "reviewers", "rationale", "evidence"),
+    "bisect-blame": ("decision", "evidence"),
+    "understand-problem": ("problem",),
+    "scope-check": ("in_scope", "reason"),
+    "design": ("design",),
+}
+
+
+@dataclass(frozen=True)
+class StepSpec:
+    """One step's taxonomy: schema, contract, style and delivery surfaces read this row."""
+
+    name: str
+    contract: str = ""
+    human_facing: bool = False
+    edit_surface: bool = False
+    delivery: bool = False
+    category_only: bool = False
+    unrated: bool = False
+    review_verdict: bool = False
+    schema_keys: tuple[str, ...] = ()
+    criteria_fields: tuple[str, ...] = ("id", "verdict", "evidence")
+    extra_keys: tuple[str, ...] = ()
+
+
+def _step_spec_for(name: str, contract: str = "", delivery: bool = False) -> StepSpec:
+    """One row from the name literals, shared by registry rows and a step outside
+    both contract tables."""
+    return StepSpec(
+        name=name, contract=contract, delivery=delivery,
+        human_facing=name in HUMAN_FACING, edit_surface=name in EDIT_SURFACE,
+        category_only=name == "separate-defects",
+        unrated=name in ("dedupe", "scope-check"),
+        review_verdict=name == "adversarial-review",
+        schema_keys=_STEP_SCHEMA_KEYS.get(name, ()),
+        criteria_fields=("id", "kind", "check", "expected", "artifact") if name == "referee"
+        else ("id", "evidence") if name == "implement"
+        else ("id", "verdict", "evidence"),
+        extra_keys=("drive_by",) if name == "implement" else ())
+
+
+# A name both contract tables carry is resolved by the process-derived delivery flag bundle_for_step computes:
+# 'reproduce' is planned in the internal-defect graph and delivered in the same process, so one row per name
+# cannot describe it. Any other shared name is a conflict the registry refuses by name, because a silent winner
+# would report delivery=False while bundle_for_step still ships that step a delivery checklist.
+SHARED_CONTRACT_STEPS = frozenset({"reproduce"})
+
+
+def _contract_tables():
+    from .delivery import DELIVERY_CONTRACTS
+    from .planning import CONTRACTS
+
+    unresolved = set(CONTRACTS) & set(DELIVERY_CONTRACTS) - SHARED_CONTRACT_STEPS
+    if unresolved:
+        raise Refused("step contract tables disagree on: " + ", ".join(sorted(unresolved)))
+    return CONTRACTS, DELIVERY_CONTRACTS
+
+
+def _build_step_registry() -> dict[str, StepSpec]:
+    """One row per step name: a shared name keeps its planning row here, its delivery row beside it."""
+    contracts, delivery_contracts = _contract_tables()
+    table = {name: _step_spec_for(name, contract) for name, contract in contracts.items()}
+    # A name only a delivery contract table carries still needs its own row here:
+    # the surface constants below must not replace it with a contractless row, and
+    # the registry's coverage has to match the union those tables ship. A shared
+    # name is first refused by _contract_tables unless SHARED_CONTRACT_STEPS rules
+    # it, so setdefault cannot hide an unresolved conflict.
+    for name, contract in delivery_contracts.items():
+        table.setdefault(name, _step_spec_for(name, contract, True))
+    table["separate-defects"] = _step_spec_for(
+        "separate-defects", "Mode: category-only. Return work_class, disposition, evidence (nonempty text).")
+    # A name a surface constant lists keeps a row even when no contract table
+    # carries it, so the flag sets and the registry cannot disagree about which
+    # steps exist. Such a row carries no contract, and bundle_for_step refuses it
+    # instead of prompting a model with an empty contract.
+    for name in sorted(set(HUMAN_FACING) | set(EDIT_SURFACE)):
+        table.setdefault(name, _step_spec_for(name))
+    return table
+
+
+def _build_delivery_registry() -> dict[str, StepSpec]:
+    """The delivery row per name, kept beside the planning row a shared name also has."""
+    _, delivery_contracts = _contract_tables()
+    return {name: _step_spec_for(name, contract, True) for name, contract in delivery_contracts.items()}
+
+
+class _StepRegistry(Mapping[str, StepSpec]):
+    """Lazy mapping so importing runner does not import delivery or planning contracts at module load."""
+
+    def __init__(self) -> None:
+        self._table: dict[str, StepSpec] | None = None
+        self._delivery: dict[str, StepSpec] | None = None
+
+    def _load(self) -> dict[str, StepSpec]:
+        if self._table is None:
+            self._delivery = _build_delivery_registry()
+            self._table = _build_step_registry()
+        return self._table
+
+    def delivery_row(self, name: str) -> StepSpec | None:
+        """The delivery row for a name, or None when no delivery contract table carries it."""
+        self._load()
+        table = self._delivery
+        return table.get(name) if table is not None else None
+
+    def __getitem__(self, key: str) -> StepSpec:
+        return self._load()[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._load())
+
+    def __len__(self) -> int:
+        return len(self._load())
+
+
+STEP_REGISTRY: _StepRegistry = _StepRegistry()
+
+
+def _step_spec(step: str, delivery: bool = False) -> StepSpec:
+    """A step's row: the delivery row when the caller's process runs it as delivery, else the planning row."""
+    row = STEP_REGISTRY.delivery_row(step) if delivery else None
+    if row is not None:
+        return row
+    spec = STEP_REGISTRY.get(step)
+    if spec is not None:
+        if delivery:
+            # A delivery caller naming a step no delivery contract table carries is a profile
+            # misconfiguration: base raised KeyError at (DELIVERY_CONTRACTS if delivery else
+            # CONTRACTS)[step], so refuse by name here instead of shipping the planning row's
+            # contract prose with a delivery checklist and delivery-result validation.
+            raise Refused("no delivery contract: " + step)
+        return spec
+    return _step_spec_for(step, delivery=delivery)
 
 
 def internal_style(step):
-    return INTERNAL_STYLE if step not in HUMAN_FACING else ""
+    """The terse internal-communication paragraph for a step, or "" for a human-facing one."""
+    return INTERNAL_STYLE if not _step_spec(step).human_facing else ""
 
 
 def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_owner):
+    """The pinned bundle one step runs from: prompt, routes, budget, policy and timeout.
+
+    Raises Refused for an unknown process or a `context_tokens` that is not a positive integer.
+    """
     from .operator import duration
     from .profile import load_yaml
-    from .planning import CONTRACTS, PLANNING_PROCESSES
-    from .delivery import DELIVERY_CONTRACTS
+    from .planning import PLANNING_PROCESSES
     delivery = process in ("implement", "validate-and-merge") or (process, step) == ("internal-defect", "reproduce")
     if process not in PLANNING_PROCESSES and not delivery:
         raise Refused("unsupported process")
+    step_spec = _step_spec(step, delivery)
+    if not step_spec.contract:
+        # A surface-only row: the step is named by HUMAN_FACING or EDIT_SURFACE but
+        # no contract table carries it. Refuse by name, as the contract-table
+        # lookup did, rather than prompting with an empty contract.
+        raise Refused("no step contract: " + step)
     proc, = (proc for proc in p["processes"] if proc["name"] == process)
     graph = [s.strip() for s in proc["graph"].split("->")]
     index = graph.index(step)
@@ -199,13 +418,21 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
                                                                        "estimate-bands")}
     band, = (b for b in load_yaml(vocab["estimate-bands"])["bands"] if b["name"] == spec["cost"])
     budget = settings["budget_classes"][band["budget_class"]]
-    contract = ("Mode: category-only. Return work_class, disposition, evidence (nonempty text)."
-                if step == "separate-defects" else (DELIVERY_CONTRACTS if delivery else CONTRACTS)[step])
+    contract = step_spec.contract
+    if process == "operations-planning" and step == "classify":
+        contract += (" This is an operations diagnostic task: work_class stays operations and assessment.impact "
+                     "is indirect. Prioritize from the diagnostic value of the change: how likely the underlying "
+                     "failure is and how much the new diagnostic shortens detection, reporting or diagnosis, "
+                     "balanced against estimated effort and change risk. Vary priority across the queue instead "
+                     "of leaving every task at normal; use low or backlog for narrow, rare or expensive gaps and "
+                     "high or urgent where the diagnostic covers a frequent, severe or blocking failure.")
+    if process == "operations-planning" and step == "define-done":
+        contract += (" Preserve every grouped operations task's requirement in the design and criteria; a "
+                     "grouped task is one implementation unit, not a reason to drop any member's check.")
     # dedupe compares wording and scope-check decides scope; neither assigns a class, rank or band, and neither
     # gets the classification vocabulary, whose ratings their step contracts forbid.
-    unrated = ("dedupe", "scope-check")
-    vocabulary = ([encode(p["classification"]["dispositions"])] if step == "separate-defects"
-                  else [] if step in unrated
+    vocabulary = ([encode(p["classification"]["dispositions"])] if step_spec.category_only
+                  else [] if step_spec.unrated
                   else [encode(p["classification"]), *vocab.values()])
     style = internal_style(step)
     prompt = "\n\n".join((pinned(skill), contract, INPUT_GUIDANCE, *((style,) if style else ()),
@@ -253,6 +480,11 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
 
 
 def worktree(state, checkout, revision, name, source_file=None):
+    """Create and verify this item's bare repo and detached sparse worktree under `state`.
+
+    Raises ValueError for a malformed revision or name, or for a state directory that overlaps the
+    checkout, and Refused when the existing worktree is unsafe or differs from the pinned revision.
+    """
     if not re.fullmatch(r"[a-f0-9]{40}", revision) or not re.fullmatch(r"[a-f0-9]{32}", name):
         raise ValueError("invalid worktree revision or name")
     state, checkout = Path(state).resolve(strict=True), Path(checkout).resolve(strict=True)
@@ -269,8 +501,10 @@ def worktree(state, checkout, revision, name, source_file=None):
     if not repo.exists():
         git("init", "--bare", "--quiet", str(repo))
     if not tree.exists():
+        from .git_guard import worktree_admin_lock
         git("--git-dir", str(repo), "fetch", "--no-tags", "--quiet", str(checkout), revision)
-        git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
+        with worktree_admin_lock(repo):
+            git("--git-dir", str(repo), "worktree", "add", "--no-checkout", "--detach", str(tree), revision)
         # Routing needs at most the profile's source document, never executable repo-local OpenCode
         # configuration. A project with no source document gets an empty worktree; the model reads the
         # real revision through the read-only /source snapshot, not this directory.
@@ -296,6 +530,7 @@ def answer_schema(bundle):
                     required=[k for k in properties if k not in optional], additionalProperties=False)
 
     string = {"type": "string"}
+    spec = _step_spec(bundle.get("step", "separate-defects"))
     policy = bundle.get("policy") or {}
     ranks = policy.get("ranks", {})
 
@@ -340,7 +575,7 @@ def answer_schema(bundle):
         }
         for name, properties in REPORT_CONTRACT.items()
     }
-    step_keys = {
+    all_step_keys = {
         "separate-defects": {"work_class": {"type": "string", "enum": bundle.get("classes")
                                             or list(ranks.get("work_class", []))},
                              "disposition": {"type": "string", "enum": bundle.get("dispositions")
@@ -348,6 +583,9 @@ def answer_schema(bundle):
                              "evidence": string},
         "dedupe": {"decision": {"type": "string", "enum": ["unique", "duplicate", "unresolved"]},
                    "evidence": string, "original": string, "question": string},
+        "group-operations": {"members": {"type": "array", "items": string},
+                             "touchpoints": {"type": "array", "items": string},
+                             "evidence": string},
         "assess-finding": {"impact": string, "likelihood": string, "evidence-strength": string,
                            "source-trust": string, "disposition": string, "check": string, "risk": string},
         "classify": {"assessment": assessment},
@@ -375,13 +613,16 @@ def answer_schema(bundle):
         "understand-problem": {"problem": string},
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
-    }.get(bundle.get("step"), {})
+    }.get(spec.name, {})
+    step_keys = {key: all_step_keys[key] for key in spec.schema_keys}
+    if bundle.get("step") == "classify" and bundle.get("process") == "operations-planning":
+        step_keys = {"assessment": indirect}
     # The common report blocks are wanted but non-load-bearing, so they are properties rather than
     # required keys: a model that omits or malforms one is normalized, never re-asked into failure.
     reports = tuple(fields)
     schema = obj({**step_keys, **{name: obj(properties) for name, properties in fields.items()}},
                  optional=reports)
-    if bundle.get("step") == "implement":
+    if "drive_by" in spec.extra_keys:
         # Optional: drive-by file-memory observations fixed alongside the task's own edits, each bounded by
         # the runner before they count. Omit it when none are fixed.
         edit = obj({"path": string, "old": string, "new": string})
@@ -391,6 +632,7 @@ def answer_schema(bundle):
 
 
 def classification_schema(bundle):  # backwards-compatible name
+    """Backwards-compatible alias for `answer_schema`."""
     return answer_schema(bundle)
 
 
@@ -399,7 +641,13 @@ def classification_schema(bundle):  # backwards-compatible name
 
 
 def result(text, bundle):
+    """Parse the assistant's final text into the step's JSON answer, or raise ValueError.
+
+    Raises ValueError for a Markdown-wrapped non-JSON reply, for tool-call markup leaked as text, and
+    for a delivery answer whose nested step keys are malformed.
+    """
     step = bundle.get("step", "separate-defects")
+    spec = _step_spec(step)
     # A reply that is exactly one Markdown-fenced block is still one JSON object; any text around it is not.
     fenced = re.fullmatch(r"\s*```(?:json)?[ \t]*\n(.*?)\n[ \t]*```\s*", text, re.DOTALL)
     try:
@@ -414,12 +662,13 @@ def result(text, bundle):
                          f"({exc.msg}, line {exc.lineno}, column {exc.colno}); see the step transcript") from None
     if not isinstance(value, dict):
         raise ValueError(f"{step}: expected a JSON object in the assistant reply, got {type(value).__name__}")
+    canonicalize_step_output(step, value)
     if bundle.get("delivery"):
         # An implementation step's evidence is its own step keys (edits, verdicts, guards); the retrospective
         # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not
         # fail the step and waste a whole metered turn and its baseline checks.
         return _delivery_result(value, step)
-    if step == "separate-defects":
+    if spec.category_only:
         try:
             value["evidence"] = structured_text(value.get("evidence"), "category evidence")
         except Refused:
@@ -430,7 +679,7 @@ def result(text, bundle):
     validate_report(value)
     for name, fields in REPORT_CONTRACT.items():
         value[name] = _report_block(value[name], fields)
-    if (step == "separate-defects" and value["disposition"] == "clarification-needed"
+    if (spec.category_only and value["disposition"] == "clarification-needed"
             and value["handover"]["next"].strip().lower() == "none"):
         raise ValueError("clarification-needed requires a deciding question in handover.next")
     return value
@@ -497,7 +746,8 @@ def validate_step(pin, item, bundle, context, text, tree=None):
     the keyword. That single call shape is why no per-branch four-argument path exists here.
     """
     value = result(text, bundle)
-    if bundle["step"] != "separate-defects":
+    spec = _step_spec(bundle["step"])
+    if not spec.category_only:
         from .planning import checked_output
         # The runner owns the snapshot binding, so the gate is armed here as well: a step whose own
         # contract does not scan citations would otherwise settle a claim the base revision refutes.
@@ -506,7 +756,7 @@ def validate_step(pin, item, bundle, context, text, tree=None):
         # exemption keys on that surface, never on the bare presence of an `edits` key, because the generic
         # output contract accepts extra fields: a design reply carrying a stray `edits` field still claims a
         # base-revision fact and is scanned.
-        if not (bundle["step"] in EDIT_SURFACE and _edit_surface(value)):
+        if not (spec.edit_surface and _edit_surface(value)):
             refusal = citation_refusal(value, tree)
             if refusal:
                 raise ValueError(refusal)
@@ -549,6 +799,7 @@ def _delivery_result(value, step=""):
     AttributeError while applying edits instead of asking the model to fix its answer. Validate the nested
     shapes here so model_turn re-asks once in the same run.
     """
+    spec = _step_spec(step)
     edits = value.get("edits")
     if (isinstance(edits, str) and edits.strip().lower() in {"none", "not needed", "not-needed",
                                                               "n/a", "no edits needed"}):
@@ -574,9 +825,10 @@ def _delivery_result(value, step=""):
     if guards is not None and (not isinstance(guards, list) or not all(isinstance(g, dict) for g in guards)):
         raise ValueError(f"{step}: guards must be an array of objects")
     criteria = value.get("criteria")
-    # An implement acknowledgement names each criterion and its evidence; only verify-done's criterion
-    # verdicts carry the extra verdict field.
-    criteria_keys = ("id", "evidence") if step == "implement" else ("id", "verdict", "evidence")
+    # An implement acknowledgement names each criterion and its evidence; verify-done's criterion
+    # verdicts carry the extra verdict field; a referee's optional criteria replacement carries the
+    # criterion-definition shape the runner later applies.
+    criteria_keys = spec.criteria_fields
     if criteria is not None and (not isinstance(criteria, list)
                                  or not all(isinstance(c, dict)
                                             and all(isinstance(c.get(k), str)
@@ -587,7 +839,7 @@ def _delivery_result(value, step=""):
     checklist = value.get("checklist")
     if checklist is not None and not isinstance(checklist, dict):
         raise ValueError(f"{step}: checklist must be an object")
-    if step == "adversarial-review":
+    if spec.review_verdict:
         findings = value.get("findings")
         if findings is not None and (not isinstance(findings, list)
                                      or not all(isinstance(f, dict) for f in findings)):
@@ -610,6 +862,11 @@ def _delivery_result(value, step=""):
 
 
 def publish(ledger, store, traces, run, *, reopen_store=None, record=None):
+    """Project one durably completed (`publishing`) run into the store.
+
+    Raises Refused when the run holds no durable completion, so a caller never publishes a run the
+    ledger has not settled.
+    """
     row = ledger.get(run)
     if row["state"] == "done":
         return
@@ -1206,6 +1463,8 @@ def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
                        "nonempty evidence, and the complete retrospective and handover objects. "
                        "Do not answer the work item directly or use Markdown.")
         prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
+        prompt += classification_referee_note(item["metadata"].get("sofa") or {})
+        prompt += operator_boundary_note(item["metadata"].get("sofa") or {})
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)
 

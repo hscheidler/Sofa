@@ -1,22 +1,16 @@
 {
   "schema": 1,
   "id": "sofa-ecoucr4vma7avl7l",
-  "rev": 6,
+  "rev": 11,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "1ae56690f34bf2dea04f154e",
-    "expires": 1797745732.2925215
-  },
-  "priority": 2,
+  "lease": null,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:1",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-20T04:50:28Z",
+  "updated": "2026-12-20T06:56:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,14 +60,102 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "freeze/bundle_for_step promise Refused for rejected profiles and unsupported processes, but missing operator settings, unknown steps, missing skills and missing estimate bands escape as raw KeyError, ValueError or StopIteration. Callers that catch Refused will crash on a malformed operator profile."
       },
-      "disposition": "evidence-needed",
+      "disposition": "assessed",
       "evidence": "Verified in src/sofa/runner.py: bundle_for_step (def bundle_for_step at src/sofa/runner.py:149) raises Refused only on the unsupported-process branch (raise Refused(\"unsupported process\")) and on the later context_tokens check. Same function then indexes graph.index(step), p[\"steps\"][step], unpacks skill from a list comprehension over versions, unpacks band from load_yaml(vocab[\"estimate-bands\"])[\"bands\"], and reads settings[\"budget_classes\"][band[\"budget_class\"]] and settings[\"strata_model\"] with no guard, so KeyError/ValueError/StopIteration escape. freeze (src/sofa/runner.py:108) delegates to it at src/sofa/runner.py:124, so the public boundary carries the same gap. Live callers exist: src/sofa/project_planner.py:654 and src/sofa/implement.py:1098 both call bundle_for_step; runner.py catches Refused at 388, 478, 501, 1118 and parks via str(exc), so a raw KeyError bypasses that handling. Reporter's observation (malformed operator profile crashes callers) not reproduced by me; no existing test in tests/sofa/test_runner.py exercises bundle_for_step error paths (grep shows only worktree/budget Refused assertions). Class is defect not the metadata's refactoring: the change alters which exception type escapes a public boundary. Not enhancement: Refused is already the declared refusal type at this boundary. Missing check for disposition: whether required keys (strata_model, host_limits, step_timeout, gate_timeout, recent_closed_window, diagnostic_task_limit) are validated by an upstream settings/profile loader before bundle_for_step runs, and whether any test pins the current KeyError/ValueError; a guaranteed-complete loader makes this unreachable hardening rather than a reachable contract breach. Not a human question.",
       "step_runs": [
-        "ec767b900979450db173b15fad73af12"
+        "ec767b900979450db173b15fad73af12",
+        "06ca818d3588467a964d58e53504fd09",
+        "c5e13367c2314c76bcdd2b5352830a88"
       ],
-      "last_step_run": "c66d4eca31ab426c9c0e9c373d5c87f7",
-      "process_version": "b55e75a71be82d9d35174c71104f13b88f9b569cea804736e33aabf3a0f3d711",
-      "next_step": "dedupe"
+      "last_step_run": "3559f83d21ae42c897dcda9d78f44beb",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool (open + closed 30d): 8-word phrase search, path-scoped search (src/sofa/runner.py), and symbol search graph.index/estimate-bands. Set: 8 returned, ~24 total inspected; no candidate is the same work. Nearest: sofa-d4c4ohhb7vsr24ne (typed StepBundle/StepSpec, interface shape) \u2014 rejected: changes return type, not exception type at the boundary. sofa-rx4pykxm3rbxxcwo (delivery branches via producer bundle) \u2014 rejected: adds missing 'delivery' key and tests result()/validate_step, not refusal of bad settings/step. sofa-6zviskxtkalxb4cq (module docstring) \u2014 rejected: docs entry points, no error handling. sofa-gyjjmjqj7naxibmh (tracker_for KeyError) \u2014 rejected: different symbol, context['_shown'] not settings. sofa-z2srvacy4ffd4lol (step registry) \u2014 rejected: concentrates taxonomy, does not guard lookups. sofa-jybknwkzdimz7k6n (split module) \u2014 rejected: file ownership only. sofa-345a97c42b8311e6c04de4e39deee047 (gateway render KeyError) \u2014 rejected: different component/file. Repo check: bundle_for_step src/sofa/runner.py:149 raises Refused only at 'unsupported process' and the later context_tokens guard; after that `index = graph.index(step)`, `spec = p['steps'][step]`, `skill, = [...]`, `band, = (...)` and `settings['strata_model']`/`['copilot_variants']`/`['host_limits']`/`['step_timeout']`/`['gate_timeout']`/`['recent_closed_window']`/`['diagnostic_task_limit']` are bare indexes, no candidate alters them. Caveat for the worker, not a dedupe blocker: freeze (src/sofa/runner.py:108) calls operator.blockers first, and blockers in src/sofa/operator.py:67 already reports 'missing operator.<key>' for REQUIRED_BINDINGS, so freeze with no strata_model is already Refused; the still-true gap is direct bundle_for_step callers (src/sofa/project_planner.py:654, src/sofa/implement.py:1098, both building settings via planner_settings/self.settings) and the unknown-step/missing-skill/missing-band paths. Also aborted unknown step would raise ValueError('x is not in list') from graph.index with no field name. No human question needed.",
+        "compared": [
+          "sofa-22cvg2ywib5j5gbh",
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-5eknjlop72ungh2b",
+          "sofa-6764k5xc62aquuti",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-dhynymvehitbmdrc",
+          "sofa-gyjjmjqj7naxibmh",
+          "sofa-i2vdj32sxgmb2fos",
+          "sofa-jjgrdbhbtvr2pksh",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-n2n7pcohz24dxenf",
+          "sofa-qjdpdqyepkaw52f3",
+          "sofa-roygwoqmvjr4d2ho",
+          "sofa-rx4pykxm3rbxxcwo",
+          "sofa-slrafc7qssnp6mjr",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-uh6rkjyzgdpjawaa",
+          "sofa-usvkxqkbfj6en7ny",
+          "sofa-yq6iprrd77agmloc",
+          "sofa-yvns7sapbpjzy435",
+          "sofa-z2srvacy4ffd4lol"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/runner.py:bundle_for_step",
+          "sensor": "Add tests: freeze(settings_without_strata_model, ...) raises Refused; freeze(..., step='not-a-step') raises Refused. Run python -m unittest tests.sofa.test_runner.",
+          "expected": "The public freeze/bundle boundary validates required settings and step lookup and raises Refused with the missing key or step named, or documents the precondition and exposes a validation function callers can run first.",
+          "observed": "An operator settings file missing strata_model raises KeyError; an unknown step raises ValueError from graph.index; a missing skill or band raises ValueError from unpacking. These are not domain refusals and carry no named field.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "freeze/bundle_for_step promise Refused for rejected profiles and unsupported processes, but missing operator settings, unknown steps, missing skills and missing estimate bands escape as raw KeyError, ValueError or StopIteration. Callers that catch Refused will crash on a malformed operator profile."
+        }
+      },
+      "assessment": {
+        "basis": "Confirmed bare indexing in src/sofa/runner.py bundle_for_step: `raise Refused(\"unsupported process\")` and context_tokens guard are the only Refused paths; `graph.index(step)` (unknown step -> ValueError, no field name), `spec = p[\"steps\"][step]`, `skill, = [...]`, `band, = (...)` and bare settings reads escape raw. Reporter's strata_model scenario refuted: freeze calls operator.blockers first, and src/sofa/operator.py blockers reports \"missing operator.<key>\" for REQUIRED_BINDINGS, so freeze already refuses missing settings. Live callers project_planner.py planner_settings and implement.py settings construct all keys programmatically, so missing-key KeyError is unreachable in production. Remaining true gap: unknown step / missing skill / missing band from direct bundle_for_step callers (project_planner.py bundle_for_step call, implement.py bundle_for_step call), e.g. malformed SOFA_STEP. tests/sofa/test_runner.py has bundle_for_step route/signature tests but no test pinning error paths. Severity minor: secondary path, rare occurrence (malformed input only), localized blast radius; not wrong-result. Risk medium: no existing test pins boundary behavior, so missing protection lifts above low boundary. Cost s: one file plus tests, no API change. Priority low: rare internal-robustness defect, cheap, low risk, no blocked workflow. Origin: quality-review run of finding_key bundle-config-errors.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "not applicable",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Reporter's freeze/strata_model scenario is refuted; confirm scope narrows to unknown-step/missing-skill/missing-band guards at bundle_for_step.",
+        "reversibility": "readily-reversible",
+        "rollback": "git revert of runner.py guard plus tests restores prior state; no data, format or consumer effects",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "modest"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The public freeze/bundle boundary validates required settings and step lookup and raises Refused with the missing key or step named, or documents the precondition and exposes a validation function callers can run first.\",\"location\":\"src/sofa/runner.py:bundle_for_step\",\"observed\":\"An operator settings file missing strata_model raises KeyError; an unknown step raises ValueError from graph.index; a missing skill or band raises ValueError from unpacking. These are not domain refusals and carry no named field.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"freeze/bundle_for_step promise Refused for rejected profiles and unsupported processes, but missing operator settings, unknown steps, missing skills and missing estimate bands escape as raw KeyError, ValueError or StopIteration. Callers that catch Refused will crash on a malformed operator profile.\",\"sensor\":\"Add tests: freeze(settings_without_strata_model, ...) raises Refused; freeze(..., step='not-a-step') raises Refused. Run python -m unittest tests.sofa.test_runner.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add tests: freeze(settings_without_strata_model, ...) raises Refused; freeze(..., step='not-a-step') raises Refused. Run python -m unittest tests.sofa.test_runner.",
+          "expected": "The public freeze/bundle boundary validates required settings and step lookup and raises Refused with the missing key or step named, or documents the precondition and exposes a validation function callers can run first. (observed: An operator settings file missing strata_model raises KeyError; an unknown step raises ValueError from graph.index; a missing skill or band raises ValueError from unpacking. These are not domain refusals and carry no named field.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Raise Refused from the bundle boundary for missing settings and unknown steps",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component runner \u00b7 component level\nLocation: src/sofa/runner.py:bundle_for_step\nObserved: An operator settings file missing strata_model raises KeyError; an unknown step raises ValueError from graph.index; a missing skill or band raises ValueError from unpacking. These are not domain refusals and carry no named field.\nExpected: The public freeze/bundle boundary validates required settings and step lookup and raises Refused with the missing key or step named, or documents the precondition and exposes a validation function callers can run first.\nEvidence: bundle_for_step indexes settings['budget_classes'][band['budget_class']], settings['strata_model'], settings['copilot_variants'], settings['host_limits'], settings['step_timeout'], settings['gate_timeout'], settings['recent_closed_window'] and settings['diagnostic_task_limit']; it does p['steps'][step], graph.index(step), skill, = [path ...], band, = (b ...). Only the unsupported-process path raises Refused.\nSuggested change: Add a small _require_settings(settings, keys) and step lookup guard at the top of bundle_for_step, converting missing keys, unknown steps, missing skills and missing bands into Refused with a named field.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add tests: freeze(settings_without_strata_model, ...) raises Refused; freeze(..., step='not-a-step') raises Refused. Run python -m unittest tests.sofa.test_runner.\nAffected paths: src/sofa/runner.py\nHeatmap context: component score 0.0 (status provisional, coverage 0.0737)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nfreeze/bundle_for_step promise Refused for rejected profiles and unsupported processes, but missing operator settings, unknown steps, missing skills and missing estimate bands escape as raw KeyError, ValueError or StopIteration. Callers that catch Refused will crash on a malformed operator profile.\nFinding key: bundle-config-errors\n\nPinned intake evidence: {\"expected\":\"The public freeze/bundle boundary validates required settings and step lookup and raises Refused with the missing key or step named, or documents the precondition and exposes a validation function callers can run first.\",\"location\":\"src/sofa/runner.py:bundle_for_step\",\"observed\":\"An operator settings file missing strata_model raises KeyError; an unknown step raises ValueError from graph.index; a missing skill or band raises ValueError from unpacking. These are not domain refusals and carry no named field.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"freeze/bundle_for_step promise Refused for rejected profiles and unsupported processes, but missing operator settings, unknown steps, missing skills and missing estimate bands escape as raw KeyError, ValueError or StopIteration. Callers that catch Refused will crash on a malformed operator profile.\",\"sensor\":\"Add tests: freeze(settings_without_strata_model, ...) raises Refused; freeze(..., step='not-a-step') raises Refused. Run python -m unittest tests.sofa.test_runner.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/runner.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-44699cc5c14dcf58a8dc9b0ec7e88c41"
+      ]
     }
   },
   "master_sha256": "d1efe061a007bf39a19dc4ba3b534b453b7555328378eadd4413a3ad977b15f3",

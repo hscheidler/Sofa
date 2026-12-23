@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "id": "sofa-its6i2xxeevr4z5x",
+  "rev": 12,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T02:12:51Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "272095c52215bcafdf68b4bc9db5a10b272f3968c1939908d49512263f550496"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_is_refused_at_accept",
+        "finding_key": "accept-contradicted-pass-exception-width"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_is_refused_at_accept",
+        "finding_key": "accept-contradicted-pass-exception-width",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Accept's refusal is only pinned by (a) source-text needles in test_delivery_accept_receipts.py and (b) a base-Exception assertion here; no case executes accept and observes the refusal type and cause.",
+        "expected": "The case asserts the specific refusal contract (`Refused`) and, ideally, executes accept on a fixture that cannot mask fixture errors (a real Delivery or a builder that raises only the expected refusal).",
+        "evidence": "Recorded observation: \"`with self.assertRaises(Exception) as caught:` catches the base Exception rather than a specific refusal type; the case passes for any exception whose text contains \\\"missing independent verification\\\", so an AttributeError/TypeError arising from the hand-built fixture (object.__new__(Delivery), stubbed ledger/Db/Tx) is indistinguishable from the intended refusal unless the message happens to differ.\" The refusal line in Delivery.accept is the same `need(..., \"missing independent verification, protected sensor or LGTM on this candidate\")` pinned by tests/sofa/test_delivery_accept_receipts.py.",
+        "sensor": "Mutate the accept refusal to `raise KeyError(...)` or to a bare `return False` and run `python -m unittest tests.sofa.test_delivery_records -v`; the current assertion must be shown to stay green before the fix and red after.",
+        "suggested_change": "Replace `assertRaises(Exception)` with `assertRaises(Refused)` and assert the refusal text; add one executed accept case with a contradicted criterion record so the behaviour, not the string, is observed.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_is_refused_at_accept",
+        "expected": "The case asserts the specific refusal contract (`Refused`) and, ideally, executes accept on a fixture that cannot mask fixture errors (a real Delivery or a builder that raises only the expected refusal).",
+        "observed": "Accept's refusal is only pinned by (a) source-text needles in test_delivery_accept_receipts.py and (b) a base-Exception assertion here; no case executes accept and observes the refusal type and cause.",
+        "command": "Mutate the accept refusal to `raise KeyError(...)` or to a bare `return False` and run `python -m unittest tests.sofa.test_delivery_records -v`; the current assertion must be shown to stay green before the fix and red after.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The contradicted-pass guard at accept builds a Delivery with `object.__new__` and stubbed ledger/Db/Tx, then asserts with `assertRaises(Exception)` and a substring of the refusal message. Any exception type whose text contains the needle passes, and the message is the only discriminator, so an AttributeError/TypeError produced by the hand-built fixture is scored as the intended refusal and a change of refusal type (e.g. KeyError from an unguarded state read) is invisible."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source: tests/sofa/test_delivery_records.py AcceptBehaviour.test_contradicted_pass_is_refused_at_accept uses `with self.assertRaises(Exception) as caught:` then asserts only `\"missing independent verification\" in str(caught.exception)`. The fixture `_accept` builds `worker = object.__new__(Delivery)` with stubbed Db/Tx/Ledger classes and mock.patch of delivery_module clean/files_at/criteria/inventory/checks_pass/git, so any AttributeError/TypeError/KeyError carrying that substring would pass. Delivery.accept in src/sofa/delivery.py calls `need(base != head and ... check_verification(...), \"missing independent verification, protected sensor or LGTM on this candidate\")`; `need` in src/sofa/planning.py:153 raises `Refused(message)`, and `diwan.Refused` MRO is RuntimeError -> Exception (checked by python). tests/sofa/test_delivery_accept_receipts.py only pins source text (`inspect.getsource(Delivery.accept)`, candidate need clauses and the message string), no execution. Other accept tests in tests/sofa/test_delivery*.py: only this AcceptBehaviour calls `worker.accept`; no test asserts `Refused` for accept. Ran `python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour -v`: both cases pass today. Gap described by reporter is accurate; behavior contract itself is unchanged by the fix (test-only), so refactoring. The proposed mutant (KeyError / bare return False) was not run; left for implementation evidence.",
+      "step_runs": [
+        "ce0bb7e9263e40e18ca5c86fec3a493e",
+        "3d0eb9eb0fbb49ea8126f5e1a4c69f2d",
+        "eaf6f7c4c76a41729fe591ae745ec819"
+      ],
+      "last_step_run": "64e38389b6054634ba842ce09fbdeabf",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "duplicate_sources": {
+        "sofa-fpst3nbd6g4b3whm": "Work class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_is_refused_at_accept\nObserved: Unexpected `AttributeError` or `TypeError` from the hand-built fixture, or a `KeyError` from malformed review data, can be indistinguishable from the intended refusal.\nExpected: Negative-path tests assert the specific `Refused` type and message; unexpected exceptions fail the test.\nEvidence: `with self.assertRaises(Exception) as caught:` accepts any exception whose text contains \"missing independent verification\"; `tests/sofa/test_delivery.py:CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review` uses `with self.assertRaises((Refused, KeyError)):`, treating an unexpected `KeyError` as a valid outcome.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Mutation: make the fixture raise `TypeError` or feed a review payload missing a required key. The test should fail with the unexpected exception, not pass as a refusal.\nAffected paths: tests/sofa/test_delivery_records.py, tests/sofa/test_delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nAcceptance and review negative-path tests currently accept broad exception classes, so fixture errors or malformed review payloads can be misread as the intended refusal. This weakens the evidence for safety refusals.\nFinding key: broad-exception-tests"
+      },
+      "research_carry": "- `sed -n '1,240p' tests/sofa/test_delivery_records.py; echo ---; grep -n \"assertRaises\" tests/sofa/test_delivery_records.py tests/sofa/test_delivery.py tests/sofa/test_delivery_accept_receipts.py; echo ---; grep -n \"def accept\\|missing independent verification\" src/sofa/delivery.py` -> \"\"\"Guards for the records cross-check on check_verification (sofa-6c6de146fd2b718cb769788cb113e835). The change adds a keyword argument ``records`` to ``check_verification``: it maps a criterion id to its record ({id, status, exit}). An executed record with a nonzero exit contradicts ``pass`` and ``unverifiable`` verdicts (the gate returns False, never Refused), a ``not-run`` record adds no rule, \n- `search_issues` -> ",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool for finding key, class name, and keywords; inspected sofa-its6i2xxeevr4z5x and sofa-fpst3nbd6g4b3whm. sofa-fpst3nbd6g4b3whm is already closed with a `duplicates` link targeting sofa-its6i2xxeevr4z5x, so it is merged duplicate context, not an open original. Closest remaining candidates: sofa-oei7dvh6zaq2blgk concerns `review_result` in tests/sofa/test_delivery.py and requires production-guard changes plus a different test; sofa-vdaga4dgxni4qpii concerns production behavior in `check_verification`/`Delivery.accept`; sofa-yqk67vgpnz34owrc concerns runner tests and concurrency fixtures. None is the same root test-evidence defect in `AcceptBehaviour.test_contradicted_pass_is_refused_at_accept` with one fix resolving both.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-2b4f8d78555f148a0e388a5e770042c4",
+          "sofa-3gro5ww6rujdvrkk",
+          "sofa-3rtec36mp36fqzgp",
+          "sofa-45is7ccd2zauqihk",
+          "sofa-4knxez4jm3a7tcxv",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-c2syapaalam3r53s",
+          "sofa-d72jcbgfdbwgpjhh",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "sofa-fc582b0f166cd24a869f927c0b3b486b",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-hwd4pfkibapwh32r",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-nsbwu2vnupglbjwh",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-oe2qy5fwxkry27a4",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-rf4omlr6enbovo6f",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-sjrg5gtpfyexhuia",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-yqk67vgpnz34owrc"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_is_refused_at_accept",
+          "sensor": "Mutate the accept refusal to `raise KeyError(...)` or to a bare `return False` and run `python -m unittest tests.sofa.test_delivery_records -v`; the current assertion must be shown to stay green before the fix and red after.",
+          "expected": "The case asserts the specific refusal contract (`Refused`) and, ideally, executes accept on a fixture that cannot mask fixture errors (a real Delivery or a builder that raises only the expected refusal).",
+          "observed": "Accept's refusal is only pinned by (a) source-text needles in test_delivery_accept_receipts.py and (b) a base-Exception assertion here; no case executes accept and observes the refusal type and cause.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The contradicted-pass guard at accept builds a Delivery with `object.__new__` and stubbed ledger/Db/Tx, then asserts with `assertRaises(Exception)` and a substring of the refusal message. Any exception type whose text contains the needle passes, and the message is the only discriminator, so an AttributeError/TypeError produced by the hand-built fixture is scored as the intended refusal and a change of refusal type (e.g. KeyError from an unguarded state read) is invisible."
+        }
+      },
+      "assessment": {
+        "basis": "Confirmed at /source: tests/sofa/test_delivery_records.py AcceptBehaviour.test_contradicted_pass_is_refused_at_accept uses `with self.assertRaises(Exception) as caught:` and only asserts substring \"missing independent verification\". `_accept` builds Delivery via `object.__new__(Delivery)` with stubbed Ledger/Db/Tx and mocks clean/files_at/criteria/inventory/checks_pass/git. Delivery.accept at src/sofa/delivery.py:728 calls need(base != head and ... check_verification(...), \"missing independent verification, protected sensor or LGTM on this candidate\") at line 741-743; need at src/sofa/planning.py:153 raises Refused; diwan.Refused MRO is RuntimeError -> Exception. Other accept tests only pin source text (tests/sofa/test_delivery_accept_receipts.py:30 inspect.getsource) or assert unrelated behavior; only this case calls worker.accept. Check executed: unittest on AcceptBehaviour passes both cases today; mutant Delivery.accept raising KeyError/AttributeError carrying the message passes the current test (True); mutant raising Refused passes (True); bare return False mutant fails (False). So test catches absence of refusal but not refusal type or fixture masking. Fix is test-only with no behavior/API change, so refactoring. Rejected alternative: treating as defect/enhancement; behavior contract unchanged and no customer-visible change. Severity minor matches indirect criterion 'recurring extra work confined to one component with a known workaround' and missing diagnostic/dead test coverage; not major because no customer workflow broken or repeated multi-caller defects evidenced. Priority low: localized optional test-evidence cleanup, limited current beneficiary; not backlog since test gap is concrete and evidence supports change; normal reserved for documented benefit to supported workflow; the cleanup is small and low risk.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "tests/sofa/test_delivery_records.py:694 assertRaises(Exception); measured mutant KeyError/AttributeError passes, Refused passes, bare return False fails; unittest AcceptBehaviour 2 tests OK; command `python -m unittest tests.sofa.test_delivery_records.AcceptBehaviour -v`",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Should the contradicted-pass accept test assert the specific Refused contract instead of base Exception, and does it currently mask fixture errors?\"\n  }\n}\n\nWait the required JSON format: I must output only a raw JSON object including assessment and retrospective/handover. My draft has weird placeholders. Need final raw JSON exactly. Fields in assessment cum: impact, likelihood, severity, change_risk, reversibility, cost_band, priority, source_trust, evidence_strength, disposition, value, basis, rollback, performance_only, measurement, scope_changes_cost. Do not include question accidentally. Also top-level retrospective and handover fields required. Need answer with raw JSON only? User says Return one raw JSON object including retrospective and handover; their fields must be nonempty strings. Use shortest answer satisfying step. Clean JSON. Assess exact severity maybe minor. Let's ensure no extra markdown. Done.",
+        "reversibility": "readily-reversible",
+        "rollback": "Git revert of test-only change restores prior test file; no data or runtime state affected. No migration, no consumers.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Weak negative-path test hides fixture errors and refusal-type drift. One test file, one class, not a hot component."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The case asserts the specific refusal contract (`Refused`) and, ideally, executes accept on a fixture that cannot mask fixture errors (a real Delivery or a builder that raises only the expected refusal).\",\"location\":\"tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_is_refused_at_accept\",\"observed\":\"Accept's refusal is only pinned by (a) source-text needles in test_delivery_accept_receipts.py and (b) a base-Exception assertion here; no case executes accept and observes the refusal type and cause.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The contradicted-pass guard at accept builds a Delivery with `object.__new__` and stubbed ledger/Db/Tx, then asserts with `assertRaises(Exception)` and a substring of the refusal message. Any exception type whose text contains the needle passes, and the message is the only discriminator, so an AttributeError/TypeError produced by the hand-built fixture is scored as the intended refusal and a change of refusal type (e.g. KeyError from an unguarded state read) is invisible.\",\"sensor\":\"Mutate the accept refusal to `raise KeyError(...)` or to a bare `return False` and run `python -m unittest tests.sofa.test_delivery_records -v`; the current assertion must be shown to stay green before the fix and red after.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Mutate the accept refusal to `raise KeyError(...)` or to a bare `return False` and run `python -m unittest tests.sofa.test_delivery_records -v`; the current assertion must be shown to stay green before the fix and red after.",
+          "expected": "The case asserts the specific refusal contract (`Refused`) and, ideally, executes accept on a fixture that cannot mask fixture errors (a real Delivery or a builder that raises only the expected refusal). (observed: Accept's refusal is only pinned by (a) source-text needles in test_delivery_accept_receipts.py and (b) a base-Exception assertion here; no case executes accept and observes the refusal type and cause.)",
+          "artifact": "Mutate"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "accept receipt guard raises base Exception and discriminates only by message text",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component delivery \u00b7 function level\nLocation: tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_is_refused_at_accept\nObserved: Accept's refusal is only pinned by (a) source-text needles in test_delivery_accept_receipts.py and (b) a base-Exception assertion here; no case executes accept and observes the refusal type and cause.\nExpected: The case asserts the specific refusal contract (`Refused`) and, ideally, executes accept on a fixture that cannot mask fixture errors (a real Delivery or a builder that raises only the expected refusal).\nEvidence: Recorded observation: \"`with self.assertRaises(Exception) as caught:` catches the base Exception rather than a specific refusal type; the case passes for any exception whose text contains \\\"missing independent verification\\\", so an AttributeError/TypeError arising from the hand-built fixture (object.__new__(Delivery), stubbed ledger/Db/Tx) is indistinguishable from the intended refusal unless the message happens to differ.\" The refusal line in Delivery.accept is the same `need(..., \"missing independent verification, protected sensor or LGTM on this candidate\")` pinned by tests/sofa/test_delivery_accept_receipts.py.\nSuggested change: Replace `assertRaises(Exception)` with `assertRaises(Refused)` and assert the refusal text; add one executed accept case with a contradicted criterion record so the behaviour, not the string, is observed.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Mutate the accept refusal to `raise KeyError(...)` or to a bare `return False` and run `python -m unittest tests.sofa.test_delivery_records -v`; the current assertion must be shown to stay green before the fix and red after.\nAffected paths: tests/sofa/test_delivery_records.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe contradicted-pass guard at accept builds a Delivery with `object.__new__` and stubbed ledger/Db/Tx, then asserts with `assertRaises(Exception)` and a substring of the refusal message. Any exception type whose text contains the needle passes, and the message is the only discriminator, so an AttributeError/TypeError produced by the hand-built fixture is scored as the intended refusal and a change of refusal type (e.g. KeyError from an unguarded state read) is invisible.\nFinding key: accept-contradicted-pass-exception-width\n\nPinned intake evidence: {\"expected\":\"The case asserts the specific refusal contract (`Refused`) and, ideally, executes accept on a fixture that cannot mask fixture errors (a real Delivery or a builder that raises only the expected refusal).\",\"location\":\"tests/sofa/test_delivery_records.py:AcceptBehaviour.test_contradicted_pass_is_refused_at_accept\",\"observed\":\"Accept's refusal is only pinned by (a) source-text needles in test_delivery_accept_receipts.py and (b) a base-Exception assertion here; no case executes accept and observes the refusal type and cause.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The contradicted-pass guard at accept builds a Delivery with `object.__new__` and stubbed ledger/Db/Tx, then asserts with `assertRaises(Exception)` and a substring of the refusal message. Any exception type whose text contains the needle passes, and the message is the only discriminator, so an AttributeError/TypeError produced by the hand-built fixture is scored as the intended refusal and a change of refusal type (e.g. KeyError from an unguarded state read) is invisible.\",\"sensor\":\"Mutate the accept refusal to `raise KeyError(...)` or to a bare `return False` and run `python -m unittest tests.sofa.test_delivery_records -v`; the current assertion must be shown to stay green before the fix and red after.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/test_delivery_records.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-a67e4cd5481b787dba86b7a68254ba21"
+      ]
+    }
+  },
+  "master_sha256": "d3e46736de17043939645962ddcceaff6731148f6a5412a83a40cca50d912fe0",
+  "notes": "Sofa step internal-intake.dedupe exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
+}

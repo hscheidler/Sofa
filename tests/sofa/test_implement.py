@@ -2650,6 +2650,30 @@ class ScopeExpansionGuidelineTests(unittest.TestCase):
             self.assertIn("Documented scope expansions:", body)
             self.assertIn("old expectation is now wrong", body)
 
+    def test_correction_after_publish_adds_a_commit_instead_of_amending_the_pr_head(self):
+        w, t = worker(), self._task("implement")
+        w.log = lambda *a, **k: None
+        m = t["metadata"]["sofa"]
+        with tempfile.TemporaryDirectory() as tmp:
+            tree = self._tree(tmp)
+            first = {"edits": [{"path": "src/x.py", "old": "x = 1", "new": "x = 2"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", first, tree), "check-build")
+            old_head = m["impl"]["implement_head"]
+            count = subprocess.run(["git", "-C", str(tree), "rev-list", "--count", "HEAD"],
+                                   capture_output=True, text=True, check=True).stdout.strip()
+            # Once that commit is the published PR head, a correction must be a fast-forward child commit.
+            m["impl"]["pull_request"] = {"head": old_head, "opened": True, "number": 9}
+            second = {"edits": [{"path": "src/x.py", "old": "x = 2", "new": "x = 3"}]}
+            self.assertEqual(w.apply_model_step(t, m, "implement", second, tree), "check-build")
+            new_head = m["impl"]["implement_head"]
+            self.assertNotEqual(new_head, old_head)
+            parent = subprocess.run(["git", "-C", str(tree), "rev-parse", "HEAD~1"],
+                                    capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(parent, old_head)
+            new_count = subprocess.run(["git", "-C", str(tree), "rev-list", "--count", "HEAD"],
+                                       capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(int(new_count), int(count) + 1)
+
     def test_implement_edit_outside_touchpoints_without_expansion_stays_refused(self):
         w, t = worker(), self._task("implement")
         w.log = lambda *a, **k: None

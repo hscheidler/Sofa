@@ -15,20 +15,32 @@ The runner injects the statistics and the Project vocabulary block (cost bands, 
 severity and risk `indirect_criteria`). Classify only a level whose criteria carry a
 rule.
 
-1. Judge the statistics against cost, not just presence. A duplication or dead-code
-   finding is a refactoring only when changing it removes a maintenance cost you can
-   name — the duplication that must change in N places, the test you cannot delete
-   because the code is entangled. Record the statistic, the window it was measured
-   over, and the cost it implies, so a measured threshold later replaces the default
-   against the same measurement.
+1. Judge the statistics and smell observations against cost, not just presence. A
+   duplication or dead-code finding is a refactoring only when changing it removes a
+   maintenance cost you can name — the duplication that must change in N places, the
+   test you cannot delete because the code is entangled. Treat correlated measurements
+   (behavior coverage, compiler/static-analysis warnings, cyclomatic complexity/CCN,
+   function length, duplication, coupling) as evidence to interpret with scope, tool,
+   revision, thresholds, and change history, never as proof by themselves. Record the
+   statistic, the window it was measured over, and the cost it implies, so a measured
+   threshold later replaces the default against the same measurement.
 2. For each real refactoring, write the issue and its tasks with work description and a
    criterion a verifier can check: what the code must look like and what must still pass
    — the behaviour the refactor promises to keep, and the existing tests that stay green.
-   Mark it `refactoring` so `classify-indirect` judges it against indirect criteria.
-3. Rank and cap: order the refactorings by cost removed against the budget classes, and
+   Refactoring is behavior-preserving maintainability work, not a bug fix or performance
+   optimization; keep behavior changes separate. Prefer small behavior-preserving steps
+   to one large rewrite. When legacy behavior lacks tests, include characterization or
+   golden-master tests as the preservation criterion instead of claiming behavior is
+   preserved without evidence.
+3. For a larger refactor or migration, record the blast radius (affected callers,
+   modules, and users) and outline an incremental migration path: compatibility stages,
+   old/new forwarding or deprecation where useful, and automated checks or static
+   analysis that prevent the old pattern from returning. Keep each filed task small and
+   focused enough to review and verify.
+4. Rank and cap: order the refactorings by cost removed against the budget classes, and
    stop at the cap. Filing every statistic as an issue is how maintenance work crowds the
    queue; the ones you leave are leads, recorded not filed.
-4. File a refactoring only when it is new work; where it restates an existing
+5. File a refactoring only when it is new work; where it restates an existing
    open issue or a filed defect, link it instead, so it is not counted twice.
 
 Report a structured result: each refactoring as issue plus tasks with work description,
