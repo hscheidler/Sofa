@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-3fd024b9a0ce83220468bd5642c9a061",
-  "rev": 74,
+  "rev": 82,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1ab85150fc1a8771f1b854dd",
-    "expires": 1798025029.7168477
+    "token": "64734b58259580506f9f2ff1",
+    "expires": 1798031660.5983176
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-3fd024b9a0ce83220468bd5642c9a061",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:deferred:implement.protect-tests:1",
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T10:25:50Z",
+  "updated": "2026-12-23T12:16:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,14 +65,14 @@
         "src/sofa/runner.py",
         "tests/sofa/test_research_supplier_fault_contract.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "5652080607014405a9e986c4c6fa1e43",
       "approval_required": false,
       "impl": {
         "base": "1b6fccdc6c31d95d89a9dc6351ee67d8573eb36b",
         "branch": "sofa/task-sofa-3fd024b9a0ce83220468bd5642c9a061",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-3fd024b9a0ce83220468bd5642c9a061",
-        "head": "24c25769d22460a40c38a6f8521bba5df4ae1273",
+        "head": "7e5759c1d979ec1a470e2419edbb881ddde2f537",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -238,7 +239,7 @@
         "pending_guard_cases": [
           "test_ledger_fault_on_steps_is_reported_not_served_as_unknown_state"
         ],
-        "protection_head": "6f7202ae5106fcdaeb7723df022327c2e01b3721",
+        "protection_head": "24c25769d22460a40c38a6f8521bba5df4ae1273",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2742,19 +2743,24 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "24c25769d22460a40c38a6f8521bba5df4ae1273",
+        "test_inventory_revision": "7e5759c1d979ec1a470e2419edbb881ddde2f537",
         "guards": [
           {
             "criterion": "c1",
             "path": "tests/sofa/test_research_supplier_fault_contract.py",
             "case": "tests.sofa.test_research_supplier_fault_contract.SupplierLedgerFaultContract.test_ledger_fault_on_steps_raises_not_unknown_state",
             "wrong_change": "src/sofa/runner.py issue_detail_suppliers.steps catches a ledger.get fault for a recorded run and returns a row with step None and state None instead of propagating the ledger fault, so a transient ledger failure appears as an unknown step/state.",
-            "evidence": "The guard builds an item whose metadata.sofa.step_runs records run-1, supplies a FaultingLedger whose get() raises RuntimeError, and asserts issue_detail_suppliers(... )['steps']() raises. At the protection base steps() swallows the fault and returns the unknown row, so the case fails; at head steps() calls ledger.get without catching, so the case passes."
+            "evidence": "The guard creates an item whose metadata.sofa.step_runs records run-1, injects FaultingLedger.get raising RuntimeError('ledger unavailable'), and asserts issue_detail_suppliers(...)[\"steps\"]() raises. At the protection base steps() swallowed the fault and returned the unknown row, so the case fails; at head steps() calls ledger.get without catching, so the case passes. Existing companion tests pin the healthy row, the step_log unavailable envelope, and store faults on issue, gates and links.",
+            "mutation": {
+              "path": "src/sofa/runner.py",
+              "old": "            row = ledger.get(run_id)\n            pin = {}",
+              "new": "            try:\n                row = ledger.get(run_id)\n            except Exception:\n                row = None\n            pin = {}"
+            }
           }
         ],
-        "implement_head": "24c25769d22460a40c38a6f8521bba5df4ae1273",
+        "implement_head": "7e5759c1d979ec1a470e2419edbb881ddde2f537",
         "criterion_records": {
-          "head": "24c25769d22460a40c38a6f8521bba5df4ae1273",
+          "head": "7e5759c1d979ec1a470e2419edbb881ddde2f537",
           "records": {
             "c1": {
               "id": "c1",
@@ -2767,17 +2773,17 @@
           }
         },
         "guard_proof_carry": {
-          "head": "ae2658c5777d54fd66e9cf7b35e893478c86bccd",
-          "digest": "412783885c749e29e3ca82f71f7388c608b666676979a49da67ee9ba6becf315",
+          "head": "7e5759c1d979ec1a470e2419edbb881ddde2f537",
+          "digest": "ecdbd9fc43f3b9e9a90196c3b81aed6a22f4ff43f8f5348250e129858506ec1b",
           "proofs": [
             {
               "criterion": "c1",
-              "case": "tests.sofa.test_research_supplier_fault_contract.SupplierLedgerFaultContract.test_ledger_fault_on_steps_is_reported_not_served_as_unknown_state",
-              "path": null,
-              "head": "ae2658c5777d54fd66e9cf7b35e893478c86bccd",
+              "case": "tests.sofa.test_research_supplier_fault_contract.SupplierLedgerFaultContract.test_ledger_fault_on_steps_raises_not_unknown_state",
+              "path": "src/sofa/runner.py",
               "proof": "pass",
-              "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 3e11b899c058"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "7e5759c1d979ec1a470e2419edbb881ddde2f537"
             }
           ]
         },
@@ -2785,11 +2791,11 @@
           {
             "criterion": "c1",
             "case": "tests.sofa.test_research_supplier_fault_contract.SupplierLedgerFaultContract.test_ledger_fault_on_steps_raises_not_unknown_state",
-            "path": null,
-            "head": "24c25769d22460a40c38a6f8521bba5df4ae1273",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to 6f7202ae5106"
+            "path": "src/sofa/runner.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "7e5759c1d979ec1a470e2419edbb881ddde2f537"
           }
         ],
         "guard_rejections": [],
@@ -3169,8 +3175,8 @@
           }
         ],
         "review_responses": {
-          "5a6e2eaa462df28ccb269502b2024ad63d2c8ac9606ec9cbe999d87e49cbfad9": "Restored raising supplier convention so existing ReadIssueStoreSuppliersTests observe research.read_issue answers 'issue read failed' and 'step log read failed'; guard asserts supplier raises.",
-          "312eafbe56b4b64de4ba4b88a2c34686be04c9f9f811765bda5715f9cfbffa1e": "read/gates/links/steps raise on backend fault; step_log file read catches only FileNotFoundError; step_log ledger-fault envelope preserved per referee directive."
+          "5a6e2eaa462df28ccb269502b2024ad63d2c8ac9606ec9cbe999d87e49cbfad9": "Cannot resolve inside task touchpoints: finding names src/sofa/research.py:read_issue (wrap supplier calls, map to 'read failed'); research.py is not a touchpoint and its content is not in supplied sources, so no exact edit and no read_issue-driving test can be authored here. Needs task touching research.py.",
+          "312eafbe56b4b64de4ba4b88a2c34686be04c9f9f811765bda5715f9cfbffa1e": "Resolved as far as referee directive allows: docstring of issue_detail_suppliers now names one convention - backend fault raises or answers explicit error envelope, never apparent absence; steps/read/gates/links raise, step_log answers {\"error\": ...} envelope (referee-restored raising convention, pinned by tests/sofa/test_research_supplier_fault_contract.py:SupplierLedgerFaultContract). Rejected: switching step_log to raise, contradicts referee directive and scope_expansion note at 2026-12-23T10:20:38Z."
         },
         "referee_rounds": 2,
         "referee_questions": [
@@ -3200,13 +3206,7 @@
             "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_step_log_fault_is_not_reported_as_absent (tests.sofa.test_research_issue_detail.ReadIssueStoreSuppliersTests.test_step_log_fault_is_not_reported_as_absent) | AssertionError: 'log unavailable' != 'step log read failed' | FAIL: test_store_fault_is_not_reported_as_a_missing_issue (tests.sofa.test_research_issue_detail.ReadIssueStoreSuppliersTests.test_store_fault_is_not_reporte",
             "at": "2026-12-23T10:19:29Z"
           }
-        ],
-        "guard_repair_seen": [
-          "97195c2b4910da222d491d0f1c01e363407a24c2b09830eb52af47eb31558f26",
-          "4d84d862c1c428f6f9924bf97f5ee5d4b4fa5bb57202be5becd2192def5d3754",
-          "00e9e7915f96e8394088ef043c1257f8242005f4d5d57a672c85b23a155ada15"
-        ],
-        "last_correction": "guard proof failed: c1 (tests.sofa.test_research_supplier_fault_contract.SupplierLedgerFaultContract.test_ledger_fault_on_steps_raises_not_unknown_state, None): the guard stayed green with the implementation reverted to 6f7202ae5106"
+        ]
       },
       "step_carry": {
         "adversarial-review": {
@@ -3223,5 +3223,5 @@
   },
   "acceptance_criteria": "Add a supplier test with a fake ledger whose get() raises: steps() currently returns a row with state None; assert instead that read_issue reports a read failure (or a shared error envelope). -> read_issue consumers can uniformly detect failure and absence; a ledger fault never becomes an apparent unknown step/state. (observed: The same supplier seam returns raises, error dictionaries, and silently degraded rows for equivalent backend failures.)",
   "master_sha256": "66cc00a9a01fbc50660b427ebd8f75fb2eeb08d98e62d8c18101b841d6fc5a9e",
-  "notes": "Sofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
+  "notes": "Sofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged"
 }

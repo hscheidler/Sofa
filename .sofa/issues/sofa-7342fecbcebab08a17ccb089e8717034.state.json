@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-7342fecbcebab08a17ccb089e8717034",
-  "rev": 71,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 82,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "590c51ce418316cb3a2f8473",
-    "expires": 1798028383.9635186
+    "token": "ca916d309cf4553e0d1577ab",
+    "expires": 1798031387.3813837
   },
   "priority": 0,
   "labels": [
@@ -16,7 +16,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T11:19:43Z",
+  "updated": "2026-12-23T12:12:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -50,7 +50,7 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry",
           "expected": "Worktree provisioning should be idempotent and self-healing: a failed verification should remove or repair the private worktree (and prune the bare repo) so the next attempt recreates it from the pinned revision. (observed: A failed verification leaves the tree on disk. Subsequent attempts skip creation because `tree.exists()` is true, so they re-run the same verification against the same bad tree and raise again.)",
           "artifact": "Extend"
         }
@@ -259,7 +259,7 @@
         "pending_guard_cases": [
           "test_a_poisoned_worktree_heals_instead_of_blocking_every_retry"
         ],
-        "protection_head": "b4cf4a7459330c38a7ad4d210246900b47204795",
+        "protection_head": "ac240ed33b80871a7876c3de1176245cad3e53b3",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3063,24 +3063,11 @@
             "criterion": "c1",
             "path": "tests/sofa/test_runner.py",
             "case": "tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry",
-            "wrong_change": "A failed worktree verification leaves the poisoned tree on disk, so the next call sees tree.exists() true, skips fetch/worktree-add/checkout, re-runs the same verification against the same bad tree and raises Refused again \u2014 the item stays undispatchable until manual cleanup.",
-            "evidence": "Run at base: helper's assertFalse((state/name).exists()) fails \u2014 second call raised Refused and left the poisoned tree, so the case is red against the reverted implementation. Run at head after implement's remove-or-repair path: second call returns a tree whose contents and HEAD match the pin, or removes the tree and the third call recreates it \u2014 case green. Mutation omitted: the fix does not exist yet, so no exact head preimage can be copied; differential proof carries the claim."
+            "wrong_change": "Failed worktree verification leaves the tree on disk (base worktree(): create only when tree.exists() is false, then raise Refused on mismatch with no removal), so every later call skips recreation and raises the same Refused forever.",
+            "evidence": "At head: src/sofa/runner.py worktree() has verified()/discard() loop; case poisons a tree twice (extra.txt; moved pinned revision) and asserts the returned tree matches the pin ({'.git'} / HEAD == revision2). With worktree() reverted to base: poisoned tree survives the Refused, tree.exists() stays true, verification re-runs on the same bad tree and raises again; _heals_or_cleans then fails. Case already registered in test_inventory, so no duplicate added."
           }
         ],
         "implement_head": "ac240ed33b80871a7876c3de1176245cad3e53b3",
-        "criterion_records": {
-          "head": "ac240ed33b80871a7876c3de1176245cad3e53b3",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "Extend tests/sofa/test_runner.py WorktreeTests: pre-create `state/<name>` at the wrong HEAD (or with an extra file), call `worktree()` twice, and assert the second call either succeeds or the poisoned tree is removed.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proof_carry": {
           "head": "ac240ed33b80871a7876c3de1176245cad3e53b3",
           "digest": "e7a3e037085b2fe7d564e5d70608960055ab4bbf1d4a80124996d20a365dfb67",
@@ -3113,27 +3100,27 @@
           "criteria": [
             {
               "id": "c1",
-              "verdict": "pass",
-              "evidence": "criterion_records c1 is not-run because the criterion text is prose, not a shell command; however the bound guard test exists and was executed. tests/sofa/test_runner.py WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry is present in test_inventory at head 27092b6011cb00a1b0754351ae3e576948279f46, and the runner executed the full suite with `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2795/2795 passed. lint exit 0 and mypy exit 0. The test poisons state/<name> with an extra file and then a moved pinned revision (wrong HEAD), calls worktree(), and asserts the tree is repaired or removed and recreated at revision2. Differential guard_proofs records the case failing with the implementation reverted to b4cf4a745933 and passing at head."
+              "verdict": "unverifiable",
+              "evidence": "criterion_records.c1 status=not-run: reason='no shell command to run: check is empty or prose, a human must confirm'; no executed command, exit, or output. Runner checks are green: lint exit 0, types exit 0, unit-tests 2795/2795 exit 0. Differential guard proof for tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry is proof=pass at head ac240ed33b80871a7876c3de1176245cad3e53b3, but c1 has no executed criterion record. Exact change needed: rewrite c1 check as an executable shell command, e.g. `PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry`, and rerun so criterion_records.c1 records exit 0."
             }
           ],
           "retrospective": {
-            "fit": "One criterion, one source file and one test file; right-sized.",
-            "missing": "Direct runner execution for c1 is absent because the criterion text is prose; criterion_records says not-run.",
-            "wanted": "A shell-form c1 criterion or runner-recorded unittest invocation specific to the new guard case.",
-            "cost": "Main effort reading the worktree diff and matching the added test assertions to c1.",
-            "friction": "The runner cannot execute a prose criterion as a command.",
-            "cheaper": "unsure",
-            "notes": "The full suite and differential guard proof supplied the deciding executed evidence."
+            "fit": "Right-sized: one criterion, one diff, one verifier step.",
+            "missing": "Executed criterion record for c1; check is prose and runner status is not-run.",
+            "wanted": "An executable c1 check command in task criteria so runner records exit status and output.",
+            "cost": "Effort went to reading the diff, criterion record, check results, and guard proof.",
+            "friction": "Prose c1 check cannot be executed by runner, forcing unverifiable despite green differential guard proof.",
+            "cheaper": "yes",
+            "notes": "Full suite and guard proof are green; c1 itself has no executed record."
           },
           "handover": {
-            "done": "Verified sofa-7342fecbcebab08a17ccb089e8717034 c1: src/sofa/runner.py worktree now verifies, discards and retries; tests/sofa/test_runner.py WorktreeTests adds test_a_poisoned_worktree_heals_instead_of_blocking_every_retry and _heals_or_cleans; lint, types and full suite pass.",
-            "remains": "None for verify-done.",
-            "next": "Proceed to review/close; no implementer rework required for c1.",
-            "decided": "c1 scored pass from the executed full-suite test and differential guard proof despite criterion_records not-run; rejected fail/unverifiable because the added test is in the inventory, the suite exited 0, and the guard proof passed at head.",
-            "invariants": "tests/sofa/test_runner.py existing cases remain unchanged; WorktreeTests still covers empty source, profile source and symlink refusal; source behavior changes stay in src/sofa/runner.py worktree.",
-            "verified": "Read supplied diff; matched c1 to WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry in test_inventory; checked lint exit 0, mypy exit 0, unit-tests exit 0 with 2795/2795 passed; checked guard_proofs differential pass.",
-            "assumed": "None; no shell run was available or needed."
+            "done": "Verified integrity and scored c1; no files changed.",
+            "remains": "c1 needs an executable check and a rerun at the candidate head.",
+            "next": "Rewrite c1 check to `PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry`; rerun runner; re-verify with exit 0.",
+            "decided": "Returned sensors-intact because the c1 acceptance test was added, not edited or deleted; the existing tests/sofa/test_instance_guard.py poll edit is covered by scope_expansions and keeps its assertion.",
+            "invariants": "No existing acceptance test weakened; full suite remains green; c1 cannot pass without an executed criterion record.",
+            "verified": "Read supplied diff and executed results: lint exit 0, mypy exit 0, unit-tests 2795/2795 exit 0, differential guard proof pass.",
+            "assumed": "Assumed scope_expansions cover the test_instance_guard.py edit; no shell was available to rerun checks."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-7342fecbcebab08a17ccb089e8717034",
@@ -3526,11 +3513,6 @@
               "id": "c1",
               "path": "tests/sofa/test_runner.py",
               "excerpt": "def test_a_poisoned_worktree_heals_instead_of_blocking_every_retry(self):"
-            },
-            {
-              "id": "c1",
-              "path": "src/sofa/runner.py",
-              "excerpt": "if verified():\n            return tree\n        discard()\n    raise Refused(\"unsafe or changed category-only worktree\")"
             }
           ]
         },
@@ -3539,17 +3521,12 @@
             "id": "c1",
             "path": "tests/sofa/test_runner.py",
             "excerpt": "def test_a_poisoned_worktree_heals_instead_of_blocking_every_retry(self):"
-          },
-          {
-            "id": "c1",
-            "path": "src/sofa/runner.py",
-            "excerpt": "if verified():\n            return tree\n        discard()\n    raise Refused(\"unsafe or changed category-only worktree\")"
           }
         ],
-        "last_correction": "check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7268d87d7010> | FAIL: test_controller_claim_refresh_release (te",
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_questions": [
-          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: resourcewarning: unclosed database in <sqlite3.connection object at 0x7268d87d7010> | fail: test_controller_claim_refresh_release (te"
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.fullsuitesensor.test_the_full_unfiltered_suite_command_stays_green) | assertionerror: 1 != 0 : pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: resourcewarning: unclosed database in <sqlite3.connection object at 0x7268d87d7010> | fail: test_controller_claim_refresh_release (te",
+          "unverifiable_criteria | verify-done | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed: c1 unverifiable: criterion_records.c1 status=not-run: reason='no shell command to run: check is empty or prose, a human must confirm'; no executed command, exit, or output. runner checks are green: lint exit 0, types exit 0, unit-tests 2795/2795 exit 0. differential guard proof for tests.sofa.test_runner.worktreetests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry is proof=pass at head ac240ed33b80871a7876c3de1176245cad3e53b3, but c1 has no executed criterion record. exact change needed: rewrite"
         ],
         "referee_history": [
           {
@@ -3564,8 +3541,41 @@
             "criteria_changed": false,
             "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7268d87d7010> | FAIL: test_controller_claim_refresh_release (te",
             "at": "2026-12-23T11:05:05Z"
+          },
+          {
+            "round": 2,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "c1 check is prose, not an executable command. verify-done records criterion_records.c1 status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'. Implementation evidence is already green: lint exit 0, types exit 0, unit-tests 2795/2795 exit 0, differential guard proof pass for tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry at head ac240ed33b80871a7876c3de1176245cad3e53b3. Only the criterion binding is malformed.",
+            "instruction": "Replace the prose c1 check with the executable command `PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry`, rerun verify-done so criterion_records.c1 records exit 0 at head ac240ed33b80871a7876c3de1176245cad3e53b3, and leave src/sofa/runner.py, tests/sofa/test_runner.py and tests/sofa/test_instance_guard.py unchanged.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed: c1 unverifiable: criterion_records.c1 status=not-run: reason='no shell command to run: check is empty or prose, a human must confirm'; no executed command, exit, or output. Runner checks are green: lint exit 0, types exit 0, unit-tests 2795/2795 exit 0. Differential guard proof for tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry is proof=pass at head ac240ed33b80871a7876c3de1176245cad3e53b3, but c1 has no executed criterion record. Exact change needed: rewrite ",
+            "at": "2026-12-23T11:21:28Z"
           }
-        ]
+        ],
+        "criteria_amendments": [
+          {
+            "round": 2,
+            "root_cause": "c1 check is prose, not an executable command. verify-done records criterion_records.c1 status=not-run: 'no shell command to run: check is empty or prose, a human must confirm it'. Implementation evidence is already green: lint exit 0, types exit 0, unit-tests 2795/2795 exit 0, differential guard proof pass for tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry at head ac240ed33b80871a7876c3de1176245cad3e53b3. Only the criterion binding is malformed.",
+            "instruction": "Replace the prose c1 check with the executable command `PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry`, rerun verify-done so criterion_records.c1 records exit 0 at head ac240ed33b80871a7876c3de1176245cad3e53b3, and leave src/sofa/runner.py, tests/sofa/test_runner.py and tests/sofa/test_instance_guard.py unchanged.",
+            "at": "2026-12-23T11:21:28Z"
+          }
+        ],
+        "criterion_records": {
+          "head": "ac240ed33b80871a7876c3de1176245cad3e53b3",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_runner.WorktreeTests.test_a_poisoned_worktree_heals_instead_of_blocking_every_retry",
+              "exit": 0,
+              "output": ".\n----------------------------------------------------------------------\nRan 1 test in 0.082s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        }
       },
       "step_carry": {
         "adversarial-review": {
