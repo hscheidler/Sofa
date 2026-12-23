@@ -20,12 +20,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / 'pyproject.toml'
 FORBIDDEN_KEYS = ('ignore_errors', 'disable_error_code')
-# Read-only touchpoints named by the task, pinned at their exact lines.
-YAML_IMPORT_LINES = {
-    'src/sofa/chufu.py': 13,
-    'src/sofa/preflight.py': 9,
-    'src/sofa/profile.py': 7,
-}
+# Read-only touchpoints named by the task. The guard is the exact bare import line, not its
+# line number: unrelated import additions legitimately shift lines in these modules.
+YAML_IMPORT_FILES = (
+    'src/sofa/chufu.py',
+    'src/sofa/preflight.py',
+    'src/sofa/profile.py',
+)
 
 
 def toml_tables(text):
@@ -123,11 +124,11 @@ class MypyConfigGuard(unittest.TestCase):
         # Wrong change caught: annotating or rewriting a sofa/ source to dodge
         # the missing-stubs diagnostic in-source, e.g. removing `import yaml`
         # or appending a type-ignore comment to it.
-        for relative, number in YAML_IMPORT_LINES.items():
+        for relative in YAML_IMPORT_FILES:
             source = (ROOT / relative).read_text(encoding='utf-8')
             self.assertEqual(
-                source.splitlines()[number - 1], 'import yaml',
-                f'{relative}:{number} is a read-only touchpoint; the fix must '
+                source.splitlines().count('import yaml'), 1,
+                f'{relative} must keep one bare `import yaml` line; the fix must '
                 'stay inside the pyproject.toml mypy tables')
 
     def test_the_repository_passes_the_pinned_mypy_check(self):

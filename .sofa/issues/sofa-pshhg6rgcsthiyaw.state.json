@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-pshhg6rgcsthiyaw",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:59:24Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "7c958217e4c9b7c2564b9734eeba3ebdedbafbca35e1c9c223fd425fc360fb86"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:default_model_call",
+        "finding_key": "quality-model-binding-bypass"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:default_model_call",
+        "finding_key": "quality-model-binding-bypass",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The quality scanner directly owns operator-binding lookup and HTTP request shaping; only transport is delegated to `gateway.local_json`.",
+        "expected": "One gateway/model-config owner should resolve the binding, validate allowed endpoints/providers, attach credentials and audit the call; the quality scanner should only supply the prompt and consume the completion.",
+        "evidence": "`default_model_call` imports `bound_models`, `load_workflow`, `local_file`, `project_models`, `read_json` and `state_dir` from `.project_config`, reads `state/operator.json`, assembles a request URL as `base.rstrip('/') + '/chat/completions'`, and retries by mutating the payload (`payload.pop(\"response_format\")`).",
+        "sensor": "After refactoring, `rg -n \"operator\\\\.json|chat/completions|bound_models|project_models\" src/sofa/quality.py` should return no matches, and a unit test should assert an unapproved model base URL is rejected before any network call.",
+        "suggested_change": "Move model-binding resolution, endpoint construction and retry policy into the gateway/project-config owner; make `default_model_call` call a single authorized gateway API that takes the prompt and returns the completion.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:default_model_call",
+        "expected": "One gateway/model-config owner should resolve the binding, validate allowed endpoints/providers, attach credentials and audit the call; the quality scanner should only supply the prompt and consume the completion.",
+        "observed": "The quality scanner directly owns operator-binding lookup and HTTP request shaping; only transport is delegated to `gateway.local_json`.",
+        "command": "After refactoring, `rg -n \"operator\\\\.json|chat/completions|bound_models|project_models\" src/sofa/quality.py` should return no matches, and a unit test should assert an unapproved model base URL is rejected before any network call.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`quality.default_model_call` resolves the operator model binding itself and constructs the chat-completions endpoint and payload instead of delegating to a single gateway/model-binding interface. This splits model-call authorization, endpoint validation and audit policy across `quality.py` and the gateway layer, so a changed workflow/model base can redirect project source and prompts outside the normal gateway path."
+      }
+    }
+  },
+  "master_sha256": "199485368dbfb6aea0435645a7868479e4c8d35341c2457607d8fe26e28f0ea7"
+}

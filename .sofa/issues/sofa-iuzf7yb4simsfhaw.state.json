@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "sofa-iuzf7yb4simsfhaw",
+  "rev": 2,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "cfbc517d3153d6f1ae093ebc",
+    "expires": 1798027314.1428363
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T11:01:54Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b5bedf741badc62dbb088540c3a5e487766ecbbc48b5a2e29b47959426c07fbc"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:build_config",
+        "finding_key": "gateway-local-base-validation"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:build_config",
+        "finding_key": "gateway-local-base-validation",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "No validation of local_base before writing api_base; userinfo, query, and fragment are accepted.",
+        "expected": "Gateway config contains only clean base URLs with no embedded credentials; invalid bases are refused before config rendering or persistence.",
+        "evidence": "tests/sofa/test_gateway_admin.py:test_build_config_rebases_a_local_route_onto_local_base passes local_base='http://localhost:9090/v1' and asserts params['api_base'] == local_base; another test uses local_base='http://host.docker.internal:8080/v1'. src/sofa/gateway.py:local_origin explicitly rejects u.username or u.password or u.query or u.fragment, but build_config uses no equivalent validation.",
+        "sensor": "Add a test to tests/sofa/test_gateway_admin.py calling gw.build_config({'local_base': 'http://user:pass@host:8080/v1?x=1'}) and assert Refused; also assert a clean non-loopback Docker base such as http://host.docker.internal:8080/v1 remains accepted if that deployment is supported. Run python -m unittest tests.sofa.test_gateway_admin.",
+        "suggested_change": "Add a local_base validator that enforces an allowed http/https base with explicit host and port and rejects userinfo, query, and fragment; call it in build_config before rebasing local routes.",
+        "affected_paths": [
+          "src/sofa/gateway_admin.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway_admin.py:build_config",
+        "expected": "Gateway config contains only clean base URLs with no embedded credentials; invalid bases are refused before config rendering or persistence.",
+        "observed": "No validation of local_base before writing api_base; userinfo, query, and fragment are accepted.",
+        "command": "Add a test to tests/sofa/test_gateway_admin.py calling gw.build_config({'local_base': 'http://user:pass@host:8080/v1?x=1'}) and assert Refused; also assert a clean non-loopback Docker base such as http://host.docker.internal:8080/v1 remains accepted if that deployment is supported. Run python -m unittest tests.sofa.test_gateway_admin.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "gateway_admin.build_config copies a caller-supplied local_base into local route litellm_params.api_base without applying URL validation such as that in gateway.local_origin, which rejects userinfo, query, and fragment. A URL with embedded credentials or query/fragment can be written into the shared gateway config and sent upstream. Validate the base and reject embedded credentials and query/fragment before rendering."
+      }
+    }
+  },
+  "master_sha256": "55930a76940c2127502320ac7c7db24a1a26057ad010ac4a8ca5836b5bbf5370"
+}

@@ -107,6 +107,21 @@ requirement itself and project memory.
     Ask a Human request naming what is missing and what would decide it, rather
     than inventing one.
 
+    When the design concludes the request is not the intended design, the agent
+    may not close or park an enhancement on design grounds: the verdict is a
+    finding handed to the operator gate through an Ask a Human request carrying
+    its evidence, and the operator decides whether the enhancement is closed,
+    parked or redesigned. Until the operator answers, the design step leaves the
+    work item's state unchanged. The result may carry the optional
+    `design_verdict` value `not-intended-design`; a result without it proceeds as
+    a design. The verdict is one optional key of the result and the only value it
+    permits is exactly `not-intended-design`; any other value is read as a design
+    with no verdict, so a misspelled value cannot park work. The Ask a Human
+    request carries the evidence and is the only path: no design result, however
+    confident, closes, parks or re-scopes the enhancement before the operator
+    answers. The verdict lives only in the structured result, never in a design
+    document, so no document closes, parks or re-scopes the enhancement either.
+
 Report a structured result: the design as the parts and interfaces (with their
 files and symbols), the third-party dependencies and why each, the user
 experience (the states, the main flow, the look and feel, the comparators it was
@@ -115,9 +130,11 @@ and resource budget, the rejected alternative and its reason, the trade-offs and
 risks accepted, the assumptions — explicit and implicit — with the constraint
 each carries, the requirement reconciliation with each requirement met,
 corrected or deferred and its source, the research consulted with the
-`sofa:untrusted` label and how it was re-checked, and the questions routed to
-Ask a Human. Where the project keeps designs as documents, the document carries
-the same content and is the artifact the review reads. Report coverage: the path
+`sofa:untrusted` label and how it was re-checked, the `design_verdict` finding
+with its evidence when the design concludes the request is not the intended
+design, and the questions routed to Ask a Human. Where the project keeps designs
+as documents, the document carries the same content and is the artifact the review
+reads. Report coverage: the path
 you read and what you could not reach. Append the retrospective and hand-over
 block: `classify`, `define-done` and the review read this design, so record the
 boundary it promises.

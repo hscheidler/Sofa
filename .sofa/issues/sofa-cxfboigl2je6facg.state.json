@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-cxfboigl2je6facg",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e565cf6fd5796fc68956174b",
+    "expires": 1798024798.020613
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T10:22:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3555b1a835e84f453e552a873e8b294b86e9cfee2792f77e3895172a07425083"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway_admin.py:installed_catalog",
+        "finding_key": "gateway-catalog-reread-per-call"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway_admin.py:installed_catalog",
+        "finding_key": "gateway-catalog-reread-per-call",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Each installed_catalog() call performs file read + YAML parse + full deep copy + recursive tree walk + per-row setdefault pass with no caching.",
+        "expected": "The installed catalog is parsed and joined once per catalog file version and reused for the process lifetime (invalidated on file mtime/content change), and the join-key derivation touches only route-bearing mappings without deep-copying the entire registry.",
+        "evidence": "`catalog = with_upstream(load_yaml(local_file(SHARED/\"config\"/\"gateway\", \"strata.yaml\").read_text()))` followed by a second loop over `catalog.get(\"model_list\", [])` re-deriving upstream per row; with_upstream deep-copies and calls named_routes, which recurses through every dict and list in the registry; tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates calls gw.installed_catalog() twice in one method, and test_gateway_price_headroom.py re-reads the same file through catalog_text().",
+        "sensor": "Count calls with a test that patches `gateway_admin.load_yaml` and calls `installed_catalog()` (and `build_config({})`) repeatedly, asserting the parse runs once; keep tests/sofa/test_gateway_admin.py and tests/sofa/test_gateway_price_headroom.py green, and confirm no test relies on mid-run catalog edits being observed by a cached load (the test that mocks installed_catalog patches the function itself, so it is unaffected).",
+        "suggested_change": "Memoise the parse in gateway_admin keyed by path + mtime/size (returning a fresh or read-only view so callers cannot mutate the cache), and derive `upstream` in a single pass over the route-bearing mappings found during the walk rather than combining a full deepcopy with a second model_list loop.",
+        "affected_paths": [
+          "src/sofa/gateway_admin.py",
+          "tests/sofa/test_gateway_admin.py",
+          "tests/sofa/test_gateway_price_headroom.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway_admin.py:installed_catalog",
+        "expected": "The installed catalog is parsed and joined once per catalog file version and reused for the process lifetime (invalidated on file mtime/content change), and the join-key derivation touches only route-bearing mappings without deep-copying the entire registry.",
+        "observed": "Each installed_catalog() call performs file read + YAML parse + full deep copy + recursive tree walk + per-row setdefault pass with no caching.",
+        "command": "Count calls with a test that patches `gateway_admin.load_yaml` and calls `installed_catalog()` (and `build_config({})`) repeatedly, asserting the parse runs once; keep tests/sofa/test_gateway_admin.py and tests/sofa/test_gateway_price_headroom.py green, and confirm no test relies on mid-run catalog edits being observed by a cached load (the test that mocks installed_catalog patches the function itself, so it is unaffected).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "installed_catalog() reads config/gateway/strata.yaml from disk, parses the YAML, then runs with_upstream, which deep-copies the whole registry and recursively walks every dict/list via named_routes to find route-bearing mappings, and then performs a second pass over model_list setting three views of the join key. The input is a shipped, content-addressed catalog that changes only when the operator reinstalls, yet the whole pipeline runs per call. build_config and the admin/status paths depend on it, and the test module itself calls installed_catalog() several times per run against the live installed file. Production call frequency is not evidenced in this slice, so this is a plausible cost rather than a confirmed bottleneck."
+      },
+      "disposition": "assessed",
+      "evidence": "Requested change is internal only: memoise catalog parse and derive upstream in one pass; no behavior change named. Verified at HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Code: src/sofa/gateway_admin.py:48 installed_catalog calls `with_upstream(load_yaml(local_file(SHARED/\"config\"/\"gateway\", \"strata.yaml\").read_text()))` then loops over `catalog.get(\"model_list\", [])` calling upstream_of and setdefault on three views (info/params/row). with_upstream (gateway_admin.py:123) does `deepcopy(registry)` then `named_routes(registry)` which recursively yields dicts/lists (gateway_admin.py:106). No cache exists anywhere in the file (grep for lru_cache/mtime found none in gateway_admin.py). Ran check: patched gw.load_yaml with a spy, called installed_catalog() twice and build_config({}) once -> 3 load_yaml calls, and the two installed_catalog() results are distinct objects (`a is b` False). Callers: build_config (gateway_admin.py:149), used by status (gateway_admin.py:269) and config write (gateway_admin.py:288). Tests: tests/sofa/test_gateway_admin.py calls gw.installed_catalog() at lines 47, 58, 68, 86 and build_config at 21, 36, 55, 91, 101, 107; test_gateway_price_headroom.py imports installed_catalog and calls it at lines 72, 128, 182, 273, 321 plus catalog_text() reading the same file. test_gateway_admin.py:107 mocks gw.installed_catalog itself, so a cached implementation is unaffected. test_with_upstream_derives_only_missing_join_keys asserts the input registry is not mutated by with_upstream, so with_upstream's copy semantics must remain. No test mutates the catalog mid-run; tests import the shipped file via local_file. Ran `PYTHONPATH=src python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_gateway_price_headroom tests.sofa.test_strata_price_pin_guard tests.sofa.test_gateway_deepseek_headroom tests.sofa.test_concurrency_limit_single_source tests.sofa.test_report_protection` -> 51 tests OK. All grader-relevant facts are checkable: no genuine scope question; production call frequency is unmeasured but that affects assessment rating, not class/route.",
+      "step_runs": [
+        "464bd26274ee43149febdddcc9d5c085"
+      ],
+      "last_step_run": "f20602e5cfcc4cf4aaf538371a894d15",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "cd133b99c820966ce5fcd5b6bc8b07fd303efeddff7ff881b6c81d414e8e1788"
+}

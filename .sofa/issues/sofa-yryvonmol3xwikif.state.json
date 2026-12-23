@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-yryvonmol3xwikif",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:30:33Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "724438615368f3446577d0a2e95e1d0e7f0ffee7322ccd0ff0d2d70f1f01de52"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:active_scan_status,_pid_alive,SCAN_STATUS_FILE",
+        "finding_key": "scan-status-liveness-concurrency"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:active_scan_status,_pid_alive,SCAN_STATUS_FILE",
+        "finding_key": "scan-status-liveness-concurrency",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Status is a best-effort shared JSON file with ambiguous liveness and no ownership/concurrency control.",
+        "expected": "Scan status records are protected with an atomic write/owner token or lock, and a status result distinguishes alive/dead/unknown so callers do not treat unreadable or unsupported-platform records as dead.",
+        "evidence": "Visible source: `_pid_alive` checks `type(pid) is not int or pid <= 0 or os.name != 'posix'`, catches ProcessLookupError/PermissionError/OSError; `active_scan_status` catches QualityError and returns None, then returns None when pid is not alive; `scan_project` writes pid/message through `_write_json` on progress updates.",
+        "sensor": "python -m unittest tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records; add tests for unreadable record and concurrent scan record ownership.",
+        "suggested_change": "Introduce an explicit status enum and a locked/owner-token record (or atomic compare-and-write); keep platform unsupported and unreadable-JSON outcomes distinct from dead PID.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:active_scan_status,_pid_alive,SCAN_STATUS_FILE",
+        "expected": "Scan status records are protected with an atomic write/owner token or lock, and a status result distinguishes alive/dead/unknown so callers do not treat unreadable or unsupported-platform records as dead.",
+        "observed": "Status is a best-effort shared JSON file with ambiguous liveness and no ownership/concurrency control.",
+        "command": "python -m unittest tests.sofa.test_quality.QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting tests.sofa.test_quality.QualityScanTests.test_active_scan_status_ignores_dead_process_records; add tests for unreadable record and concurrent scan record ownership.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "scan_project rewrites .sofa/quality/scan-status.json on every progress tick via _write_json, while active_scan_status reads it from another process; there is no lock or owner token, so concurrent CLI and scheduled scans overwrite each other's record and a recycled PID can make a stale record look live. _pid_alive returns False for int subclasses and every non-POSIX host, maps PermissionError to True and other OSError to False, and active_scan_status returns None both for dead process and unreadable JSON, so callers cannot distinguish dead from unknown."
+      }
+    }
+  },
+  "master_sha256": "cb6ca575f31f99c14f8139d26484e1446ea12a4f979db5aad56f3cb68e783bd7"
+}

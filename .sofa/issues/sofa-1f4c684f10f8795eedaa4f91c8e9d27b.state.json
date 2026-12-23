@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
-  "rev": 2,
-  "status": "open",
+  "rev": 19,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:task-sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
-    "sofa:q-operations"
+    "sofa:task-sofa-1f4c684f10f8795eedaa4f91c8e9d27b"
   ],
-  "updated": "2026-12-14T00:46:46Z",
-  "closed": null,
+  "updated": "2026-12-23T10:58:29Z",
+  "closed": {
+    "at": "2026-12-23T10:58:29Z",
+    "reason": "Grouped into sofa-e5bbed172728136af27c3d7e7e00b26c: Shared classification evidence gate. planning.py classify branch builds question for unplannable assessment then calls open_decision. Current task routes ref-existence question to checker in decisions.py/planning.py; sofa-1f4c684f10f8795eedaa4f91c8e9d27b edits same gate question provenance at planning.py:646. research.py referenced_branches already runs rev-parse --verify. One implementation satisfies both at same gate surface. Rejected sofa-aee3723ea94843cc474d6ffe8a715c61: tags every gate question in decisions.py and report.py counts, broader unrelated diagnostics surface. Rejected staircase candidates (d3ad, d92b, 7cbd): deadline parsing in decide/tick, different path."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -20,8 +22,8 @@
       "base": "b0ad433f87247d434b7e4504c301ad21f92669f5",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/planning.py:646 gate question built from basis only; reproduction.observed reports classifier said file absent in checkout for all three items.",
-        "change_risk": "low",
+        "basis": "Confirmed in code at /source HEAD b0ad433f87247d434b7e4504c301ad21f92669f5: src/sofa/planning.py project() classify branch builds gate question as `a.get(\"question\") or \"Supply the missing classification evidence: \" + a[\"basis\"]`; no revision provenance is appended. Item metadata.sofa.source.revision is the planning pin base (src/sofa/runner.py dispatch candidate `\"base\": source[\"revision\"]`); resolved checkout is `git -C store.workspace rev-parse HEAD` (src/sofa/storage.py Store sets `self.workspace` and `self.repo = self.workspace`). Supplied runner observation diagnostic gap 2: \"Classifier 'absent in checkout' message lacks revision provenance; log item revision vs checkout revision in gate message.\" Prior reproduced session had three items hitting this gate (source_defect observation sofa-3rtec36mp36fqzgp, sofa-ignyxymwnsxatktf, sofa-2xsdg4orugader5w), supporting regular occurrence when classification is unplannable. Work class is operations because the product is factory diagnostic visibility; impact is fixed to indirect by the operations rule. Severity not-applicable: no customer workflow defect; this is a diagnostic improvement. Priority normal: operations default plus a real operator-facing diagnostic benefit, but it does not itself stop the stale-anchor gate; the anchor fix is parent sofa-35qvdp5g6jhstv53. Risk raised to high because the changed question string is stored in the decision record and used for gate title matching in src/sofa/decisions.py open_decision (`title = \"Sofa decision \" + run + \": \" + text(question)[:140]`, `matches = [g for g in store.gates_for(item[\"id\"]) if g[\"title\"] == title]`) and for `restates(question, answered)` comparison in planning.project; appended revisions can affect repeated-gate reuse and title truncation. Existing tests do not pin the default gate question text (grep for \"Supply the missing\" in tests/sofa found no test). Rejected lower risk: low/medium would fit a pure string change, but persisted title/restates interaction and missing test protection match the high-risk boundary. Cost S: one helper plus question assembly in src/sofa/planning.py, plus new tests/sofa/test_classification_gate_provenance.py; no public API change and no test rewrite (Existing tests/sofa/test_planning.py test_a_repeated_classification_question_parks_instead_of_regating must remain green).",
+        "change_risk": "high",
         "cost_band": "s",
         "disposition": "assessed",
         "evidence_strength": "static-reasoning",
@@ -31,14 +33,15 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "revert question assembly; no stored data changes beyond question text",
+        "rollback": "Revert the question-assembly edit in src/sofa/planning.py and the new test module; no data migration or restore is needed. Existing stored decision questions and gate titles remain unchanged; only newly opened gates would carry the appended revisions.",
         "scope_changes_cost": false,
         "severity": "not-applicable",
         "source_trust": "confirmed-in-code",
-        "value": "operator sees which revision the gate compared, so a stale anchor is diagnosable without re-running classification"
+        "value": "Operator sees item revision and resolved checkout revision in the classification-evidence gate, so a stale source anchor is distinguishable from a genuinely missing file without rerunning classification.",
+        "measurement": "not-applicable"
       },
       "pool": "chufu",
-      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_classification_gate_provenance.py",
@@ -52,18 +55,56 @@
         [
           "sofa-35qvdp5g6jhstv53",
           "discovered-from"
-        ],
-        [
-          "sofa-d8bf96b68761edafed2e94fddb297807",
-          "validates"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/planning.py",
+        "tests/sofa/test_classification_gate_provenance.py"
+      ],
+      "next_step": "define-done",
       "released_by": "2fc2f158fcdc47c6b5969d74800d440e",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "b0ad433f87247d434b7e4504c301ad21f92669f5",
+        "entry_sha256": "4c6054d8a95d777d362fd62c762e89669a2919d69c359dce2f9da9040f8be106"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item targets src/sofa/planning.py:646 gate question text: append item metadata.sofa.source.revision and resolved checkout revision plus mismatch note. Candidates differ in component and fix. sofa-e5bbed172728136af27c3d7e7e00b26c: ref-existence gate answered by checker, not question text. sofa-aee3723ea94843cc474d6ffe8a715c61: tag gate metadata decision.question_kind/cited, not revision text. sofa-d4a20354f3cb322c0006afb0168f1f89: persist escalation cause and count by cause. sofa-722c4e1bae787bbb99160468cbe21b51: refuse filing when path absent at anchor revision, promote.py. sofa-06842908ac613372d09a3ec28742f560: followup log event carries base/revision, promote.py. None shares same component or fix.",
+        "compared": [
+          "sofa-06842908ac613372d09a3ec28742f560",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-aee3723ea94843cc474d6ffe8a715c61",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-d7e770d7d843e2bae856c9621c8c01a7",
+          "sofa-e5bbed172728136af27c3d7e7e00b26c",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6"
+        ]
+      },
+      "step_runs": [
+        "d84b4885bb704ee6a9467f80ebcab85f",
+        "43591d260a9546738406a5bea4e0fca1",
+        "888dcafe12614a36ad8a74853109eeb4"
+      ],
+      "last_step_run": "55a9151ef6cb407687470a09ff3867c8",
+      "grouping": {
+        "evidence": "Shared area is classify branch question assembly at src/sofa/planning.py:646 plus gate question test. Candidate sofa-e5bbed172728136af27c3d7e7e00b26c settles origin ref questions via checker in src/sofa/decisions.py; different fix. sofa-08c4b0efbee346c1efdb1eacb13c384a extends decision record open_decision and report.py counts; separate change. sofa-722c4e1bae787bbb99160468cbe21b51 edits src/sofa/promote.py filing anchor; other component. Dedupe metadata already records decision unique.",
+        "members": [],
+        "run": "69b8de9e82304532a29b31959a8a9734"
+      },
+      "research_carry": "- `cd /source && sed -n '600,680p' src/sofa/planning.py && echo \"---\" && grep -rn \"Supply the missing classification evidence\" src tests | head -20` -> store.link(dup_id, original[\"id\"], \"duplicates\") persist(store, dupe) m.pop(\"duplicate_sources\", None) persist(store, original) m[\"duplicate_of\"] = original[\"id\"] reason = \"Duplicate of \" + original[\"id\"] + \": \" + out[\"evidence\"] elif out[\"decision\"] == \"unresolved\": question = out[\"question\"] else: q = policy[\"class_queues\"].get(m[\"work_class\"]) if q is None: # The classifier returned a class the\n- `cd /source && grep -rn \"classification.*evidence\\|missing classification\\|gate question\\|question.*basis\" src/sofa/planning.py | head -40 && echo \"---tests---\" && ls tests/sofa | grep -i \"classification\\|gate\\|provenance\"` -> 646: question = a.get(\"question\") or \"Supply the missing classification evidence: \" + a[\"basis\"] ---tests--- test_controller_ledger_gate.py test_gateway_admin.py test_gateway_context.py test_gateway_local_json.py\n- `cd /source && grep -rn \"Supply the missing\\|classification repeated\\|def plannable\\|source.*revision\\|rev-parse\" src tests | head -60` -> src/sofa/baseline.py:135: actual = box.read(\"git\", \"rev-parse\", \"HEAD\", cwd=tree).decode().strip() src/sofa/baseline.py:161: log, inventory, tree, box.read(\"git\", \"rev-parse\", f\"{sha}:{CRC_PATH}\", src/sofa/baseline.py:193: if box.read(\"git\", \"rev-parse\", \"HEAD\", cwd=tree).decode().strip() != sha or box.read( src/sofa/runner.py:221: if (git(\"-C\", str(tree), \"rev-parse\", \"HEAD\") != revision or src/s\n- `cd /source && grep -rn \"plannable\\|def open_decision\" src/sofa/planning.py | head -20 && echo \"---\" && grep -rln \"classify\" tests/sofa | head -20` -> 372: need(plannable(t[\"assessment\"]), \"diagnostic lacks an assessed classification\") 404: need(plannable(m[\"assessment\"]), \"unassessed work cannot define done\") 410: need(plannable(m[\"assessment\"]), \"unassessed work cannot be planned\") 424:def plannable(a): 645: if not plannable(a): --- tests/sofa/test_runner.py tests/sofa/test_gateway_context.py tests/sofa/test_output_contract.py tests/sofa/test_\n- `cd /source && sed -n '410,445p' src/sofa/planning.py && echo \"---open_decision---\" && grep -n \"def open_decision\" -A 30 src/sofa/decisions.py src/sofa/planning.py | head -50` -> need(plannable(m[\"assessment\"]), \"unassessed work cannot be planned\") plan(output.get(\"tasks\"), criteria(m[\"done_criteria\"])) elif step == \"understand-problem\": output[\"problem\"] = structured_text(output.get(\"problem\"), \"problem statement\") elif step == \"scope-check\": need(type(output.get(\"in_scope\")) is bool, \"scope-check needs a boolean in_scope\") output[\"reason\"] = structured_text(output.get(\"r\n- `cd /source && grep -n \"Supply the missing\\|plannable\\|disposition.*assessed\\|question\" tests/sofa/test_planning.py | head -50` -> 21: source_trust=\"reported-only\", evidence_strength=\"static-reasoning\", disposition=\"assessed\", 116: self.assertEqual((a[\"disposition\"], a[\"impact\"], a[\"priority\"]), (\"assessed\", \"indirect\", \"normal\")) 163: def test_a_repeated_question_is_detected(self): 172: def test_a_repeated_classification_question_parks_instead_of_regating(self): 180: \"decisions\": [{\"state\": \"approved\", \"question\": answered, \n- `cd /source && sed -n '1,120p' tests/sofa/test_planning.py` -> import sys import tempfile import unittest from pathlib import Path from unittest.mock import Mock, patch from sofa.decisions import classification_report, validate_task from diwan import Refused from sofa.planning import assessment, checked_output, criteria, diagnostic_fallback, plan from sofa.profile import load_profile class PlanningRules(unittest.TestCase): @classmethod def setUpClass(cls): cl\n- `cd /source && sed -n '120,270p' tests/sofa/test_planning.py` -> bare = {\"reproduction\": {\"reason\": \"the new test passes\"}, \"diagnostics\": []} self.assertEqual(len(diagnostic_fallback(bare, pin, [])), 1) self.assertTrue(bare[\"reproduction\"][\"diagnostic_gaps\"]) # The limit is respected across runs and model proposals. self.assertEqual(diagnostic_fallback(m, {\"policy\": dict(self.policy, diagnostic_limit=1)}, [{\"gap\": \"uncovered\"}]), []) def test_the_answer_schema\n- `cd /source && grep -n \"^def project\" -A 60 src/sofa/planning.py | head -100` -> 557:def project(store, iid, run, actor, trace, pin, out): 558- from .decisions import open_decision 559- with writer(store): 560- item = store.issue(iid) 561- m = item[\"metadata\"][\"sofa\"] 562- replay = trace in m.get(\"step_runs\", []) 563- if not replay: 564- need(item[\"status\"] == \"in_progress\" and item[\"assignee\"] == actor, \"lost planning claim\") 565- need(\"input_version\" not in pin or pin[\"input\n- `cd /source && grep -n \"operations\\|cost_band\\|priority\\|default\" config/process/process.sofa.yaml | head -60` -> 55: context-only: Historical explanation or context with no standalone change or open decision. Record the reason and leave priority unknown. 58: work_class: {defect: 0, enhancement: 1, refactoring: 2, ktlo: 3, operations: 4, other: 5, unknown: 8} 65: cost_band: {xl: 0, l: 1, m: 2, s: 3, unknown: 8, not-applicable: 9} 66: priority: {urgent: 0, high: 1, normal: 2, low: 3, backlog: 4, unknown: 8} 10",
+      "disposition": "assessed",
+      "grouped_into": "sofa-e5bbed172728136af27c3d7e7e00b26c"
     }
   },
   "acceptance_criteria": "test publishes a classify output with an unplannable assessment and no question, item source.revision set to commit A, checkout at commit B -> recorded gate question contains both A and B and states the mismatch",
-  "master_sha256": "49a49ebac61bb880da883abc7040cc5c46e2233a2b6f6ec8bad03b3904dc24be"
+  "master_sha256": "8a8158acf90ee1486e572590174793d9d364a4043e508e1b2a1039605b66683c",
+  "notes": "Sofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

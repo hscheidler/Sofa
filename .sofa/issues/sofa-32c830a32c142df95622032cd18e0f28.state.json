@@ -1,16 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-32c830a32c142df95622032cd18e0f28",
-  "rev": 2,
+  "rev": 17,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-32c830a32c142df95622032cd18e0f28",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:deferred:operations-planning.dedupe:1",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-13T23:06:38Z",
+  "updated": "2026-12-23T03:31:22Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,7 +23,7 @@
       "base": "9aa84a45174baee83112af85ca928945d578cfe6",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/delivery.py:535-541 inventory read; src/sofa/delivery.py:560-565 guard path check only; reproduction.diagnostic_gaps gap 3 and gap 4; item observed: 572+6=578 offline arithmetic",
+        "basis": "Confirmed in code: src/sofa/delivery.py protect-tests branch parses unit-inventory.xml into context[\"unit_cases\"] (cases = ET.parse(...)) and loads context[\"sources\"] only for artifacts present in blobs and builtin_sensor; validation covers guard paths only, via need({g[\"path\"] for g in guards} <= {p for p in blobs if builtin_sensor(p)} | {e[\"path\"] for e in out[\"edits\"]}) and need((g[\"case\"], g[\"path\"]) in context[\"unit_cases\"]). No criterion artifact path is checked against blobs or unit_cases. Evidence of harm: runner reproduction observed criterion C1-stale-claim-gone pointing to tests/sofa/test_dashboard_sensor_consistency.py, absent from tree and inventory, surviving completed verification. Work class operations: protects a diagnostic/invariant check in the delivery machinery. Impact indirect and likelihood once per operations contract vocabulary (observation occurred in one task; manual offline arithmetic could confirm absence). Severity minor: missing diagnostic in tooling, no data loss, workflow not blocked, localized blast radius. Rejected higher class: defect with wrong-result impact rejected because the produced task outcome was verified by other evidence; the defect is a missing diagnostic report. Rejected priority low: gap affects every task with criterion artifacts and already let a dead pointer pass verify; normal is also the operations class default. Rejected priority high: no primary workflow blocked and cost/risk small. Change risk low: add validation in one branch of src/sofa/delivery.py plus tests in tests/sofa/test_delivery.py; no public API or wire format change. Cost band s: two touchpoints, local test additions, no API change. Rollback: revert commit; no persisted data or external consumers. performance_only false (new diagnostic capability). measurement null: no runner measurement reference supplied for this item.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -31,14 +34,15 @@
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "revert the commit; no stored data, no API",
+        "rollback": "Revert the commit; pure check addition in src/sofa/delivery.py protect-tests branch; no stored data, no wire format, no API consumers.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "a criterion pointing at a dead test is visible before implementation, not at verify"
+        "value": "A dead criterion artifact pointer is reported before implementation instead of surfacing as verification.could_not_verify after a finished task.",
+        "measurement": "null"
       },
       "pool": "chufu",
-      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_delivery.py",
@@ -59,25 +63,57 @@
         [
           "sofa-gmpjdtdpiurs7bbv",
           "discovered-from"
-        ],
-        [
-          "sofa-e97b23154f77358e1779bbd25f85daaf",
-          "validates"
-        ],
-        [
-          "sofa-d54b6f293b5a7e4d03fcc594769aa1d8",
-          "validates"
         ]
       ],
       "touchpoints": [
         "src/sofa/delivery.py",
         "tests/sofa/test_delivery.py"
       ],
-      "next_step": "worktree",
+      "next_step": "define-done",
       "released_by": "d1e2ca8f09bb496caf6954719385b797",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "9aa84a45174baee83112af85ca928945d578cfe6",
+        "entry_sha256": "4ab937020b77302d40a5ea009d2f2ad69de921ca3ae841b46a9e4fcac06df295"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched issue pool: 2 queries, 8 matches each (window 2592000s).\nQuery 'criterion artifact missing inventory protect-tests' -> 8.\nQuery 'artifact pointer names no file in tree criterion' -> 8.\nChecked closest candidates:\n- sofa-ba78087b038ff9d18f42d60736aa36de rejected: write-time check at define-done/plan-tasks, src/sofa/planning.py `criteria()` validates text only; no inventory input there.\n- This item: protect-tests check, src/sofa/delivery.py:535 parses unit-inventory.xml, context gets unit_cases plus blobs; guard check only verifies guard path.\n- Different component and stage: planning write guard vs delivery protect-tests runner. One fix does not resolve both.\n- sofa-fe9c663a9aa2c3c63ff05ac24704464a rejected: flags placeholder inventory rows, not missing criterion artifacts.\n- sofa-cd8e3feca3b2deb851b595ff3aabdb0b rejected: check-build suite import integrity sensor; different mechanism.\n- sofa-2935b3db17d606cf8c3cdef0425a27ff rejected: marks placeholder rows in reviewer context; cannot fix this flag.\nRest of 11 candidates (guard pins, head revision, packet gaps, research tool list, README sensor, skipped proof) unrelated by component or mechanism.\nNo confirmed duplicate. Left open.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-d7e770d7d843e2bae856c9621c8c01a7",
+          "sofa-fe9c663a9aa2c3c63ff05ac24704464a"
+        ]
+      },
+      "step_runs": [
+        "d2504d5f1c864ab5bb0a3665311a8afb",
+        "69875cf46f6e447fbb6079d2488a635c",
+        "208fb2aae0074a78ad773d2575588eaf"
+      ],
+      "last_step_run": "4cc2f282d6c7421b834dc789b9c90c66",
+      "grouping": {
+        "evidence": "Shared area: protect-tests branch in src/sofa/delivery.py (`elif step == \"protect-tests\"`). That branch parses unit-inventory.xml into context[\"unit_cases\"] via `cases = ET.parse(...)` then checks only guard paths (`need({g[\"path\"] for g in guards} <= ... | {e[\"path\"] for e in out[\"edits\"]})`); no criterion artifact is validated. No supplied candidate edits this branch: sofa-ba78087b038ff9d18f42d60736aa36de is a write-time guard in src/sofa/planning.py `criteria()` (different stage, already rejected by dedupe); sofa-fe9c663a9aa2c3c63ff05ac24704464a flags placeholder inventory rows in src/sofa/implement.py; sofa-1ae982b495813e598aea348bbf54d256 adds packet_gaps in review/verify context; sofa-48190e19a9f1c90106058d11430d7106 edits review_result merge at another delivery.py symbol; sofa-722c4e1bae787bbb99160468cbe21b51 is promote.py location check; remaining candidates are checks.py, implement.py, decisions.py, or unrelated mechanisms. Group is this task alone.",
+        "members": [],
+        "run": "2ae50aa6cbb846828a7cba51001f6940"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "unittest case feeds protect-tests a unit-inventory.xml without tests.sofa.test_ghost and a criterion artifact 'tests/sofa/test_ghost.py' -> protection verdict reports criterion id and 'tests/sofa/test_ghost.py' as absent from tree and inventory\nsame input with artifact 'tests/sofa/test_delivery.py' present in inventory and tree -> no absence report for that criterion",
-  "master_sha256": "18839c666f2d51d6a0bc620812396fb36969c32f63436101b551d5516f71b2e9"
+  "master_sha256": "6fecf1d4a4504fe63e6b0fd8d32256d100744a44070f6fa8ffa0340c8fafb045",
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

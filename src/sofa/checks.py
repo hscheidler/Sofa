@@ -319,17 +319,21 @@ def run(tree, commands, *, timeout=1800, execute=_subprocess):
 
 OUTPUT_LIMIT = 16384
 
-# Shell operators that make a string a command whatever its words look like. Natural-language punctuation
-# ( ) ? [ ] is deliberately absent: prose such as "Check the report (docs/x.md)." must not borrow command status
-# from its own sentences and be handed to the shell.
-_SHELL_SYNTAX = (";", "&", "|", "<", ">", "$", "`", "{", "}", "*", "\n")
-
 # The head of a real command is a program name: one of these, a path, or a flag. Anything else at the head of a
 # multi-word string is natural language, and a criterion nobody can run must never be executed.
 _COMMANDS = frozenset({
     "bash", "cat", "cd", "cp", "curl", "echo", "env", "false", "find", "git", "grep", "head", "ls",
     "make", "mkdir", "mv", "node", "npm", "printf", "pytest", "python", "python3", "rm", "sed", "sh",
     "sleep", "sort", "tail", "tee", "test", "touch", "true", "wc", "xargs"})
+# Function words that mark natural-language prose even when its first word happens to share a command name
+# ("grep signature + import of ... at existing call sites"). Arguments in real checks are flags, paths,
+# patterns or code, not English function words.
+_PROSE_WORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "call", "calls", "can", "do", "does", "each", "enclosing",
+    "every", "existing", "fail", "fails", "for", "from", "green", "has", "have", "in", "inside", "is", "must",
+    "of", "on", "or", "pass", "passes", "per", "property", "resolve", "resolves", "same", "should", "still",
+    "suite", "that", "the", "these", "this", "those", "to", "will", "with",
+})
 
 
 def _is_shell_command(check):
@@ -344,17 +348,33 @@ def _is_shell_command(check):
     text = (check or "").strip()
     if not text:
         return False
-    if text[-1] in ".?!":
+    # A sentence period is attached to its final word; a standalone "." argument is a path
+    # ("python -m ruff check ."), not prose punctuation, and must still run.
+    if text[-1] in ".?!" and not (text[-1] == "." and (len(text) == 1 or text[-2].isspace())):
         return False
-    if any(char in text for char in _SHELL_SYNTAX):
-        return True
     words = text.split()
     first = words[0]
-    if any(char in first for char in "./-=_:"):
-        return True
-    if len(words) == 1:
-        return True
-    return first in _COMMANDS
+    path_like = (first.startswith(("./", "../", "/", "-")) or "=" in first
+                 or re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+", first) is not None)
+    if not (path_like or first in _COMMANDS):
+        return len(words) == 1
+    if any(word.strip("`'\"").lower() in _PROSE_WORDS for word in words[1:]):
+        return False
+    if "`" in text:
+        # Markdown code spans in prose wrap identifiers ("`project`"); shell command substitution wraps a
+        # command (`printf x`). An unmatched backtick or a span whose head is not a command is prose.
+        spans = re.findall(r"`([^`]*)`", text)
+        if len(spans) * 2 != text.count("`"):
+            return False
+        for span in spans:
+            inner = span.split()
+            if not inner:
+                return False
+            head = inner[0]
+            if not (head.startswith(("./", "../", "/", "-")) or "=" in head or "/" in head
+                    or head in _COMMANDS):
+                return False
+    return True
 
 
 def _capped(output):

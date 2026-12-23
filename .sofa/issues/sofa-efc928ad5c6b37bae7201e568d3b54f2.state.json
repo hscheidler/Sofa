@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-efc928ad5c6b37bae7201e568d3b54f2",
+    "sofa:q-operations",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-21T05:52:20Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "e7084464963f4384b2dd9e5182d0fba2",
+      "parent": "sofa-lel7qrnaryeopmuc",
+      "base": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8",
+      "work_class": "operations",
+      "assessment": {
+        "basis": ": `_write` puts `state.get(\"rev\")` into the history line unvalidated (src/ottoman/store.py:173).: Repro run showed rev None reaching the record.: Callers bump rev with `int(state.get(\"rev\", 1)) + 1` (store.py:229), so a null rev already breaks them with a bare TypeError, not a named error.: One check per write, no extra I/O.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": ": null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": ": Removing the guard restores the current write path; history files already written are unchanged.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": ": A history line can no longer carry rev None; the failing write names the issue and the field instead of a TypeError deeper in update().`;"
+      },
+      "pool": "chufu",
+      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "done_criteria": [
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "set .state.json `rev: null`, call `Tracker.update(iid, set={\"priority\": 1})`",
+          "expected": "raises IssueError whose message contains the issue id and `rev`; history file gains no new line",
+          "id": "sofa-diag-2-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/ottoman/test_store.py",
+          "check": "normal create + update, read `Tracker.history(iid)`",
+          "expected": "every event has a positive int rev; existing test_history_records_events passes",
+          "id": "sofa-diag-2-c2",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-lel7qrnaryeopmuc",
+          "discovered-from"
+        ]
+      ],
+      "touchpoints": [],
+      "next_step": "dedupe",
+      "released_by": "e7084464963f4384b2dd9e5182d0fba2",
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8",
+        "entry_sha256": "988e88eabcb68e5662a2edecc8a3d78eb587aec910f1d85ee9b6a4bb2df2edbc"
+      }
+    }
+  },
+  "acceptance_criteria": "set .state.json `rev: null`, call `Tracker.update(iid, set={\"priority\": 1})` -> raises IssueError whose message contains the issue id and `rev`; history file gains no new line\nnormal create + update, read `Tracker.history(iid)` -> every event has a positive int rev; existing test_history_records_events passes",
+  "master_sha256": "c6891e2044de3c9fda45f53b8bd09fd5c9c0ff34332b272ccfcf3db8facee5d0"
+}

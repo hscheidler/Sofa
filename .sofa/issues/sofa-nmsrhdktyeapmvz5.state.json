@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-nmsrhdktyeapmvz5",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:35:35Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "1b572f95552692023e6e45dcc24e3a2765cca7c218030f19a16372bcdc561dbe"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-data-durability",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:active_scan_status / _pid_alive",
+        "finding_key": "quality-scan-status-stale-ownership"
+      },
+      "quality_review": {
+        "perspective": "review-data-durability",
+        "mode": "daily",
+        "component": "quality",
+        "level": "class",
+        "location": "src/sofa/quality.py:active_scan_status / _pid_alive",
+        "finding_key": "quality-scan-status-stale-ownership",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A corrupt/unreadable status file is indistinguishable from no active scan; a crashed scan whose PID is later reused can appear active indefinitely; concurrent scans overwrite each other's pid/message without ownership; and every scan appears dead on non-POSIX hosts.",
+        "expected": "Status records include a scan id/start timestamp and are validated; corrupt or stale records are reported/expired rather than silently treated as no scan; only the owning scan clears its record; concurrent writers are prevented from clobbering status.",
+        "evidence": "`active_scan_status` catches `QualityError` from `_read_json` and returns `None`, then accepts a record solely when `_pid_alive(value.get(\"pid\"))` is true. `_pid_alive` uses only `os.kill(pid, 0)` and returns `False` whenever `os.name != \"posix\"`; the module docstring states both the on-demand CLI and scheduled worker write this file, and `scan_project` rewrites pid/message on every progress tick.",
+        "sensor": "Tests with a malformed status file, a live current PID plus stale start timestamp, and two overlapping scans; assert corrupt state is distinguishable, stale records expire, and each scan clears only its own scan id.",
+        "suggested_change": "Add `scan_id`, `started_at` and a validation/schema check to `scan-status.json`; treat read failures explicitly, expire records past a timeout, clear only matching scan ids, and serialize scans with a repo lock or lease.",
+        "affected_paths": [
+          "src/sofa/quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:active_scan_status / _pid_alive",
+        "expected": "Status records include a scan id/start timestamp and are validated; corrupt or stale records are reported/expired rather than silently treated as no scan; only the owning scan clears its record; concurrent writers are prevented from clobbering status.",
+        "observed": "A corrupt/unreadable status file is indistinguishable from no active scan; a crashed scan whose PID is later reused can appear active indefinitely; concurrent scans overwrite each other's pid/message without ownership; and every scan appears dead on non-POSIX hosts.",
+        "command": "Tests with a malformed status file, a live current PID plus stale start timestamp, and two overlapping scans; assert corrupt state is distinguishable, stale records expire, and each scan clears only its own scan id.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The scan-status file is shared durable state between on-demand CLI scans and scheduled compute workers, but it has no owner/generation token, no staleness bound and conflates corrupt records with 'no scan'. PID-only liveness also misclassifies repeated PIDs and non-POSIX hosts."
+      }
+    }
+  },
+  "master_sha256": "068e076da224800e71f5064d618e4b0e7c4bbe5c1088a0126cab2d0a7ce2fe81"
+}

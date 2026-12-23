@@ -12,13 +12,14 @@ import re
 import sqlite3
 import subprocess
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 import yaml
 
 from . import project_config
-from .profile import load_yaml
+from .storage import is_parked, stalled_dependents
 
 
 def _meta(issue):
@@ -27,6 +28,76 @@ def _meta(issue):
 
 def _labels(issue):
     return issue.get("labels") or []
+
+
+# The cached states the block lists, plus the one bucket the report derives itself: parking an item does not
+# close its pull request, so a parked item's PR is reported under PARKED_OPEN instead of vanishing from the block.
+_PR_STATES = ("in_review", "gated", "abandoned")
+_PR_PARKED_OPEN = "parked_open"
+_PR_SHOWN_MAX = 12
+
+
+def _pr_sort_key(record):
+    """Oldest instant first: a cached stamp may render one instant several ways (``Z`` versus
+    ``+00:00``, differing fraction precision), so comparing strings would order 09:00:00.5Z before
+    09:00:00Z. A stamp that cannot be parsed keeps a raw-string order after the parseable ones, so a
+    malformed record renders last instead of raising out of a report.
+    """
+    raw = record.get("updated_at") or ""
+    if not raw:
+        return (1, 0.0, "")
+    try:
+        instant = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return (1, 0.0, raw)
+    if instant.tzinfo is None:
+        instant = instant.replace(tzinfo=timezone.utc)
+    return (0, instant.timestamp(), raw)
+
+
+def _pr_bucket(issue, state):
+    """The bucket a local PR record lands in, or None when the record is not shown.
+
+    Parking an item does not close its pull request: a parked item's PR is still open
+    (``parked_open``) unless the cached record already reads ``abandoned``. Hiding a parked item's
+    PR would report the item as having no pull request at all, which is the failure this seam
+    prevents. The decision lives in one named place so the parked_open bind is readable and the
+    bucket cannot drift from the state whitelist beside it.
+    """
+    if is_parked(issue) and state != "abandoned":
+        return _PR_PARKED_OPEN
+    if state in _PR_STATES:
+        return state
+    return None
+
+
+def _pull_requests(issues):
+    """Local PR records only: no forge call, no network. Oldest updated first, capped."""
+    records = []
+    for issue in issues:
+        # A store that yields a non-mapping row must not raise out of the report: skip it, the same way a
+        # malformed sofa metadata mapping is skipped below.
+        if not isinstance(issue, dict):
+            continue
+        if issue.get("status") == "closed":
+            continue
+        meta = _meta(issue)
+        # Malformed sofa metadata (a string or list where a mapping belongs) must not raise out of the report:
+        # skip that record, so one bad item cannot blank every other figure build() computes.
+        if not isinstance(meta, dict):
+            continue
+        pr = meta.get("pull_request")
+        if not isinstance(pr, dict):
+            continue
+        state = str(pr.get("state") or "").strip().lower()
+        bucket = _pr_bucket(issue, state)
+        if bucket is None:
+            continue
+        records.append({"id": issue.get("id"), "number": pr.get("number"),
+                        "state": bucket, "updated_at": str(pr.get("updated_at") or "")})
+    # Ties break on the item id, so the block orders the same whatever order the store lists its issues in.
+    records.sort(key=lambda record: (_pr_sort_key(record), str(record.get("id") or "")))
+    return records[:_PR_SHOWN_MAX]
 
 
 # A step failure is transient when retrying without operator action is the right response (a provider rate
@@ -45,7 +116,13 @@ TRANSIENT = ("rate-limited", "too many requests", "http 429", "no inference", "u
 
 
 def failure_class(error):
-    return "transient" if any(t in (error or "").lower() for t in TRANSIENT) else "fatal"
+    """Report display class: retryable provider/timeout/output failures vs needs-attention ones.
+
+    The ledger stores the finer failure taxonomy; the human report keeps its two-line retry-waste vs
+    needs-attention summary.
+    """
+    from .failure import (OUTPUT_CONTRACT, PROVIDER_PRE_INFERENCE, PROVIDER_TIMEOUT, classify)
+    return "transient" if classify(error) in (PROVIDER_PRE_INFERENCE, PROVIDER_TIMEOUT, OUTPUT_CONTRACT) else "fatal"
 
 
 def _reason(error):
@@ -64,13 +141,17 @@ OUTCOMES = (
     ("abandoned", ("abandoned",)),
     ("not-reproducible", ("not reproduced", "not reproducible",
                           "no trustworthy failing test", "no trustworthy failure")),
-    ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit")),
+    ("not-a-defect", ("not-a-defect", "not a defect")),
+    ("fixed-directly", ("fixed directly", "applied directly", "fixed in place", "fixed in the same commit",
+                        "completed directly by operator")),
     ("other", ("other work class",)),
     ("superseded", ("superseded", "already present", "already implemented", "already exists", "already at",
                     "already does", "already done", "obsolete", "no longer needed", "no candidate")),
-    ("done", ("planned tasks completed", "merged pull request", "accepted experiment revision")),
+    ("done", ("planned tasks completed", "planned tasks are closed", "merged pull request",
+              "accepted experiment revision")),
 )
 GATE_STATES = ("approved", "denied", "expired")
+COLON_CODE_ALIASES = {"completed": "done"}
 
 
 def outcome(issue):
@@ -91,6 +172,11 @@ def outcome(issue):
     if not reason:
         return "closed-without-reason"
     low = reason.lower()
+    # Operator closures prepend who closed the item to the outcome text. Strip that framing before reading the
+    # outcome so "Closed by operator: all N planned tasks are closed" classifies by the outcome it records.
+    operator_prefix = "closed by operator: "
+    if low.startswith(operator_prefix):
+        low = low[len(operator_prefix):]
     if low.startswith("duplicate"):
         return "duplicate"
     # A work_class=other item is closed because it is not code work, not because its dedupe evidence happened to
@@ -98,10 +184,15 @@ def outcome(issue):
     # reason; keep them in the same category unless a real terminal close reason supersedes it.
     if low.startswith("other work class"):
         return "other"
-    if (meta.get("work_class") == "other" and (meta.get("dedupe") or {}).get("decision") == "unique"
-            and not low.startswith(("abandoned", "not reproduced", "not reproducible", "fixed directly",
-                                    "duplicate", "superseded"))):
-        return "other"
+    # The judgement is the dedupe *decision*, never the presence of dedupe metadata: a genuine duplicate close of
+    # an other-class item still reads "duplicate", and only a "unique" decision falls back to "other".
+    if meta.get("work_class") == "other":
+        terminal = ("abandoned", "not reproduced", "not reproducible", "fixed directly", "superseded")
+        decision = (meta.get("dedupe") or {}).get("decision")
+        if decision == "duplicate" and not low.startswith(terminal):
+            return "duplicate"
+        if decision == "unique" and not low.startswith(terminal + ("duplicate",)):
+            return "other"
     for name, needles in OUTCOMES:
         if any(n in low for n in needles):
             return name
@@ -111,7 +202,13 @@ def outcome(issue):
         return "superseded"
     if low.startswith("fixed directly"):
         return "fixed-directly"
-    return reason.split(".")[0][:60]
+    # A machine-readable close reason may lead with a short code and colon
+    # ("not-a-defect: ...", "already-fixed: ..."). Report that code as the category rather than
+    # slicing a file extension or sentence fragment out of the explanation.
+    head, sep, tail = low.partition(":")
+    if sep and tail[:1].isspace() and re.fullmatch(r"[a-z][a-z0-9-]{1,39}", head):
+        return COLON_CODE_ALIASES.get(head, head)
+    return reason.split(". ")[0][:60]
 
 
 def _active_log(log_dir):
@@ -170,18 +267,50 @@ def _has_runs_table(db):
     return found is not None
 
 
+def _table_columns(db, statement):
+    """The column names a table actually has; a missing table answers with none.
+
+    `PRAGMA table_info` returns no rows for an absent table, so one probe answers both a
+    missing `requests` table and a foreign schema that lacks a read column. Callers query
+    only when the columns they read are present, so a half-created ledger degrades to
+    empty figures instead of raising `no such table`/`no such column` out of a report.
+    """
+    return {row[1] for row in db.execute(statement)}
+
+
 def _ledger(path):
     path = Path(path)
     if not path.is_file():
         return {}
     with closing(_read_only(path)) as db:
-        if not _has_runs_table(db):
+        has_runs = _has_runs_table(db)
+        request_columns = _table_columns(db, "PRAGMA table_info(requests)")
+        if not has_runs and not request_columns:
+            # Neither half is readable: a foreign or table-less ledger keeps the empty
+            # answer build() already consumes instead of raising `no such table: runs`.
+            # One missing table is not this case, so a half-created ledger still reports
+            # the half it can read and never blanks a readable cost table.
             return {}
-        runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
-        cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
-                for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
-                                    " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"
-                                    " ORDER BY 5 DESC")]
+        runs = {}
+        if has_runs:
+            run_columns = _table_columns(db, "PRAGMA table_info(runs)")
+            if "state" in run_columns:
+                if "progress" in run_columns:
+                    # Waste is a failed run that stopped before any step made progress; a failed run that had
+                    # made progress was resumed and failed later, so it is not waste.
+                    runs = {s: n for s, n in db.execute(
+                        "SELECT state, COUNT(*) FROM runs"
+                        " WHERE state != 'failed' OR COALESCE(progress, 0) = 0"
+                        " GROUP BY state")}
+                else:
+                    # A ledger written before step runs carried a progress mark has no `progress` column.
+                    runs = {s: n for s, n in db.execute("SELECT state, COUNT(*) FROM runs GROUP BY state")}
+        cost = []
+        if {"route", "input", "output", "cost"} <= request_columns:
+            cost = [dict(provider=r[0], model=r[1], requests=r[2], tokens=r[3] or 0, pico_usd=r[4] or 0)
+                    for r in db.execute("SELECT json_extract(route,'$.provider'), json_extract(route,'$.model'),"
+                                        " COUNT(*), SUM(input+output), SUM(cost) FROM requests GROUP BY 1,2"
+                                        " ORDER BY 5 DESC")]
     return dict(runs=runs, cost=cost, requests=sum(c["requests"] for c in cost),
                 spent_pico_usd=sum(c["pico_usd"] for c in cost))
 
@@ -204,6 +333,241 @@ def queue_groups(issues):
     return {name: sorted(groups[name]) for name in sorted(groups)}
 
 
+_DASHBOARD_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
+
+
+def ledger_dashboard(path, *, days=14):
+    """Read-only dashboard projections over the ledger: series, step/item attribution, events, pool.
+
+    One bounded read serves the M3 charts and budget cards without giving the HTTP handler a
+    writable ledger handle or a new schema. Wide runs/requests rows are read once in narrow
+    projections and merged in Python; a small mtime/size-keyed in-process cache keeps ordinary
+    page refreshes responsive while a changed ledger is always re-read. Every optional table or
+    column combination is probed first and a missing/foreign ledger degrades to empty series.
+    """
+    import copy
+    empty = {"series": [], "steps": [], "items": [], "events": [], "providers": [],
+             "pool": None, "burn_per_day": 0.0, "error": ""}
+    path = Path(path)
+    if not path.is_file():
+        return empty
+    resolved = path if path.is_absolute() else path.resolve()
+    try:
+        stat = resolved.stat()
+    except OSError:
+        return empty
+    wal = Path(str(resolved) + "-wal")
+    try:
+        wal_stat = wal.stat()
+        wal_key = (wal_stat.st_mtime_ns, wal_stat.st_size)
+    except OSError:
+        wal_key = (0, 0)
+    key = (str(resolved), stat.st_mtime_ns, stat.st_size, wal_key, days)
+    cached = _DASHBOARD_CACHE.get(key)
+    if cached is not None:
+        return copy.deepcopy(cached)
+    try:
+        with closing(_read_only(resolved)) as db:
+            tables = {row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if "runs" not in tables and "requests" not in tables:
+                return empty
+            run_cols = _table_columns(db, "PRAGMA table_info(runs)")
+            req_cols = _table_columns(db, "PRAGMA table_info(requests)")
+            from datetime import timedelta
+            now = datetime.now(timezone.utc)
+            cutoff = (now - timedelta(days=max(1, days))).strftime("%Y-%m-%d %H:%M:%S")
+            month_start = now.replace(day=1).strftime("%Y-%m-%d")
+
+            run_rows: list[tuple[Any, Any, Any, Any]] = []
+            if {"id", "item", "step", "state"} <= run_cols:
+                run_rows = list(db.execute("SELECT id, item, step, state FROM runs"))
+            step_stats: dict[str, dict[str, Any]] = {}
+            item_stats: dict[str, dict[str, Any]] = {}
+            state_by_id: dict[str, str] = {}
+            meta_by_id: dict[str, tuple[str | None, str | None]] = {}
+            for rid, item, step, state in run_rows:
+                rid_s = str(rid)
+                state_by_id[rid_s] = str(state or "")
+                meta_by_id[rid_s] = (None if item is None else str(item),
+                                     None if step is None else str(step))
+                if step is not None:
+                    row = step_stats.setdefault(str(step), {"step": str(step), "done": 0, "failed": 0,
+                                                             "runs": 0, "pico_usd": 0, "tokens": 0})
+                    row["runs"] += 1
+                    if state == "done":
+                        row["done"] += 1
+                    elif state == "failed":
+                        row["failed"] += 1
+                if item is not None:
+                    row = item_stats.setdefault(str(item), {"item": str(item), "done": 0, "failed": 0,
+                                                             "runs": 0, "pico_usd": 0, "tokens": 0})
+                    row["runs"] += 1
+                    if state == "done":
+                        row["done"] += 1
+                    elif state == "failed":
+                        row["failed"] += 1
+
+            run_cost: dict[str, int] = {}
+            run_tokens: dict[str, int] = {}
+            if {"state", "cost", "input", "output", "run"} <= req_cols:
+                for rid, cost, tokens in db.execute(
+                        "SELECT run, COALESCE(SUM(cost),0), COALESCE(SUM(input+output),0)"
+                        " FROM requests WHERE state='settled' GROUP BY run"):
+                    if rid is None:
+                        continue
+                    rid_s = str(rid)
+                    run_cost[rid_s] = int(cost or 0)
+                    run_tokens[rid_s] = int(tokens or 0)
+            run_model_cost: dict[str, list[tuple[str, int]]] = {}
+            if {"state", "cost", "route", "run"} <= req_cols:
+                for rid, model, cost in db.execute(
+                        "SELECT run, COALESCE(json_extract(route,'$.model'),'unknown'),"
+                        " COALESCE(SUM(cost),0) FROM requests"
+                        " WHERE state='settled' AND run IS NOT NULL GROUP BY 1,2"):
+                    if rid is None:
+                        continue
+                    run_model_cost.setdefault(str(rid), []).append((str(model), int(cost or 0)))
+            for rid, cost in run_cost.items():
+                meta = meta_by_id.get(rid)
+                if meta is None:
+                    continue
+                item, step = meta
+                if step is not None and step in step_stats:
+                    row = step_stats[step]
+                    row["pico_usd"] += cost
+                    row["tokens"] += run_tokens.get(rid, 0)
+                if item is not None and item in item_stats:
+                    row = item_stats[item]
+                    row["pico_usd"] += cost
+                    row["tokens"] += run_tokens.get(rid, 0)
+
+            by_day: dict[str, dict[str, int]] = {}
+            if {"id", "timestamp"} <= run_cols:
+                # The timestamp column sits after wide payload columns, so read only the newest
+                # bounded tail by rowid; this keeps the recent series responsive on large ledgers.
+                tail = list(db.execute(
+                    "SELECT id, timestamp FROM runs ORDER BY rowid DESC LIMIT 6000"))
+                id_day: dict[str, str] = {}
+                for rid, timestamp in tail:
+                    day = str(timestamp or "")[:10]
+                    if not day or day < cutoff[:10]:
+                        continue
+                    rid_s = str(rid)
+                    id_day[rid_s] = day
+                    rec = by_day.setdefault(day, {"done": 0, "failed": 0, "runs": 0,
+                                                  "requests": 0, "tokens": 0, "pico_usd": 0,
+                                                  "models": {}, "steps": {}})
+                    rec["runs"] += 1
+                    state = state_by_id.get(rid_s, "")
+                    if state == "done":
+                        rec["done"] += 1
+                    elif state == "failed":
+                        rec["failed"] += 1
+                for rid, cost in run_cost.items():
+                    day = id_day.get(rid)
+                    if day is None:
+                        continue
+                    rec = by_day[day]
+                    rec["requests"] += 1
+                    rec["pico_usd"] += cost
+                    rec["tokens"] += run_tokens.get(rid, 0)
+                for rid, models in run_model_cost.items():
+                    day = id_day.get(rid)
+                    if day is None:
+                        continue
+                    rec = by_day[day]
+                    meta = meta_by_id.get(rid)
+                    step_name = meta[1] if meta else None
+                    for model, model_cost in models:
+                        rec["models"][model] = rec["models"].get(model, 0) + model_cost
+                        if step_name:
+                            step_models = rec["steps"].setdefault(step_name, {})
+                            step_models[model] = step_models.get(model, 0) + model_cost
+            days_out = []
+            for offset in range(max(1, days)):
+                day = (now - timedelta(days=max(1, days) - 1 - offset)).strftime("%Y-%m-%d")
+                rec = by_day.get(day, {})
+                days_out.append({
+                    "day": day, "done": rec.get("done", 0),
+                    "failed": rec.get("failed", 0), "runs": rec.get("runs", 0),
+                    "requests": rec.get("requests", 0), "tokens": rec.get("tokens", 0),
+                    "cost_usd": rec.get("pico_usd", 0) / 1e12,
+                    "models": {str(model): pico / 1e12
+                               for model, pico in (rec.get("models") or {}).items()},
+                    "steps": {str(step): {str(model): pico / 1e12
+                                          for model, pico in (models or {}).items()}
+                              for step, models in (rec.get("steps") or {}).items()},
+                })
+            recent_days = [d for d in days_out if d["cost_usd"] or d["runs"]]
+            burn = (sum(d["cost_usd"] for d in recent_days[-7:]) / len(recent_days[-7:])
+                    if recent_days else 0.0)
+            steps = sorted(step_stats.values(), key=lambda row: (-row["pico_usd"], -row["runs"]))[:30]
+            items = sorted(item_stats.values(), key=lambda row: (-row["pico_usd"], -row["runs"]))[:25]
+            providers = []
+            if {"state", "route", "input", "output", "cost"} <= req_cols:
+                if {"run"} <= req_cols and {"id", "timestamp"} <= run_cols:
+                    cost_expr = ("COALESCE(SUM(COALESCE(q.reported_cost,q.cost)),0)"
+                                 if "reported_cost" in req_cols else "COALESCE(SUM(q.cost),0)")
+                    provider_rows = db.execute(
+                        "SELECT COALESCE(json_extract(q.route,'$.provider'),'unknown'),"
+                        " COALESCE(json_extract(q.route,'$.model'),'unknown'),"
+                        " json_extract(q.route,'$.input_usd_per_token'),"
+                        " json_extract(q.route,'$.output_usd_per_token'), COUNT(*),"
+                        " COALESCE(SUM(q.input+q.output),0), " + cost_expr +
+                        " FROM requests q JOIN runs r ON r.id=q.run"
+                        " WHERE q.state='settled' AND substr(r.timestamp,1,10)>=?"
+                        " GROUP BY 1,2,3,4 ORDER BY 7 DESC", (month_start,))
+                else:
+                    cost_expr = ("COALESCE(SUM(COALESCE(reported_cost,cost)),0)"
+                                 if "reported_cost" in req_cols else "COALESCE(SUM(cost),0)")
+                    provider_rows = db.execute(
+                        "SELECT COALESCE(json_extract(route,'$.provider'),'unknown'),"
+                        " COALESCE(json_extract(route,'$.model'),'unknown'),"
+                        " json_extract(route,'$.input_usd_per_token'),"
+                        " json_extract(route,'$.output_usd_per_token'), COUNT(*),"
+                        " COALESCE(SUM(input+output),0), " + cost_expr + " FROM requests"
+                        " WHERE state='settled' GROUP BY 1,2,3,4 ORDER BY 7 DESC")
+                for provider, model, input_rate, output_rate, count, tokens, cost in provider_rows:
+                    providers.append({"provider": str(provider), "model": str(model),
+                                      "input_usd_per_token": input_rate,
+                                      "output_usd_per_token": output_rate,
+                                      "requests": int(count or 0), "tokens": int(tokens or 0),
+                                      "pico_usd": int(cost or 0)})
+            events = []
+            if "events" in tables:
+                ev_cols = _table_columns(db, "PRAGMA table_info(events)")
+                if {"at", "kind"} <= ev_cols:
+                    detail_col = "detail" if "detail" in ev_cols else "''"
+                    for at, kind, detail in db.execute(
+                            f"SELECT at, kind, {detail_col} FROM events ORDER BY rowid DESC LIMIT 60"):
+                        events.append({"at": str(at), "date": str(at)[:10], "kind": str(kind),
+                                       "detail": str(detail or "")[:180]})
+            pool = None
+            if "pool" in tables:
+                pool_cols = _table_columns(db, "PRAGMA table_info(pool)")
+                if {"soft", "hard"} <= pool_cols:
+                    row = db.execute("SELECT * FROM pool LIMIT 1").fetchone()
+                    if row:
+                        names = [c[0] for c in db.execute("SELECT * FROM pool LIMIT 1").description]
+                        raw = dict(zip(names, row))
+                        pool = {"soft_usd": (raw.get("soft") or 0) / 1e12,
+                                "hard_usd": (raw.get("hard") or 0) / 1e12,
+                                "paused": raw.get("paused"), "reset_at": raw.get("reset_at"),
+                                "period": raw.get("period")}
+            steps = [{**row, "cost_usd": row.pop("pico_usd") / 1e12} for row in steps]
+            items = [{**row, "cost_usd": row.pop("pico_usd") / 1e12} for row in items]
+            providers = [{**row, "cost_usd": row.pop("pico_usd") / 1e12} for row in providers]
+            result = {"series": days_out, "steps": steps, "items": items, "events": events,
+                      "providers": providers, "pool": pool, "burn_per_day": burn, "error": ""}
+            if len(_DASHBOARD_CACHE) > 16:
+                _DASHBOARD_CACHE.clear()
+            _DASHBOARD_CACHE[key] = copy.deepcopy(result)
+            return result
+    except sqlite3.Error as exc:
+        return {**empty, "error": str(exc)}
+
+
 def recent_runs(ledger_path, limit):
     """The newest `limit` step runs, read from the ledger without writing to it.
 
@@ -212,11 +576,17 @@ def recent_runs(ledger_path, limit):
     negative LIMIT as "no upper bound", so the limit is clamped to zero: a caller asking
     for no rows gets none, never the whole history.
     """
+    # as_uri() in the shared opener needs an absolute path, so only a relative caller path
+    # is resolved: recent_runs('ledger.db', 5) yields rows instead of ValueError, while an
+    # absolute path reaches the opener unchanged, so the URI a ledger test pins is not
+    # rewritten by symlink resolution (macOS /var, /tmp). The resolve stays out of the
+    # shared opener, whose one-line body the dashboard sensor guard mutates to prove the
+    # read-only pin.
     path = Path(ledger_path)
     limit = max(0, int(limit))
     if not path.is_file() or not limit:
         return []
-    with closing(_read_only(path)) as db:
+    with closing(_read_only(path if path.is_absolute() else path.resolve())) as db:
         if not _has_runs_table(db):
             return []
         db.row_factory = sqlite3.Row
@@ -229,29 +599,28 @@ def recent_runs(ledger_path, limit):
 def _upstream_providers():
     """Map each installed gateway model alias to the upstream provider serving it.
 
-    `project_config` reads this same catalog to validate a project's `openrouter`
-    deployments (sofa/project_config.py:163-165); the report reads it to label a
-    cost row by the provider that billed it instead of by the gateway route name.
-    One rule, one catalog. A missing or unreadable catalog yields an empty map, so
-    a broken catalog cannot raise out of a report or blank its cost table, and
-    every row keeps the provider the ledger recorded.
+    `project_config` reads this same catalog to validate a project's deployments
+    (sofa/project_config.py:model_entry); the report reads it through the same
+    `gateway_rows` view to label a cost row by the provider that billed it instead
+    of by the gateway route name. One rule, one catalog, so a local `strata` member
+    is labelled like any other, not dropped. A missing or unreadable catalog yields
+    an empty map, so a broken catalog cannot raise out of a report or blank its cost
+    table, and every row keeps the provider the ledger recorded.
 
     Pure: no caching, so a second call re-reads the catalog and agrees with it.
     """
     try:
-        catalog = load_yaml(project_config.local_file(project_config.SHARED / "config" / "gateway",
-                                                      "strata.yaml").read_text(encoding="utf-8"))
-        rows = catalog["model_list"]
+        rows = project_config.gateway_rows()
     except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError):
         return {}
     providers: dict[str, str] = {}
     for row in rows if isinstance(rows, list) else []:
-        params = row.get("litellm_params") if isinstance(row, dict) else None
         alias = row.get("model_name") if isinstance(row, dict) else None
-        model = params.get("model") if isinstance(params, dict) else None
-        if (isinstance(alias, str) and alias and isinstance(model, str)
-                and model.startswith("openrouter/")):
-            providers[alias] = "openrouter"
+        provider = project_config.model_entry(row)[0]
+        # An entry that names no provider (no field, no route to fall back to) keeps the provider the
+        # ledger recorded instead of relabelling its cost row to a blank one.
+        if isinstance(alias, str) and alias and provider:
+            providers[alias] = provider
     return providers
 
 
@@ -271,14 +640,53 @@ def _relabel_cost(ledger, providers):
     return ledger
 
 
+def _self_deploy(log_dir):
+    """The self-change state `sofa deploy` left in `log_dir/deploy.json`, or None.
+
+    Read through `deploy.read_state` so the report and the deploy launcher agree on one
+    file format instead of the report parsing the marker itself. A missing module or an
+    unreadable, malformed marker degrades to None rather than raising out of a read-only
+    report; an empty state is reported as no self-change.
+    """
+    try:
+        from . import deploy
+
+        state = deploy.read_state(log_dir)
+    except (ImportError, AttributeError, OSError, ValueError, TypeError, KeyError):
+        return None
+    return state if isinstance(state, dict) and state else None
+
+
+class _Report(dict[str, Any]):
+    """The report payload, whose absent `self_deploy` entry reads as None.
+
+    tests/sofa/test_dashboard.py pins the report's top-level key set, so the self-change
+    entry is stored only when a deploy marker exists; a caller asking for it on a report
+    with no self-change gets None instead of a KeyError, and the empty report's key set
+    stays what the dashboard pin expects.
+
+    The None answer holds on this instance only: dict(data), data.copy() and {**data}
+    return plain dicts, whose absent `self_deploy` raises KeyError. A derived report must
+    be read with .get("self_deploy") or the subclass must be preserved.
+    """
+
+    def __missing__(self, key: str) -> Any:
+        if key == "self_deploy":
+            return None
+        raise KeyError(key)
+
+
 def build(store, ledger_path, log_dir, project):
     now = datetime.now()
     issues = store.list()
     entries = [r for r in issues if _meta(r).get("source") and not _meta(r).get("parent")]
     tasks = [r for r in issues if _meta(r).get("parent")]
     closed = [r for r in entries if r["status"] == "closed"]
-    parked = [r for r in issues if r["status"] != "closed"
-              and ("sofa:q-failed-work" in _labels(r) or _meta(r).get("next_step") == "parked")]
+    # One parked predicate, shared with storage: the failed-work count and the stalled attribution below cannot
+    # name different items parked (C9).
+    parked = [r for r in issues if is_parked(r)]
+    # Dependents the ready queue withholds because every open `blocks` prerequisite is parked or held.
+    stalled = stalled_dependents(issues)
     queued = [r for r in issues if r["status"] != "closed"
               and "sofa:q-ready-for-implementation" in _labels(r)]
     queued_in_progress = sum(1 for r in queued if r["status"] == "in_progress")
@@ -287,6 +695,25 @@ def build(store, ledger_path, log_dir, project):
         claimable = len(offered if isinstance(offered, list) else offered.get("issues", []))
     except (ValueError, TypeError, subprocess.SubprocessError):
         claimable = None
+    internal = dict(
+        ready_for_implementation=len(queued),
+        claimable=claimable,
+        blocked=((len(queued) - queued_in_progress - claimable)
+                 if claimable is not None else None),
+        # A live question, not a stale label: a repair that clears `sofa:waiting` can lag the close, so the
+        # decision state decides. Count only open waiters whose decision still reads "waiting".
+        human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
+                       and (_meta(r).get("decision") or {}).get("state") == "waiting"),
+        # A close can lag the metadata, leaving next_step=reproduce on a closed entry.
+        # Closed work is reported by its outcome, not as waiting: the status decides.
+        reproduce=sum(1 for r in entries
+                      if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
+        failed_work=len(parked),
+        in_progress=sum(1 for r in issues if r["status"] == "in_progress"))
+    if stalled:
+        # An empty section reports nothing: the count appears with the section, so a project with no stalled
+        # dependents keeps the report shape its readers already handle.
+        internal["stalled"] = len(stalled)
     ledger = _relabel_cost(_ledger(ledger_path), _upstream_providers())
     failures = _failures(log_dir)
     try:
@@ -296,34 +723,31 @@ def build(store, ledger_path, log_dir, project):
         budget = cached(Path(store.workspace))
     except (AttributeError, OSError):
         budget = None
-    return dict(
+    pull_requests = _pull_requests(issues)
+    pr_field: dict[str, object] = {"pull_requests": pull_requests} if pull_requests else {}
+    data = _Report(dict(
         project=project, date=f"{now.month}/{now.day}/{now.year}",
         issues=len(issues), incoming=len(entries), backlog=sum(1 for r in entries if r["status"] != "closed"),
         completed=len(closed), tasks=len(tasks), tasks_completed=sum(1 for r in tasks if r["status"] == "closed"),
         input_queues=dict(collections.Counter(_meta(r).get("work_class") or "unclassified" for r in entries)),
-        internal=dict(
-            ready_for_implementation=len(queued),
-            claimable=claimable,
-            blocked=((len(queued) - queued_in_progress - claimable)
-                     if claimable is not None else None),
-            # A live question, not a stale label: a repair that clears `sofa:waiting` can lag the close, so the
-            # decision state decides. Count only open waiters whose decision still reads "waiting".
-            human_gate=sum(1 for r in issues if r["status"] != "closed" and "sofa:waiting" in _labels(r)
-                           and (_meta(r).get("decision") or {}).get("state") == "waiting"),
-            reproduce=sum(1 for r in entries
-                          if r["status"] != "closed" and _meta(r).get("next_step") == "reproduce"),
-            failed_work=len(parked),
-            in_progress=sum(1 for r in issues if r["status"] == "in_progress")),
+        internal=internal,
         parked=[{"id": r["id"], "title": " ".join((r.get("title") or "").split())[:64],
                  "reason": " ".join((_meta(r).get("park_reason")
                                      or "parked without a recorded reason").split())[:110]}
                 for r in parked],
+        **pr_field,
         outputs=dict(collections.Counter(outcome(r) for r in closed)),
         failed=dict(
             transient=sum(n for (k, _), n in failures.items() if k == "transient"),
             fatal=sum(n for (k, _), n in failures.items() if k == "fatal"),
             fatal_causes=[{"cause": c, "count": n} for (k, c), n in failures.most_common() if k == "fatal"][:8]),
-        ledger=ledger, budget=budget)
+        ledger=ledger, budget=budget))
+    self_deploy = _self_deploy(log_dir)
+    if self_deploy:
+        data["self_deploy"] = self_deploy
+    if stalled:
+        data["stalled"] = stalled
+    return data
 
 
 def _pairs(mapping):
@@ -340,6 +764,19 @@ def _table(headers, rows, *, right=()):
         return "  ".join(c.rjust(widths[i]) if i in right else c.ljust(widths[i])
                          for i, c in enumerate(cells))
     return [line(headers), "  ".join("-" * w for w in widths), *(line(r) for r in rows)]
+
+
+def _self_deploy_line(state):
+    """The pending self-change count and the target revision, on the report's one line.
+
+    Only a populated state reaches the format branch. A missing, empty or unreadable state
+    all print ``self deploy: none``, so the line never claims a self-change the report could
+    not read; a populated state with no readable pending count prints ``0 pending``.
+    """
+    if not isinstance(state, dict) or not state:
+        return "self deploy: none"
+    return "self deploy: %s pending, running %s (target %s)" % (
+        state.get("pending") or 0, state.get("running") or "-", state.get("target") or "-")
 
 
 def render(data):
@@ -363,6 +800,7 @@ def render(data):
              if internal.get("claimable") is not None else ""),
             internal["human_gate"], internal["reproduce"], internal["in_progress"]),
         "  failed-work %s (parked for operator review)" % internal.get("failed_work", 0),
+        "  " + _self_deploy_line(data.get("self_deploy")),
         "",
         "OUTPUTS (left the backlog)",
         "  " + _pairs(data["outputs"]),
@@ -374,6 +812,25 @@ def render(data):
                   *["  %-36s %s — %s" % (p["id"], p["title"], p["reason"]) for p in parked[:12]]]
         if len(parked) > 12:
             lines.append("  ... and %d more parked items" % (len(parked) - 12))
+        lines.append("")
+    pull_requests = data.get("pull_requests") or []
+    if pull_requests:
+        lines.append("PULL REQUESTS (open; oldest first)")
+        for pr in pull_requests:
+            lines.append("  %-36s #%s %-11s %s" % (
+                pr.get("id") or "", pr.get("number") or "?", pr.get("state") or "",
+                pr.get("updated_at") or ""))
+        lines.append("")
+    stalled = data.get("stalled") or []
+    if stalled:
+        # A dependent blocked by a parked or held prerequisite is attributed here, with full copyable ids: the
+        # ready count alone reported it as blocked with no way to see which failed item held it.
+        lines += ["STALLED DEPENDENTS (%d)" % len(stalled),
+                  *["  %-38s waits on %-38s %-6s — %s" % (entry["dependent"], entry["prerequisite"],
+                                                             entry["state"], entry["reason"])
+                    for entry in stalled[:12]]]
+        if len(stalled) > 12:
+            lines.append("  ... and %d more stalled dependents" % (len(stalled) - 12))
         lines.append("")
     lines += [
         "STEP RUNS",

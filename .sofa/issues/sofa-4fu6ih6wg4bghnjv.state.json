@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "sofa-4fu6ih6wg4bghnjv",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T04:56:22Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f5e52e9326aea4ac6fd7c3d52efeb428716c7c6d78bd23fbf1646f5309e9bf7b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_contract_text_guard.py:GatewayContractTextGuard.test_gateway_contract_text_names_tokens_not_bytes",
+        "finding_key": "gateway-contract-text-guard-frozen-prose"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_contract_text_guard.py:GatewayContractTextGuard.test_gateway_contract_text_names_tokens_not_bytes",
+        "finding_key": "gateway-contract-text-guard-frozen-prose",
+        "impact": "low",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "The contract is expressed as frozen prose in a protected test; the source states neither which phrases are pinned nor which guard enforces them, and the assertion depends on source layout (the `+ 3` triple-quote offset and the assumption the first quotes after `def _window_size(` open the docstring).",
+        "expected": "Either the guard asserts the behavioural contract (e.g. token_estimate/_window_size results) rather than prose slices, or gateway.py names the frozen phrases and the guarding test next to the docstring so a doc edit is an informed one.",
+        "evidence": "The test reads src/sofa/gateway.py as text, asserts STALE_BYTES_CLAIM = \"ledger books `max_input` in bytes\" is absent from the whole file and from stripped comment bodies, then slices the `_window_size` docstring via `start = text.index(\"def _window_size(\"); first = text.index('\"\"\"', start); second = text.index('\"\"\"', first + 3)` and requires \"token estimate\" inside; its docstring says \"Written from the done criterion, not from a snapshot of current output. Part of the protected set: implementers may not edit it.\" The BYTES_PER_TOKEN alias comment in gateway.py states a revert of the record above the divisor \"turns the calibration guard's own case red\", i.e. the file already knows wording is checked but never names the check.",
+        "sensor": "`python -m unittest tests.sofa.test_gateway_contract_text_guard`; experiment: reword the `_window_size` docstring without the phrase \"token estimate\" and confirm the guard's failure message points at the docstring contract rather than an offset.",
+        "suggested_change": "Add a short note in the `_window_size`/token-policy comment block naming the protected guard and the phrase it requires (and the forbidden bytes claim), and replace the index arithmetic with a `text.split('def _window_size(', 1)[1].split('\"\"\"')[1]` style extraction or assert on token_estimate behaviour so the check does not depend on quote offsets.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_contract_text_guard.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_contract_text_guard.py:GatewayContractTextGuard.test_gateway_contract_text_names_tokens_not_bytes",
+        "expected": "Either the guard asserts the behavioural contract (e.g. token_estimate/_window_size results) rather than prose slices, or gateway.py names the frozen phrases and the guarding test next to the docstring so a doc edit is an informed one.",
+        "observed": "The contract is expressed as frozen prose in a protected test; the source states neither which phrases are pinned nor which guard enforces them, and the assertion depends on source layout (the `+ 3` triple-quote offset and the assumption the first quotes after `def _window_size(` open the docstring).",
+        "command": "`python -m unittest tests.sofa.test_gateway_contract_text_guard`; experiment: reword the `_window_size` docstring without the phrase \"token estimate\" and confirm the guard's failure message points at the docstring contract rather than an offset.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "A protected guard asserts prose properties of gateway.py (a forbidden phrase must appear nowhere in the file, and the `_window_size` docstring must contain \"token estimate\"). Nothing in gateway.py tells a maintainer that its comment/docstring wording is load-bearing, so a routine wording edit or a re-wrap that drops the phrase turns the protected test red with no visible cue in the edited file. Related prose in gateway.py already claims further guards scan the whole file, which makes the coupling real but undocumented at the source."
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected tests/sofa/test_gateway_contract_text_guard.py and src/sofa/gateway.py at HEAD f80fa52.\nReporter is partially stale: gateway.py `_window_size` docstring (src/sofa/gateway.py:341-354) already names the guard and the pinned phrase: \"This wording is pinned by tests/sofa/test_gateway_contract_text_guard.py, which scans this whole file -- comment, docstring or string literal -- for a bytes claim and requires this docstring to name the token estimate\".\nStill true: the guard slices source text with layout-dependent arithmetic: `start = text.index(\"def _window_size(\")`, `first = text.index('\"\"\"', start)`, `second = text.index('\"\"\"', first + 3)`, then asserts \"token estimate\" in that slice (tests/sofa/test_gateway_contract_text_guard.py, GatewayContractTextGuard.test_gateway_contract_text_names_tokens_not_bytes).\nStill true: the exact forbidden literal `STALE_BYTES_CLAIM = \"ledger books `max_input` in bytes\"` is never named in gateway.py; the nearest prose is the bytes-claim wording at src/sofa/gateway.py:290-291 and the BYTES_PER_TOKEN_FLOOR comment at :299-303.\nNo behavior change requested; fixes are documentation plus guard extraction robustness, so work_class refactoring.\nNot run: the check `python -m unittest tests.sofa.test_gateway_contract_text_guard` was not executed in this step; the classification does not depend on its result.",
+      "step_runs": [
+        "3252830c60334512a8f3764b3244a20f"
+      ],
+      "last_step_run": "cf1a626e33f540f1b56b37de10db4116",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "7ded98c4ee10ac68ef20b833d73b109fa6189079462d69872e773bba0f5ea4f4"
+}
