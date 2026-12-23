@@ -79,7 +79,7 @@ class ForgeTokenOpenOnceTests(unittest.TestCase):
         os.chmod(token_file, 0o600)
         w = forge_worker({"forge_token_file": str(token_file)})
         self.assertEqual(w.forge_token(), "file-token")
-        with patch.dict(os.environ, {ENV_KEY: "env-token"}):
+        with patch.dict(os.environ, {ENV_KEY: "  env-token  \n"}):
             self.assertEqual(w.forge_token(), "env-token")
         self.assertIsNone(forge_worker({}).forge_token())
 
