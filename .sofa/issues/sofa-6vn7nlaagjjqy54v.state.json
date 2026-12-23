@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-6vn7nlaagjjqy54v",
-  "rev": 3,
-  "status": "open",
+  "rev": 7,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "a6bf94f1e6ceada10a432703",
-    "expires": 1798056547.062121
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T19:11:33Z",
-  "closed": null,
+  "updated": "2026-12-23T20:01:15Z",
+  "closed": {
+    "at": "2026-12-23T20:01:15Z",
+    "reason": "Duplicate of sofa-ksbtta7yjnopyqp5: Same root problem, same component. Item src/sofa/quality.py `_quality_root(repo)` -> `Path(repo)/\".sofa\"/QUALITY_DIR`, `_atomic_write` mkdir/mkstemp/os.replace follow symlinked `.sofa`/`quality`; no `is_symlink`/containment in write path (only source skip at quality.py:303, repo.resolve() at 1596). Candidate sofa-ksbtta7yjnopyqp5 describes identical `_quality_root`/`_atomic_write` symlink redirection and same fix (resolve/validate/confine, reject symlink, safe atomic write). Rejected sofa-27tvccxnqbdoycul (fsync durability, different fix), sofa-obyog44ymxppydsg (tracked source symlink read, different path), sofa-g5zp56vv3fuvhpni (size bounds), sofa-b3guhaq7vbb6em5v (concurrency). Candidate open; merge duplicates."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -69,12 +66,37 @@
       "disposition": "assessed",
       "evidence": "Verified at /source (HEAD f80fa52): src/sofa/quality.py:178 `_quality_root(repo)` returns `Path(repo) / \".sofa\" / QUALITY_DIR` with no symlink or resolved-containment check; src/sofa/quality.py:215 `_atomic_write` does `path.parent.mkdir(parents=True, exist_ok=True)`, `tempfile.mkstemp(prefix=path.name + \".\", dir=str(path.parent))`, `os.replace(tmp, path)` \u2014 all follow a symlinked `.sofa` or `.sofa/quality`, writing snapshot/report/components/scan-status/review-state outside the checkout. All writers (`active_scan_status`, `_write_json(_quality_root(...))`, `scan_project` at line 1505, review state at 2061) route through `_quality_root`/`_atomic_write`. grep for `is_symlink|resolve()|realpath|is_relative_to` in quality.py shows only a source-file symlink skip at line 303 (`if full.is_symlink() or not full.is_file()`) and `str(repo.resolve())` at line 1596 for schedule fire keys \u2014 none on state writes. tests/sofa/test_quality.py has no symlink test (grep `symlink` returns nothing). This is a concrete security/correctness defect (behavior escapes checkout; expected fail-closed per `QualityError` pattern already used in quality.py), not merely a refactor; the item's suggested change is a fix. Existing `QualityError` exception (line 143) supports the fail-closed contract.",
       "step_runs": [
-        "0fe6bfba784d418b93b10f3b87f73831"
+        "0fe6bfba784d418b93b10f3b87f73831",
+        "0e5d718c78024fe78b900d76a4b70b13"
       ],
-      "last_step_run": "ad9803ec365e4994874e77f0ee28b389",
+      "last_step_run": "3874c36fd38446c98c7e97af47bdc737",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem, same component. Item src/sofa/quality.py `_quality_root(repo)` -> `Path(repo)/\".sofa\"/QUALITY_DIR`, `_atomic_write` mkdir/mkstemp/os.replace follow symlinked `.sofa`/`quality`; no `is_symlink`/containment in write path (only source skip at quality.py:303, repo.resolve() at 1596). Candidate sofa-ksbtta7yjnopyqp5 describes identical `_quality_root`/`_atomic_write` symlink redirection and same fix (resolve/validate/confine, reject symlink, safe atomic write). Rejected sofa-27tvccxnqbdoycul (fsync durability, different fix), sofa-obyog44ymxppydsg (tracked source symlink read, different path), sofa-g5zp56vv3fuvhpni (size bounds), sofa-b3guhaq7vbb6em5v (concurrency). Candidate open; merge duplicates.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-27tvccxnqbdoycul",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-iiyy53i5ygksuvuz",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-obyog44ymxppydsg",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-xgduwp66dfxbj64r",
+          "sofa-yvns7sapbpjzy435"
+        ]
+      },
+      "duplicate_of": "sofa-ksbtta7yjnopyqp5"
     }
   },
-  "master_sha256": "dc531730a1210a61ea3570918bb6f36a745180146e264286c32c656903a622a8"
+  "master_sha256": "14f695ed316030572944361bc99d8994d16d4900d0197907a95df5c67dac84da"
 }

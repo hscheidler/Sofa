@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-obyog44ymxppydsg",
-  "rev": 3,
+  "rev": 5,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "acdca543d7b7f6550c783e53",
-    "expires": 1798056479.5389183
+    "token": "d93ffb2791671abaeb5c804d",
+    "expires": 1798059514.5412855
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-defects",
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T19:11:47Z",
+  "updated": "2026-12-23T20:00:36Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +69,46 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 in /source.\n- src/sofa/quality.py `list_repo_files` (line 284) runs `git ls-tree -r --name-only -z HEAD` (line 288), discards file modes, returns path names filtered only by `_is_owned`. Consumers: `discover_components` (line 794), `scan_project` (line 1463), `run_project_review` (line 2118), `run_daily_review` (line 2184). Fallback `root.rglob(\"*\")` uses `path.is_file()` (line 296), which follows symlinks.\n- Contradicts item's \"no visible is_symlink check\": `_read_text` (line 301) already has `if full.is_symlink() or not full.is_file(): return None` at line 303. All read sites go through `_read_text`: `_chunk_files` (line 869), coverage (lines 1000, 1057), component size (line 1146), `_review_files_bundle` (line 1718).\n- Reproduced direct tracked symlink (temp repo, PYTHONPATH=/source/src): `git ls-tree -r HEAD` shows `120000 blob ... src/alpha/secret.py`; `quality.list_repo_files(repo)` returns `['src/alpha/a.py', 'src/alpha/secret.py', 'tests/test_a.py']`; `quality._read_text(repo, 'src/alpha/secret.py')` returns `None`; `_chunk_files` paths are `[['src/alpha/a.py', 'tests/test_a.py']]`. Direct symlink content is not read; only its path name is enumerated.\n- Reproduced missing containment check (parent directory swapped to symlink outside checkout, tracked path `src/alpha/a.py`): `quality._read_text(repo, 'src/alpha/a.py')` returns `'SECRET_VIA_PARENT_SYMLINK = 1\\n'`; `_chunk_files` includes it. `full.is_symlink()` is False and `full.is_file()` is True through the symlinked parent, and no `resolve()`/`realpath()` containment check exists (only `.resolve()` in quality.py is line 1596 for fire keys). So expected behavior \"regular files whose resolved real path is inside the scanned repository\" is not met, and `list_repo_files` does not skip mode 120000 entries as the expected behavior requires.\n- tests/sofa/test_quality.py has `ComponentDiscoveryTests` (line 74) and `QualityScanTests` (line 119), no symlink test (`grep -rn \"symlink\" tests/sofa/test_quality.py` found none). `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests` could not run in this sandbox: fixture `make_repo` -> `_git(repo, \"init\", \"-q\")` exited 1 because sandbox `GIT_DIR=/git` with read-only `/git/config`; environment failure, not code.\n- Direct evidence is verified by running Python snippets; test suite execution is not verified. The issue is a behavior-vs-contract defect (security input handling), not pure refactoring.",
       "step_runs": [
-        "350f5126b4584f80bf4bd5b4a5583c7d"
+        "350f5126b4584f80bf4bd5b4a5583c7d",
+        "442ffe85db1746bcb3f17e10f0889021"
       ],
-      "last_step_run": "add608f04c264908842fd0abf737359e",
+      "last_step_run": "14833302bf6041da8a3faf23fa9dfe51",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "classify",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates rejected: sofa-vm4ds4rtfnopgnwv and sofa-g5zp56vv3fuvhpni bound file/read sizes, not containment; sofa-6vn7nlaagjjqy54v and sofa-ksbtta7yjnopyqp5 guard writes under .sofa/quality; sofa-yvns7sapbpjzy435 fixes runner test portability; sofa-hhmfun4annbutnst governs dirty-worktree provenance. No candidate addresses path containment in quality scanner reads. Source check: src/sofa/quality.py:list_repo_files runs `git ls-tree -r --name-only -z HEAD` and drops modes; fallback `root.rglob(\"*\")` uses `path.is_file()` which follows symlinks. `_read_text` at line 303 refuses direct `full.is_symlink()`, but has no resolved-path containment check (`is_relative_to`/`realpath` absent); only other `.resolve()` is line 1596 for fire key. Thus a symlinked parent directory can lead `_read_text` outside the repo, and list_repo_files does not filter git mode 120000. tests/sofa/test_quality.py has 0 `symlink` mentions.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-d6yzecbteo3xdngq",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-hhmfun4annbutnst",
+          "sofa-hz62kv76jn3sqg6r",
+          "sofa-iiyy53i5ygksuvuz",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-nar4kawcwipppmue",
+          "sofa-nmix7bzxpkzzfb4y",
+          "sofa-odp5ev4ts2v7xaoo",
+          "sofa-v7yj3eddzo6w4ioh",
+          "sofa-vm4ds4rtfnopgnwv",
+          "sofa-xgduwp66dfxbj64r",
+          "sofa-yvns7sapbpjzy435"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:list_repo_files/_chunk_files/_read_text",
+          "sensor": "Add a test in tests/sofa/test_quality.py under ComponentDiscoveryTests that commits a symlink to an outside temporary file, records model prompts during `scan_project`, and asserts the outside content never appears; run `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.",
+          "expected": "Only regular files whose resolved real path is inside the scanned repository are read; symlink entries (git mode 120000) and other non-regular entries are skipped or rejected.",
+          "observed": "A tracked symlink such as `src/example.py -> /home/user/.ssh/id_rsa` or `-> /etc/passwd` is indistinguishable from a normal blob after `--name-only` enumeration and can be read as repository source.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The quality scanner enumerates repository paths and then reads their contents for smell and review prompts. A repository can contain a tracked symlink pointing outside the checkout, so following such paths can expose host files to the model and to generated reports or issues. The scan should read only regular files whose resolved paths remain inside the repository."
+        }
+      }
     }
   },
   "master_sha256": "3cef904cfdc31817e885826e8f42dd9eb546cef765af148ba5ac83d2799ad4b6"

@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-460bb47ef10ec22da12dcb98a8e78aef",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-460bb47ef10ec22da12dcb98a8e78aef",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T20:00:52Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "892a79745984451881b4e9d680195187",
+      "parent": "sofa-7mtbdda5ofwoqduh",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Value factors: (1) local reasoning: modest gain; src/sofa/quality_scan.py has `if \"--scan\" in argv:` before `if \"--review\" in argv:` and repeats `\"usage: quality_scan.py --scan | --review project|daily\"` verbatim at lines 43 and 48, so a reader must trace precedence; argparse gives one declarative surface. (2) Cheaper later work: real gain; one parser replaces membership/index branches and duplicated usage literal; removes import-time `sys.path.insert` mutation; currently no test calls quality_scan.main, so new CLI tests add needed protection. (3) Development carried: modest; module docstring says it is the subprocess entry point for `--scan`, `--review project`, `--review daily`; src/sofa/project_planner.py:57-65 has `quality_scan_command()` returning `[..., \"quality_scan.py\", \"--scan\"]` and `quality_review_command(mode)` returning `[..., \"quality_scan.py\", \"--review\", mode]`; no other src importer found by grep. (4) Confusion cost: moderate; reproduced with monkeypatched main under SOFA_PROJECT_ROOT: `main([\"--scan\",\"--review\",\"daily\"])` returned 0 and called scan_project; `main([\"--review\",\"project\",\"--scan\"])` returned 0 and called scan_project; `main([\"--scan\",\"unexpected\"])` returned 0 and called scan_project. A separate `main([\"--review\",\"project\",\"--bogus\"])` was accepted by parsing and reached the review branch (our stub returned None and exposed the line 45 print); source never validates extra tokens. (5) Spread: low; grep found references only in src/sofa/project_planner.py, tests/sofa/test_quality.py:514, tests/sofa/test_triggers.py:2126, tests/sofa/test_absent_block_quality_scans_guard.py:48, docs and .sofa memory; no src module imports quality_scan. (6) Fix risk: moderate; change is confined to src/sofa/quality_scan.py main plus module bootstrap and new tests, stdlib argparse only; valid invocations stay unchanged, but no existing test pins CLI parsing. Rejected alternative: keep manual parsing and only deduplicate the usage string; loses ambiguity fix. Rejected alternative: change callers only; does not enforce the CLI contract. Severity: minor by indirect_criteria `recurring extra work confined to one component with a known workaround`; six duplicate findings in metadata target this same CLI, and in-repo callers emit valid single modes as a workaround. Rejected major/critical: no evidenced broken primary use case, no data corruption, no blocked change demonstrated. Likelihood rare: scheduled in-repo callers always emit one valid mode; ambiguity fires on manual or mistaken invocations. Change risk high: existing test coverage around quality_scan.main is missing (grep found no test invoking main), and invalid-argv behavior changes from silent acceptance to rejection; rejected medium/low because low/medium require existing tests that pin the behavior. Reversibility readily-reversible: single file, no data, no migration. Priority normal: matches refactoring default and active scheduled entry point; rejected high because no primary workflow is blocked, rejected low/backlog because repeated findings and real scheduled use show maintenance need. Threshold record: item came from daily file-level quality review at revision f80fa52 (heatmap revision timestamp 2026-12-20T02:57:34Z); reported component score 31.74, status provisional, coverage 0.3889; no statistic threshold was stated in the item, so only measured CLI behavior above is reported. Not measured: defect density per change, change frequency, test kill rate, coverage beyond reported 0.3889. Relationships: metadata duplicate_sources sofa-5ja4ozyob2icayvq, sofa-f4gfi6el7zlwhnkv, sofa-n72w3rg2u2etod7s, sofa-wf7lw2p2ddzestav, sofa-wnvza3pggxfygwyw, sofa-zdmblnrs4doyhls5 describe same CLI parsing; open sofa-dewsgnmmdwj2hiab covers same import-time sys.path mutation; sofa-w2rahmcjiwvzj3zr covers quality_scan exit codes on partial scan errors (same file, separate concern). Boundary: valid documented invocations are unchanged; strict rejection applies only to malformed argv, so the item remains refactoring/indirect and runner may judge strict CLI validation boundary.",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "unknown",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: `git revert <fix-commit>` restores prior src/sofa/quality_scan.py; no data or schema change. Affected consumers: src/sofa/project_planner.py `quality_scan_command()` and `quality_review_command(mode)` emit only valid single-mode argv, so valid scheduled invocations remain compatible. Recovery evidence: change touches one 56-line script and new test code; no persistent state, migration or restore needed. Residual effect after revert: conflicting/unknown argv is silently accepted again and importing quality_scan mutates sys.path again; no other residual effects.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Value is indirect yet real. Local reasoning gain is modest (56-line src/sofa/quality_scan.py; order-dependent membership checks and duplicated usage literal at lines 43 and 48). Later-work gain is real: one argparse definition, one usage constant, and first CLI tests for main. Development carried is modest: scheduled entry point for three quality modes with two planner callers, not a shared library. Confusion cost is moderate: conflicting flags silently select scan. Spread is low: standalone subprocess script with no src importers. Fix risk is moderate: small stdlib change but no existing tests pin quality_scan.main. Estimated at revision f80fa52; cost band s; assessed against runner value_threshold median_cost_usd 0.027569 (sample 1294, window 2592000s) and judged above the resolution overhead."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python src/sofa/quality_scan.py --scan --review daily` should be rejected; add CLI tests for conflict, missing mode and unknown arguments.",
+          "expected": "A single declarative argument definition with mutually exclusive --scan and --review {project,daily}, one usage message and explicit handling of unknown arguments. (observed: The documented mutually exclusive CLI can be accepted ambiguously, usage text is duplicated, and importing the module mutates global interpreter state.)",
+          "artifact": "`python"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-7mtbdda5ofwoqduh",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/quality_scan.py"
+      ],
+      "next_step": "referee",
+      "released_by": "892a79745984451881b4e9d680195187",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for replace hand-rolled cli parsing and repeated usage string in quality_scan? rollback: action: `git revert <fix-commit>` restores prior src/sofa/quality_scan.py; no data or schema change. affected consumers: src/sofa/project_planner.py `quality_scan_command()` and `quality_review_command(mode)` emit only valid single-mode argv, so valid scheduled invocations remain compatible. recovery evidence: change touches one 56-line script and new test code; no persistent state, migration or restore needed. residual effect after revert: conflicting/unknown argv is silently accepted again and importing quality_scan mutates sys.path again; no other residual effects."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Replace hand-rolled CLI parsing and repeated usage string in quality_scan? Rollback: Action: `git revert <fix-commit>` restores prior src/sofa/quality_scan.py; no data or schema change. Affected consumers: src/sofa/project_planner.py `quality_scan_command()` and `quality_review_command(mode)` emit only valid single-mode argv, so valid scheduled invocations remain compatible. Recovery evidence: change touches one 56-line script and new test code; no persistent state, migration or restore needed. Residual effect after revert: conflicting/unknown argv is silently accepted again and importing quality_scan mutates sys.path again; no other residual effects.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "`python src/sofa/quality_scan.py --scan --review daily` should be rejected; add CLI tests for conflict, missing mode and unknown arguments. -> A single declarative argument definition with mutually exclusive --scan and --review {project,daily}, one usage message and explicit handling of unknown arguments. (observed: The documented mutually exclusive CLI can be accepted ambiguously, usage text is duplicated, and importing the module mutates global interpreter state.)",
+  "master_sha256": "b2a17eb85453cf672bcf7f13f36dd0903714fc2679b66333fb161c06cbfc4076"
+}

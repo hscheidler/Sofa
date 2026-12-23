@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-pshhg6rgcsthiyaw",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "519ba0c0509ef6d3e84b3bb3",
+    "expires": 1798059087.284816
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T17:31:59Z",
+  "updated": "2026-12-23T19:53:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-tgjyxmw7lr5im6ui": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:default_model_call\nObserved: Quality owns model-binding resolution and HTTP payload/retry semantics instead of calling one owning interface.\nExpected: One project-config/gateway interface resolves the operator/model binding and builds/retries the request; quality supplies only the prompt and consumes a model-call callable.\nEvidence: Function-local imports of bound_models, load_workflow, local_file, project_models, read_json and state_dir; direct `read_json(local_file(state, 'operator.json'))`; URL `base.rstrip('/') + '/chat/completions'`; payload mutation `payload.pop('response_format')` on HTTPError; chained dict extraction with three exception types.\nSuggested change: Extract operator/model binding and chat request/retry logic into the gateway or project_config module, expose a small `make_model_call(...)` interface, and have quality.default_model_call delegate to it.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_quality.QualityScanTests; add a test that injects a fake model-call boundary and asserts quality does not import project_config state helpers.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ndefault_model_call imports six symbols from .project_config, personally reads state/operator.json, resolves bound_models/model/workflow, assembles the chat-completions URL and payload, and retries HTTP 400/422 by deleting response_format. It returns a call(prompt) closure with five nested levels and three exception fallbacks. This duplicates project-config state layout and gateway request-contract knowledge in the quality scanner, so gateway/project-config changes can break quality independently.\nFinding key: quality-model-call-boundary"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: `src/sofa/quality.py:default_model_call` (line 819) imports `bound_models, load_workflow, local_file, project_models, read_json, state_dir` from `.project_config`; reads `state / \"operator.json\"`; builds `url = base.rstrip(\"/\") + \"/chat/completions\"` (line 844) and calls `gateway.local_json` directly (lines 848, 853); retries 400/422 by `payload.pop(\"response_format\", None)` (line 852). This duplicates request/endpoint logic present in `src/sofa/gateway.py` (`LiteLLM` uses `self.origin + \"/v1/chat/completions\"`, line 154; `bridge` checks `self.path != path + \"/chat/completions\"`, line 739) and `src/sofa/project_config.py` (which already defines the binding/state helpers `state_dir`, `local_file`, `gateway_binding`, `gateway_bearer`, `bound_models`, `project_models`). Callers of `default_model_call` are `src/sofa/quality.py` lines 1461, 2112, 2166. Tests: `tests/sofa/test_quality.py:QualityScanTests` only patches `sofa.quality.default_model_call` (line 433); no test asserts unapproved model base URL rejection before network call. No behavior-contract violation is specified beyond structural duplication, and the expected outcome is moving binding resolution, endpoint construction and retry into the gateway/project-config owner without changing external behavior, so this is a refactoring. Evidence is complete from source; no human clarification needed.",
+      "step_runs": [
+        "0b4ac375847845c18d2fbeedf302eff4"
+      ],
+      "last_step_run": "be11922c6c5a468eb8e62de1f2a38d35",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "199485368dbfb6aea0435645a7868479e4c8d35341c2457607d8fe26e28f0ea7"

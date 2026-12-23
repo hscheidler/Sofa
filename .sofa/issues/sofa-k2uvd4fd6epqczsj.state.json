@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-k2uvd4fd6epqczsj",
-  "rev": 6,
-  "status": "open",
+  "rev": 10,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "3907f8c7514572cb11f37d60",
-    "expires": 1798058451.685177
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe",
     "sofa:deferred:internal-intake.dedupe:1"
   ],
-  "updated": "2026-12-23T19:42:25Z",
-  "closed": null,
+  "updated": "2026-12-23T19:57:04Z",
+  "closed": {
+    "at": "2026-12-23T19:57:04Z",
+    "reason": "Duplicate of sofa-k5bsqnj6tcns6ufn: Candidate sofa-k5bsqnj6tcns6ufn: same component quality, same symbols. Both cite src/sofa/quality.py SCAN_STATUS_FILE, scan_project, active_scan_status. Both expected: owner identity (scan id/pid/start time) plus ownership-checked write/clear so concurrent scans cannot clobber or clear each other. Same suggested change (owner token + lock/per-scan status). One fix resolves both. Rejected sofa-iiyy53i5ygksuvuz: security forge/foreign-PID scope (PermissionError fail-closed, untrusted repo-writable state); different root problem and fix. Rejected sofa-v5cdt476u6l6dyqd: recycled-PID liveness API/tri-state; different focus. Rejected sofa-b3guhaq7vbb6em5v: concurrent multi-file state set (components.json/latest.json/history); different component state, not status record. Rejected sofa-2ls6kh4cwsjqpv26: corrupt/unreadable record error channel; different fix. Search: searched_issues x2 queries, returned 8 matches, truncated=false; pool = open + closed inside 2592000s window. Source: src/sofa/quality.py active_scan_status reads SCAN_STATUS_FILE, gates only _pid_alive(value.get(\"pid\")); scan_project status dict has schema/pid/started_at/updated_at/revision/message, report() rewrites status_path each tick, finish_status() unlinks only when current pid == os.getpid(), no token/lock. Tests tests/sofa/test_quality.py cover single scan and dead pid only. Unknowns: candidates read from metadata/descriptions, not full bodies beyond truncation."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -77,13 +74,40 @@
       "disposition": "assessed",
       "evidence": "Reporter observations vs verified source (revision f80fa52, checkout HEAD matches):\n- Verified: src/sofa/quality.py `SCAN_STATUS_FILE = \"scan-status.json\"` and `active_scan_status(repo)` read one `_quality_root(repo) / SCAN_STATUS_FILE`; `_read_json` failures raise `QualityError` and become `None`; a dict is returned only when `_pid_alive(value.get(\"pid\"))` is true. No owner/run token, start-time validation or staleness check exists.\n- Verified: `_pid_alive(pid)` rejects non-exact-int or `pid <= 0`, returns False whenever `os.name != \"posix\"`, treats `PermissionError` as True, and `ProcessLookupError`/`OSError` as False. A recycled PID therefore looks live and unreadable/unsupported states collapse with dead.\n- Verified: `scan_project(repo, ...)` builds status with only `schema`, `pid`, `started_at`, `updated_at`, `revision`, `message`, and its `report(message)` writes that dict via `_write_json(status_path, status)` on every progress tick with no lock or token. `finish_status()` unlinks only when `current.get(\"pid\") == os.getpid()`, so it is pid-guarded, not unconditional (this corrects the duplicate finding that claimed unconditional clear); however with no token, two scans sharing one PID or a last-writer process can still remove/overwrite the other live scan's record.\n- Verified callers: src/sofa/controller.py imports and calls `active_scan_status(repo)` near lines 1070-1071 and 1200-1201.\n- Verified tests: tests/sofa/test_quality.py `test_scan_writes_an_active_scan_status_for_status_reporting` covers one in-process scan and asserts pid, revision, message and None after; `test_active_scan_status_ignores_dead_process_records` covers dead pid 99999999 vs current pid; `test_controller_status_reports_an_active_command_line_quality_scan` writes one status dict. No test covers concurrent scans, recycled pid, malformed status JSON, or owner-token preservation. Tests were read, not executed.\n- Unverified/unknown: concurrent-scan race not reproduced by running a test; desired liveness API (bool/None vs tri-state/status enum) is an internal design choice, not an operator scope question.\nRouting: change is internal ownership/concurrency/state representation of the scan-status record with no documented concurrent-scan contract and normal single-scan behavior unchanged; evidence supports refactoring.",
       "step_runs": [
-        "2982c8b736eb4db9ab1360cd970558f5"
+        "2982c8b736eb4db9ab1360cd970558f5",
+        "ea1a0e3144c64ac0b5d6e31321af79bb"
       ],
-      "last_step_run": "2bbfe157e3c741a7896dfba7b3d0a9ce",
+      "last_step_run": "21eb68a329b74a0989e08efe30fbb8f8",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-k5bsqnj6tcns6ufn: same component quality, same symbols. Both cite src/sofa/quality.py SCAN_STATUS_FILE, scan_project, active_scan_status. Both expected: owner identity (scan id/pid/start time) plus ownership-checked write/clear so concurrent scans cannot clobber or clear each other. Same suggested change (owner token + lock/per-scan status). One fix resolves both. Rejected sofa-iiyy53i5ygksuvuz: security forge/foreign-PID scope (PermissionError fail-closed, untrusted repo-writable state); different root problem and fix. Rejected sofa-v5cdt476u6l6dyqd: recycled-PID liveness API/tri-state; different focus. Rejected sofa-b3guhaq7vbb6em5v: concurrent multi-file state set (components.json/latest.json/history); different component state, not status record. Rejected sofa-2ls6kh4cwsjqpv26: corrupt/unreadable record error channel; different fix. Search: searched_issues x2 queries, returned 8 matches, truncated=false; pool = open + closed inside 2592000s window. Source: src/sofa/quality.py active_scan_status reads SCAN_STATUS_FILE, gates only _pid_alive(value.get(\"pid\")); scan_project status dict has schema/pid/started_at/updated_at/revision/message, report() rewrites status_path each tick, finish_status() unlinks only when current pid == os.getpid(), no token/lock. Tests tests/sofa/test_quality.py cover single scan and dead pid only. Unknowns: candidates read from metadata/descriptions, not full bodies beyond truncation.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4fu6ih6wg4bghnjv",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-epq2wvcu5yjrrpjl",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-g5zp56vv3fuvhpni",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-iiyy53i5ygksuvuz",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-obyog44ymxppydsg",
+          "sofa-v5cdt476u6l6dyqd",
+          "sofa-w2rahmcjiwvzj3zr"
+        ]
+      },
+      "duplicate_of": "sofa-k5bsqnj6tcns6ufn"
     }
   },
-  "master_sha256": "6266cb0080a4fa10af11651810070116972043fa3f7827cbcef1a7504842e59d",
+  "master_sha256": "9462493770cf1bfd2af8e7ba5c69f9c72643ea13a275440343560886446ffce6",
   "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

@@ -1,15 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ksbtta7yjnopyqp5",
-  "rev": 1,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 3,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "924662a88687197772ea8cbd",
+    "expires": 1798059681.0169094
+  },
   "priority": 2,
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-23T10:59:45Z",
+  "updated": "2026-12-23T20:01:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,6 +63,9 @@
         "command": "Add a test that creates `.sofa/quality` as a symlink to an external temporary directory, invokes a state-writing quality operation, and asserts no file is created outside the repo; run `python -m unittest discover -s tests -p test_quality.py`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Quality state is written under `<repo>/.sofa/quality` using path operations that follow symlinked parent directories. If the scanned repository can introduce a symlink for `.sofa` or `.sofa/quality`, scan output and status files can be created or replaced outside the repository."
+      },
+      "duplicate_sources": {
+        "sofa-6vn7nlaagjjqy54v": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component quality \u00b7 function level\nLocation: src/sofa/quality.py:_quality_root/_atomic_write\nObserved: A repository containing `.sofa/quality` as a symlink to another directory causes `mkdir`, `mkstemp`, and `os.replace` to operate in the symlink target, so scanning an untrusted checkout can create or overwrite files outside the checkout.\nExpected: Quality state writes either fail closed when any state-directory component is a symlink or write only beneath a resolved state root inside the repository using no-follow semantics.\nEvidence: `_quality_root(repo)` is `Path(repo) / \".sofa\" / QUALITY_DIR`; `_atomic_write` then does `path.parent.mkdir(parents=True, exist_ok=True)`, `tempfile.mkstemp(..., dir=str(path.parent))`, and `os.replace(tmp, path)`. There is no `is_symlink()` or resolved-path containment check in the visible write path.\nSuggested change: Resolve and validate the quality state root once before use, reject symlinked `.sofa`/`quality` components, and create state files with a containment check (for example verifying the resolved parent starts with `Path(repo).resolve()` before `mkstemp`/`os.replace`).\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a test creating a temporary repository with `.sofa/quality` symlinked to an outside directory, run `quality.discover_components(repo)` or `scan_project(repo)`, and assert the outside directory remains untouched and a `QualityError` is raised; run `python -m unittest tests.sofa.test_quality`.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nQuality state is written into the scanned repository under `.sofa/quality`. If that path (or its parent) is a symlink in the checkout, the atomic-write helper follows the symlink and writes snapshot, report, component-map, scan-status, and review-state files outside the repository. State-directory resolution should reject symlinked parents or otherwise enforce containment.\nFinding key: quality-state-dir-symlink-write"
       }
     }
   },
