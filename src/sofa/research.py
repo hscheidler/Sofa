@@ -448,19 +448,18 @@ def check_sandbox():
     subprocess.TimeoutExpired when the probe exceeds its 5 s wall clock, and a
     nonzero returncode from the probe command each raise Refused here.
     """
-    try:
-        p = subprocess.run(
-            [*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
+    probe = [*sandbox_command(), "/usr/bin/prlimit", "--", "/bin/sh", "-ec",
              "test -c /dev/null; sed -n '1p' </dev/null >/dev/null; awk 'BEGIN {print 1}' >/dev/null; "
-             "git --version >/dev/null"],
-            capture_output=True,
-            text=True, timeout=5, stdin=subprocess.DEVNULL)
+             "git --version >/dev/null"]
+    try:
+        p = subprocess.run(probe, capture_output=True,
+                           text=True, timeout=5, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired as exc:
-        raise Refused("offline shell check failed: the probe step timed out after 5 s; verify sed, awk, git and "
-                      "/dev/null inside Bubblewrap, prlimit, and unprivileged namespaces") from exc
+        seconds = 5 if exc.timeout is None else exc.timeout
+        raise Refused(f"sandbox probe timed out after {seconds} s; probe: {probe}") from exc
     except OSError as exc:
-        raise Refused("offline shell check failed: the probe step could not spawn in the sandbox: "
-                      f"{exc}") from exc
+        binary = exc.filename or probe[0]
+        raise Refused(f"sandbox probe failed to spawn {binary}: {exc.strerror or exc}") from exc
     if p.returncode:
         raise Refused("offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, "
                       f"and unprivileged namespaces: {p.stderr.strip() or p.returncode}")
