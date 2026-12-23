@@ -153,8 +153,9 @@ than a decision.
 ## 4. Open decisions
 
 - Priority scale: map project names to 0–4 in configuration (done in
-  [Project Configuration](Project%20Configuration/priority.yaml)); no anti-starvation
-  rule yet (§Determining Priority gap remains).
+  [Project Configuration](Project%20Configuration/priority.yaml)). Priority is intentional and
+  does not age: low-priority items do not become more important by waiting, and higher-priority
+  work is not held behind lower-priority work; age only breaks ties within one priority band.
 - Gate deadlines and escalation policy for `--type=gate` issues: Beads gates
   have no timeout semantics beyond `timer`; deadline behavior stays in the
   runner.

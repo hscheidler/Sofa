@@ -11,6 +11,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from sofa.citations import staleness
@@ -453,6 +454,108 @@ class CapCase(unittest.TestCase):
         self.assertIn("over size cap", over_reasons["mod.py"])
         self.assertEqual(result["notes"], [])
         self.assertEqual(over["notes"], [])
+
+
+class ReviewPacketCase(unittest.TestCase):
+    """Done criterion c7: the review path computes impl['criterion_staleness'] beside
+    the refreshed guards and carries the block in the reviewer packet; a stale
+    criterion is visible there and the pre-existing packet keys stay additive.
+
+    Red at base: review() neither persists nor forwards the block, so the runner's
+    differential proof reverts the review wiring and expects this case to fail.
+    """
+
+    def _review(self):
+        tree = _make_tree({
+            "mod.py": "FLOOR = 2\n\ndef kept():\n    return 1\n",
+            "guard.py": "g = 1\n",
+        })
+        self.addCleanup(shutil.rmtree, tree, True)
+        criteria = [
+            _criterion("c7", "mod.py:1 keeps FLOOR = 2 per token; expect 1127 passed at head"),
+        ]
+        last_check = {"passed": True, "checks": [
+            {"name": "unit-tests", "exit": 0, "counts": {"passed": 3, "total": 3}},
+        ]}
+        guards = [{
+            "criterion": "c7",
+            "path": "guard.py",
+            "case": "ReviewPacketCase.test_stale_criterion_visible_in_packet",
+        }]
+        task = {"id": "t1", "title": "t", "description": "", "labels": [],
+                "metadata": {"sofa": {}}}
+        m = {
+            "done_criteria": criteria,
+            "touchpoints": ["mod.py"],
+            "impl": {"base": "base", "last_check": last_check, "guards": guards},
+        }
+        import sofa.promote as promote_module
+
+        worker = promote_module.Promoter.__new__(promote_module.Promoter)
+        worker.resume_pull_request = lambda meta: None
+        # Production tree_of returns a Path; the review packet must stringify it before JSON encoding.
+        worker.tree_of = lambda meta: Path(tree)
+        worker.git = lambda *args, **kwargs: "rev" if "rev-parse" in args else ""
+        worker.diff_base = lambda tree_, base, head: base
+        worker.perspectives = lambda meta: (["review-behavior"], 1)
+        worker.finalize = lambda run, out: None
+        worker.log = lambda *args, **kwargs: None
+        captured = []
+
+        def fake_turn(issue, step, context, **kwargs):
+            captured.append(dict(context))
+            return ({"verdict": "LGTM", "findings": [], "evidence": "packet-sensor",
+                     "change_risk": "low"}, "run")
+
+        worker.model_turn = fake_turn
+
+        class _Store:
+            def update(self, *args, **kwargs):
+                return None
+
+        worker.store = _Store()
+        nxt = worker.review(task, m)
+        return m, captured, nxt, guards, tree
+
+    def test_stale_criterion_visible_in_packet(self):
+        m, captured, nxt, guards, tree = self._review()
+        # The doubles drive the real review to its accept route, so every captured
+        # context below is a packet the reviewers actually receive.
+        self.assertEqual(nxt, "merge")
+        block = m["impl"]["criterion_staleness"]
+        for key in ("head", "notes", "checked", "skipped"):
+            self.assertIn(key, block)
+        self.assertEqual(block["head"], tree)
+        self.assertIsInstance(block["head"], str)
+        self.assertEqual(block["checked"], 2)
+        self.assertIn("count", [note["kind"] for note in block["notes"]])
+        claimed = any("1127" in str(note.get("message", "")) for note in block["notes"])
+        self.assertTrue(claimed)
+        self.assertTrue(captured)
+        for ctx in captured:
+            packet = ctx["criterion_staleness"]
+            for key in ("head", "notes", "checked", "skipped"):
+                self.assertIn(key, packet)
+            self.assertEqual(packet["checked"], 2)
+            self.assertIn("count", [note["kind"] for note in packet["notes"]])
+            packet_claim = any("1127" in str(note.get("message", ""))
+                               for note in packet["notes"])
+            self.assertTrue(packet_claim)
+            # Additive: the staleness block joins the packet, it never replaces a key.
+            packet_keys = (
+                "task", "title", "description", "criteria", "touchpoints",
+                "scope_expansions", "base", "head", "diff", "verification",
+                "guards", "guard_rejections", "guard_proofs", "test_inventory",
+                "test_inventory_revision", "implementer_responses", "checks",
+                "previous_findings",
+            )
+            for key in packet_keys:
+                self.assertIn(key, ctx)
+            self.assertEqual(ctx["guards"], guards)
+            self.assertEqual(ctx["checks"], m["impl"]["last_check"]["checks"])
+            self.assertEqual(ctx["previous_findings"], {})
+            self.assertEqual(ctx["test_inventory"], [])
+            self.assertEqual(ctx["test_inventory_revision"], "")
 
 
 if __name__ == "__main__":

@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-6ca05cab5d1e2ab34e33732b927c5f46",
-  "rev": 8,
+  "rev": 20,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "c93463df1440aa707efa307a",
-    "expires": 1797751293.7073038
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-6ca05cab5d1e2ab34e33732b927c5f46",
     "sofa:q-ready-for-implementation",
-    "sofa:next-implement"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-20T06:24:59Z",
+  "updated": "2026-12-23T02:22:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -49,9 +45,9 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "`python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner` plus a test with an off-contract enum or malformed block asserting the block is normalized once.",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner tests.sofa.test_runner_single_normalize",
           "expected": "One normalization entry point; result relies on validate_report and does not re-run _report_block. (observed: Report blocks are normalized twice on every non-delivery result; the redundant second owner can drift from validate_report.)",
-          "artifact": "`python"
+          "artifact": "tests/sofa/test_runner_single_normalize.py"
         }
       ],
       "required_links": [
@@ -63,14 +59,14 @@
       "touchpoints": [
         "src/sofa/runner.py"
       ],
-      "next_step": "implement",
+      "next_step": "protect-tests",
       "released_by": "6d8598e410a345e8a22bb611219b2f81",
       "approval_required": false,
       "impl": {
         "base": "82249f46333677fdb24c33287f0160b4fcb727cd",
         "branch": "sofa/task-sofa-6ca05cab5d1e2ab34e33732b927c5f46",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6ca05cab5d1e2ab34e33732b927c5f46",
-        "head": "7cc1335b21ed2369ebc196b8b9eed2b1bdcfb76e",
+        "head": "1e42a73b3fb71be3702ffaee5b31f6c8b38ac5c0",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -180,29 +176,17 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 1,
-              "diagnostics": [
-                "FAIL: test_result_normalizes_each_report_block_exactly_once (tests.sofa.test_runner_single_normalize.SingleNormalizationGuard.test_result_normalizes_each_report_block_exactly_once)",
-                "AssertionError: 4 != 2",
-                "FAIL: test_result_still_normalizes_a_malformed_block_in_one_pass (tests.sofa.test_runner_single_normalize.SingleNormalizationGuard.test_result_still_normalizes_a_malformed_block_in_one_pass)",
-                "AssertionError: 4 != 2",
-                "FAILED (failures=2)",
-                "Traceback (most recent call last):",
-                "Traceback (most recent call last):"
-              ],
+              "exit": 0,
+              "diagnostics": [],
               "counts": {
                 "total": 2494,
-                "passed": 2492,
-                "failed": 2
+                "passed": 2494
               },
-              "failures": [
-                "test_result_normalizes_each_report_block_exactly_once",
-                "test_result_still_normalizes_a_malformed_block_in_one_pass"
-              ],
-              "passed": false
+              "failures": [],
+              "passed": true
             }
           ],
-          "passed": false
+          "passed": true
         },
         "baseline": {
           "checks": [
@@ -2741,23 +2725,119 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "7cc1335b21ed2369ebc196b8b9eed2b1bdcfb76e",
-        "guards": [
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_runner_single_normalize.py",
-            "case": "SingleNormalizationGuard.test_result_normalizes_each_report_block_exactly_once",
-            "wrong_change": "result re-runs _report_block on each report block after validate_report already normalized it (the second REPORT_CONTRACT loop, re-added or kept): each result call applies two normalization passes per block; normalization is idempotent so only a pass-count assertion sees it. The same guard fails the opposite wrong change (normalization dropped entirely) because the off-contract retrospective.cheaper 'maybe' must still come back coerced to 'unsure' from that single pass",
-            "evidence": "differential, assertion-level: the guard patches sofa.runner._report_block with a counting wrapper and patches validate_report with wraps, then calls runner.result on a design-step reply. It asserts delegate.call_count == 1 (result relies on validate_report) and len(seen) == len(runner.REPORT_CONTRACT) (one pass per block). Base tree src/sofa/runner.py:result contains validate_report(value) followed by a second `for name, fields in REPORT_CONTRACT.items(): value[name] = _report_block(value[name], fields)` loop, so at base the count is 2x per block and the case fails; once the second loop is deleted the count is exactly one per block and the case passes. Runner-executed baseline at 82249f46333677fdb24c33287f0160b4fcb727cd is green (unit-tests 2492/2492, lint exit 0, types exit 0), confirming no existing sensor currently fails for the double pass"
+        "test_inventory_revision": "1e42a73b3fb71be3702ffaee5b31f6c8b38ac5c0",
+        "guards": [],
+        "implement_head": "1e42a73b3fb71be3702ffaee5b31f6c8b38ac5c0",
+        "guard_proof_carry": {
+          "head": "1e42a73b3fb71be3702ffaee5b31f6c8b38ac5c0",
+          "digest": "84050c22d6d316305c98c974f56b8b16d1b64a85e688a439560886c11212a368",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "SingleNormalizationGuard.test_result_normalizes_each_report_block_exactly_once",
+              "path": null,
+              "head": "1e42a73b3fb71be3702ffaee5b31f6c8b38ac5c0",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 7cc1335b21ed"
+            },
+            {
+              "criterion": "c1",
+              "case": "SingleNormalizationGuard.test_result_still_normalizes_a_malformed_block_in_one_pass",
+              "path": null,
+              "head": "1e42a73b3fb71be3702ffaee5b31f6c8b38ac5c0",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 7cc1335b21ed"
+            }
+          ]
+        },
+        "guard_proofs": [],
+        "guard_rejections": [],
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "unverifiable",
+              "evidence": "Runner record c1 is status=not-run with reason 'no shell command to run: check is empty or prose' and empty output. c1.check is a prose sentence with a backticked command plus a 'plus a test' clause, so c1's bound check was not executed. Executed evidence is otherwise green: unit-tests 2494/2494, lint exit 0, types exit 0; SingleNormalizationGuard guard proofs pass differential; test inventory contains the SingleNormalizationGuard cases in tests/sofa/test_runner_single_normalize.py. Missing evidence: a runner-executed shell command for c1 covering tests.sofa.test_output_contract, tests.sofa.test_runner and the off-contract-enum/malformed-block one-normalization assertion. Exact change to make it pass: rewrite c1.check as one executable command, e.g. `PYTHONPATH=src python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner tests.sofa.test_runner_single_normalize`, and have the runner execute it."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized for one verify-done step; one criterion and one source diff.",
+            "missing": "Executable bound check for criterion c1; runner reported c1 not-run because its check is prose.",
+            "wanted": "A single runnable c1 command such as `PYTHONPATH=src python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner tests.sofa.test_runner_single_normalize`.",
+            "cost": "Most effort went reading c1's not-run criterion record and checking whether the guard and full-suite evidence could stand in for the unexecuted bound check.",
+            "friction": "c1's check embeds a backticked command plus extra prose, so the runner could not execute it and produced no criterion record.",
+            "cheaper": "unsure",
+            "notes": "The behavior appears covered by added guards and the full suite, but c1's exact bound check was never executed, so c1 is unverifiable rather than pass."
           },
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_runner_single_normalize.py",
-            "case": "SingleNormalizationGuard.test_result_still_normalizes_a_malformed_block_in_one_pass",
-            "wrong_change": "normalization disappears or multiplies for a malformed block: a non-mapping retrospective block (or an off-contract field) is either returned raw instead of flattened to the 'none'/'unsure' sentinels, or the malformed block is normalized twice because a second owner re-runs _report_block",
-            "evidence": "differential, assertion-level: same counting-wrapped result call with retrospective set to a plain string (malformed block). Asserts validate_report is the single delegating owner (call_count 1), _report_block runs exactly len(runner.REPORT_CONTRACT) times (fails 2x at base), the malformed block lands as the documented sentinels (fit 'none', cheaper coerced 'unsure'), and valid handover fields survive. Satisfies the criterion clause 'a test with an off-contract enum or malformed block asserting the block is normalized once'"
+          "handover": {
+            "done": "Verified diff: src/sofa/runner.py removes the duplicate REPORT_CONTRACT normalization loop in result; tests/sofa/test_runner_single_normalize.py adds two SingleNormalizationGuard cases. Integrity is sensors-intact; c1 is scored unverifiable.",
+            "remains": "Rewrite criterion c1's check as one executable command and rerun verify-done so the runner executes it.",
+            "next": "Set c1.check to `PYTHONPATH=src python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner tests.sofa.test_runner_single_normalize`, then rerun verify-done.",
+            "decided": "Did not score c1 pass despite the green full suite and passing guard proofs, because c1's bound check was not executed (criterion record status=not-run). Rejected treating the full-suite superset as the bound check because the verify-done skill requires the criterion's own executed evidence.",
+            "invariants": "Do not edit or delete existing acceptance tests. Keep one normalization owner in src/sofa/runner.py: result relies on validate_report and does not re-run _report_block. Keep the full-suite command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`.",
+            "verified": "Runner-executed checks at head: lint exit 0; types exit 0; unit-tests 2494/2494. Guard proofs: SingleNormalizationGuard.test_result_normalizes_each_report_block_exactly_once and test_result_still_normalizes_a_malformed_block_in_one_pass both pass differential proof against the reverted implementation.",
+            "assumed": "The added tests exercise the off-contract enum and malformed block cases as stated in their source; I could not run shell commands in this verification step."
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6ca05cab5d1e2ab34e33732b927c5f46",
+            "notes": [],
+            "checked": 1,
+            "skipped": []
           }
-        ]
+        },
+        "referee_rounds": 1,
+        "referee_questions": [
+          "unverifiable_criteria | verify-done | verify-done failed: c1 unverifiable: runner record c1 is status=not-run with reason 'no shell command to run: check is empty or prose' and empty output. c1.check is a prose sentence with a backticked command plus a 'plus a test' clause, so c1's bound check was not executed. executed evidence is otherwise green: unit-tests 2494/2494, lint exit 0, types exit 0; singlenormalizationguard guard proofs pass differential; test inventory contains the singlenormalizationguard cases in tests/sofa/test_runner_single_normalize.py. missing evid"
+        ],
+        "criteria_amendments": [
+          {
+            "round": 1,
+            "root_cause": "Criterion c1 binding is unexecutable: c1.check is prose ('`python -m unittest ...` plus a test with an off-contract enum or malformed block asserting the block is normalized once') rather than one shell command, so verify-done recorded c1 status=not-run with reason 'no shell command to run: check is empty or prose'. All other evidence is green: unit-tests 2494/2494, lint exit 0, types exit 0, and both SingleNormalizationGuard differential guard proofs pass for tests/sofa/test_runner_single_normalize.py against reverted src/sofa/runner.py:result.",
+            "instruction": "Replace criterion c1's prose check with the single runnable command `PYTHONPATH=src python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner tests.sofa.test_runner_single_normalize`, keep the original normalization-once intent and assertion strength, then rerun verify-done so the runner executes it.",
+            "at": "2026-12-23T01:19:40Z"
+          }
+        ],
+        "referee_history": [
+          {
+            "round": 1,
+            "kind": "unverifiable_criteria",
+            "decision": "retry",
+            "root_cause": "Criterion c1 binding is unexecutable: c1.check is prose ('`python -m unittest ...` plus a test with an off-contract enum or malformed block asserting the block is normalized once') rather than one shell command, so verify-done recorded c1 status=not-run with reason 'no shell command to run: check is empty or prose'. All other evidence is green: unit-tests 2494/2494, lint exit 0, types exit 0, and both SingleNormalizationGuard differential guard proofs pass for tests/sofa/test_runner_single_normalize.py against reverted src/sofa/runner.py:result.",
+            "instruction": "Replace criterion c1's prose check with the single runnable command `PYTHONPATH=src python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner tests.sofa.test_runner_single_normalize`, keep the original normalization-once intent and assertion strength, then rerun verify-done so the runner executes it.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "verify-done failed: c1 unverifiable: Runner record c1 is status=not-run with reason 'no shell command to run: check is empty or prose' and empty output. c1.check is a prose sentence with a backticked command plus a 'plus a test' clause, so c1's bound check was not executed. Executed evidence is otherwise green: unit-tests 2494/2494, lint exit 0, types exit 0; SingleNormalizationGuard guard proofs pass differential; test inventory contains the SingleNormalizationGuard cases in tests/sofa/test_runner_single_normalize.py. Missing evid",
+            "at": "2026-12-23T01:19:40Z"
+          }
+        ],
+        "corrections": 1,
+        "referee_directive": {
+          "root_cause": "Criterion c1 binding is unexecutable: c1.check is prose ('`python -m unittest ...` plus a test with an off-contract enum or malformed block asserting the block is normalized once') rather than one shell command, so verify-done recorded c1 status=not-run with reason 'no shell command to run: check is empty or prose'. All other evidence is green: unit-tests 2494/2494, lint exit 0, types exit 0, and both SingleNormalizationGuard differential guard proofs pass for tests/sofa/test_runner_single_normalize.py against reverted src/sofa/runner.py:result.",
+          "instruction": "Replace criterion c1's prose check with the single runnable command `PYTHONPATH=src python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner tests.sofa.test_runner_single_normalize`, keep the original normalization-once intent and assertion strength, then rerun verify-done so the runner executes it.",
+          "decision": "retry",
+          "paths": []
+        },
+        "criterion_records": {
+          "head": "1e42a73b3fb71be3702ffaee5b31f6c8b38ac5c0",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest tests.sofa.test_output_contract tests.sofa.test_runner tests.sofa.test_runner_single_normalize",
+              "exit": 0,
+              "output": "...................................../usr/lib/python3.13/unittest/mock.py:496: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c55d0>\n  __dict__['method_calls'] = _CallList()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:496: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c54e0>\n  __dict__['method_calls'] = _CallList()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:496: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c5b70>\n  __dict__['method_calls'] = _CallList()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:496: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c6980>\n  __dict__['method_calls'] = _CallList()\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.../usr/lib/python3.13/threading.py:1267: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c54e0>\n  def _make_invoke_excepthook():\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n................../usr/lib/python3.13/socket.py:706: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x776614f06a70>\n  def readinto(self, b):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/socket.py:706: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c62f0>\n  def readinto(self, b):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/socket.py:706: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c54e0>\n  def readinto(self, b):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/socket.py:706: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c55d0>\n  def readinto(self, b):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/socket.py:706: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c6b60>\n  def readinto(self, b):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......./usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149c55d0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7766149506d0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x776614950130>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n..............................................................\n----------------------------------------------------------------------\nRan 127 tests in 5.330s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "07322feb28af6a3f32bd55c076b1145229fc2822c9f3fab164cb6f72bd2d9390"
+        ],
+        "last_correction": "criterion c1 has no executed guard proof"
       }
     }
   },

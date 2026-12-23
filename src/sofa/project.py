@@ -491,8 +491,9 @@ def build_parser():
                                                "controller and ledger status")
     _add_project_argument(dashboard, documented=True)
     dashboard.add_argument("--json", action="store_true", help="print the dashboard as JSON")
-    dashboard.add_argument("--port", type=int, default=0,
-                           help="port for the dashboard server (default: an ephemeral port)")
+    from .dashboard_runtime import DEFAULT_PORT as _DASHBOARD_PORT
+    dashboard.add_argument("--port", type=int, default=_DASHBOARD_PORT,
+                           help=f"loopback port for the dashboard server (default: {_DASHBOARD_PORT})")
     gateway = actions.add_parser("gateway",
                                  help="run the machine-level LiteLLM gateway shared by every Sofa instance")
     gateway.add_argument("gate_action", choices=["up", "status", "down"])
@@ -641,21 +642,41 @@ def main():
             # Without --json the dashboard is served over loopback. Pass a provider so each
             # page/API request rebuilds the snapshot through the same read-only serving() seam.
             from . import dashboard as dashboard_module
+            from . import dashboard_agent as agent_module
+            from . import dashboard_control as control_module
+            from . import dashboard_runtime
             project_view, ledger, logs = dashboard_context(repo)
 
             def snapshot_provider():
                 with serving(repo, env) as store:
                     return dashboard_module.build(store, ledger, logs, project_view, repo=repo)
 
-            dashboard_module.serve(
-                dashboard_module.SnapshotProvider(
-                    snapshot_provider,
-                    {"project": project_view, "ledger_path": str(ledger),
-                     "logs": str(logs), "repo": str(repo)},
-                ),
-                logs,
-                port=args.port,
-            )
+            control = control_module.ControlSurface(repo, env, ledger)
+            agent = agent_module.DashboardAgent(control=control, repo=repo,
+                                                ledger_path=ledger).start()
+
+            def restart_dashboard():
+                argv = list(getattr(sys, "orig_argv", [sys.executable, *sys.argv]))
+                os.execv(sys.executable, [sys.executable, *argv[1:]])
+
+            try:
+                with dashboard_runtime.claim(repo, args.port) as state_file:
+                    from .provider_budget import refresh as refresh_provider_budget
+                    refresh_provider_budget(repo)
+                    dashboard_module.serve(
+                        dashboard_module.SnapshotProvider(
+                            snapshot_provider,
+                            snapshot_provider,
+                        ),
+                        logs,
+                        port=args.port,
+                        control=control,
+                        agent=agent,
+                        state_path=state_file,
+                        restart=restart_dashboard,
+                    )
+            finally:
+                agent.stop()
             return 0
         if args.action == "list":
             # Read-only listing: initialize=False refuses a missing store instead of creating one,

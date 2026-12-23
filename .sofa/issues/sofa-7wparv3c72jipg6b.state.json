@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "sofa-7wparv3c72jipg6b",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T03:32:07Z",
+  "closed": {
+    "at": "2026-12-23T03:32:07Z",
+    "reason": "Duplicate of sofa-wlqigdohbczpyhdo: src/sofa/gateway.py:538 `_completion` has 16 params; :709 `bridge` forwards 13. Both span route admission, research loop, compaction, ledger booking/settlement, tool dispatch, final-answer retry. Candidate sofa-wlqigdohbczpyhdo names same symbol, same stages, same 16-param signature collapse, same gateway component; one extraction fixes both. Candidates checked: sofa-wlqigdohbczpyhdo (match), sofa-tkmhdwu56bclvz4a and sofa-bgrfygpl5niikui3 (signature-context subset only), sofa-ydc6ulw4jtmjfwjq (already closed duplicate pointing to sofa-7wparv3c72jipg6b). Search covered issue pool window with queries completion-orchestration, gateway-completion-monolith, named stages RunContext."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "408ec718e1ee0b8770084aa99567f650186c74dd7060eda48d3be9d97f14dd68"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "completion-orchestration"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "completion-orchestration",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "One test unit covers many state transitions; adding a per-run knob requires touching multiple long signatures.",
+        "expected": "A RunRequest/CompletionContext value object plus small functions for admission, research loop, tool dispatch, and settlement.",
+        "evidence": "Signature: ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue. Smell observation records that the function spans route validation, prompt construction, per-round timing, context compaction, ledger booking/settlement, corrective-answer retries, tool-call validation/dispatch, and state mutation. bridge(ledger, run, route, model, gateway, cap, *, record, source, deadline, final_reserve, tracker, memory, schema, validate, read_issue) forwards 13 of them.",
+        "sensor": "python -m unittest tests.sofa.test_gateway_context plus new unit tests for each extracted step; assert _completion's signature shrinks and bridge no longer forwards a long positional clump.",
+        "suggested_change": "Introduce a dataclass request context; extract _admit_request, _research_round, _dispatch_tool_calls, _settle_request, and _ask_final_answer.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion",
+        "expected": "A RunRequest/CompletionContext value object plus small functions for admission, research loop, tool dispatch, and settlement.",
+        "observed": "One test unit covers many state transitions; adding a per-run knob requires touching multiple long signatures.",
+        "command": "python -m unittest tests.sofa.test_gateway_context plus new unit tests for each extracted step; assert _completion's signature shrinks and bridge no longer forwards a long positional clump.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_completion is about 170 lines with 16 positional parameters and combines route validation, prompt construction, timing, context compaction, ledger booking/settlement, tool dispatch, corrective re-ask, and state mutation. bridge has 15 parameters and forwards 13 of them. The same collaborator clump is threaded through multiple signatures."
+      },
+      "duplicate_sources": {
+        "sofa-ydc6ulw4jtmjfwjq": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion\nObserved: One function owns at least six change axes and threads 13-15 collaborators positionally; a new run-scoped dependency must be added to _completion, bridge, and do_POST.\nExpected: A small set of cohesive units behind a declared RunContext boundary; _completion only sequences request planning, ledger accounting, tool execution, and final-answer validation.\nEvidence: The function spans route validation, prompt construction, per-round timing, compaction, ledger booking/settlement, corrective retries, tool dispatch, and state mutation. Its signature has 16 parameters: ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue. The same collaborator clump is threaded through bridge and Handler.do_POST.\nSuggested change: Introduce RunContext for ledger/run/route/tool collaborators; extract compact_request_context(), book_and_settle(), dispatch_tool_calls(), and validate_final_answer(); reduce _completion to a short sequencer.\nImpact: high \u00b7 Effort: xl \u00b7 Confidence: high\nCheck/sensor: Existing contract suite: python -m unittest discover -s tests/sofa -p 'test_gateway_context.py'; add focused unit tests for extracted compactor/tool-dispatcher/ledger-booking units and keep the suite green.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe central completion path is a single orchestration function that owns route validation, prompt construction, per-round timing, context compaction, ledger booking/settlement, corrective retries, tool dispatch, final-answer validation, and shared-state mutation. Every new per-run dependency must be threaded through _completion, bridge, and do_POST. Introduce a RunContext and separate collaborators so each concern has one change driver and can be tested directly.\nFinding key: gateway-completion-monolith"
+      },
+      "disposition": "assessed",
+      "evidence": "/source/src/sofa/gateway.py (859 lines) has class NotDispatched/CredentialsExpired/LiteLLM/BudgetExceeded, _completion at line 538, bridge at line 709, Handler.do_POST at line 737, class Server at 817, Langfuse at 842. Item asks internal extraction of _completion/bridge into a request context and named units with behavior unchanged and tests green \u2014 pure internal structure quality change without behavior change. No defect in observed behavior, no new capability requested, no external dependency change. Suggested change and check (python -m unittest tests.sofa.test_gateway_context plus unit tests per extracted step) are concrete and actionable. Note: I only confirmed the file layout and symbol locations; I did not read the full parameter list or run the test suite, so exact signature arity and current test status remain unverified, but that does not change the class or disposition (that belongs to assessment/implementation).",
+      "step_runs": [
+        "257138e4d12c4cf59d4ec5c3e35bab20",
+        "4e7016aa2791443fbf3ef46be430b717"
+      ],
+      "last_step_run": "12724912747d43a8b9d2abab5a6ef5cd",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/sofa/gateway.py:538 `_completion` has 16 params; :709 `bridge` forwards 13. Both span route admission, research loop, compaction, ledger booking/settlement, tool dispatch, final-answer retry. Candidate sofa-wlqigdohbczpyhdo names same symbol, same stages, same 16-param signature collapse, same gateway component; one extraction fixes both. Candidates checked: sofa-wlqigdohbczpyhdo (match), sofa-tkmhdwu56bclvz4a and sofa-bgrfygpl5niikui3 (signature-context subset only), sofa-ydc6ulw4jtmjfwjq (already closed duplicate pointing to sofa-7wparv3c72jipg6b). Search covered issue pool window with queries completion-orchestration, gateway-completion-monolith, named stages RunContext.",
+        "compared": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-325q3k45dnc37cr4",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-525i6ktqmsumgq62",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-bgrfygpl5niikui3",
+          "sofa-bmky7n5zdanf7bzm",
+          "sofa-d4c4ohhb7vsr24ne",
+          "sofa-d5jhce72uj6mh77t",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-g65a22evlfmvtfcm",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-jic4zlwglirz53im",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-jybknwkzdimz7k6n",
+          "sofa-qdgk5exry2smkibx",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-z7z5av7dmzaciwet"
+        ]
+      },
+      "duplicate_of": "sofa-wlqigdohbczpyhdo"
+    }
+  },
+  "master_sha256": "d9c3ae1f3d468cd2bc5166eaa09b9bbad0c14fde29ac94ae75ff36c1c5c0d00a"
+}

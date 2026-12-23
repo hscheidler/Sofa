@@ -132,7 +132,7 @@ class DashboardM1RouteTests(unittest.TestCase):
             self.assertIn("Sofa dashboard: sofa", text)
             self.assertNotIn("unknown", text.lower())
             self.assertIn("<th>field</th>", text)
-            self.assertIn("work items (all statuses): 1480", text)
+            self.assertIn("work items (all statuses): 1,480", text)
         finally:
             _stop_server(server, thread)
 
@@ -170,7 +170,8 @@ class DashboardM1RouteTests(unittest.TestCase):
             _status, _headers, body = _get(port, "/completed")
             self.assertIn("Done", body.decode("utf-8"))
             _status, _headers, body = _get(port, "/inbox")
-            self.assertIn("Waiting", body.decode("utf-8"))
+            self.assertIn("Inbox", body.decode("utf-8"))
+            self.assertIn("No open decisions", body.decode("utf-8"))
         finally:
             _stop_server(server, thread)
 
@@ -246,9 +247,10 @@ class DashboardM1RebuildTests(unittest.TestCase):
                 data = dashboard.build(Store(), "ledger.db", "logs", "sofa", repo="/repo")
         self.assertEqual(data["active_steps"][0]["title"], "Fix the widget")
         html = dashboard._html(data).decode("utf-8")
-        self.assertIn("<th>issue title</th>", html)
         self.assertIn("Fix the widget", html)
-        self.assertIn("<th>transcript</th>", html)
+        self.assertIn("title", html)
+        self.assertNotIn("<th>transcript</th>", html)
+        self.assertNotIn("/logs/step.log", html)
 
     def test_ledger_aggregate_shape_reports_real_figures(self):
         ledger = {
@@ -290,6 +292,7 @@ class DashboardM1RebuildTests(unittest.TestCase):
         self.assertEqual(data["items"], [{
             "id": "sofa-a", "title": "Map issue", "status": "open", "type": "defect",
             "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+            "waiting_count": 0, "created_at": "", "execution_order": 0, "model": "",
         }])
 
 

@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-2ls6kh4cwsjqpv26",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:53:35Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "693216e620004f042c03150a4c8a668b9c6bdec9ef11166fed7770b5aceb962f"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "quality",
+        "level": "function",
+        "location": "src/sofa/quality.py:active_scan_status/_pid_alive",
+        "finding_key": "quality-scan-status-conflation"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "quality",
+        "level": "function",
+        "location": "src/sofa/quality.py:active_scan_status/_pid_alive",
+        "finding_key": "quality-scan-status-conflation",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A corrupt status file (empty, `[]`, non-JSON, permission denied), a non-int pid, or a non-POSIX host all silently yield `active_scan_status(...) is None` with no error channel; a PermissionError is reported as definitely alive. The existing test only exercises a dead pid and a live pid.",
+        "expected": "Distinguish missing file (idle), malformed/unreadable record (surface a warning or typed error with path), and unknown liveness (alive/dead/unknown) instead of collapsing them into None/False; validate pid explicitly and handle non-POSIX deliberately.",
+        "evidence": "`try: value = _read_json(path) except QualityError: return None` in active_scan_status; `_pid_alive` has `if type(pid) is not int or pid <= 0 or os.name != \"posix\": return False`, `except PermissionError: return True`, `except OSError: return False`; `_read_json` raises QualityError for OSError/ValueError and non-object JSON.",
+        "sensor": "Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with malformed JSON, non-dict JSON, non-int pid, and mocked `os.kill` PermissionError/OSError cases, asserting the chosen warning/error contract instead of silent None.",
+        "suggested_change": "Make the status reader distinguish missing vs corrupt/unreadable records (return or record an explicit error/warning) and make liveness tri-state (alive/dead/unknown); only return None for a genuinely absent record.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:active_scan_status/_pid_alive",
+        "expected": "Distinguish missing file (idle), malformed/unreadable record (surface a warning or typed error with path), and unknown liveness (alive/dead/unknown) instead of collapsing them into None/False; validate pid explicitly and handle non-POSIX deliberately.",
+        "observed": "A corrupt status file (empty, `[]`, non-JSON, permission denied), a non-int pid, or a non-POSIX host all silently yield `active_scan_status(...) is None` with no error channel; a PermissionError is reported as definitely alive. The existing test only exercises a dead pid and a live pid.",
+        "command": "Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with malformed JSON, non-dict JSON, non-int pid, and mocked `os.kill` PermissionError/OSError cases, asserting the chosen warning/error contract instead of silent None.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "active_scan_status catches QualityError from _read_json and returns None, so a malformed or unreadable scan-status.json is reported identically to a missing file. _pid_alive further collapses non-integer pid, non-POSIX hosts and different OSError outcomes into a single bool (PermissionError -> True, all other OSError -> False). Callers cannot distinguish 'idle' from 'broken status record' or 'liveness unknown', and broken state is silently hidden."
+      }
+    }
+  },
+  "master_sha256": "e81b1fc37e8315437828b34e99f209924f044328c16156815f1247477e409326"
+}

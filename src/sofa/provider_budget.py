@@ -14,6 +14,7 @@ import urllib.request
 from diwan import Refused
 
 KEY_URL = "https://openrouter.ai/api/v1/key"
+CREDITS_URL = "https://openrouter.ai/api/v1/credits"
 TIMEOUT = 10
 # Poll cadence by predicted time-to-exhaustion: a day or more left reads hourly, an hour or less every minute.
 MAX_INTERVAL = 3600
@@ -27,23 +28,45 @@ def credential(binding):
     return gateway_admin.read_env_file(binding["env_file"])["OPENROUTER_API_KEY"]
 
 
+def _read(url, api_key, timeout):
+    """The `data` mapping from one OpenRouter API response, refusing unreadable answers."""
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + api_key})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError) as exc:
+        raise Refused("cannot read the OpenRouter budget: " + type(exc).__name__ + ": " + str(exc)) from exc
+    data = payload.get("data") if isinstance(payload, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
 def remaining(api_key, *, timeout=TIMEOUT):
     """{"provider", "remaining_usd", "limit_usd", "spend_usd"} for the OpenRouter key.
 
-    `remaining_usd` and `limit_usd` are None when the key sets no credit limit (unmetered).
+    An explicit key or effective budget wins. A key with no credit limit set still has account credits:
+    fall back to `/api/v1/credits` so the Budget and remaining columns show the purchased credit and what
+    is left. `remaining_usd` and `limit_usd` are None only when neither endpoint reports a limit.
     """
-    request = urllib.request.Request(KEY_URL, headers={"Authorization": "Bearer " + api_key})
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            data = json.loads(response.read().decode("utf-8")).get("data") or {}
-    except (OSError, ValueError) as exc:
-        raise Refused("cannot read the OpenRouter budget: " + type(exc).__name__ + ": " + str(exc)) from exc
-    budgets = data.get("budgets") or []
-    budget = data.get("effective_budget") or (budgets[0] if budgets else {})
+    data = _read(KEY_URL, api_key, timeout)
+    budgets = data.get("budgets") if isinstance(data.get("budgets"), list) else []
+    effective = data.get("effective_budget")
+    budget = effective if isinstance(effective, dict) else (budgets[0] if budgets and isinstance(budgets[0], dict) else {})
     remaining_usd = budget.get("remaining_usd", data.get("limit_remaining"))
+    limit_usd = budget.get("limit_usd", data.get("limit"))
+    spend_usd = budget.get("spend_usd", data.get("usage"))
+    if remaining_usd is None and limit_usd is None:
+        credits = _read(CREDITS_URL, api_key, timeout)
+        total_credits = credits.get("total_credits")
+        total_usage = credits.get("total_usage")
+        if isinstance(total_credits, (int, float)) and not isinstance(total_credits, bool):
+            limit_usd = total_credits
+            if isinstance(total_usage, (int, float)) and not isinstance(total_usage, bool):
+                spend_usd = total_usage
+                remaining_usd = round(max(0.0, float(total_credits) - float(total_usage)), 12)
+            else:
+                remaining_usd = float(total_credits)
     return {"provider": "openrouter", "remaining_usd": remaining_usd,
-            "limit_usd": budget.get("limit_usd", data.get("limit")),
-            "spend_usd": budget.get("spend_usd", data.get("usage"))}
+            "limit_usd": limit_usd, "spend_usd": spend_usd}
 
 
 def from_gateway(binding=None):
@@ -53,6 +76,23 @@ def from_gateway(binding=None):
     if not binding.get("env_file"):
         raise Refused("the gateway binding carries no env file for the provider key")
     return remaining(credential(binding))
+
+
+def refresh(repo, binding=None):
+    """Best-effort startup read: fetch the provider budget and cache it for read-only views.
+
+    Returns the budget mapping, or None when the gateway/key/provider read is unavailable. Startup never
+    fails because the provider or its key is temporarily unreachable.
+    """
+    try:
+        budget = from_gateway(binding)
+    except (OSError, ValueError, KeyError, Refused):
+        return None
+    try:
+        remember(repo, budget)
+    except OSError:
+        pass
+    return budget
 
 
 def interval(remaining_usd, previous, *, now):

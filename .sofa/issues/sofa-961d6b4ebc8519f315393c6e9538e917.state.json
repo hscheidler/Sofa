@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "id": "sofa-961d6b4ebc8519f315393c6e9538e917",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-961d6b4ebc8519f315393c6e9538e917",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-20T22:12:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "10a262684b8d48509eb4aceed547b81a",
+      "parent": "sofa-d72jcbgfdbwgpjhh",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "- Read tests/sofa/test_runner_tree_wiring.py: 256 lines, 7 test defs, 2 classes TreeWiringGuard/DispatchTreeGuard.\n- Module globals confirmed at tests/sofa/test_runner_tree_wiring.py:21-31 (PIN, ITEM, BUNDLE, CONTEXT, RETRO, HANDOVER, ANSWER, TEXT); shared by both classes; no setUp/factory.\n- Real external deps confirmed at tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.dispatch_once (line 103): subprocess git init/config/add/commit in tempfile dir, then real sqlite Ledger and sofa.research.snapshot; no skip guard, no prerequisite declaration.\n- 3 callers of dispatch_once: lines 229, 237, 246 -> 3 real git+sqlite bootstraps per suite run.\n- Reporter partly wrong, recorded: no bare asserts (grep matched docstring only); self.assertEqual/assertRaisesRegex used. Over-broad equality is only `assertEqual(checked.call_args.args, (PIN, ITEM, ANSWER, CONTEXT))`; tree forwarding already targeted via `checked.call_args.kwargs.get(\"tree\")` (line ~62).\n- No mutation of module globals found (grep rc=1) -> order-dependence claim unproven, sharing is latent risk only.\n- Thresholds that named the item: \"slow test candidate\" and test-reliability observations carried no numeric threshold in the item; measured wall-clock not obtained (`python -m unittest tests.sofa.test_runner_tree_wiring -v` not run). Heatmap: component score 0.0, coverage 0.0737, status provisional, revision f80fa52c.\n- Dedupe pool: sofa-lnrevn3caygpa3on and sofa-325q3k45dnc37cr4 name this file's dispatch fixture but ask injected collaborators/phases, not isolation; sofa-525i6ktqmsumgq62 is a different file. No duplicate.\n- Severity match: minor indirect_criteria \"recurring extra work confined to one component with a known workaround\". Not trivial (change adds prerequisite declaration and narrower assertions, not mechanical cleanup); not major (no repeated defect or blocked change traced to it, no defect filed against this file).\n- Risk low: one file, no public API or caller-visible behavior change, existing suite pins preserved behavior; rollback = git revert of one test file, no consumers or data.\n- Cost m: single component but >3 touchpoints (7 test bodies plus shared dispatch_once helper and new fixture factory).\n- Priority normal: refactoring class default plus real touchpoint reuse by two open runner items; not high (nothing blocked, no broken workflow); not low because the fixture is already on other items' critical path.\n- Boundary check: no public API, file format or caller-visible behavior change -> stays indirect, not enhancement path.\n- Runner floor: value_threshold median_cost_usd 0.056067 over 824 items; this edit is a real 7-test restructure, above resolution overhead -> not not-worth-it.\n- Missing checks: suite wall-clock, git/sqlite absence behavior, any defect history against this file.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "none supplied",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Action: git revert of the single test-file commit; no data migration, no consumers. - Affected consumers: none; file is a leaf test module (no repo file imports it). - Recovery evidence: suite rerun `python -m unittest tests.sofa.test_runner_tree_wiring -v` restores prior guard set. - Residual: if fixture rewrite weakened an assertion, revert restores it; no persistent state written outside tempfile dirs. - Rollback floor applied: readily-reversible, does not reduce the low change-risk rating.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Moderate indirect value. local reasoning: reader of tests/sofa/test_runner_tree_wiring.py must hold module-level PIN/ITEM/BUNDLE/CONTEXT/RETRO/HANDOVER/ANSWER/TEXT (lines 21-31) while reading DispatchTreeGuard.dispatch_once (line 103) which builds a real repo, sqlite Ledger and research snapshot; a per-test factory removes that span. later work cheaper: 3 dispatch tests (lines 229,237,246) each pay a full git init/config/add/commit + tempfile + Ledger bootstrap, so each new guard added here copies the same scaffold; declaring git/sqlite prerequisites removes a silent-fail class. component share: file guards the runner tree-wiring contract (docstring C8/C9/C10, sofa-679a13a6f55b60f38ea987ba0748c82d) and is named by open items sofa-lnrevn3caygpa3on and sofa-325q3k45dnc37cr4 which touch src/sofa/runner.py dispatch. confusion cost: low, globals are read-only in practice (grep for PIN[/ITEM[/update/pop/setdefault returned rc=1), so no demonstrated order dependence. spread: low, one file, no other suite imports it (grep -l over repo found no referencing file). fix risk: low, behavior-preserving test-structure edit, suite itself is the pin. unknown: suite wall-clock and whether git/sqlite absence errors or skips."
+      },
+      "pool": "chufu",
+      "process_version": "b18a5008134c5f632f4a8a47a131f2cc12eaf34b6fe9c50d0febda1bfe62e28d",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard test methods",
+          "check": "diff review of TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output and TreeWiringGuard.test_validate_step_still_surfaces_the_planning_refusal_as_valueerror",
+          "expected": "no `assertEqual(checked.call_args.args, (PIN, ITEM, ANSWER, CONTEXT))` remains; POSITIONAL args are asserted field by field (pin/item/answer/context) with a message, tree asserted via kwargs; assertion strength not lowered",
+          "id": "c4",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree",
+          "check": "diff review of DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree",
+          "expected": "the mounted/calls assertions assert the tell-them-apart content (not just truthiness) and carry an assertion message; still fails if the closure drops the tree",
+          "id": "c5",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff] and [tool.mypy] under config/process process_checks.sofa",
+          "check": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "both exit 0 with no new ruff or mypy diagnostic; no ignore/select widening and no mypy files narrowing",
+          "id": "c7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa unit-tests command",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0, full unfiltered suite passed, zero failures, no new unittest diagnostic; no absolute suite count asserted",
+          "id": "c8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "work item affected_paths [tests/sofa/test_runner_tree_wiring.py]",
+          "check": "git diff --stat against the base revision limited to tests/sofa/test_runner_tree_wiring.py",
+          "expected": "no src/ file modified; changed paths equal the single affected path",
+          "id": "c9",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-d72jcbgfdbwgpjhh",
+          "parent-child"
+        ],
+        [
+          "sofa-f5c2b1bb43b246404298830058329e86",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard.test_validate_step_still_surfaces_the_planning_refusal_as_valueerror",
+        "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output",
+        "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard.test_validate_step_falls_back_when_the_callee_takes_no_tree_keyword",
+        "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree"
+      ],
+      "next_step": "worktree",
+      "released_by": "10a262684b8d48509eb4aceed547b81a",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "diff review of TreeWiringGuard.test_validate_step_forwards_the_tree_to_checked_output and TreeWiringGuard.test_validate_step_still_surfaces_the_planning_refusal_as_valueerror -> no `assertEqual(checked.call_args.args, (PIN, ITEM, ANSWER, CONTEXT))` remains; POSITIONAL args are asserted field by field (pin/item/answer/context) with a message, tree asserted via kwargs; assertion strength not lowered\ndiff review of DispatchTreeGuard.test_dispatch_validates_the_answer_against_the_mounted_tree -> the mounted/calls assertions assert the tell-them-apart content (not just truthiness) and carry an assertion message; still fails if the closure drops the tree\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> both exit 0 with no new ruff or mypy diagnostic; no ignore/select widening and no mypy files narrowing\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0, full unfiltered suite passed, zero failures, no new unittest diagnostic; no absolute suite count asserted\ngit diff --stat against the base revision limited to tests/sofa/test_runner_tree_wiring.py -> no src/ file modified; changed paths equal the single affected path",
+  "master_sha256": "f02d91eda59df2d233746e2ad1477100c4e9470c5f2185ebaf82cd55123780d1"
+}

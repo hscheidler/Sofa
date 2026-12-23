@@ -333,6 +333,241 @@ def queue_groups(issues):
     return {name: sorted(groups[name]) for name in sorted(groups)}
 
 
+_DASHBOARD_CACHE: dict[tuple[Any, ...], dict[str, Any]] = {}
+
+
+def ledger_dashboard(path, *, days=14):
+    """Read-only dashboard projections over the ledger: series, step/item attribution, events, pool.
+
+    One bounded read serves the M3 charts and budget cards without giving the HTTP handler a
+    writable ledger handle or a new schema. Wide runs/requests rows are read once in narrow
+    projections and merged in Python; a small mtime/size-keyed in-process cache keeps ordinary
+    page refreshes responsive while a changed ledger is always re-read. Every optional table or
+    column combination is probed first and a missing/foreign ledger degrades to empty series.
+    """
+    import copy
+    empty = {"series": [], "steps": [], "items": [], "events": [], "providers": [],
+             "pool": None, "burn_per_day": 0.0, "error": ""}
+    path = Path(path)
+    if not path.is_file():
+        return empty
+    resolved = path if path.is_absolute() else path.resolve()
+    try:
+        stat = resolved.stat()
+    except OSError:
+        return empty
+    wal = Path(str(resolved) + "-wal")
+    try:
+        wal_stat = wal.stat()
+        wal_key = (wal_stat.st_mtime_ns, wal_stat.st_size)
+    except OSError:
+        wal_key = (0, 0)
+    key = (str(resolved), stat.st_mtime_ns, stat.st_size, wal_key, days)
+    cached = _DASHBOARD_CACHE.get(key)
+    if cached is not None:
+        return copy.deepcopy(cached)
+    try:
+        with closing(_read_only(resolved)) as db:
+            tables = {row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if "runs" not in tables and "requests" not in tables:
+                return empty
+            run_cols = _table_columns(db, "PRAGMA table_info(runs)")
+            req_cols = _table_columns(db, "PRAGMA table_info(requests)")
+            from datetime import timedelta
+            now = datetime.now(timezone.utc)
+            cutoff = (now - timedelta(days=max(1, days))).strftime("%Y-%m-%d %H:%M:%S")
+            month_start = now.replace(day=1).strftime("%Y-%m-%d")
+
+            run_rows: list[tuple[Any, Any, Any, Any]] = []
+            if {"id", "item", "step", "state"} <= run_cols:
+                run_rows = list(db.execute("SELECT id, item, step, state FROM runs"))
+            step_stats: dict[str, dict[str, Any]] = {}
+            item_stats: dict[str, dict[str, Any]] = {}
+            state_by_id: dict[str, str] = {}
+            meta_by_id: dict[str, tuple[str | None, str | None]] = {}
+            for rid, item, step, state in run_rows:
+                rid_s = str(rid)
+                state_by_id[rid_s] = str(state or "")
+                meta_by_id[rid_s] = (None if item is None else str(item),
+                                     None if step is None else str(step))
+                if step is not None:
+                    row = step_stats.setdefault(str(step), {"step": str(step), "done": 0, "failed": 0,
+                                                             "runs": 0, "pico_usd": 0, "tokens": 0})
+                    row["runs"] += 1
+                    if state == "done":
+                        row["done"] += 1
+                    elif state == "failed":
+                        row["failed"] += 1
+                if item is not None:
+                    row = item_stats.setdefault(str(item), {"item": str(item), "done": 0, "failed": 0,
+                                                             "runs": 0, "pico_usd": 0, "tokens": 0})
+                    row["runs"] += 1
+                    if state == "done":
+                        row["done"] += 1
+                    elif state == "failed":
+                        row["failed"] += 1
+
+            run_cost: dict[str, int] = {}
+            run_tokens: dict[str, int] = {}
+            if {"state", "cost", "input", "output", "run"} <= req_cols:
+                for rid, cost, tokens in db.execute(
+                        "SELECT run, COALESCE(SUM(cost),0), COALESCE(SUM(input+output),0)"
+                        " FROM requests WHERE state='settled' GROUP BY run"):
+                    if rid is None:
+                        continue
+                    rid_s = str(rid)
+                    run_cost[rid_s] = int(cost or 0)
+                    run_tokens[rid_s] = int(tokens or 0)
+            run_model_cost: dict[str, list[tuple[str, int]]] = {}
+            if {"state", "cost", "route", "run"} <= req_cols:
+                for rid, model, cost in db.execute(
+                        "SELECT run, COALESCE(json_extract(route,'$.model'),'unknown'),"
+                        " COALESCE(SUM(cost),0) FROM requests"
+                        " WHERE state='settled' AND run IS NOT NULL GROUP BY 1,2"):
+                    if rid is None:
+                        continue
+                    run_model_cost.setdefault(str(rid), []).append((str(model), int(cost or 0)))
+            for rid, cost in run_cost.items():
+                meta = meta_by_id.get(rid)
+                if meta is None:
+                    continue
+                item, step = meta
+                if step is not None and step in step_stats:
+                    row = step_stats[step]
+                    row["pico_usd"] += cost
+                    row["tokens"] += run_tokens.get(rid, 0)
+                if item is not None and item in item_stats:
+                    row = item_stats[item]
+                    row["pico_usd"] += cost
+                    row["tokens"] += run_tokens.get(rid, 0)
+
+            by_day: dict[str, dict[str, int]] = {}
+            if {"id", "timestamp"} <= run_cols:
+                # The timestamp column sits after wide payload columns, so read only the newest
+                # bounded tail by rowid; this keeps the recent series responsive on large ledgers.
+                tail = list(db.execute(
+                    "SELECT id, timestamp FROM runs ORDER BY rowid DESC LIMIT 6000"))
+                id_day: dict[str, str] = {}
+                for rid, timestamp in tail:
+                    day = str(timestamp or "")[:10]
+                    if not day or day < cutoff[:10]:
+                        continue
+                    rid_s = str(rid)
+                    id_day[rid_s] = day
+                    rec = by_day.setdefault(day, {"done": 0, "failed": 0, "runs": 0,
+                                                  "requests": 0, "tokens": 0, "pico_usd": 0,
+                                                  "models": {}, "steps": {}})
+                    rec["runs"] += 1
+                    state = state_by_id.get(rid_s, "")
+                    if state == "done":
+                        rec["done"] += 1
+                    elif state == "failed":
+                        rec["failed"] += 1
+                for rid, cost in run_cost.items():
+                    day = id_day.get(rid)
+                    if day is None:
+                        continue
+                    rec = by_day[day]
+                    rec["requests"] += 1
+                    rec["pico_usd"] += cost
+                    rec["tokens"] += run_tokens.get(rid, 0)
+                for rid, models in run_model_cost.items():
+                    day = id_day.get(rid)
+                    if day is None:
+                        continue
+                    rec = by_day[day]
+                    meta = meta_by_id.get(rid)
+                    step_name = meta[1] if meta else None
+                    for model, model_cost in models:
+                        rec["models"][model] = rec["models"].get(model, 0) + model_cost
+                        if step_name:
+                            step_models = rec["steps"].setdefault(step_name, {})
+                            step_models[model] = step_models.get(model, 0) + model_cost
+            days_out = []
+            for offset in range(max(1, days)):
+                day = (now - timedelta(days=max(1, days) - 1 - offset)).strftime("%Y-%m-%d")
+                rec = by_day.get(day, {})
+                days_out.append({
+                    "day": day, "done": rec.get("done", 0),
+                    "failed": rec.get("failed", 0), "runs": rec.get("runs", 0),
+                    "requests": rec.get("requests", 0), "tokens": rec.get("tokens", 0),
+                    "cost_usd": rec.get("pico_usd", 0) / 1e12,
+                    "models": {str(model): pico / 1e12
+                               for model, pico in (rec.get("models") or {}).items()},
+                    "steps": {str(step): {str(model): pico / 1e12
+                                          for model, pico in (models or {}).items()}
+                              for step, models in (rec.get("steps") or {}).items()},
+                })
+            recent_days = [d for d in days_out if d["cost_usd"] or d["runs"]]
+            burn = (sum(d["cost_usd"] for d in recent_days[-7:]) / len(recent_days[-7:])
+                    if recent_days else 0.0)
+            steps = sorted(step_stats.values(), key=lambda row: (-row["pico_usd"], -row["runs"]))[:30]
+            items = sorted(item_stats.values(), key=lambda row: (-row["pico_usd"], -row["runs"]))[:25]
+            providers = []
+            if {"state", "route", "input", "output", "cost"} <= req_cols:
+                if {"run"} <= req_cols and {"id", "timestamp"} <= run_cols:
+                    cost_expr = ("COALESCE(SUM(COALESCE(q.reported_cost,q.cost)),0)"
+                                 if "reported_cost" in req_cols else "COALESCE(SUM(q.cost),0)")
+                    provider_rows = db.execute(
+                        "SELECT COALESCE(json_extract(q.route,'$.provider'),'unknown'),"
+                        " COALESCE(json_extract(q.route,'$.model'),'unknown'),"
+                        " json_extract(q.route,'$.input_usd_per_token'),"
+                        " json_extract(q.route,'$.output_usd_per_token'), COUNT(*),"
+                        " COALESCE(SUM(q.input+q.output),0), " + cost_expr +
+                        " FROM requests q JOIN runs r ON r.id=q.run"
+                        " WHERE q.state='settled' AND substr(r.timestamp,1,10)>=?"
+                        " GROUP BY 1,2,3,4 ORDER BY 7 DESC", (month_start,))
+                else:
+                    cost_expr = ("COALESCE(SUM(COALESCE(reported_cost,cost)),0)"
+                                 if "reported_cost" in req_cols else "COALESCE(SUM(cost),0)")
+                    provider_rows = db.execute(
+                        "SELECT COALESCE(json_extract(route,'$.provider'),'unknown'),"
+                        " COALESCE(json_extract(route,'$.model'),'unknown'),"
+                        " json_extract(route,'$.input_usd_per_token'),"
+                        " json_extract(route,'$.output_usd_per_token'), COUNT(*),"
+                        " COALESCE(SUM(input+output),0), " + cost_expr + " FROM requests"
+                        " WHERE state='settled' GROUP BY 1,2,3,4 ORDER BY 7 DESC")
+                for provider, model, input_rate, output_rate, count, tokens, cost in provider_rows:
+                    providers.append({"provider": str(provider), "model": str(model),
+                                      "input_usd_per_token": input_rate,
+                                      "output_usd_per_token": output_rate,
+                                      "requests": int(count or 0), "tokens": int(tokens or 0),
+                                      "pico_usd": int(cost or 0)})
+            events = []
+            if "events" in tables:
+                ev_cols = _table_columns(db, "PRAGMA table_info(events)")
+                if {"at", "kind"} <= ev_cols:
+                    detail_col = "detail" if "detail" in ev_cols else "''"
+                    for at, kind, detail in db.execute(
+                            f"SELECT at, kind, {detail_col} FROM events ORDER BY rowid DESC LIMIT 60"):
+                        events.append({"at": str(at), "date": str(at)[:10], "kind": str(kind),
+                                       "detail": str(detail or "")[:180]})
+            pool = None
+            if "pool" in tables:
+                pool_cols = _table_columns(db, "PRAGMA table_info(pool)")
+                if {"soft", "hard"} <= pool_cols:
+                    row = db.execute("SELECT * FROM pool LIMIT 1").fetchone()
+                    if row:
+                        names = [c[0] for c in db.execute("SELECT * FROM pool LIMIT 1").description]
+                        raw = dict(zip(names, row))
+                        pool = {"soft_usd": (raw.get("soft") or 0) / 1e12,
+                                "hard_usd": (raw.get("hard") or 0) / 1e12,
+                                "paused": raw.get("paused"), "reset_at": raw.get("reset_at"),
+                                "period": raw.get("period")}
+            steps = [{**row, "cost_usd": row.pop("pico_usd") / 1e12} for row in steps]
+            items = [{**row, "cost_usd": row.pop("pico_usd") / 1e12} for row in items]
+            providers = [{**row, "cost_usd": row.pop("pico_usd") / 1e12} for row in providers]
+            result = {"series": days_out, "steps": steps, "items": items, "events": events,
+                      "providers": providers, "pool": pool, "burn_per_day": burn, "error": ""}
+            if len(_DASHBOARD_CACHE) > 16:
+                _DASHBOARD_CACHE.clear()
+            _DASHBOARD_CACHE[key] = copy.deepcopy(result)
+            return result
+    except sqlite3.Error as exc:
+        return {**empty, "error": str(exc)}
+
+
 def recent_runs(ledger_path, limit):
     """The newest `limit` step runs, read from the ledger without writing to it.
 

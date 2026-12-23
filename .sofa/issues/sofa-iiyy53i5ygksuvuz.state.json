@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-iiyy53i5ygksuvuz",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:59:04Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d11b9b27aab607a4e0b99e8fe62135f2e1810e5606175c32b499ac58158daaff"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:active_scan_status/_pid_alive",
+        "finding_key": "quality-scan-status-pid-spoof"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:active_scan_status/_pid_alive",
+        "finding_key": "quality-scan-status-pid-spoof",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Untrusted repo-writable state can forge an active scan using a foreign or recycled PID; concurrent scans overwrite a single status record without an ownership token.",
+        "expected": "Scan-status records should be bound to a scan instance and verified before being reported live; foreign or permission-denied PIDs should fail closed, and concurrent writers should not silently clobber each other.",
+        "evidence": "`active_scan_status` returns any dict loaded from `SCAN_STATUS_FILE` when `_pid_alive(value.get(\"pid\"))` is true, and `_pid_alive` contains `except PermissionError: return True`. On POSIX, `os.kill(1, 0)` raises `PermissionError` for an unprivileged user, so `{\"pid\": 1}` passes as an active scan. The existing test `QualityScanTests.test_active_scan_status_ignores_dead_process_records` only covers pid 99999999 and the test process pid.",
+        "sensor": "Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with `{\"pid\": 1}` and assert `active_scan_status(repo) is None`; run `python -m unittest discover -s tests -p test_quality.py`.",
+        "suggested_change": "Write an owner token, process start time and user identity into the scan-status record under a lock; `active_scan_status` should verify the token and that the recorded process belongs to the scan, and treat `PermissionError`/unverifiable PIDs as not current.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:active_scan_status/_pid_alive",
+        "expected": "Scan-status records should be bound to a scan instance and verified before being reported live; foreign or permission-denied PIDs should fail closed, and concurrent writers should not silently clobber each other.",
+        "observed": "Untrusted repo-writable state can forge an active scan using a foreign or recycled PID; concurrent scans overwrite a single status record without an ownership token.",
+        "command": "Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with `{\"pid\": 1}` and assert `active_scan_status(repo) is None`; run `python -m unittest discover -s tests -p test_quality.py`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "An actor able to write `.sofa/quality/scan-status.json` in the scanned repository can make the quality scan appear active by recording any existing PID. `_pid_alive` treats `PermissionError` as alive, so a PID owned by another user (for example PID 1) is accepted. Because `scan_project` rewrites the record on progress ticks with no owner token or lock, a spoofed or stale record can mask real scan state or cause concurrent scans to overwrite each other."
+      }
+    }
+  },
+  "master_sha256": "470b53273aa682855b4b4052f80e24be2630f4841d84ce0765b4228af3f06b2a"
+}

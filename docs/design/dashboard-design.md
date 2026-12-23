@@ -1,14 +1,21 @@
 # Dashboard design
 
-Status: NOT accepted and partly shipped. `build`, `render`, `make_server` and `serve` ship in
-`src/sofa/dashboard.py`. The M1 read-only slice now ships the server-rendered common header with
+Status: shipped through M3. `build`, `render`, `make_server` and `serve` ship in
+`src/sofa/dashboard.py`. The M1 read slice ships the server-rendered common header with
 URL-addressable tab pages (`/`, `/status`, `/inputs`, `/in-progress`, `/completed`, `/inbox`,
 `/experiments`, `/settings`), per-request snapshot rebuild through a provider callable, the
 paged/filterable `/api/items` read API, `/api/snapshot`, `/transcript/<basename>`, and read panels
-derived from the current store/controller/ledger projections. The `/api/control` route, the action
-delegation contract, Chart.js configurable graphs, alarms, experiment/settings projections and the
-OpenCode sidebar are design targets, not shipped code. No line number is cited below, for a code
-pointer or for a document pointer: each pointer names a file and a symbol or a section heading.
+derived from the current store/controller/ledger projections. The M2 control slice ships the
+`/api/control` route, its delegated start/stop/update/pause/resume/restart/decide/guidance/
+retrospective/set-budget actions, per-process origin/CSRF token binding, the Inbox decision and In
+Progress item-control forms, and the formatting rules (thousands separators, decimal/currency formatting,
+titles instead of ids in tables). The M3 slice ships the dark responsive console theme, locally
+vendored Chart.js with a local goal-line/event-annotation plugin and accessible data-table
+fallbacks, ledger series and budget attribution/forecast cards, alarm and quality-review panels,
+the experiment read path over `experiment_report.summarize`, settings/budget inventory, and the
+dashboard-managed OpenCode Assistant sidebar bridge with context updates, SSE replies and
+confirmed control proposals. No line number is cited below, for a code pointer or for a document pointer:
+each pointer names a file and a symbol or a section heading.
 `tests/sofa/test_dashboard_control_contract_guard.py` pins the delegation targets under "Control
 semantics" and the shipped `build` and `serve` symbols in `src/sofa/dashboard.py` as a `def` in
 the module this document names — the exact set the Contract tests checklist enumerates below. A
@@ -21,7 +28,8 @@ can go stale against a grep.
 A local operator console over the existing Sofa and Diwan read paths. It shows the ledger, the
 work-item state and the step transcripts to an operator sitting at the machine, and its planned
 action slice lets that operator act on a running agent: inspect, pause, resume, stop, restart,
-decide a gate and deliver step-boundary guidance. It is an inspect-and-act console.
+decide a gate, deliver step-boundary guidance and edit the ledger pool budget inline. It is an
+inspect-and-act console.
 
 ## Authority and correction
 
@@ -42,17 +50,25 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
 ## Assumptions and constraints
 
 - **Local trusted operator, no authentication.** The first implementation binds loopback only and
-  assumes one trusted operator at the machine. There is no login, session, token, CSRF/origin
-  defence or role model. Remote access, shared installations and hostile local processes are out
-  of scope; adding them changes the threat model and is a design change, not a flag.
+  assumes one trusted operator at the machine. There is no login, session, role model or remote
+  identity. Read routes keep the no-login local model; the M2 control surface adds a per-process
+  random control token embedded in served pages and verified on every control call together with
+  same-origin `Origin`/`Sec-Fetch-Site` checks, JSON/form content-type restrictions and no CORS
+  headers. Remote access, shared installations and hostile local processes are out of scope;
+  adding them changes the threat model and is a design change, not a flag.
 - **Single operator and single client expectation.** The console is designed for one browser
   viewing one project. The shipped server uses a threading HTTP server so an idle or slow
   connection cannot block another viewer, and handlers hold no shared mutable request state, but
   there is no multi-user editing, presence, conflict resolution or lock between two operators.
-- **No state on the server.** The handler keeps no session, no cookie state and no writable
-  application database. The shipped server holds one read-only snapshot mapping in memory; GET
-  routes only read it. Durable writes belong to delegated entry points when the M2 control route
-  lands, never to handler-owned state.
+- **No state on the server.** The handler keeps no session and no writable application database.
+  The browser sets only a local `sofa_timezone` cookie so timestamps render in the operator's
+  timezone and sends that timezone in the Assistant context; the shipped server holds one
+  read-only snapshot mapping in memory and one per-process CSRF token. Durable writes belong to
+  delegated entry points on the control slice (`src/sofa/dashboard_control.py` and the
+  stores/ledger/controller they call), never to handler-owned state. The serving CLI writes one
+  process-status record (`dashboard.json` plus a lock file under the private project state
+  directory) for `sofa status` and single-instance enforcement; it is process metadata, not
+  application state.
 - **Independent of the Sofa controller.** The console is its own process and can show work-item
   counts, ledger figures and recent runs when the controller is stopped. It distinguishes
   `controller stopped` (`status` returns no controller) from `controller unreachable` (an
@@ -99,39 +115,81 @@ reimplements neither a pause, a stop, a relaunch nor a decision.
   stay small and stable. Each tab is a URL-addressable server-rendered route, so browser Back,
   refresh and direct links work without client routing. JavaScript is limited to the chart
   renderer and sidebar bridge described below; there is no bundler or npm build step.
-- **Configurable charts (decided):** Chart.js is the chart renderer on pages with configurable
-  charts. It is vendored locally and served by the loopback server (no CDN or external network
-  call), loaded only on pages that need charts. Chart.js supplies bar, line, scatter and stacked
-  graphs; goal lines and event annotations use the locally vendored annotation plugin (or a small
-  local plugin), and every canvas is paired with an accessible summary/table fallback. Plain
-  server-rendered SVG is not the target renderer for configurable charts.
-- **Sidebar agent (decided architecture):** the sidebar is a browser frontend for an OpenCode
-  instance running on the server. The dashboard backend starts and stops one managed OpenCode
-  child process for its lifetime; the sidebar is available only while that managed process is
-  running. A same-origin panel talks to a server-side agent bridge that owns the session: every
-  dashboard page change automatically POSTs a structured context update to the bridge and the
-  bridge injects it into the OpenCode session, while assistant replies stream back over
-  Server-Sent Events (SSE). The agent may explain, draft issues or propose workflow changes, but
-  a delegated write runs only after explicit operator confirmation. The bridge sits outside the
-  read-only `src/sofa/dashboard.py` no-outbound handler (its own module and threat model), keeps
-  model credentials and session state server-side, and sends only an allow-listed context payload.
+- **Configurable charts (shipped in M3):** Chart.js is the chart renderer on pages with
+  configurable charts. Version 4.4.7 is vendored locally at `src/sofa/assets/chart.umd.min.js`
+  and served by the loopback server at `/assets/chart.umd.min.js` (no CDN or external network
+  call); `src/sofa/assets/dashboard.js` loads it only for pages with canvases. Chart.js supplies
+  bar, line, scatter and stacked graphs; goal lines and event annotations use the small local
+  `sofaOverlays` plugin in `dashboard.js` (configurable per chart through `overlays.goalLines`
+  and `overlays.events`), every chart has a type selector, and every canvas is paired with an
+  accessible data-table fallback. Assets are loaded at the end of the body in order (not deferred),
+  and `dashboard.js` retries a dynamically loaded Chart.js asset and re-renders on `pageshow`, so
+  a first page load does not show the fallback while the asset is still loading. Inputs renders
+  one-week daily intake line charts for queues and work types. Plain server-rendered SVG is not
+  the target renderer for configurable charts.
+- **Sidebar agent (shipped in M3 as Assistant):** the sidebar is a browser frontend for an
+  OpenCode session managed by the server-side bridge in `src/sofa/dashboard_agent.py`, outside the
+  read-only handler. `OpenCodeRunner` tracks the managed OpenCode CLI child, reuses one session
+  id until the operator resets it, enables OpenCode's automatic compaction
+  (`compaction: {"auto": True}`), and takes its default model route from the registry's `assistant` pool
+  (`openrouter/deepseek/deepseek-v4.1-flash-1214`, declared by `assistant_pool` in
+  `config/models/models.yaml` and resolved through `model_pools.resolve`); the provider is injected
+  into OpenCode from the operator gateway env file or environment key. The assistant has full
+  project access (`permission: {"*": "allow"}`, launched with `--auto`) so it can read, edit, write
+  and run shell commands, tests and git operations in the checkout like an operator coding session;
+  `SOFA_DASHBOARD_AGENT_MODEL` overrides the route and `SOFA_DASHBOARD_AGENT_TIMEOUT` overrides the
+  default 3600-second turn timeout. It passes the model name to the UI; its header
+  shows that model name (the green status dot alone signals live connection) and bubbles carry
+  only message text without user name or date. OpenCode error events (for example a provider
+  free-usage limit) surface their message instead of a generic exit-status error. The bridge
+  starts/stops with the server lifetime and reports missing-binary state as text. A same-origin
+  panel talks to the bridge: every page load/filter change POSTs an allow-listed context update
+  (`tab`, `path`, `title`, `filters`, `visible`, `selected`, `timezone`, bounded values;
+  secret-like keys are dropped), assistant messages stream over Server-Sent Events at
+  `/api/agent/events`, and the agent may propose a control action only as a pending card. A
+  delegated write runs only through `/api/agent/confirm` after explicit operator confirmation.
+  `POST /api/agent/reset` (the panel's New session button) stops any in-flight turn, clears the
+  conversation/proposals/context, and starts a fresh OpenCode session id; `reset` SSE updates
+  other open panels. The bridge keeps model credentials and session state server-side and sends
+  no credentials to the browser. The panel is always present in the layout (no top-bar toggle
+  button). A **New issue** card sits below the Assistant in the sidebar on every tab: its form takes
+  a required title and description, requires the control token, and submits `/api/control`
+  `create-issue`; the delegate calls `project.file_issue`, creating a trusted internal issue for
+  intake (or recording a duplicate occurrence on the existing issue) without leaving the page.
 - **Data storage:** the existing work-item store and read-only SQLite ledger. No new database,
-  queue, search index or server-side cache is part of this design.
-- **Browser baseline and accessibility** are not selected yet; the shipped HTML uses plain
-  semantic tables and escaped text, and Chart.js canvases must retain equivalent text/table
-  fallbacks.
+  queue, search index or table is added; settlement records the provider-reported request cost in
+  an additive nullable `requests.reported_cost` column (older ledgers are migrated with an
+  `ALTER TABLE` that tolerates an already-present column, and old readers ignore it). The
+  dashboard keeps bounded in-process memoized read projections keyed by the ledger main/WAL file
+  stat (and the ledger_dashboard projection cache); no writable application state or durable cache
+  is stored.
+- **Browser baseline and accessibility:** the shipped console uses a responsive dark theme with
+  semantic landmarks, horizontal tabs, keyboard-usable forms, plain tables and escaped text;
+  every Chart.js canvas has an equivalent text/table fallback. No browser version matrix is
+  pinned yet.
 
 ## Reused read paths
 
 The dashboard adds no new data access. It calls the paths the project already has and treats them
 as its only source of truth.
 
-- `report._ledger` and `report._table` in `src/sofa/report.py` — the existing read-only SQLite
-  ledger accessor and the markdown table helper. The shipped snapshot reads ledger and recent-run
-  figures through `report._ledger` and renders text tables through `report._table`. The fuller
-  printed-report rollup `report.build` exists in the same module and must be the shared source for
-  future budget/work-outcome panels, but the shipped dashboard snapshot does not call it yet; that
-  projection gap is listed below.
+- `report._ledger`, `report.ledger_dashboard` and `report._table` in `src/sofa/report.py` — the
+  existing read-only SQLite ledger accessor, the M3 narrow read-only projections (daily series,
+  step/item attribution, provider costs, recent events, pool state) and the markdown table helper.
+  The shipped snapshot reads ledger and recent-run figures through `report._ledger`, reads M3
+  metrics through `report.ledger_dashboard`, and renders text tables through `report._table`. The
+  fuller printed-report rollup `report.build` exists in the same module; future dashboard panels
+  should continue to prefer it where its projection matches.
+- `summarize` in `src/sofa/experiment_report.py` — the experiment checkpoint summarizer used by
+  the Experiments tab; checkpoints are discovered under `.sofa/experiments/` or
+  `.sofa/experiment.json` and damaged files are shown as error rows.
+- `cached` in `src/sofa/provider_budget.py` and the quality state under `.sofa/quality/` — the
+  last provider budget (refreshed at dashboard and controller startup, including OpenRouter account
+  credits when the key sets no limit) and the daily quality-review summary are read without
+  per-request network access. Provider-budget blocker messages name the provider (`provider openrouter
+  budget-exhausted`) and distinguish a Sofa ledger hard-limit pause (`sofa ledger
+  budget-exhausted`, with spend/limit and the provider's separate credit) from a provider budget
+  fault; controller fault logs carry the provider field.
 - `Store.list` and the work-item projection in `src/sofa/storage.py` — the shipped `build` reads
   issues once through `store.list()` and derives queue and step counts from labels/metadata. The
   dashboard never reads the tracker files with raw SQL.
@@ -148,8 +206,8 @@ name its shared read projection first.
 
 ## Routes
 
-M1 read routes and APIs use `GET`; `/api/control` is the M2 `POST` target and is not implemented
-by the read-only slice.
+M1 read routes and APIs use `GET`; `/api/control` is the shipped M2 `POST` target. The read
+routes remain read-only; control actions delegate to existing entry points.
 
 | Route | Returns | Source | Status |
 | --- | --- | --- | --- |
@@ -158,7 +216,11 @@ by the read-only slice.
 | `/api/snapshot` | `GET` JSON: the snapshot summary from `dashboard.build` (project, issue count, queue counts, step counts, controller state/error, active steps, ledger figures, recent runs) without the full item list | `store.list`, `controller.request`, `report._ledger`, `src/sofa/dashboard.py` | shipped read-only; rebuilt per request when the CLI passes its provider |
 | `/api/items` | `GET` JSON: paged/filtered safe item rows; query parameters `page`, `page_size`, `status`, `queue`, `step`, `type`, `priority` | projected item rows from `store.list()` | shipped read-only |
 | `/transcript/<basename>` | `GET` plain-text bytes of one step transcript named by a plain basename | `<state_dir>/steps/<basename>` via confined lookup in `src/sofa/dashboard.py` | shipped read-only |
-| `/api/control` | `POST` JSON: the accepted action and the state it produced | controller, ledger and decision entry points under "Control semantics" | planned M2, no control code shipped |
+| `/api/control` | `POST` JSON (or the served form encoding, redirecting `303` to the previous local page): the accepted action and the state it produced | controller, ledger and decision entry points under "Control semantics" via `ControlSurface` in `src/sofa/dashboard_control.py` | shipped M2 |
+| `/assets/<name>` | `GET` local static asset from the fixed allow-list (`dashboard.css`, `dashboard.js`, `chart.umd.min.js`) | `src/sofa/assets/` via confined lookup in `src/sofa/dashboard.py` | shipped M3 |
+| `/api/agent/state` | `GET` JSON: sidebar messages, proposals, context and busy/closed state | `DashboardAgent` in `src/sofa/dashboard_agent.py` | shipped M3 |
+| `/api/agent/events` | `GET` Server-Sent Events: sidebar state, message, proposal, context and status events | `DashboardAgent` SSE stream in `src/sofa/dashboard_agent.py` | shipped M3 |
+| `/api/agent/context`, `/api/agent/message`, `/api/agent/confirm`, `/api/agent/reset` | `POST` JSON with the control token: allow-listed page context update, operator message, explicit proposal confirmation/rejection, or fresh-session reset that clears the conversation | `DashboardAgent` in `src/sofa/dashboard_agent.py`; confirmed proposals delegate through `ControlSurface` | shipped M3 |
 
 **Freshness rule (implemented for M1):** each page and API request rebuilds the snapshot from the
 store, controller and ledger instead of serving one captured launch-time mapping. `serve` and
@@ -169,10 +231,14 @@ state. `/transcript/<basename>` is the transcript read: it resolves one plain fi
 under `<state_dir>/steps`, not a caller path and not a ledger id. A ledger-id-addressed transcript
 lookup, if needed for Inspector navigation, belongs to a later read projection and is a gap below.
 
-Target method and error contract: an unknown path answers `404`; a non-`GET` request to a read
-route or a non-`POST` request to `/api/control` answers `405`; there is no catch-all. The shipped
-read handler defines `GET` only, so `BaseHTTPRequestHandler` currently answers an unsupported method
-with `501`; aligning it to the target `405` is an M1 gap, not a shipped claim.
+Method and error contract: an unknown path answers `404`; a non-`GET` request to a read route or
+a non-`POST` request to `/api/control` or an agent write route answers `405` with an `Allow`
+header (`GET` for read routes, `POST` for control/agent writes), and there is no catch-all. A
+control or agent request with a bad/missing token or a foreign `Origin` answers `403`; malformed
+JSON, missing `action`/`reason` and delegate refusals answer `400` with
+`{"ok": false, "error": ...}`. Every validation rejection happens before any delegate is called.
+The sidebar bridge is optional; when no agent is configured its routes answer `503` while the
+rest of the console remains available.
 
 ## Serving
 
@@ -192,14 +258,22 @@ no-exfiltration guarantee, only a statement about this server's own code path.
 
 ### Service lifecycle
 
-- **Start (decided for the MVP):** `sofa dashboard` serves the loopback page manually; it prints
-  the URL and runs until interrupted. `sofa dashboard --json` prints the snapshot and exits
-  without starting a listener. No daemon mode or OS autostart is designed.
-- **Stop:** `Ctrl-C` closes the listener (`serve` uses `server_close`). The shipped slice has no
-  daemon mode, OS service unit, auto-start, port file or background zombie supervisor.
+- **Start (stable port):** `sofa dashboard` serves the loopback page manually on the stable
+  project port `8787` by default (override with `--port` only when needed); it prints the URL and
+  runs until interrupted. `sofa dashboard --json` prints the snapshot and exits without starting
+  a listener. No daemon mode or OS autostart is designed.
+- **Status and single instance:** the serving process writes its pid, port, URL and start time to
+  `dashboard.json` in the private project state directory and holds `dashboard.lock`; `sofa status`
+  includes a `dashboard` block (`state`, `pid`, `port`, `url`, `started_at`). A second launch for
+  the same project is refused with the running pid/URL instead of racing the port or picking a
+  random port; a stale record from a dead process is ignored. The lock releases automatically if
+  the process dies.
+- **Stop:** `Ctrl-C` closes the listener (`serve` uses `server_close`) and removes the state
+  record. The shipped slice has no daemon mode, OS service unit, auto-start or background zombie
+  supervisor.
 - **Independence and portability:** the process is platform-independent Python and does not need
   the Sofa controller or an OS-specific runtime. OS-service packaging, boot autostart and port
-  persistence are out of scope unless the manual CLI requirement changes.
+  persistence beyond the stable default are out of scope unless the manual CLI requirement changes.
 
 ## Threat limits
 
@@ -216,9 +290,10 @@ reading is stated here rather than left to inference.
 
 The handler mutates no store, no ledger and no file. It opens the store, the ledger and the
 transcript root for reading only, and a read failure is rendered as an error, never repaired.
-`/api/control` writes nothing itself: it calls the entry point named under "Control semantics",
-and that entry point performs the only durable write, under its own guards. A handler that wrote
-on its own would be a second write path, and this design refuses one.
+`/api/control` writes nothing itself: it calls the entry point named under "Control semantics"
+through `ControlSurface` in `src/sofa/dashboard_control.py`, and that entry point performs the
+only durable write, under its own guards. A handler that wrote on its own would be a second write
+path, and this design refuses one.
 
 ### no secrets
 
@@ -240,27 +315,61 @@ is a name from the fixed table below, or the request is rejected.
 ### no execution
 
 The handler runs no command and starts no process from request data. An action is a call to a
-named Python entry point, never a shell string and never text a model wrote. Stop, restart and
-resume reach the controller and the ledger directly, and a relaunch they trigger is the one
-`launch` in `src/sofa/controller.py` performs, not a command assembled from the request body.
+named Python entry point, never a shell string and never text a model wrote. Start, stop, update,
+restart and resume reach the controller and the ledger directly, and a launch they trigger is the
+one `launch` in `src/sofa/controller.py` performs, not a command assembled from the request body.
 
 ## Control semantics
 
-`/api/control` is the M2 target, not shipped code. It carries one action name in the body. An
-unknown action name, a missing action or a missing reason is rejected before any delegate is
-called. Every action delegates, and the delegate is the only code that changes state.
+`/api/control` is shipped in M2. It carries one action name in the body (JSON, or the same fields
+from the rendered HTML forms with a form-encoded body). An unknown action name, a missing action
+or a missing reason is rejected before any delegate is called. Every action delegates, and the
+delegate is the only code that changes state. JSON callers authenticate with the
+`X-Sofa-Control-Token` header; rendered forms carry the same per-process token in a hidden field
+and redirect `303` to the local previous page on success. A foreign or cross-site `Origin`/
+`Sec-Fetch-Site` is refused; no CORS headers are sent.
 
 | Action | Delegates to |
 | --- | --- |
+| `start` | `launch` in `src/sofa/controller.py` — start a stopped controller |
+| `stop` | `stop_controller` in `src/sofa/controller.py` — a graceful drain |
+| `update` | `stop_controller` in `src/sofa/controller.py`, deploy sync/install in `src/sofa/deploy.py`, then `launch` in `src/sofa/controller.py` — drain, deploy the latest build, start the controller, and re-exec the dashboard process so it serves the freshly installed code |
+| `restart-dashboard` | re-exec the current dashboard process after the response is sent — picks up newly installed code without stopping the controller |
 | `pause` | `pause` in `src/diwan/__init__.py` — the ledger `pause`; the handler passes the operator's reason only |
 | `resume` | `resume` in `src/diwan/__init__.py` — the ledger `resume`, called only when `paused_reason` reports `operator pause`, so the console lifts the pause it set and no other |
-| `stop` | `stop_controller` in `src/sofa/controller.py` — a graceful drain |
 | `restart` | `stop_controller`, then `launch`, both in `src/sofa/controller.py` — drain, then relaunch |
 | `decide` | `decide` in `src/sofa/decisions.py` — the operator `decide` entry point; the answer is the operator's own text |
+| `guidance` | `record_operator_guidance` in `src/sofa/decisions.py` — records steering guidance on the work item for delivery at the next step boundary |
+| `retrospective` | `request_operator_retrospective` in `src/sofa/decisions.py` — records an observer-retrospective request and optional human retrospective for the next step boundary |
+| `create-issue` | `create_issue` in `src/sofa/dashboard_control.py`, calling `file_issue` in `src/sofa/project.py` — files one trusted internal issue for intake from the sidebar card's required title and description, reusing an existing issue when the text already matches |
+| `set-budget` | `set_budget` in `src/diwan/__init__.py` — sets the project pool soft/hard budget from a positive USD amount, records a budget event, and clears a stale ledger `budget-exhausted` pause when the new hard limit covers settled spend; provider, unreconciled-request and operator pauses stay intact |
+| `set-pool-parallel-tasks` | `set_parallel_tasks` in `src/sofa/pool_settings.py` — persists one editable model pool's configured Sofa task parallelism in the operator binding, bounded by the provider's `max_parallel_requests`; the assistant pool is fixed at one task |
+| `set-gateway-optimizer` | `set_optimizer` in `src/sofa/gateway_optimizer.py` — persists `gateway_optimizer` (`speed` or `cost`) in the project's `.sofa/project.json` |
 
-Steering guidance and observer-retrospective requests are delivered at a step boundary, not
-mid-turn: the console records them for the resumed step, and the step prompt carries them. A
-running turn is never injected with new text.
+`create-issue` requires nonempty `title` and `description` instead of a `reason`; the other control
+actions keep their existing validation. The New issue card is rendered in the sidebar below the
+Assistant on every tab, so creating an issue is available from the console without visiting another
+page.
+
+The System Status controls expose only the lifecycle choices an operator needs: the Controller
+controls card lays two matching Start/Stop and Update sub-cards horizontally side by side with
+aligned headings and full-width one-line optional Reason inputs that fill the remaining horizontal
+space. Start/Stop controls the controller only; the dashboard process stays up. Reasons are optional
+for Start/Stop/Update/restart-dashboard. Pause/resume and restart remain accepted by
+`/api/control` for API compatibility, while the console UI no longer shows them. `update` resolves the shipped installer
+through `src/sofa/deploy.py` (the importable top-level module or the checkout's
+`src/install/install.py` fallback) and ships `install.py` beside the installed library. A graceful
+stop reports `state: draining` in `sofa status` while workers drain, then `state: stopped`; the
+console shows `controller draining` in the top bar instead of hiding the shutdown in progress.
+
+The control surface records the console's pause as an `operator pause: <reason>` ledger pause so
+`resume` can distinguish it from a budget or reconciliation pause, and `resume` refuses any pause
+the console did not set. Steering guidance and observer-retrospective requests are delivered at a
+step boundary, not mid-turn: the console records them on the work item
+(`metadata.sofa.operator_guidance` / `metadata.sofa.operator_retrospective`, excluded from the
+planning-input digest), and `operator_boundary_note` in `src/sofa/runner.py` carries them in the
+next step prompt in both the planning and delivery paths. A running turn is never injected with new
+text.
 
 A resume the ledger refuses (`unreconciled request`, an active reservation, a pause another actor
 set) is returned to the caller as a refusal. The console reports it; it never retries into a guard
@@ -271,39 +380,119 @@ Restart is a launch, and a launch is a gated action: the console returns what `l
 
 ## User interface and screens
 
-The shipped `/` page is one flat snapshot with tables and no tabs, sidebar, graph or editing
-control. The target console has a common server-rendered header with a horizontal tab list; every
-tab is a URL-addressable Python page, and configurable graph panels use local Chart.js. All
-screens below are proposals for M1–M3 unless marked shipped.
+The shipped console has a dark responsive glass theme in `src/sofa/assets/dashboard.css`, a
+common server-rendered header with a horizontal tab list and a persistent controller-status
+signal visible on every tab, URL-addressable Python tab pages, configurable Chart.js panels with
+local goal lines/event markers and accessible data tables, and a persistent Sofa Assistant
+sidebar. The console fills the available viewport width without a fixed page max-width, and the
+assistant column expands with wide windows (`clamp(430px, 38vw, 820px)`) so long replies stay in a
+readable aspect ratio. M2 ships controller controls on System Status, waiting-decision forms on Inbox,
+guidance and retrospective forms on In Progress, and plain POST controls (forms POST directly to
+`/api/control`). M3 ships all read panels below plus the sidebar bridge; future write-capable
+screen edits (settings mutation, inline item editing, alarm worker channels) remain out of scope
+for this slice. Enumeration filters are dropdown selections, never free-text boxes.
 
-- **Current System Status** — controller running/stopped/unreachable, launch/shutdown controls
-  (M2), alarms, input queue size, in-progress work, done count, current agent count, budget status
-  (list of budgets, current vs limit), and a burndown chart per issue type. Shipped read state:
-  controller state, active-step list, queue/step counts and aggregate ledger figures only.
-- **Inputs** — graph of queue size over time, graph of submission-to-ready-for-implementation time
-  per queue, and a new-input list filtered by queue, type and step. Selecting an item activates an
-  edit button for title, body and next-step; the edit path is not designed here and would need
+- **Formatting, sorting and time (shipped):** numeric table cells are right-aligned with tabular
+  figures and thousands separators; decimal values are aligned by right-aligned tabular digits;
+  currency uses a `$` prefix with two fractional digits normally and up to four when token-cost
+  precision requires; tables show the title and never task or issue ids as visible content
+  (ids carry only hidden form fields or API keys). Data-table headers are sort links: the current
+  column shows an arrow/`aria-sort`, clicking it toggles ascending/descending, and clicking
+  another header sorts by that column. Timestamps render in browser-local time: `dashboard.js`
+  reads `Intl.DateTimeFormat().resolvedOptions().timeZone`, stores it in `sofa_timezone`, sends it
+  to the Assistant context, and localizes every `<time data-timestamp=...>` element.
+
+- **Current System Status (shipped):** controller running/draining/stopped/unreachable chip in
+  the top bar on every tab, metric cards for work items, in-progress/waiting, done/failed runs,
+  ledger spend, remaining provider budget and runway, open alarms, code-review progress and
+  throughput; Controller controls card split horizontally between aligned Start/Stop and Update
+  sub-cards, with full-width one-line optional Reason fields and horizontal actions (drain, deploy
+  latest build, start — no pause/resume); daily spend/outcome chart with burn goal line and ledger event markers;
+  queue/step charts; provider mix chart; Active steps table with title/type/step only (no
+  transcript); recent runs with titles; alarms card; live snapshot tables. The former
+  hero/Live Operations box is removed; navigation is in the tab header.
+- **Inputs (shipped):** dropdown enumeration filters for queue/step/type/priority (no status
+  filter; only open items appear here), one-week daily intake line charts for queues and work
+  types, filtered/paged input list sorted by the system's execution order (priority, started
+  issue, age, attempts; sortable headers override), actual next step shown, and a snapshot of
+  input queues. The `waiting` column shows the count of open tasks blocked by that item (tasks
+  waiting for it to finish), not a boolean self-waiting flag. Inline item editing is deferred to
   its own audited write delegate.
-- **In Progress** — graph of in-progress count over time, grouped by priority and step, with
-  per-agent/queue/model state and retry/rate-limit information.
-- **Completed Work** — throughput and outcome charts, waste/rework, dollars per issue/workflow/
-  task, age, reverts, coverage and intake-to-merge metrics, with item/step drill-down.
-- **Inbox** — the operator input screen: open questions and approvals across the project, ordered
-  by priority and blocked work, showing situation, choices, consequences, links, owner, deadline,
-  reminders/envelopes and one-action answers; this is the dashboard face of requirements §4a and
-  is not built yet.
-- **Experiments** — running and completed experiments with measures, sample size and result, over
-  `src/sofa/experiment_report.py`; no HTTP read path exists yet.
-- **Settings** — inspect/add/remove providers; inspect or change provider-level budgets;
-  inspect/add/remove models under providers and assign/unassign them to pools; inspect or change
-  model-level budgets; view workflow queues, steps and gates, preferably as a graph. No settings
-  route or write contract is designed yet.
-- **Sidebar agent** — a browser frontend for one dashboard-managed OpenCode child process on the
-  server. It answers "explain to me ...", files issues or proposes workflow/issue changes, and
-  automatically POSTs a context update whenever the dashboard page changes (tab, selected item,
-  filter or visible panel); replies stream over SSE. Proposed writes require explicit operator
-  confirmation before a delegated control runs. It is not built and is not part of the shipped
-  loopback handler; the bridge still needs its explicit context allow-list and wire schema.
+- **In Progress (shipped):** step/type/priority/model dropdown filters (no always-single status or
+  queue filter), priority/step charts, filtered/paged in-progress list without status or queue
+  columns, with the configured upstream model shown instead of historical gateway aliases (for
+  example `subquadratic/subq-savant-1.5` and `deepseek/deepseek-v4.1-flash-1214`, never `strata`),
+  guidance and observer-retrospective controls per item
+  (renamed clearly, delivered at the next step boundary), and active-step visibility.
+- **Completed Work (shipped):** outcome summary matching `sofa report`'s closing-reason counts
+  (`abandoned`, `done`, `duplicate`, `fixed-directly`, `not-a-defect`, `not-reproducible`, `other`,
+  `superseded`) and recomputed for the selected hierarchy and time window; outcome chips are
+  filter-shortcut links (clicking one toggles the closing-reason filter); a hierarchy toggle
+  switches between issue-level entries (the report's source issues) and tasks/chores, and a time
+  dropdown filters closed work to the last hour, last day or last week; dropdown filters cover
+  closing reason/type/priority only (no queue/step/status), with a completed table showing title,
+  priority, local closed time, closing-reason category plus raw detail, parent issue and parent
+  task progress (`completed/total done, left`) and sortable headers. Spend charts show the last
+  seven days as daily stacked bars segmented by model (per model and per workflow step), plus a
+  daily spend/outcome line chart, throughput, waste/retry counts, spend per closed run, age
+  summary and item-level cost rows; revert/coverage/follow-up series still lack a recorded field
+  and remain deferred below.
+- **Inbox (shipped single decision inbox):** one card per waiting decision ordered by deadline;
+  each card summarises Current situation, Problem to solve, Question, keeps a compact relative
+  deadline (`7days`), and shows a Recommendation with justification and its source badge
+  (`Referee` when referee history exists, otherwise the recorded assessment suggestion). Cards
+  have Approve/Deny/Revise forms delegated through `/api/control` with no actor input or owner
+  column (local single-operator console); approving without an actor resolves the decision's
+  owner inside the delegate. The duplicate waiting-items list is removed. Richer blocked-work
+  ordering, reminders/escalation and multi-channel delivery remain deferred.
+- **Experiments (shipped read path):** checkpoint summaries over `experiment_report.summarize`
+  showing measures, accepted merges, spend, unfinished/parked counts, quality cohorts and
+  sample-size/run detail, with damaged checkpoints reported as error cards.
+- **Settings (shipped; ledger budget and gateway optimizer editable):** paths/project table including the normalized git remote URL; a `gateway optimizer` dropdown in Paths and project with `speed` (default) and `cost`, submitting `/api/control` `set-gateway-optimizer` to persist the project setting used for OpenRouter request routing;
+  a dedicated Provider and pool budgets card with provider/pool, budget, current spend, remaining
+  budget, remaining time and state columns for each registered provider and the Sofa ledger pool:
+  the local `strata` provider is shown with an unlimited/unmetered budget, unlimited remaining
+  budget, zero current spend and `unmetered` state; the Sofa ledger pool state shows `—` when not
+  paused and the pause reason when paused; a separate Model pools card listing each
+  registry pool (planner/controller checks, classification/decision/implementation/verification,
+  Assistant) with provider before configured model, model names without the provider prefix
+  (historical aliases resolve to their actual upstream models, e.g.
+  `subquadratic/subq-savant-1.5` and `deepseek/deepseek-v4.1-flash-1214`, in both configured
+  model and member lists), fixed-decimal decimal-aligned list-price costs per million
+  input/output tokens, the compact `max Task` column (tooltip: maximum parallel requests based on
+  provider limits), and the compact `Task` column (tooltip: configured parallel tasks in Sofa;
+  inline editable for multi-task pools and fixed at 1 for the assistant pool);
+  provider spend chart/table with billing-provider labels, the actual model for every model
+  that contributed during the current month (registry `model_history` matches settled route rates
+  for retargeted ids such as `strata`, keeping local unmetered entries like
+  `strata · qwen4-35b-a3b-compact` at $0 and historical hosted entries such as
+  `openrouter · qwen/qwen4-35b-a3b` separate instead of calling the shared id an OpenRouter model),
+  current-month requests/tokens/fixed-decimal cost columns using provider-reported
+  request cost when the ledger recorded it (falling back to the declared-rate cost for older rows),
+  and no line-chart option on the categorical provider/model chart. The Sofa ledger pool budget
+  is an inline editable field: clicking its `$80.00` value opens a `$` input with inline cancel
+  (`✕`) and OK (`✓`) buttons, submitting `/api/control` `set-budget` and reloading the updated
+  budget, remaining budget and state. Chart cards align with the other cards (no user-agent
+  figure margins). The project configuration inventory is removed. Mutation of provider budgets,
+  models and workflow graphs still has no write contract.
+- **Assistant sidebar (shipped M3 bridge + UI):** the always-visible Sofa Assistant browser panel
+  for the server-managed OpenCode session in `src/sofa/dashboard_agent.py`. It answers operator
+  questions using the registry `assistant` pool route
+  (`openrouter/deepseek/deepseek-v4.1-flash-1214`), receives automatic allow-listed page-context
+  updates on load/filter changes, streams replies over SSE, shows the active model name beside a
+  green connection dot, renders bubbles without user names or dates, and puts proposed control
+  actions in confirmation cards; only an explicit confirmation delegates a write through
+  `ControlSurface`. Proposal actions are allow-listed and rejected proposals make no call. The
+  assistant has full workspace access through the OpenCode tools (`read`/`write`/`edit`/`bash`/
+  `glob`/`grep`/`list` and the rest), so it can inspect the repository and carry out coding,
+  testing and git work directly, while dashboard control actions still use confirmation cards.
+  OpenCode's per-request `step_finish` cost and token events are recorded through the ledger as
+  settled assistant requests under the `dashboard-assistant` item, so assistant usage appears in
+  Provider spend, model attribution and ledger pool spend. OpenCode automatic compaction bounds a
+  long-running session using OpenCode's own mechanism; the New session button resets the
+  conversation and starts a fresh OpenCode session id.
+  OpenCode error events surface their actual message. It is named Assistant rather than Copilot to
+  avoid trademark confusion.
 
 Cross-cutting UI gaps that must be resolved before these screens are designed in detail:
 
@@ -317,13 +506,17 @@ Cross-cutting UI gaps that must be resolved before these screens are designed in
   also URL state from the start; still define post-mutation history rules so browser Back/refresh
   after edits, gate answers or launches never repeats a non-idempotent POST (use explicit
   redirect/GET boundaries).
-- **Pagination and selection (decided).** List screens use server-side page/filter query
-  parameters from the start, with page and filter state in the URL even for the current
-  hundred-item scale.
-- **Security of future controls.** A local control route with no authentication must not be
-  reachable cross-origin from another web page; the M2 design must explicitly address origin/
-  CSRF binding around the loopback listener, not assume loopback alone is sufficient once writes
-  exist.
+- **Pagination and selection (shipped).** List screens use server-side page/filter query
+  parameters, with page and filter state in the URL even for the current hundred-item scale.
+  Pagers show arrow links for previous/next (disabled spans at the ends) around a numbered window
+  of at most 10 pages with the current page near the center (`< 15 16 17 18 19 20 21 22 23 24 >`
+  for page 20 of 25); the current page is marked `aria-current="page"`. A "Show <select> items
+  per page" popup selects 10 (default), 25, 50 or 100 items per page, resets to page 1, and
+  preserves active filters, sort and hierarchy parameters.
+- **Control security (shipped in M2).** The loopback listener has no remote authentication and
+  assumes one trusted local operator; the control route requires a per-process token plus
+  same-origin `Origin`/`Sec-Fetch-Site` checks and sends no CORS headers, so another web page
+  cannot drive writes cross-origin. Remote/multi-user authentication remains out of scope.
 
 ## Design gaps
 
@@ -334,43 +527,49 @@ These are open decisions or missing capabilities, not silently assumed behavior:
    identity and concurrent-edit semantics are out of scope unless that assumption changes.
 2. **Snapshot freshness (implemented: rebuild per request).** `make_server`/`serve` accept a
    provider callable and the CLI passes one that rebuilds from the store, controller and ledger on
-   every page/API request while keeping the handler stateless. The remaining gap is measuring that
-   rebuild's latency and deciding when a panel needs async loading.
+   every page/API request while keeping the handler stateless. The M3 ledger projections use
+   bounded narrow reads and an in-process stat-keyed read cache (main+WAL) to keep responsive
+   refreshes; async panel loading is not needed for the current scale.
 3. **Scale beyond hundreds of tasks.** List screens are paginated/filtered from the start, but
    historical time-series storage and aggregation for thousands of tasks or long ranges still
-   need a separate design; large lists must never be serialized whole into one HTML page.
-4. **Vendored Chart.js and offline assets.** Chart.js and its annotation plugin must be pinned,
-   vendored locally and served through the loopback server with no CDN or release-time network
-   fetch; decide the exact plugin set and per-page loading, and provide equivalent text/table data
-   for every canvas. The dashboard handler keeps its no-outbound contract; the frontend has no
+   need a separate design; large lists are never serialized whole into one HTML page. Recent
+   series read a bounded run tail; a dedicated series store remains M4+ if needed.
+4. **Vendored Chart.js and offline assets (shipped).** Chart.js 4.4.7 is pinned locally at
+   `src/sofa/assets/chart.umd.min.js`; `dashboard.js` supplies the small local goal-line/event
+   overlay plugin, per-chart type controls and text/table fallbacks. Local CSS/JS/assets are
+   copied by `install.py`; the handler keeps its no-outbound contract and the frontend has no
    external runtime dependency.
-5. **Browser Back, filter state and action replay.** Tab navigation is URL-addressable, but
-   filter/selection URL encoding and post-mutation history rules are not fixed yet; form posts and
-   control actions need explicit redirect/GET rules, especially stop/restart/launch.
-6. **OpenCode sidebar bridge details.** Decided: the dashboard backend owns one managed OpenCode
-   child process for its lifetime; browser context updates use POST, assistant replies stream via
-   SSE; the agent may propose changes but an operator confirms before a delegated write. Still
-   open for M3: the exact context-update schema and debounce/timing rules, how the OpenCode session
-   is configured and its model/provider credentials are sourced, session retention on dashboard
-   restart, and the bridge's own allow-list/threat model outside `src/sofa/dashboard.py`.
-7. **Screens and read projections.** The System Status, Inputs, In Progress, Completed Work,
-   Inbox, Experiments and Settings screens are not built; several require fields not reachable
-   through the four current read paths (priority counts/ages, review success rate, per-agent and
-   model-concurrency state, budget/waste attribution, event series, settings inventory, inbox
-   queries). Each needs a named projection first.
-8. **Service packaging.** Decided for the MVP: manual `sofa dashboard` start and Ctrl-C stop.
-   OS service/autostart, single-instance and port persistence, log rotation and launch at boot are
-   deferred unless the requirement changes; packaging across Windows/Linux/macOS is not verified.
-9. **Route error and concurrency semantics.** The shipped handler implements `GET` only (default
-   `501` for other methods) while the target contract asks for `405`; the loopback HTTP server
-   handles connections in threads with no shared request state, but write-action concurrency
-   against the controller is delegated and untested until M2.
-10. **Alarms, graphs, event annotations and experiment read path.** They require an event/metric
-    series and a read route that do not exist; `src/sofa/experiment_report.py` has a computation
-    but no HTTP path. They stay in M3 until the series design is written.
-11. **Budget attribution and audit rules.** Per-step/per-task/per-issue budget sums, waste cost,
-    subscription token distribution and period forecast are not implemented in the dashboard read
-    path; the ledger has request/run records but no verified dashboard aggregation for them.
+5. **Browser Back, filter state and action replay.** Tab and filter state are URL-addressable;
+   rendered control forms answer `303` to the local previous page so refresh/Back do not replay
+   writes, while JSON API callers receive `200`. Non-idempotent agent proposals stay pending
+   until an explicit confirmation call.
+6. **OpenCode Assistant sidebar bridge (shipped M3).** `src/sofa/dashboard_agent.py` owns the
+   allow-listed context schema (`tab`, `path`, `title`, `filters`, `visible`, `selected`, bounded
+   values), SSE event stream, managed OpenCode runner/session tracking, and confirmation-only
+   proposal execution. Its default model is the registry assistant pool route, whose provider key
+   is read server-side from the dashboard environment or the operator gateway env file; still
+   open: session retention across dashboard restarts and multi-client session sharing.
+7. **Screens and read projections (shipped read panels).** System Status, Inputs, In Progress,
+   Completed Work, Inbox, Experiments and Settings render M3 projections. Fields still not
+   recorded remain deferred: per-agent/model concurrency state, review success-rate series,
+   revert/coverage/follow-up history, queue-wait age series, and alarm channel delivery.
+8. **Service packaging.** Decided for the MVP: manual `sofa dashboard` start on the stable project
+   port and Ctrl-C stop, with single-instance enforcement and the dashboard status record under
+   the private project state directory. OS service/autostart, port persistence beyond the stable
+   default, log rotation and launch at boot are deferred unless the requirement changes; packaging
+   across Windows/Linux/macOS is not verified.
+9. **Route error and concurrency semantics.** The handler answers `405` for the wrong method on a
+   known route and `404` for an unknown path; the loopback HTTP server handles connections in
+   threads with no shared request state, while write-action concurrency against the controller and
+   ledger is delegated and relies on the delegates' own guards.
+10. **Alarms, graphs, event annotations and experiment read path (shipped read panels).** The
+    dashboard reads alarm work items and ledger events for markers, and summarizes experiment
+    checkpoints through `experiment_report.summarize`; the separate alarm channel worker with
+    delivery/silencing policy remains a later component.
+11. **Budget attribution and audit rules (shipped read projections).** Per-step and per-item
+    ledger spend, provider/model cost, daily burn and budget runway are projected read-only via
+    `report.ledger_dashboard`; subscription token distribution across periods and forecast curves
+    remain deferred to a recorded period-series design.
 12. **Multi-project/team/global dashboards.** MVP decided as one local project per dashboard and
     one trusted loopback operator without auth; requirements §3 leaves team/global dashboards
     open outside the MVP scope.
@@ -410,13 +609,16 @@ behind.
 
 ## Rollback
 
-The shipped read slice and the planned action slice are independent, so rollback is per slice.
-Removing the read routes and `serve` restores the prior CLI-only dashboard (`build`/`render` and
-`sofa dashboard --json`), with no persisted format or ledger schema change. Removing the planned
-`/api/control` route and its delegation is a separate rollback: it removes the action surface and
-leaves the read pages untouched, because every action already exists as an entry point with its
-own callers. Removing the module and its assets restores the prior state for the read pages the
-same way. Nothing in this design adds a migration or rewrites store/ledger records.
+The read slice, the action slice and the M3 presentation/agent slice are independent, so rollback
+is per slice. Removing the read routes and `serve` restores the prior CLI-only dashboard
+(`build`/`render` and `sofa dashboard --json`), with no persisted format change.
+Removing the `/api/control` route, `src/sofa/dashboard_control.py` and its delegation is a
+separate rollback: it removes the action surface and leaves the read pages untouched, because
+every action already exists as an entry point with its own callers. Removing
+`src/sofa/dashboard_agent.py`, the `/api/agent/*` routes and the sidebar panel returns the read
+pages to a no-sidebar console; removing `src/sofa/assets/*`, `src/sofa/dashboard_m3.py` and the
+M3 rendering falls back to the M2 tables. The additive nullable `requests.reported_cost` column
+is ignored by older readers; no destructive migration or ledger-record rewrite is required.
 
 ## Contract tests
 
@@ -460,27 +662,27 @@ named scope replaces it. No bullet is silently dropped.
 
 | Requirement | Disposition | Owner and reason |
 | --- | --- | --- |
-| §3 configurable graphs: bar, line, scatter, stacked or absolute | deferred | M3 metrics work item; the read panels land first, configurable graphs after them |
-| §3 goal lines and thresholds on graphs | deferred | M3 metrics work item; depends on the graph layer above |
-| §3 long-term graphs show configurable events | deferred | events are not recorded in the ledger, so there is no event series to annotate; owner: M3 metrics work item |
+| §3 configurable graphs: bar, line, scatter, stacked or absolute | met | M3 ships local Chart.js charts with a per-chart type selector (line/bar/doughnut) and data-table fallbacks; scatter/stacked variants remain supported by the same Chart.js layer as data panels add them |
+| §3 goal lines and thresholds on graphs | met | local `sofaOverlays` plugin draws configurable goal lines per chart (daily burn goal line on the spend chart) |
+| §3 long-term graphs show configurable events | corrected | M3 annotates ledger events (alarm/budget/operator/model-held/resumed) as dated markers on the recent series; long-term event/read-model series storage remains deferred |
 | §3 per-project dashboards; team or global level open | met | one console per project/state directory; the team and global level stays open as the requirement states |
 | §3 events on graphs: model changes, skill version changes, experiment start and end | deferred | same missing event series as the annotations row; owner: M3 metrics work item |
 | §3 filter by process, step, skill, model and time range; drill down to items and step runs | deferred | the shipped snapshot has only aggregate counts plus confined transcript files; filterable item lists, time ranges and graph drill-down need a read projection owned by M1/M3 |
-| §3 alarms: severity, configurable channels, silencing, automatic issue (requirements line 374) | corrected | the automatic issue open conflicts with the handler's `no writes` limit; the alarm worker owns the issue, not the HTTP handler, and channels/silencing belong to M3 |
-| §3 budget per task step; issue and task sums; waste; subscription cost distributed by tokens; period estimate | deferred | `report._ledger` reads request/run/cost rows, but the shipped snapshot and printed report expose only aggregate spend/failures by provider/model; per-step/task/issue attribution, subscription distribution and period forecast need an M3 read projection |
-| §3a count per priority | deferred | shipped snapshot counts by queue and step only; per-priority counts need an M1 read panel over the store projection |
-| §3a estimated cost per priority | deferred | needs priority attribution of ledger requests; owner: M3 metrics work item |
-| §3a age of waiting issues and tasks | deferred | no age aggregation or history series exists in the shipped read path; owner: M3 metrics work item (M1 may show current age if a projection is added) |
-| §3a blocked work: dependency, gate or human, with waiting time | deferred | `report.build` has internal blocked/human-gate counts, but the dashboard snapshot does not project per-item blockers or waiting time; owner: M1/M3 |
+| §3 alarms: severity, configurable channels, silencing, automatic issue (requirements line 374) | corrected | the automatic issue open conflicts with the handler's `no writes` limit; the existing alarm/controller path owns issue creation, and M3 ships a read-only severity/silence/alarm panel; configurable channel delivery remains deferred |
+| §3 budget per task step; issue and task sums; waste; subscription cost distributed by tokens; period estimate | corrected | M3 ships read-only daily series, per-step and per-item ledger spend, provider/model cost, waste/retry counts and budget runway forecast via `report.ledger_dashboard`; subscription token distribution across periods and a multi-period forecast curve remain deferred |
+| §3a count per priority | met | M3 metrics project item counts by priority and render a priority chart on In Progress; queue/step counts remain on Status |
+| §3a estimated cost per priority | deferred | M3 ships per-step/per-item and provider cost; priority attribution of ledger requests is not recorded, owner: M4 metrics work item |
+| §3a age of waiting issues and tasks | corrected | M3 projects current open-item average/maximum age; periodic age history over time remains deferred |
+| §3a blocked work: dependency, gate or human, with waiting time | corrected | Inbox projects waiting decisions and waiting items; dependency-blocked per-item waiting-time history still has no recorded series |
 | §3b budget use | met | shipped snapshot exposes ledger spend, done, failed, retries and failure classes from the read-only ledger reader |
 | §3b success rate of code reviews | deferred | no review-outcome aggregate is verified in the shipped read path; owner: M3 metrics work item over ledger/decision records |
 | §3b running agents per project, queue and model, with concurrency limits, retries and rate-limit status | deferred | shipped snapshot lists active-step issue/log paths and controller state only; per-queue/model cuts, limits, retry-in-progress and rate-limit status need a controller-status projection owned by M1/M2 |
 | §3b budget forecast: spend rate against budget remaining | deferred | needs a spend-rate series over a period; no recorded rate field is verified; owner: M3 metrics work item |
 | §3b bottleneck (Theory of Constraints) | deferred | a bottleneck verdict needs queue wait time measured over a period; the ledger records no such series, so the read panels show single-point age only; owner: M3 metrics work item |
-| §3c look at a running agent and enter steering guidance | corrected | inspection is met by active-step descriptors and `/transcript/<basename>`; mid-turn steering is a real steering gap — guidance is delivered only at a step boundary, so M2 records it for the resumed step and ships no mid-turn injection button |
+| §3c look at a running agent and enter steering guidance | corrected | inspection is met by active-step descriptors, `/transcript/<basename>` and the M3 sidebar; M2 records guidance on the item through `record_operator_guidance` and carries it at the next step boundary; mid-turn injection remains the steering gap |
 | §3c inspect past steps | met | shipped `/transcript/<basename>` serves one confined plain-text step transcript from `<state_dir>/steps`; active-step descriptors name the log path |
-| §3c trigger observer retrospectives, leave a human retrospective | deferred | `decide` in `src/sofa/decisions.py` is the planned M2 delegate, but no control route ships yet and the console has no retrospective trigger today; owner: M2 |
-| §3c pause, stop or restart a running agent | deferred | delegation table under "Control semantics" defines the M2 target; the shipped slice has no control code yet |
+| §3c trigger observer retrospectives, leave a human retrospective | met | M2 ships the `retrospective` control action (`request_operator_retrospective`) and carries the request plus optional human retrospective in the next step prompt; a separately scheduled observer step remains M4 |
+| §3c pause, stop or restart a running agent | met | M2 ships `/api/control` with delegated lifecycle actions; the System Status controls expose vertical Start (when stopped) and Stop/Update (when running), while pause/resume and restart remain API-compatible |
 | §3d tasks and issues per priority per hour, day, week, month | deferred | no historical rollup exists in the shipped read paths; owner: M3 metrics work item |
 | §3d waste reporting at issue level | deferred | report has failed/transient counts but no issue-level rework/waste cost projection; owner: M3 metrics work item |
 | §3d dollars per issue, workflow and task | deferred | ledger cost is read only by provider/model; per-issue/workflow/task attribution needs an M3 projection |
@@ -488,9 +690,9 @@ named scope replaces it. No bullet is silently dropped.
 | §3d bad changes: reverts | deferred | no revert field is recorded and verified; owner: M3 metrics work item |
 | §3d unit test coverage | deferred | no recorded coverage field is verified; owner: M3 metrics work item |
 | §3d time from intake to merge, and the share of merged changes that later needed a fix | deferred | no verified field pair for intake time and later fix; owner: M3 metrics work item |
-| §3e running and completed experiments with measures, sample size and result | deferred | `src/sofa/experiment_report.py` computes the summary from a frozen checkpoint, but no HTTP read path serves it yet; owner: M3 metrics work item |
-| §4a Inbox for operator input: ordered questions/approvals, consequences, owners, deadlines, reminders, channels, recorded answers | deferred | no inbox projection or channel adapter is designed in this slice; M2 adds `decide` behind `/api/control`, M3 owns reminders/escalation/multi-channel and richer inbox lists |
-| §4b Explore the system in a model conversation; sidebar agent | deferred | decided as a browser frontend for one dashboard-managed OpenCode child process, POST page-context updates with SSE replies, and operator-confirmed delegated writes; context schema and bridge threat model remain open; owner: M3 |
+| §3e running and completed experiments with measures, sample size and result | met | M3 ships the `/experiments` read path over `src/sofa/experiment_report.py`; checkpoints under `.sofa/experiments/` render measures, accepted merges, spend, sample/run counts and quality cohorts |
+| §4a Inbox for operator input: ordered questions/approvals, consequences, owners, deadlines, reminders, channels, recorded answers | corrected | M2/M3 ship one deadline-ordered decision inbox with situation/problem/question/recommendation cards and one-action `decide` through `/api/control` (no actor or owner columns until multiuser auth exists); reminders/escalation, multi-channel adapters and richer blocked-work ordering remain deferred |
+| §4b Explore the system in a model conversation; sidebar agent | met | M3 ships the always-visible Assistant sidebar and `src/sofa/dashboard_agent.py` bridge with allow-listed page-context POSTs, SSE replies and operator-confirmed delegated control proposals; credential placement beyond the operator CLI environment remains a deployment note |
 
 A met row names the read path or delegate that carries it; a deferred row names its owner; a
 corrected row names the scope that replaces the requirement. The guard files under "Contract
@@ -510,36 +712,41 @@ working:
   dashboard-managed OpenCode bridge on tab/page changes while replies stream over SSE.
 - **Stage 2 — Inbox read-only:** render open questions and approvals from existing decision/store
   projections with links and consequences, no mutation controls yet.
-- **Stage 3 — Inbox interactions:** add delegate-backed answers, refreshes and recorded audit
-  trail through `/api/control`.
-- **Stage 4 — Remaining screens:** System Status, Inputs, In Progress, Completed Work, Experiments
-  and Settings in priority order, each after its read projection and pagination/latency check;
-  graphs and event series stay in M3.
+- **Stage 3 — Inbox interactions (shipped in M2):** delegate-backed waiting-decision answers through
+  `/api/control`, with the recorded decision audit trail owned by `decisions.decide`.
+- **Stage 4 — Remaining screens (shipped in M3):** System Status, Inputs, In Progress, Completed
+  Work, Experiments and Settings now render their M3 read projections, charts, budget cards,
+  alarms and settings inventory. Remaining write-capable screen edits (settings mutations and
+  inline item editing) are deferred to their own audited delegates; long-range event series stay
+  deferred.
 
 ## Delivery phases
 
-Three phases, each its own work item with its own risk assessment. The read-only slice
+Three phases, each its own work item with its own risk assessment. The M1 read-only slice
 (`build`, `render`, `make_server`, `serve`, the tab pages, per-request rebuild, `/api/snapshot`,
-`/api/items`, `/transcript/<basename>` in `src/sofa/dashboard.py`) is the part that already ships;
-remaining M1 work is the missing store/controller/ledger projections and richer panel content,
-route method semantics and latency measurements. This design change adds no control code, no HTTP
-control handler and no `/api/control` route.
+`/api/items`, `/transcript/<basename>` in `src/sofa/dashboard.py`) and the M2 control slice
+(`/api/control`, delegation, origin/CSRF binding, Inbox/In Progress controls and operator notes)
+ship. The M1 slice shipped no control code; M2 now adds the control route while leaving the
+read-only handler boundary intact.
 
 - **M1 — read-only panels.** The URL-addressable tab pages and their error semantics, per-request
   snapshot rebuild, paginated/filterable `/api/items` and tab lists with URL state, the loopback
   listener, and the read panels for system status, inputs, in-progress work, completed work, inbox
   and step transcripts. Risk: medium — several files in one component, no public API and no
   persisted format change.
-- **M2 — control routes.** `/api/control` with the delegation table above, the gate decision,
-  explicit origin/CSRF protection for the local control surface, and the step-boundary delivery of
-  guidance and observer-retrospective requests. Risk: high — caller-visible behaviour and a
-  coordinated rollback with the controller; the human gate applies.
-- **M3 — metrics, experiments and assistant.** Configurable Chart.js graphs with goal lines and
-  event annotations, alarms with their own worker, budget attribution/forecast series, the
-  experiment read path over `src/sofa/experiment_report.py`, the browser sidebar frontend to the
-  dashboard-managed OpenCode child (POST context updates, SSE replies, confirmed delegated
-  writes), and the deferred §3d series. Risk: high — new components and a new event series.
+- **M2 — control routes (shipped).** `/api/control` with the delegation table above, the gate
+  decision, explicit origin/CSRF protection for the local control surface, and the step-boundary
+  delivery of guidance and observer-retrospective requests. Risk: high — caller-visible behaviour
+  and a coordinated rollback with the controller; the human gate applies. The handler delegates
+  through `ControlSurface` in `src/sofa/dashboard_control.py`; rendered forms use plain POSTs and
+  `303` redirects, so no client JavaScript bridge is needed for controls.
+- **M3 — metrics, experiments and assistant (shipped).** Vendored Chart.js graphs with local
+  goal lines and ledger-event annotations, read-only alarm/quality panels, budget attribution and
+  forecast series via `report.ledger_dashboard`, the experiment read path over
+  `src/sofa/experiment_report.py`, the settings/budget inventory, and the browser sidebar bridge
+  in `src/sofa/dashboard_agent.py` (allow-listed context POSTs, SSE replies, confirmed delegated
+  proposals). Risk: high — new components and a new event series. A standalone alarm-channel
+  worker and long-range metric series storage remain later work.
 
-M2 and M3 are named so a reader sees the intended order; neither is promised as done here. The
-per-agent steering gap named in the matrix stays a gap until one of those phases states how
-guidance reaches a running turn.
+M2 and M3 are shipped as described above. The per-agent steering gap named in the matrix stays a
+gap until a later phase states how guidance reaches a running turn.
