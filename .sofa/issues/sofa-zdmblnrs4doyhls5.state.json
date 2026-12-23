@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-zdmblnrs4doyhls5",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "110612ba73deb8bcde188bb3",
+    "expires": 1798051874.801847
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:49:14Z",
+  "updated": "2026-12-23T17:52:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Add tests calling `quality_scan.main` with `[\"--scan\", \"--review\", \"daily\"]`, `[\"--review\"]`, `[\"--review\", \"bogus\"]`, extra arguments and unset `SOFA_PROJECT_ROOT`; run `python -m unittest tests.sofa.test_quality`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The scheduled quality entry point uses hand-rolled argument handling: `--scan` wins over `--review` regardless of order, `--review` takes the next token blindly, and unknown extra arguments are ignored when a known flag is present. There is no visible test coverage for ambiguous or invalid invocations, so the external CLI contract can regress unnoticed."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item asks to pin `quality_scan.main` CLI parsing and exit/stderr behavior with unit tests and make rejection deterministic; that is internal hardening plus test coverage with no intended behavior change -> refactoring.\nVerified in /source/src/sofa/quality_scan.py (`main`): `if \"--scan\" in argv:` (line ~30) precedes `if \"--review\" in argv:` (line ~35), so `--scan --review daily` silently runs scan regardless of order. `mode = argv[index + 1] if index + 1 < len(argv) else \"\"` blindly takes next token; extra trailing args are never checked; missing mode prints `usage: quality_scan.py --scan | --review project|daily` to stderr and returns 2; unset `SOFA_PROJECT_ROOT` prints `quality_scan.py: SOFA_PROJECT_ROOT is unset` and returns 2; `QualityError/OSError/ValueError` prints `quality scan failed: ...` and returns 1.\nVerified no tests exercise `quality_scan.main`: grep over /source/tests shows only string references (`tests/sofa/test_quality.py` test names / command assertions at lines ~514-515, ~552-553; `tests/sofa/test_self_improvement.py:172`; `tests/sofa/test_triggers.py:2126`); `tests/sofa/test_quality.py` imports only `sofa.project_planner`, `sofa.quality`, `sofa.project_config` and covers scan/report via `project.main()` (`test_cli_scan_and_report_run_on_demand`).\nConfirmed callers always use valid invocations: `src/sofa/project_planner.py` `quality_scan_command()` emits `--scan`, review command emits `--review <mode>`, so tightening rejection does not affect production call sites.\nNot run: `python -m unittest tests.sofa.test_quality` (reading only); behavior above is from source inspection.",
+      "step_runs": [
+        "5c0aac4d04a64bcdbabb9a6d3415a551"
+      ],
+      "last_step_run": "78ab0c1f1f45416fb2d3c3e2f30b67d6",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "e27334c6455b89576c01d995d7132ed9a98cbeaf0a6f3959171000d0bd143104"

@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-c69cfa26d7eb3ac78a16fc35b3836687",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e1a977f96d2732f6c305150c",
+    "expires": 1798052118.3542728
+  },
+  "priority": 4,
+  "labels": [
+    "sofa:task-sofa-c69cfa26d7eb3ac78a16fc35b3836687",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T17:55:28Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "e8be5ffb82cb4d43af3663d2eca9ceeb",
+      "parent": "sofa-v7yj3eddzo6w4ioh",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Verified in /source/src/sofa/quality.py at revision f80fa52c (read-only inspection, no edits). `_read_text(repo, path, *, limit=None)` (line 301) runs `raw = full.read_bytes()` unconditionally, then `if limit is not None and len(text) > limit: return text[:limit] + \"\\n... [truncated]\"`; memory is unbounded even when limit is given. No call in the file passes `limit`. `_chunk_files(repo, paths, max_chars=MAX_SLICE_CHARS)` (line 863) calls `_read_text(repo, path)` with no limit, then truncates itself and sets `truncated`. `_scan_slices` (line 937) re-reads each path at line 1000 for coverage `lines_total` and again at line 1057 for `lines_inspected`; `_score_snapshot` (line 1134) re-reads each owned file at line 1146. `scan_project` (line 1450) calls `_scan_slices(repo, component_map, owners, files, model_call, progress=report)` then `_score_snapshot(repo, revision, component_map, owners, files, scan, now=now)` with no shared inventory. `MAX_SLICE_CHARS = 60000` and `MAX_PROMPT_FILES = 2000` (lines 139-140) bound prompt payload only, not per-file read memory or I/O. Tests: tests/sofa/test_quality.py has 22 tests across 5 classes; `QualityScanTests` (line 116) covers scoring, progress, active status and slice failure but has no oversized-file or read-counting test. Threshold record: the statistic naming this item is the quality heatmap context, component score 31.74, status provisional, coverage 0.3889, heatmap generated 2026-12-20T02:57:34Z at revision f80fa52c; the exact selection threshold is not stated in the work item (unknown). Dedupe metadata records `unique` against 22 candidates: nearest are sofa-4yifwlnieyjpqoj2 (inventory half only), sofa-g5zp56vv3fuvhpni and sofa-vm4ds4rtfnopgnwv (bounded reads plus extra JSON/stat/enumeration caps), sofa-nmix7bzxpkzzfb4y (deletes `limit=` instead of enforcing it). Severity: indirect_criteria `recurring extra work confined to one component with a known workaround` -> minor; every scan recurs, blast radius is one internal scan component, scan still completes. Rejected major: no repeated defects or blocked changes are evidenced, only structural inspection. Priority: `backlog` because the item is an efficiency/resource enhancement with no measured bottleneck or current beneficiary (the scan runs monthly/scheduled and works today; no measurement of real file sizes or read counts was supplied) and the effort is cost band m. Rejected `normal` (the refactoring class default): no blocked workflow and no measured performance rationale; rejected `not-worth-it`: the structural inefficiency is concrete (3-4 reads per file, unbounded `read_bytes`) and the check is implementable. Cost band m: one component (src/sofa/quality.py), four internal functions, tests extended not rewritten, no public API change; rejected s because more than three touchpoints and tests must be added. Change risk medium: behavior-preserving internal refactor across several functions, existing scan tests cover scoring/progress but not read bounds/truncation; rejected low because no test pins the new read/inventory behavior; rejected high because no public API or wire format change and rollback is a simple code revert. Reversibility: no persistent format change; rollback is git revert of src/sofa/quality.py and tests/sofa/test_quality.py; existing .sofa/quality snapshots remain readable. performance_only: true \u2014 the only benefit is less memory and I/O in the existing scan workload; no new capability. Coverage: read src/sofa/quality.py sections around lines 295-330, 855-900, 990-1070, 1130-1160, 1450-1580, 1705-1730, src/sofa/quality_scan.py, src/sofa/project.py quality CLI wiring, tests/sofa/test_quality.py headers/QualityScanTests; could not execute tests: `python -m pytest` is unavailable in the runtime venv and `python -m unittest tests.sofa.test_quality.QualityScanTests` failed in the fixture at `_git(repo, \"init\", \"-q\")`, so all behavior evidence is static reasoning.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "performance_only": true,
+        "priority": "backlog",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Rollback action: git revert of the change to src/sofa/quality.py and tests/sofa/test_quality.py; intended behavior-preserving refactor with no public API or on-disk format change. Affected consumers: `sofa quality scan` in src/sofa/project.py:613, scheduled worker src/sofa/quality_scan.py:33, and monthly/daily quality schedules; outputs are .sofa/quality snapshot JSON and heatmap report. Recovery evidence: not executed \u2014 tests could not run in this sandbox (`python -m pytest` missing; unittest fixture `_git(repo, \"init\", \"-q\")` failed); only static reading of src/sofa/quality.py was done. Residual effects: if a future implementation changes truncation or line-count semantics, existing snapshots keep old scores until the next scan; re-run `sofa quality scan` after revert. Readily reversible because no migration, no data loss path and no external contract changes.",
+        "scope_changes_cost": true,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: low gain. `_read_text(repo, path, *, limit=None)` in src/sofa/quality.py:301 never receives a limit from any in-file caller (lines 869, 1000, 1057, 1146, 1718), so a reader must trace three phases to know what text each one sees. confusion cost: medium-high. `_chunk_files` re-implements truncation (`entry[\"text\"] = text[:max_chars] + \"\\n... [truncated]\"`) instead of using `_read_text`'s limit marker, and computes `_line_count(text)` on the untruncated text; a later edit can change one path and not the other. later work cheaper: moderate. Every scan reads each scannable file at least twice more than needed: `_scan_slices` re-reads all expected paths for coverage `lines_total` and re-reads inspected paths for `lines_inspected`; `_score_snapshot` re-reads every owned file for `size_lines`. development weight: moderate-limited. src/sofa/quality.py is 2227 lines; `scan_project` is reached from `sofa quality scan` (src/sofa/project.py:613), the scheduled worker src/sofa/quality_scan.py:33, and monthly/daily quality scheduling (`fire_due_quality_scans`); no other open item names this code beyond the dedupe candidates. spread: low. Truncation/read logic is local to quality.py; no evidence of the pattern being copied elsewhere. fix risk: medium. Behavior-preserving refactor across `_read_text`, `_chunk_files`, `_scan_slices`, `_score_snapshot` and tests; existing QualityScanTests does not pin read counts, bounded reads or truncation."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a QualityScanTests case with a file larger than MAX_SLICE_CHARS and a counting file-reader/mock; assert _read_text receives a limit and each scannable file is opened once per scan.",
+          "expected": "Per-file reads are bounded during reading, and a shared file inventory is built once and reused by chunking, coverage accounting and scoring. (observed: Large files are loaded before truncation, and each scannable file is opened/re-read multiple times during one scan.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-v7yj3eddzo6w4ioh",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/quality.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "e8be5ffb82cb4d43af3663d2eca9ceeb",
+      "approval_required": false,
+      "impl": {
+        "base": "3cb7df358ffad06b6e48c5133addceaa84721578",
+        "branch": "sofa/task-sofa-c69cfa26d7eb3ac78a16fc35b3836687",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-c69cfa26d7eb3ac78a16fc35b3836687",
+        "head": "3cb7df358ffad06b6e48c5133addceaa84721578"
+      }
+    }
+  },
+  "acceptance_criteria": "Add a QualityScanTests case with a file larger than MAX_SLICE_CHARS and a counting file-reader/mock; assert _read_text receives a limit and each scannable file is opened once per scan. -> Per-file reads are bounded during reading, and a shared file inventory is built once and reused by chunking, coverage accounting and scoring. (observed: Large files are loaded before truncation, and each scannable file is opened/re-read multiple times during one scan.)",
+  "master_sha256": "1f60885dcf1237e92fc452f2be9f51e189f5bd88eac425f2ffc795b7722fe42d"
+}

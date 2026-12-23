@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-27tvccxnqbdoycul",
-  "rev": 8,
+  "rev": 13,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "8d23c35975446ddd98ba7f4f",
-    "expires": 1798051485.072547
+    "token": "3c91d27e787098fd311b87ae",
+    "expires": 1798052327.4472876
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:1",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-defects",
+    "sofa:next-classify",
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-23T17:44:45Z",
+  "updated": "2026-12-23T17:58:47Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,17 +67,47 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`_atomic_write` is the single persistence primitive for components.json, latest.json, heatmap snapshots, reports, scan status and review state. It provides atomic visibility via `os.replace` but does not force data or directory metadata to stable storage, so a crash after a successful write can lose or truncate durable state."
       },
-      "research_carry": "- `cd /source && grep -n \"_atomic_write\" -r src tests | head -50; echo ---; grep -n \"def _atomic_write\" -A 40 src/sofa/quality.py` -> src/sofa/project_gc.py:242: fsynced. A platform that cannot open or fsync a directory raises here, so _atomic_write src/sofa/project_gc.py:253:def _atomic_write(path, items, raw=()): src/sofa/project_gc.py:418: _atomic_write(summaries, [existing[k] for k in sorted(existing)], raw) src/sofa/quality.py:215:def _atomic_write(path, text): src/sofa/quality.py:228: _atomic_write(path, json.dumps(value, \n- `cd /source && git log --oneline -3; git rev-parse HEAD; grep -rn \"fsync\" src tests | head -30` -> f80fa52 Save the live work-item store 6f45107 Open human gates for operator-judgment work 3cc8e12 Report active quality scans in status and reconcile README guards f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 src/sofa/project_gc.py:238:def _fsync_dir(directory): src/sofa/project_gc.py:239: '''fsync the directory that holds the summary, or raise. src/sofa/project_gc.py:242: fsynced. A platform that can\n- `cd /source && sed -n 230,280p src/sofa/project_gc.py; echo ===; sed -n 80,140p src/ottoman/store.py; echo ===; sed -n 1,100p tests/ottoman/test_atomic_write_fsync.py` -> continue if isinstance(item, dict) and item.get('issue_id'): out[item['issue_id']] = item else: raw.append(line) return out, raw def _fsync_dir(directory): '''fsync the directory that holds the summary, or raise. The rename that replaces summaries.jsonl is durable only once its directory is fsynced. A platform that cannot open or fsync a directory raises here, so _atomic_write propagates OSError a\n- `cd /source && ls tests/sofa | grep -i quality; grep -rn \"quality._atomic_write\\|quality import _atomic_write\\|_atomic_write\" tests/sofa | head -20; echo ===; grep -rn \"atomic\" tests/sofa/test_quality*.py | head -20; echo ===; sed -n 1,30p src/sofa/quality.py; grep -n \"def _quality_root\\|def .*_atomic\" src/sofa/quality.py` -> test_absent_block_quality_scans_guard.py test_quality.py test_quality_schedule.py === === \"\"\"Monthly smell scan, per-component quality scores and the human-readable heatmap report. The scan is project-relative by design: it identifies ownership units (\"components\") in the checked out repository, invokes the existing smell-mapping skills against bounded slices, and turns the returned observations i",
+      "research_carry": "- `cd /source && sed -n 200,260p src/sofa/quality.py; echo ===; grep -n \"_write_json\\|_write_text\\|_atomic\" src/sofa/quality.py | head -40; echo ===; grep -rn \"quality.*_atomic_write\\|_atomic_write\" tests | head` -> Both the on-demand CLI and the scheduled compute worker write this file while ``scan_project`` runs, so status can report a scan that does not belong to the controller's worker table too. \"\"\" path = _quality_root(repo) / SCAN_STATUS_FILE if not path.is_file(): return None try: value = _read_json(path) except QualityError: return None if not isinstance(value, dict) or not _pid_alive(value.get(\"pid\"\n- `cd /source && sed -n 230,300p src/sofa/project_gc.py; echo ===; grep -n \"def _atomic_write\" -A 35 src/ottoman/store.py; echo ===; sed -n 1,120p tests/ottoman/test_atomic_write_fsync.py` -> continue if isinstance(item, dict) and item.get('issue_id'): out[item['issue_id']] = item else: raw.append(line) return out, raw def _fsync_dir(directory): '''fsync the directory that holds the summary, or raise. The rename that replaces summaries.jsonl is durable only once its directory is fsynced. A platform that cannot open or fsync a directory raises here, so _atomic_write propagates OSError a\n- `cd /source && grep -rn \"_atomic_write\\|fsync\\|power loss\\|durab\" tests/sofa/test_quality*.py | head -20; echo ===; grep -n \"def _quality_root\\|COMPONENTS_FILE\\|LATEST_FILE\\|REPORT_FILE\\|SCAN_STATUS_FILE\\|SNAPSHOT\" src/sofa/quality.py | head -20; echo ===; grep -rn \"quality\" docs README.md 2>/dev/null | grep -i \"fsync\\|durab\\|atomic\" | head; echo ===; wc -l src/sofa/quality.py tests/sofa/test_quality.py` -> === 34:COMPONENTS_FILE = \"components.json\" 35:LATEST_FILE = \"latest.json\" 36:REPORT_FILE = \"report.md\" 39:SCAN_STATUS_FILE = \"scan-status.json\" 178:def _quality_root(repo): 203: path = _quality_root(repo) / SCAN_STATUS_FILE 735: path = _quality_root(repo) / COMPONENTS_FILE 1437: _write_json(root / LATEST_FILE, snapshot) 1466: status_path = _quality_root(repo) / SCAN_STATUS_FILE 1505: _atomic_write\n- `cd /source && python - <<'EOF'\nimport os, tempfile\nfrom unittest import mock\nfrom pathlib import Path\nfrom sofa import quality\nwith tempfile.TemporaryDirectory() as d:\n    p = Path(d)/\"state.json\"\n    events=[]\n    real_fsync, real_replace = os.fsync, os.replace\n    def fsync(fd):\n        events.append((\"fsync\", fd)); return real_fsync(fd)\n    def replace(a,b):\n        events.append((\"replace\", str(a), str(b))); return real_replace(a,b)\n    with mock.patch.object(os,\"fsync\",fsync), mock.patch.object(os,\"replace\",replace):\n        quality._atomic_write(p, \"hello\\n\")\n    print(events)\n    print(p.read_text())\nEOF` -> [('replace', '/tmp/tmpjj6h2_c9/state.json.mw10idk6', '/tmp/tmpjj6h2_c9/state.json')] hello\n- `search_issues` -> \n- `search_issues` -> \n- `cd /source && sed -n 210,245p src/sofa/quality.py; echo ===CALLERS; grep -n \"_atomic_write\\|_write_json\\|_write_text\\|REPORT_FILE\\|COMPONENTS_FILE\\|LATEST_FILE\\|SCAN_STATUS_FILE\" src/sofa/quality.py | head -60; echo ===TESTS; grep -rn \"_atomic_write\" tests/sofa | wc -l; echo ===SIBLING; sed -n 253,275p src/sofa/project_gc.py` -> if not isinstance(value, dict) or not _pid_alive(value.get(\"pid\")): return None return value def _atomic_write(path, text): path.parent.mkdir(parents=True, exist_ok=True) fd, tmp_name = tempfile.mkstemp(prefix=path.name + \".\", dir=str(path.parent)) tmp = Path(tmp_name) try: with os.fdopen(fd, \"w\", encoding=\"utf-8\", newline=\"\\n\") as handle: handle.write(text) os.replace(tmp, path) finally: tmp.unli",
       "disposition": "assessed",
       "evidence": "VERIFIED in /source: src/sofa/quality.py:_atomic_write writes via os.fdopen(fd, \"w\", encoding=\"utf-8\", newline=\"\\n\") as handle: handle.write(text), then immediately calls os.replace(tmp, path). No handle.flush(), no os.fsync(handle.fileno()), no parent-directory fsync. The finally block unlinks tmp, so cleanup path exists. Sibling durability contract exists: src/sofa/project_gc.py:_atomic_write calls fh.flush(), os.fsync(fh.fileno()), os.replace(tmp, path), then _fsync_dir(path.parent), whose docstring states \"The rename ... is durable only once its directory is fsynced.\" tests/ottoman/test_atomic_write_fsync.py pins same temp-fsync-before-replace and dir-fsync-after-replace contract for ottoman.store._atomic_write. REPORTER CLAIMS: _atomic_write is the persistence primitive for components.json, latest.json, heatmap snapshots, reports, scan status and review state; a crash after return can lose or truncate durable state. UNKNOWN: exact callers of quality._atomic_write and runtime fsync behavior were not measured; no code in quality._atomic_write issues fsync, confirmed by grep and source read. Classification: expected crash-durability contract is violated by observed behavior, so defect rather than behavior-preserving refactoring; item metadata's suggested 'refactoring' class is rejected because durability across crashes is caller-visible behavior, not internal structure.",
       "step_runs": [
-        "288b8beddc8f43b8a05c74356255809d"
+        "288b8beddc8f43b8a05c74356255809d",
+        "23f3e4f2618e467183115913b60eaf3a"
       ],
-      "last_step_run": "aa89018645b545e9b6902464d4cc20fd",
+      "last_step_run": "096c7b27e6dc44b3870c5f235b75e20a",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "classify",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate shares root problem and component.\nOriginal: src/sofa/quality.py:_atomic_write lacks fsync.\nVerified source: src/sofa/quality.py:_atomic_write writes handle.write(text), then os.replace.\nVerified source: src/sofa/quality.py:_atomic_write has no handle.flush or os.fsync.\nVerified source: src/sofa/quality.py:_atomic_write has no parent-directory fsync.\nVerified sibling contract: src/sofa/project_gc.py:_atomic_write calls fh.flush and os.fsync, then _fsync_dir.\nVerified sibling contract: src/sofa/project_gc.py:_fsync_dir docstring states rename durable only after directory fsync.\nRejected sofa-vf5nmg5yvlqluwwp: src/ottoman/store.py durability question; different component and path.\nRejected sofa-c10c98a2f595b858d6c35795784e3dfd: Tracker.health durability reporting; different component and fix.\nRejected sofa-gmn5kfsdmc4tf6be: src/sofa/project_config.py:write_json lacks fsync; different component and path.\nRejected sofa-a1bf6eb23563749229dacfb2f5c54670: config-write activity event; different component and fix.\nRejected sofa-ac53dca245fb7b1e9033ee7c6e7683fd: project_config write_json/write_jsonl helper; different component and fix.\nRejected sofa-tzjxj3koe5bvfb2b: ottoman temp-cleanup test; different component and fix.\nRejected sofa-ksbtta7yjnopyqp5: quality symlink confinement; different root problem and fix.\nRejected sofa-6vn7nlaagjjqy54v: quality symlink redirection; different root problem and fix.\nRejected sofa-b3guhaq7vbb6em5v: concurrent quality scans; same area but different root problem and fix.\nRejected sofa-m4kd7shnrskyjm7e: snapshot read validation; different root problem and fix.\nRejected sofa-hawiyi5boo323rr7: documented state inventory; different root problem and fix.\nRejected sofa-d4crc56vynjuurd2: provider_budget/gateway_admin fixed temp files; different component and fix.\nNo exact match in candidate set.",
+        "compared": [
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-gmn5kfsdmc4tf6be",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-vf5nmg5yvlqluwwp"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:_atomic_write",
+          "sensor": "Add a unit test around `quality._atomic_write` that patches `os.fsync` and `os.replace` and asserts file fsync occurs before replace and parent-directory fsync after replace; use `strace -f -e fsync,rename` over a scan as runtime evidence.",
+          "expected": "State writes are flushed and fsynced before rename, and the parent directory is fsynced after rename, so a returned write survives a crash; temp files are still cleaned on failure.",
+          "observed": "Atomic rename prevents readers from seeing a partially written path, but the temp file contents and the directory entry are not forced to durable storage. A power loss or kernel crash after `_atomic_write` returns can leave components.json, latest.json, a heatmap snapshot or a report empty/stale even though the caller believed persistence succeeded.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`_atomic_write` is the single persistence primitive for components.json, latest.json, heatmap snapshots, reports, scan status and review state. It provides atomic visibility via `os.replace` but does not force data or directory metadata to stable storage, so a crash after a successful write can lose or truncate durable state."
+        }
+      }
     }
   },
   "master_sha256": "f2f971e0945ef3a6fa8feb79ed7d7164103b34a6c76351eb458a8454d0867d28",
-  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: .../state.json.mw10idk6; deferred 1; no retry charged"
 }

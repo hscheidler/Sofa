@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-orc3fm6gezbjvvjy",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c1d07618e9a52c3ac855197d",
+    "expires": 1798052215.424608
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T17:24:38Z",
+  "updated": "2026-12-23T17:58:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-lq52fetuto6qg47i": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_explicit_owner,_validate_partition,_infer_test_owner,_owner_map,_fill_unowned\nObserved: Multiple ownership matchers with duplicate logic, an unreachable branch, and a comment claiming behavior the dead block cannot deliver.\nExpected: One ownership abstraction owns pattern matching, specificity, test-path inference, overlap validation and residual bucketing; all callers use it and dead branches are removed.\nEvidence: Smell observation and source: `matches = [c for c in components if any(_matches(pattern, path) for pattern in c.get(\"test_paths\") or [])]` appears twice in the same short function, the second under a trailing `if test:` block that only runs when the first `if test:` found no match; `_validate_partition` contains another test_paths-then-paths loop with a redundant `if _is_owned(path)` guard.\nSuggested change: Introduce a single ComponentOwnership/PathMatcher value object (or small module) with methods for match selection, specificity, overlap validation and residual fill; replace the duplicate loops in _explicit_owner/_validate_partition and route _owner_map/_fill_unowned/_infer_test_owner through it.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests; add property/unit tests where a changed ownership rule must hold identically for _explicit_owner, _owner_map, _fill_unowned and _validate_partition.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nPath ownership is implemented by at least five routines with subtly different rules: _explicit_owner selects by max pattern specificity, _infer_test_owner heuristically matches id/stem, _owner_map applies both, _fill_unowned buckets residual files by parent, and _validate_partition re-walks test_paths/paths and raises on overlaps. In _explicit_owner the identical test_paths comprehension is written twice; the trailing block cannot see matches the first block did not, so its return matches[0] is dead and the comment above it is misleading. A change to ownership semantics (e.g., tie-breaking or test-tree mirroring) must be applied in multiple places and can drift silently.\nFinding key: ownership-resolution-consolidation"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/quality.py at revision f80fa52. _explicit_owner (~line 379): first `if test:` block computes `matches = [c for c in components if any(_matches(pattern, path) for pattern in c.get(\"test_paths\") or [])]` and returns max-specificity match if nonempty; after the paths block, trailing `if test:` repeats the identical test_paths comprehension, so it is reached only when the earlier test_paths match list was empty and therefore can never be nonempty. `return matches[0]` there is unreachable, and the comment `# A component path prefix may include its mirrored test tree.` describes behavior that the paths-prefix block above already handles, not the trailing block. _validate_partition (~line 648) re-implements test_paths-then-paths matching with a redundant `if _is_owned(path)` guard inside the loop over paths (owned list is already filtered by _is_owned); it raises on overlapping ownership and unowned files, and requires each component to own a file. _owner_map (~line 438) derives ownership via _explicit_owner plus _infer_test_owner; _fill_unowned (~line 677) calls _owner_map to bucket residual files, so ownership rules are re-derived in three places (_explicit_owner, _validate_partition, _owner_map/_fill_unowned) and can drift. _infer_test_owner (~line 415) adds further heuristic id/stem matching. No behavior change is requested; the request is to extract one shared matcher (_owner_for), remove the dead branch, and fix the comment, preserving behavior. tests/sofa/test_quality.py contains ComponentDiscoveryTests (line 74) as the named sensor; tests were not run in this category-only step (running tests is not required to route, and only the named test class grep was checked). Effort m, impact high per the item; severity/cost ratings belong to assessment.",
+      "step_runs": [
+        "178dc8ad490542cfb9d5873e755aefdd"
+      ],
+      "last_step_run": "b168cc54d7334b36ae95860c42af0828",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "e959f466eda73f365b896d5d2932b99e5ed2c116298a79d0fd379652b13e4d80"
