@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-o4mute7ak2s775xy",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "8c6537c1ba12f390aa79b951",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T14:01:53Z",
+  "updated": "2026-12-23T14:03:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,7 +64,15 @@
         "command": "python -m unittest tests.sofa.test_quality.QualityScanTests; add a scoring-focused test that passes a minimal coverage/observation fixture and asserts ranks/scores without snapshot document fields.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_score_snapshot serves four unrelated abstractions in roughly 150 lines: per-(component,family) density from coverage+observations, cross-component log1p min-max normalization, composite/rank/status decision, and snapshot document assembly (schema, scoring version, component map hash, scan slices/errors/skills). It also re-declares the coverage cell default dict literal consumed from _scan_slices and creates a `family_score` closure inside the per-component loop. A scoring change and a snapshot-schema change are therefore coupled, and callers wanting ranking cannot get it without the envelope."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Source inspected at /source, HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. `src/sofa/quality.py:_score_snapshot` is one function (~lines 1134-1300) doing four things: per-component size/observation weighting and a loop-scoped closure `family_score(family)` with a duplicated default coverage dict literal `{\"files_total\": 0, \"files_inspected\": [], \"lines_total\": 0, \"lines_inspected\": 0, \"status\": \"not_applicable\", \"truncated\": False}`; cross-component log1p min-max normalization setting `relative_score`; composite/status/coverage computation and ranking via `scored_components` sorted by `(-score, id)`; and snapshot envelope assembly with `schema`, `scoring`, `revision`, `generated_at`, `component_map` hash, `components`, `observations`, `scan`. Producer `src/sofa/quality.py:_scan_slices` builds the same coverage cell shape inline (`files_total`, `files_inspected` set, `lines_total`, `lines_inspected`, `status`, `truncated`, lines ~1001-1009) and is the only producer of `scan[\"coverage\"]`. No existing test calls `_score_snapshot` directly: `tests/sofa/test_quality.py:QualityScanTests` has 6 tests, all going through `quality.scan_project`. Test command `python -m unittest tests.sofa.test_quality.QualityScanTests` was run and reported `Ran 6 tests ... FAILED (errors=6)`; the failure details were not captured, so the current suite status is unknown. Work is a behavior-preserving decomposition (no contract change requested), so `refactoring`. Scope is fully determined by source; no human clarification needed.",
+      "step_runs": [
+        "32ccb9fa4e3948cab086de746f3fa540"
+      ],
+      "last_step_run": "00c9074e1d164191949412ec46d339ce",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "6c806ab67e0a8b6401632309d6f23b3c0072588e29f59bf7f318dc0d58c1799d"

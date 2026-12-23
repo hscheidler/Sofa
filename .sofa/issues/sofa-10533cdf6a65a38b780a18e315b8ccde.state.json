@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-10533cdf6a65a38b780a18e315b8ccde",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-10533cdf6a65a38b780a18e315b8ccde",
+    "sofa:q-ready-for-implementation"
+  ],
+  "updated": "2026-12-23T14:34:52Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "9da8b5ae8e1045a680dc4a048238ebb1",
+      "parent": "sofa-txkiql4ft5ygkfox",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Threshold: none. Quality-review finding, no numeric duplication/density threshold fired. Measurement: heatmap component score 30.4, coverage 1.0, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Code confirmed in src/sofa/gateway_admin.py:installed_catalog and build_config. Tests pin all three views in tests/sofa/test_gateway_admin.py. Earlier run: `python -m unittest tests.sofa.test_gateway_admin` passed 15 tests. Aggregate run including test_concurrency_limit_single_source, test_gateway_price_headroom, test_gateway_deepseek_headroom, test_strata_price_pin_guard, test_report_protection passed (51 dots shown, tail cut). Severity: matches minor indirect_criteria 'recurring extra work confined to one component with a known workaround'; likelihood rare because no current consumer reads the key. Rejected major: no repeated defects or blocked changes evidenced. change_risk low: behavior-preserving, one function group, tests pin behaviour. Reversibility: git revert of gateway_admin.py and tests restores prior state; no persisted data or migration; readily reversible.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "Quality review daily, review-api-consumer-fit, component gateway, component level, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, heatmap 2026-12-20T02:57:34Z, component score 30.4, coverage 1.0. No statistic threshold fired; semantic review finding 'gateway-catalog-upstream-canonical'.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: revert commit touching src/sofa/gateway_admin.py and tests/sofa/test_gateway_admin.py. Affected consumers: none in src/sofa reads row['upstream']; only tests in test_gateway_admin.py. Recovery evidence: code is pure function over YAML catalog, no persisted data; rerun `python -m unittest tests.sofa.test_gateway_admin`. Residual effects: generated gateway config file from build_config stays LiteLLM-only and unchanged in shape (set(row) pinned to model_name, litellm_params, model_info).",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Local reasoning: gateway_admin.py:installed_catalog sets `upstream` in three views (`info.setdefault`, `params.setdefault`, `row.setdefault`). build_config pops all three. Future reader must know all three views. Worth more once canonical.\nLater work cheaper: with_upstream already derives `upstream` for every route-bearing mapping. A single accessor removes three-copy probing. Only gateway_admin.py and test_gateway_admin.py touch these rows.\nProject development carried: no consumer in src/sofa reads row['upstream']. grep found only gateway_admin.py and model_pools.py registry-document keys. Component weight low.\nConfusion cost: comments admit parity checkers read 'whichever view it was written against'. Real risk of wrong-row-shape edits. Medium.\nSpread: the triple-copy pattern is isolated in installed_catalog. Low spread risk.\nFix risk: tests pin all three views: test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it, test_catalog_upstream_join_values_match_the_route_suffix. Refactor is behaviour-preserving. Low."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Run `python -m unittest tests.sofa.test_gateway_admin` plus the concurrency parity tests after centralizing the accessor; add a test that a parity checker reads one documented accessor and still joins all rows.",
+          "expected": "Catalog loading exposes a canonical row/accessor for upstream; rendering emits only LiteLLM keys. Consumers should not need to probe row, litellm_params, and model_info for the same join value. (observed: There is no single consumer-facing way to read a row's upstream. The loader and renderer expose different row shapes, and comments say parity checkers read whichever view they were written against.)",
+          "artifact": "Run"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-txkiql4ft5ygkfox",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/gateway_admin.py"
+      ],
+      "next_step": "worktree",
+      "released_by": "9da8b5ae8e1045a680dc4a048238ebb1",
+      "approval_required": false
+    }
+  },
+  "acceptance_criteria": "Run `python -m unittest tests.sofa.test_gateway_admin` plus the concurrency parity tests after centralizing the accessor; add a test that a parity checker reads one documented accessor and still joins all rows. -> Catalog loading exposes a canonical row/accessor for upstream; rendering emits only LiteLLM keys. Consumers should not need to probe row, litellm_params, and model_info for the same join value. (observed: There is no single consumer-facing way to read a row's upstream. The loader and renderer expose different row shapes, and comments say parity checkers read whichever view they were written against.)",
+  "master_sha256": "8881dd79bc177b91b50b0ebf94ad31293a2ae1107042c7e88b985e48b7de7b7a"
+}

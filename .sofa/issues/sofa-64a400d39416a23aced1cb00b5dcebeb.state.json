@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-64a400d39416a23aced1cb00b5dcebeb",
-  "rev": 91,
+  "rev": 109,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fae137b7d031ab7a6acddbf4",
-    "expires": 1798037644.1718504
+    "token": "daf214dd7c3956bdc7ea2b5e",
+    "expires": 1798039975.424542
   },
   "priority": 0,
   "labels": [
@@ -16,9 +16,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
     "sofa:deferred:implement.referee:2",
-    "sofa:next-verify-done"
+    "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T13:56:32Z",
+  "updated": "2026-12-23T14:35:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -52,9 +52,9 @@
         {
           "id": "c1",
           "kind": "executable",
-          "check": "Inject a store whose persist() raises and assert the task dict is unchanged after Delivery.correct/apply_scope_expansion (mirroring the RecordingStore in tests/sofa/test_delivery.py); a partial mutation surfaces as a diff on the task metadata.",
-          "expected": "State changes are applied to a working copy and published by a single guarded persist, so the task either holds the old state or the fully applied new one. (observed: Persisted task state is edited by direct key assignment on shared dicts at several call sites, with no copy-and-commit boundary.)",
-          "artifact": "Inject"
+          "check": "PYTHONPATH=src python -m unittest -v tests.sofa.test_delivery_transition_atomicity tests.sofa.test_delivery_transition_publish",
+          "expected": "OK",
+          "artifact": "Run guard modules that inject failing persist into Delivery.correct, Delivery._advance and apply_scope_expansion. Success means all refusal cases pass and task metadata is unchanged on failure."
         }
       ],
       "required_links": [
@@ -67,7 +67,7 @@
         "src/sofa/delivery.py",
         "tests/sofa/test_delivery_transition_atomicity.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "protect-tests",
       "released_by": "6f8132aaf6e5473dbdc81f9e848cb60a",
       "approval_required": false,
       "impl": {
@@ -2888,39 +2888,21 @@
           {
             "criterion": "c1",
             "path": "tests/sofa/test_delivery_transition_atomicity.py",
-            "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
-            "wrong_change": "Delivery.correct mutates the caller's live sofa metadata before persist (m = live), so a refused persist leaves round, route, history and next_step half-updated.",
-            "evidence": "tests/sofa/test_delivery_transition_atomicity.py:TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses deep-copies task['metadata'], patches sofa.delivery.persist to raise RuntimeError, calls Delivery.correct, and asserts metadata equals the pre-call copy. Head Delivery.correct builds m with copy.deepcopy(live) and calls reconcile(live, m) only after persist succeeds; the mutation m = live fails this assertion.",
-            "mutation": {
-              "path": "src/sofa/delivery.py",
-              "old": "        m = copy.deepcopy(live)",
-              "new": "        m = live"
-            }
+            "case": "tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_publish_failure_leaves_scope_expansion_unapplied",
+            "wrong_change": "Delivery._advance and apply_scope_expansion mutate the live shared task metadata before persist instead of applying the transition to a working copy and committing it through one guarded persist; a refused persist leaves round, history, touchpoints or impl partially changed.",
+            "evidence": "The case injects sofa.delivery.persist raising RuntimeError during Delivery._advance on step 'implement' with a scope expansion. It asserts task['metadata'] equals its pre-call deep copy and the held impl dict remains {'probe': 1}. With the pre-copy-and-commit implementation, apply_scope_expansion mutates the shared impl via m.setdefault('impl', {})['scope_expansions'] and _advance mutates live delivery state before persist, so both assertions fail. The head copy-and-commit implementation passes. Companion refusal cases in the same module cover the remaining touchpoints: tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses for Delivery.correct, tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict for apply_scope_expansion aliasing, and tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_leaves_task_unchanged_when_persist_refuses for Delivery._advance review-findings preservation. Supplied runner checks at head: lint exit 0, types exit 0, unit-tests 2646/2646 exit 0."
           }
         ],
         "implement_head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
-        "criterion_records": {
-          "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
-          "records": {
-            "c1": {
-              "id": "c1",
-              "command": "Inject a store whose persist() raises and assert the task dict is unchanged after Delivery.correct/apply_scope_expansion (mirroring the RecordingStore in tests/sofa/test_delivery.py); a partial mutation surfaces as a diff on the task metadata.",
-              "output": "",
-              "truncated": false,
-              "status": "not-run",
-              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
-            }
-          }
-        },
         "guard_proofs": [
           {
             "criterion": "c1",
-            "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
-            "path": "src/sofa/delivery.py",
-            "proof": "pass",
-            "detail": "the guard case failed under the mutation",
-            "method": "mutation",
-            "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d"
+            "case": "tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_publish_failure_leaves_scope_expansion_unapplied",
+            "path": null,
+            "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
+            "proof": "weak",
+            "method": "differential",
+            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
           }
         ],
         "guard_rejections": [],
@@ -2929,7 +2911,12 @@
             {
               "id": "c1",
               "path": "tests/sofa/test_delivery_transition_atomicity.py",
-              "excerpt": "            self.assertEqual(task[\"metadata\"], before)\n            self.assertEqual(held, {\"probe\": 1})"
+              "excerpt": "test_advance_leaves_task_unchanged_when_persist_refuses"
+            },
+            {
+              "id": "c1",
+              "path": "src/sofa/delivery.py",
+              "excerpt": "def adopt():\n            reconcile(live, m)"
             }
           ]
         },
@@ -2937,7 +2924,12 @@
           {
             "id": "c1",
             "path": "tests/sofa/test_delivery_transition_atomicity.py",
-            "excerpt": "            self.assertEqual(task[\"metadata\"], before)\n            self.assertEqual(held, {\"probe\": 1})"
+            "excerpt": "test_advance_leaves_task_unchanged_when_persist_refuses"
+          },
+          {
+            "id": "c1",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "def adopt():\n            reconcile(live, m)"
           }
         ],
         "guard_proof_carry": {
@@ -2961,32 +2953,39 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Bound guard checks for c1 executed. tests/sofa/test_delivery_transition_atomicity.py TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses + test_apply_scope_expansion_does_not_alias_impl_dict: mutation proofs 'pass' at head 99a5d2af, detail 'the guard case failed under the mutation' \u2014 deepcopy\u2192live-alias mutation and impl-copy\u2192in-place mutation each fail their own case, so both guards are sensors. tests/sofa/test_delivery_transition_publish.py TransitionPublish both cases in inventory at head: persist called once with fully applied state (round=1, route=implementation, history step=implement, next_step=implement); refusal propagates. Full suite at head: unit-tests exit 0, 2644/2644 unfiltered (baseline 2640/2640; delta +4 = the four new guard cases, none removed); lint + mypy exit 0, no diagnostics vs baseline. Diff read: src/sofa/delivery.py Delivery.correct deep-copies live metadata, publish() shows persist the applied copy, restores in finally, adopts into live only after success; apply_scope_expansion assigns m['impl'] a fresh dict instead of aliasing the caller's impl. Criterion record c1 status not-run (check field is prose, no command, reason 'human must confirm it'); a not-run record contradicts nothing, and the bound guard cases plus green full suite supply the executed evidence. Diff contains only src/sofa/delivery.py plus two new test files \u2014 no existing acceptance test edited, deleted, or weakened."
+              "evidence": "Pass. Executed guard proof: tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses, method mutation, proof pass; mutation `m = live` in src/sofa/delivery.py Delivery.correct failed the guard. Full suite at head: `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2646/2646 passed. Inventory contains the guard plus `AdvanceAtomicity.test_advance_leaves_task_unchanged_when_persist_refuses`, `AdvanceAtomicity.test_advance_publish_failure_leaves_scope_expansion_unapplied`, `TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict`, and `TransitionPublish` cases. New guards patch `sofa.delivery.persist` to raise and assert task metadata unchanged."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized. One criterion; all executed evidence supplied in inputs; no re-derivation needed.",
-            "missing": "none",
-            "wanted": "none",
-            "cost": "Effort went to reconciling the not-run criterion record against the executed guard proofs; rest was direct read of diff and counts.",
-            "friction": "c1 check field is prose so record is not-run with reason 'human must confirm'; criterion truth actually lives in the guard channel; two evidence channels had to be joined by hand.",
+            "fit": "Right-sized: one source module plus two new guard test modules.",
+            "missing": "Direct executable c1 check; criterion text is prose, so runner recorded c1 not-run.",
+            "wanted": "Runner-bound executable command for c1 in addition to guard proof.",
+            "cost": "Mostly reading supplied delivery.py, guard proof and full-suite results.",
+            "friction": "Criterion c1 is prose, so its per-criterion record is not-run and evidence comes from guard proof plus full suite.",
             "cheaper": "unsure",
-            "notes": "criterion_staleness notes empty; no flag flips. Changed files: src/sofa/delivery.py + two new guard test files only; scope beyond that belongs to review."
+            "notes": "Guard proof is the deciding executed evidence; full suite confirms all six new cases green."
           },
           "handover": {
-            "done": "Task sofa-64a400d39416a23aced1cb00b5dcebeb verified: integrity sensors-intact, criterion c1 pass. Change: src/sofa/delivery.py copy-and-commit boundary in Delivery.correct and apply_scope_expansion; new guards tests/sofa/test_delivery_transition_atomicity.py and tests/sofa/test_delivery_transition_publish.py.",
-            "remains": "Runner reads this verdict: all criteria pass and nothing is contradicted (c1 record not-run, no executed nonzero exit), so advance to verify-quality; no rework round needed.",
-            "next": "Runner: continue advance() from verify-done with d['verification'] bound to head 99a5d2afd7f16c1d546240cfe6af7db1a6806f29.",
-            "decided": "c1 scored pass despite its not-run record: the guards bound to c1 were executed \u2014 both mutation proofs 'pass' (case failed under mutation) and all four guard cases green in the unfiltered suite 2644/2644 vs baseline 2640/2640. Rejected unverifiable: executed guard evidence exists, so unverifiable would park a decidable task for a person.",
-            "invariants": "No existing acceptance test edited or deleted. Full unfiltered suite command pinned: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'. Guard cases must stay registered in the inventory at the verified head.",
-            "verified": "From supplied records only (no shell): diff read in full; guard_proofs show 'pass' with detail 'the guard case failed under the mutation' at head 99a5d2af; head checks exit 0 (lint, mypy, unit 2644/2644) vs baseline 2640/2640; the four new cases present in test_inventory at 99a5d2af.",
-            "assumed": "Mutation proofs and suite ran against this diff as the records state (head labels match 99a5d2af); not re-executed here."
+            "done": "c1 verified pass for sofa-64a400d39416a23aced1cb00b5dcebeb at head 5c800258f26711e280e1359f0b03dcb5910f2e2d.",
+            "remains": "none",
+            "next": "Proceed with review; no corrective round needed.",
+            "decided": "Accepted guard mutation proof plus full-suite green despite c1 record not-run; rejected unverifiable because runner executed the guard proof and new cases are in the collected inventory.",
+            "invariants": "No existing acceptance test edited or deleted; only src/sofa/delivery.py changed and new guard test files added.",
+            "verified": "Runner results: lint exit 0; types exit 0; unit-tests exit 0 with 2646/2646 passed; guard proof pass for mutation `m = live` in Delivery.correct.",
+            "assumed": "The supplied guard cases cover the Delivery.correct and _advance/apply_scope_expansion refusal paths named by c1."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-64a400d39416a23aced1cb00b5dcebeb",
             "notes": [],
             "checked": 2,
             "skipped": []
+          },
+          "executions": {
+            "c1": {
+              "id": "c1",
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            }
           }
         },
         "prediction": {
@@ -3251,11 +3250,12 @@
           }
         ],
         "review_responses": {
-          "8635d33faf27a88b27fd6111c87872f195ff59c2992f65ef2ae887a75ffcf755": "Resolved in head 5c800258: Delivery.correct publish() and Delivery._advance deep-copy working metadata and reconcile live state only after guarded persist; apply_scope_expansion stages touchpoints/impl/inputs on that working copy; failing-persist guards added in tests/sofa/test_delivery_transition_atomicity.py."
+          "8635d33faf27a88b27fd6111c87872f195ff59c2992f65ef2ae887a75ffdfcf755": "Head copies task metadata before _advance/apply_scope_expansion and reconciles live via adopt(); failing-persist guards live in tests/sofa/test_delivery_transition_atomicity.py."
         },
-        "referee_rounds": 1,
+        "referee_rounds": 2,
         "referee_questions": [
-          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades (tests.sofa.test_review_delta_execution.reworkreviewcontextflow.test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades) | assertionerror: 'b6ac89c1072f00755b787e8ac838f58fc2d2c733' != 'ffffffffffffffffffffffffffffffffffffffff' | failed (failures=1)"
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades (tests.sofa.test_review_delta_execution.reworkreviewcontextflow.test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades) | assertionerror: 'b6ac89c1072f00755b787e8ac838f58fc2d2c733' != 'ffffffffffffffffffffffffffffffffffffffff' | failed (failures=1)",
+          "correction_limit | implement | correction limit 3 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
         ],
         "referee_history": [
           {
@@ -3268,8 +3268,46 @@
             "criteria_changed": false,
             "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades (tests.sofa.test_review_delta_execution.ReworkReviewContextFlow.test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades) | AssertionError: 'b6ac89c1072f00755b787e8ac838f58fc2d2c733' != 'ffffffffffffffffffffffffffffffffffffffff' | FAILED (failures=1)",
             "at": "2026-12-23T07:59:39Z"
+          },
+          {
+            "round": 2,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "c1.check is prose ('Inject a store whose persist() raises...'), not a shell command, so runner records executions.c1.status=not-run and verify-done fails. Implementation evidence is green: guard_proofs shows mutation `m = live` in Delivery.correct fails tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses; supplied checks show lint exit 0, mypy exit 0, unit-tests 2646/2646 exit 0 at head 5c800258. Diff in src/sofa/delivery.py adds deepcopy/reconcile, guarded publish in Delivery.correct/_advance, and non-aliasing new_impl/new_inputs in apply_scope_expansion; new refusal tests cover Delivery._advance scope expansion.",
+            "instruction": "Adopt the replacement executable c1 command and rerun lint, mypy and the full unfiltered unit suite; keep the current src/sofa/delivery.py copy-and-commit implementation and existing guard tests, changing code only if a check fails.",
+            "allowed_paths": [],
+            "criteria_changed": true,
+            "request": "Correction limit 3 reached: criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
+            "at": "2026-12-23T14:17:25Z"
           }
-        ]
+        ],
+        "criteria_amendments": [
+          {
+            "round": 2,
+            "root_cause": "c1.check is prose ('Inject a store whose persist() raises...'), not a shell command, so runner records executions.c1.status=not-run and verify-done fails. Implementation evidence is green: guard_proofs shows mutation `m = live` in Delivery.correct fails tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses; supplied checks show lint exit 0, mypy exit 0, unit-tests 2646/2646 exit 0 at head 5c800258. Diff in src/sofa/delivery.py adds deepcopy/reconcile, guarded publish in Delivery.correct/_advance, and non-aliasing new_impl/new_inputs in apply_scope_expansion; new refusal tests cover Delivery._advance scope expansion.",
+            "instruction": "Adopt the replacement executable c1 command and rerun lint, mypy and the full unfiltered unit suite; keep the current src/sofa/delivery.py copy-and-commit implementation and existing guard tests, changing code only if a check fails.",
+            "at": "2026-12-23T14:17:25Z"
+          }
+        ],
+        "criterion_records": {
+          "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
+          "records": {
+            "c1": {
+              "id": "c1",
+              "command": "PYTHONPATH=src python -m unittest -v tests.sofa.test_delivery_transition_atomicity tests.sofa.test_delivery_transition_publish",
+              "exit": 0,
+              "output": "test_advance_leaves_task_unchanged_when_persist_refuses (tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_leaves_task_unchanged_when_persist_refuses) ... ok\ntest_advance_publish_failure_leaves_scope_expansion_unapplied (tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_publish_failure_leaves_scope_expansion_unapplied) ... ok\ntest_apply_scope_expansion_does_not_alias_impl_dict (tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_apply_scope_expansion_does_not_alias_impl_dict) ... ok\ntest_correct_leaves_task_unchanged_when_persist_refuses (tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses) ... ok\ntest_correct_publishes_the_fully_applied_transition (tests.sofa.test_delivery_transition_publish.TransitionPublish.test_correct_publishes_the_fully_applied_transition) ... ok\ntest_correct_refuses_when_persist_refuses (tests.sofa.test_delivery_transition_publish.TransitionPublish.test_correct_refuses_when_persist_refuses) ... ok\n\n----------------------------------------------------------------------\nRan 6 tests in 0.005s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "guard_repair_seen": [
+          "4ebec411fc7892a5005034d15864503ca3ccbc690ae0cad4e8542e97f0b6d666",
+          "b226738d06827fc8fa8b5de97fbcd8b4f0461f9fef31a9f52a42ef88cd454703"
+        ],
+        "last_correction": "guard proof failed: c1 (tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_publish_failure_leaves_scope_expansion_unapplied, None): the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
       },
       "step_carry": {
         "adversarial-review": {

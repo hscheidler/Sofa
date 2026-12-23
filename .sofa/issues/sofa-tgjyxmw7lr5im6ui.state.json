@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-tgjyxmw7lr5im6ui",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "60d66e30742f4c6ce98d97cb",
+    "expires": 1798039909.4571443
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:51:02Z",
+  "updated": "2026-12-23T14:33:46Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "python -m unittest tests.sofa.test_quality.QualityScanTests; add a test that injects a fake model-call boundary and asserts quality does not import project_config state helpers.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "default_model_call imports six symbols from .project_config, personally reads state/operator.json, resolves bound_models/model/workflow, assembles the chat-completions URL and payload, and retries HTTP 400/422 by deleting response_format. It returns a call(prompt) closure with five nested levels and three exception fallbacks. This duplicates project-config state layout and gateway request-contract knowledge in the quality scanner, so gateway/project-config changes can break quality independently."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 (read /source): src/sofa/quality.py:819-860 `default_model_call(repo)` contains `from .project_config import bound_models, load_workflow, local_file, project_models, read_json, state_dir`; reads `state / \"operator.json\"` via `read_json(local_file(state, \"operator.json\"))`; builds `url = base.rstrip(\"/\") + \"/chat/completions\"`; builds payload with `response_format` and catches HTTPError code 400/422 to `payload.pop(\"response_format\", None)` and retry via `local_json`; nested `call(prompt)` extracts `data[\"choices\"][0][\"message\"][\"content\"]` catching (KeyError, IndexError, TypeError); returns parsed JSON via `_parse_model_json`. Callers at quality.py:1461, 2112, 2166 use `model_call = model_call or default_model_call(repo)` and consume callable `model_call(prompt)`. Parallel duplicate request shaping/retry exists in src/sofa/project_planner.py `StaticModel.infer` (lines ~455-520: `/chat/completions`, `body[\"response_format\"]`, `structured_output_unsupported(exc)` retry with `body.pop(\"response_format\", None)`). src/sofa/gateway.py has `local_json` (line 85) and `LiteLLM` (line 112) but no shared make_model_call/operator-binding interface; src/sofa/project_config.py exposes `bound_models` (577), `project_models` (635), `load_workflow` (399), `state_dir` (47), `local_file` (63), `read_json` (304) as separate helpers. Tests: tests/sofa/test_quality.py only patches `sofa.quality.default_model_call` in QualityCliTests.test_cli_scan_and_report_run_on_demand (line 433); no test injects a fake lower-level model-call boundary; QualityScanTests pass `model_call=` fake throughout. No behavior change requested; the item asks to move internal boundary. Missing check: did not run unittest (no runtime needed to establish structural location); no test for the boundary exists today.",
+      "step_runs": [
+        "6a660f5515494c0bb8ed082952ef8ede"
+      ],
+      "last_step_run": "f93776c4ebda4af09501acf17643d2d6",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "4bffca25c39e7d4d7ebd85625bfcf933dbdf1c3a4334cacf5ab51d28b5626917",
