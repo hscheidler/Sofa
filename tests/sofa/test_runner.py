@@ -444,6 +444,15 @@ def pin(step="implement", *, ceiling=.2, item="task", routes=None, iterations=3)
             "reserve_usd": ceiling, "tokens": 1000, "iterations": iterations}
 
 
+# The shared-pool ceilings the accounting cases reserve against, named once so a fixture cannot
+# drift from the pool Ledger.create(.11, .22) opens in setUp.
+CEILING_11 = .11
+CEILING_101 = .101
+CEILING_01 = .01
+CEILING_22 = .22
+CEILING_10 = .10
+
+
 def answer():
     return {"work_class": "enhancement", "disposition": "assessed", "evidence": "synthetic feature request",
             "retrospective": {**dict.fromkeys(FIELDS["retrospective"], "none"), "cheaper": "unsure",
@@ -605,30 +614,78 @@ class AccountingTests(unittest.TestCase):
         self.assertTrue(any("was rejected" in text and "retrospective.cheaper" in text for text in calls[1]))
         self.ledger.cancel(run, "end fixture")
 
-    def test_shared_pool_selection_warning_pause_and_reset(self):
-        self.spend("diagnostic-coverage", 60, 30)  # .12, leaves .10
-        self.assertEqual(self.ledger.get(self.ledger.admit([
-            pin(ceiling=.11), pin("implement", ceiling=.10, item="fits")]))["item"], "fits")
+    def test_soft_limit_admit_sets_the_soft_limit_event(self):
+        # Both reserves are offered together: the .11 one is refused, the .10 one fits under the hard
+        # ceiling and, because the pool is already past its soft ceiling, records a soft-limit event.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled, leaves .10 of the hard ceiling
+        run = self.ledger.admit([pin(ceiling=CEILING_11),
+                                 pin("implement", ceiling=CEILING_10, item="fits")])
+        self.assertEqual(self.ledger.get(run)["item"], "fits",
+                         msg="the .10 reserve must be the one admitted beside the refused .11 reserve")
         with self.ledger.transaction() as db:
-            run = db.execute("SELECT id FROM runs WHERE item='fits'").fetchone()[0]
-            self.assertTrue(db.execute("SELECT 1 FROM events WHERE kind='soft-limit'").fetchone())
-        self.ledger.cancel(run, "fixture stops before claim")
-        with self.assertRaisesRegex(Refused, "budget-exhausted"):
-            self.ledger.admit([pin("implement", ceiling=.101)])
-        restarted = Ledger(self.path)
-        with self.assertRaisesRegex(Refused, "budget-exhausted"):
-            restarted.admit([pin(ceiling=.01)])
-        restarted.pause("budget-exhausted", int(time.time()) + 3600)
-        with self.assertRaisesRegex(Refused, "waiting"):
-            restarted.resume()
-        restarted.resume(operator="test operator")
-        with self.assertRaisesRegex(Refused, "budget-exhausted"):
-            restarted.admit([pin(ceiling=.11)])  # manual resume did not wipe spend.
+            fit = db.execute("SELECT id FROM runs WHERE item='fits'").fetchone()[0]
+            self.assertTrue(db.execute("SELECT 1 FROM events WHERE kind='soft-limit'").fetchone(),
+                            msg="an admit past the soft ceiling must record a soft-limit event")
+        self.ledger.cancel(fit, "fixture stops before claim")
+
+    def test_cancel_then_a_larger_reserve_refuses_budget_exhausted(self):
+        # A cancelled claim does not free the spend it already settled: the next reserve over the hard
+        # ceiling is refused, not admitted against a released reservation.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled
+        self.ledger.admit([pin(ceiling=CEILING_11), pin("implement", ceiling=CEILING_10, item="fits")])
+        with self.ledger.transaction() as db:
+            fit = db.execute("SELECT id FROM runs WHERE item='fits'").fetchone()[0]
+        self.ledger.cancel(fit, "fixture stops before claim")
+        with self.assertRaises(Refused, msg="a reserve over the hard ceiling must be refused") as refused:
+            self.ledger.admit([pin("implement", ceiling=CEILING_101)])
+        self.assertIn("budget-exhausted", str(refused.exception),
+                      msg="the refusal must name budget-exhausted")
+
+    def test_a_reopened_ledger_keeps_the_refusal(self):
+        # The spend and the soft-limit crossing survive a fresh Ledger over the same file, so the
+        # reopened pool still refuses the next reserve.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled
+        self.ledger.admit([pin(ceiling=CEILING_11), pin("implement", ceiling=CEILING_10, item="fits")])
+        with self.ledger.transaction() as db:
+            fit = db.execute("SELECT id FROM runs WHERE item='fits'").fetchone()[0]
+        self.ledger.cancel(fit, "fixture stops before claim")
+        with self.assertRaises(Refused, msg="the exhausted pool must refuse the next reserve"):
+            self.ledger.admit([pin("implement", ceiling=CEILING_101)])
+        reopened = Ledger(self.path)
+        self.addCleanup(reopened.close)
+        with self.assertRaises(Refused, msg="a reopened ledger must keep the refusal") as refused:
+            reopened.admit([pin(ceiling=CEILING_01)])
+        self.assertIn("budget-exhausted", str(refused.exception),
+                      msg="the reopened refusal must name budget-exhausted")
+
+    def test_a_paused_pool_refuses_resume_with_waiting(self):
+        # A pause with a reset still ahead holds: a bare resume cannot lift it.
+        self.ledger.pause("budget-exhausted", int(time.time()) + 3600)
+        with self.assertRaises(Refused, msg="a bare resume must not lift a live pause") as refused:
+            self.ledger.resume()
+        self.assertIn("waiting", str(refused.exception), msg="the refusal must name the waiting pause")
+
+    def test_manual_resume_keeps_the_settled_spend(self):
+        # An operator resume lifts the pause without crediting the spend back: the same reserve is
+        # still refused.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled
+        self.ledger.pause("budget-exhausted", int(time.time()) + 3600)
+        self.ledger.resume(operator="test operator")
+        with self.assertRaises(Refused, msg="a manual resume must not wipe the settled spend") as refused:
+            self.ledger.admit([pin(ceiling=CEILING_11)])
+        self.assertIn("budget-exhausted", str(refused.exception),
+                      msg="the refusal after a manual resume must name budget-exhausted")
+
+    def test_an_expired_pause_resumes_and_admits_again(self):
+        # The pool carries .12 counted spend; only an expired pause whose resume credits that spend
+        # can admit the full CEILING_22 reserve afterward.
+        self.spend("diagnostic-coverage", 60, 30)  # .12 settled
         when = int(time.time()) + 1
-        restarted.pause("budget-exhausted", when)
+        self.ledger.pause("budget-exhausted", when)
         with patch("diwan.time.time", return_value=when):
-            restarted.resume()
-        self.assertTrue(restarted.admit([pin(ceiling=.22)]))
+            self.ledger.resume()
+        self.assertTrue(self.ledger.admit([pin(ceiling=CEILING_22)]),
+                        msg="an expired pause resume must clear counted spend and admit the full ceiling")
 
     def test_strata_contention_and_independent_counters(self):
         row = pin("implement", ceiling=0, routes=[FREE], iterations=1)
