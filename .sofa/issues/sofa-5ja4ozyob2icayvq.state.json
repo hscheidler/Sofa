@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-5ja4ozyob2icayvq",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-23T10:25:43Z",
+  "updated": "2026-12-23T10:53:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,5 +62,6 @@
       }
     }
   },
-  "master_sha256": "c3edcda33a6dbbdb0a2c7401c34fcb7ca354b3489c7d6e3c712648d4ad85269f"
+  "master_sha256": "c3edcda33a6dbbdb0a2c7401c34fcb7ca354b3489c7d6e3c712648d4ad85269f",
+  "notes": "Re-observed by quality daily review (review-error-handling) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component quality \u00b7 function level\nLocation: src/sofa/quality_scan.py:main\nObserved: `quality_scan.main([\"--scan\", \"--review\", \"daily\"])` executes the scan and returns 0 rather than rejecting the conflicting flags; `quality_scan.main([\"--review\", \"project\", \"extra\"])` ignores `extra` and returns 0; `--review --scan` selects the scan branch and returns 0.\nExpected: Exact command validation: accept only one of `--scan` or `--review <project|daily>`; reject conflicting flags, missing/unknown mode and extra tokens with usage on stderr and exit 2, never 0.\nEvidence: `if \"--scan\" in argv:` is checked before `if \"--review\" in argv:`; the review mode is taken as `argv[index + 1] if index + 1 < len(argv) else \"\"`; unknown/extra tokens are never validated; success paths return 0 without reporting skipped operations. Usage string is also duplicated at lines 43 and 48.\nSuggested change: Replace the hand-rolled parsing with argparse (mutually exclusive group, choices=('project','daily')) or an explicit validator that rejects unknown tokens and conflicting flags before dispatch.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a unittest that patches `sofa.quality_scan.scan_project`, `run_project_review` and `run_daily_review`, calls `main([\"--scan\", \"--review\", \"daily\"])` and `main([\"--review\", \"project\", \"extra\"])`, and asserts return code 2 and neither stub was invoked; also cover a valid single action returning 0.\nAffected paths: src/sofa/quality_scan.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nmain() dispatches on raw membership in argv (`--scan` wins over `--review` regardless of order) and never rejects extra or unknown tokens when a known flag is present. A malformed scheduled command such as `--scan --review daily` runs only the scan and returns 0, suppressing the requested review while the controller sees success. This is misleading success for invalid input, not a caught error.\nFinding key: quality-scan-argv-conflict"
 }

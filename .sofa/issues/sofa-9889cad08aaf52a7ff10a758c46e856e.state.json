@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-9889cad08aaf52a7ff10a758c46e856e",
-  "rev": 82,
+  "rev": 84,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1c0d0b6ab990e47efc12e274",
-    "expires": 1798025564.2324553
+    "token": "df6e3d63c6c10ba3c0559c20",
+    "expires": 1798027033.052849
   },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-9889cad08aaf52a7ff10a758c46e856e",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-23T10:35:10Z",
+  "updated": "2026-12-23T11:01:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -93,7 +93,7 @@
         "src/sofa/decisions.py helper `_deadline(d)` (new, near :58-69)",
         "tests/sofa/test_decisions_naive_deadline.py:26-40 (call shape + assertion)"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "36bfd46b46874d6a9ef2adf341594170",
       "approval_required": false,
       "impl": {
@@ -3155,7 +3155,68 @@
         "test_inventory_revision": "79f42615b10336bca659a7ed44b4d5c963f2b7b8",
         "corrections": 2,
         "guard_failure": "lint: invalid-syntax: Expected `:`, found `)` | --> tests/sofa/test_decisions.py:164:43 | |",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "C1",
+            "path": "tests/sofa/test_decisions_naive_deadline.py",
+            "case": "tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name",
+            "wrong_change": "decide keeps comparing the aware clock directly against datetime.fromisoformat(stored deadline), so a parseable offset-less deadline raises a bare TypeError instead of a named Refused carrying the stored stamp.",
+            "evidence": "Case stores NAIVE_DEADLINE = '2024-01-01T00:00:00', calls decide(...), asserts Refused, and asserts NAIVE_DEADLINE appears in the exception text.",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "            overdue = now >= _deadline(d)",
+              "new": "            overdue = now >= datetime.fromisoformat(d[\"deadline\"])"
+            }
+          },
+          {
+            "criterion": "C3",
+            "path": "tests/sofa/test_decisions.py",
+            "case": "tests.sofa.test_decisions.ManualGateTests.test_decide_answers_a_manual_gate_and_resumes_the_waiter",
+            "wrong_change": "_deadline strips tzinfo from a valid aware deadline, so decide no longer answers and resumes a normal manual gate.",
+            "evidence": "Case opens a decision with an aware generated deadline, calls decide(..., 'approved', 'operator', 'go'), and asserts approved state, resumed next_step 'worktree', ready queue label, removed sofa:waiting label, and closed native gate.",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "    return parsed",
+              "new": "    return parsed.replace(tzinfo=None)"
+            }
+          },
+          {
+            "criterion": "C6",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "The implementation introduces a lint violation in src/sofa/decisions.py, such as an unused import, so the pinned ruff check fails.",
+            "evidence": "Case runs the repository's pinned ruff check and requires a clean result.",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "from .storage import Store, StoreError",
+              "new": "from .storage import Store, StoreError\nimport os"
+            }
+          },
+          {
+            "criterion": "C8",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "_deadline is annotated as returning str while returning a datetime, so the pinned mypy check reports an incompatible return type.",
+            "evidence": "Case runs the repository's pinned mypy check over src/sofa, src/ottoman and src/diwan and requires a clean result.",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "def _deadline(d):",
+              "new": "def _deadline(d) -> str:"
+            }
+          },
+          {
+            "criterion": "C7",
+            "path": "tests/sofa/test_decisions_naive_deadline.py",
+            "case": "tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_open_decision_stamps_an_aware_parseable_deadline",
+            "wrong_change": "open_decision stops stamping an aware deadline and stores a naive isoformat stamp, so the stored deadline no longer round-trips with a non-None utcoffset.",
+            "evidence": "Case calls open_decision, persists the waiter, reads metadata.sofa.decision.deadline, and asserts datetime.fromisoformat(stamp).utcoffset() is not None.",
+            "mutation": {
+              "path": "src/sofa/decisions.py",
+              "old": "        deadline = (_stamp(gate[\"created_at\"]) + timedelta(seconds=policy[\"gate_seconds\"])).isoformat()",
+              "new": "        deadline = (_stamp(gate[\"created_at\"]) + timedelta(seconds=policy[\"gate_seconds\"])).replace(tzinfo=None).isoformat()"
+            }
+          }
+        ],
         "implement_head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8",
         "guard_proof_carry": {
           "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8",
@@ -3724,12 +3785,6 @@
             "at": "2026-12-23T10:31:31Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "C6 check string joins two commands with shell `and` (`PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan`), so criterion executor returned not-run ('no shell command to run: check is empty or prose'). Underlying project checks at head both passed: `python -m ruff check .` exit 0 diagnostics [], `python -m mypy src/sofa src/ottoman src/diwan` exit 0 diagnostics []; C6 guard proof passed. No code or scope defect; only criterion binding malformed.",
-          "instruction": "Resume verify-done with C6 split into two single-command executable criteria, `python -m ruff check .` and `python -m mypy src/sofa src/ottoman src/diwan`, each expecting exit 0 with no new diagnostic, then rerun the checks so both get executed records.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "79f42615b10336bca659a7ed44b4d5c963f2b7b8",
           "records": {
@@ -3773,8 +3828,7 @@
         },
         "guard_repair_seen": [
           "d4abc7048b896934529940af25e4273284b55e29d3b1f4a824a72cc59737b373"
-        ],
-        "last_correction": "criterion C1 has no executed guard proof | criterion C3 has no executed guard proof | criterion C6 has no executed guard proof | criterion C8 has no executed guard proof | criterion C7 has no executed guard proof"
+        ]
       },
       "step_carry": {
         "adversarial-review": {

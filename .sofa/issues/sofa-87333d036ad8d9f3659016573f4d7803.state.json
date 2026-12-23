@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-87333d036ad8d9f3659016573f4d7803",
-  "rev": 86,
+  "rev": 88,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6530535c645d41517bf278fd",
+    "expires": 1798026772.072963
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-87333d036ad8d9f3659016573f4d7803",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
     "sofa:q-ready-for-implementation",
-    "sofa:next-verify-done"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-23T10:50:05Z",
+  "updated": "2026-12-23T10:54:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,7 +67,7 @@
         "tests/sofa/test_delivery_records.py",
         "tests/sofa/test_delivery_records_guards.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "implement",
       "released_by": "96352526dad34e51bfbfba9320c377bb",
       "approval_required": false,
       "impl": {
@@ -2913,7 +2917,7 @@
           }
         ],
         "implement_head": "a1304242581144c673b766c99971b0dd57b20465",
-        "corrections": 2,
+        "corrections": 3,
         "criterion_records": {
           "head": "a1304242581144c673b766c99971b0dd57b20465",
           "records": {
@@ -2986,26 +2990,27 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exited 0 (2665/2665 passed); inventory contains `tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table`; differential guard proof for c1 is `pass` (case failed with implementation reverted to `5dd77eebe15f`). The test reads `step`/`spec` from `DELIVERY_STEPS`, patches the table with renamed step and successor, then asserts via `worker.current_step(\"sofa-renamed\")` and `worker.delivery_state(\"sofa-renamed\")` only; it uses no literal step name and no `['delivery']` subscript."
+              "evidence": "Runner full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, 2665/2665 passed at head a1304242; baseline 2656/2656. Inventory contains the new accessor cases: tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table, .test_advance_dispatches_a_step_renamed_in_the_delivery_table, .test_advance_and_freeze_read_the_step_table_instead_of_literal_names, .test_delivery_accessor_reads_the_step_table_without_literal_step_names, and tests.sofa.test_delivery_state_accessor_guards.DeliveryStepTableGuard.test_contract_and_freeze_share_every_step_with_its_process. Guard proof pass: test_accessor_follows_a_step_renamed_in_the_delivery_table fails with src/sofa/delivery.py reverted to 5dd77eebe15f and passes at head (differential). src/sofa/delivery.py defines DELIVERY_STEPS (StepSpec: contract/process/successor/action), derives DELIVERY_CONTRACTS from it, adds DeliveryState (current_step, successor, round, base, head, open_findings, evidence) and Delivery.state_of/current_step/delivery_state; freeze_delivery and Delivery._advance read DELIVERY_STEPS instead of literal step names. The criterion's own runner record is not-run because its check is prose, not a shell command; the executed evidence is the guard proof plus the green full suite and collected inventory.",
+              "evidence_note": "c1 pass from executed guard proof and full suite; criterion_records c1 not-run because check is prose."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one source file, one new acceptance file, one new guard.",
-            "missing": "None; runner supplied lint, type, full-suite and differential guard results.",
-            "wanted": "None.",
-            "cost": "Most effort went to matching c1's prose check to the executed guard proof and suite result.",
-            "friction": "Criterion record was prose-only and reported not-run, even though the runner executed the c1 guard proof.",
+            "fit": "Right-sized: one source file plus three test files, all checks ran in one pass.",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "Reading delivery.py step table and diff; checking modified guard tests preserved assertions.",
+            "friction": "c1's check is prose, so criterion_records is not-run; resolved from guard_proofs and full-suite inventory.",
             "cheaper": "unsure",
-            "notes": "No additional check was needed beyond the runner-executed evidence."
+            "notes": "Baseline 2656 to head 2665 tests; new accessor tests collected and green. Diff-supplied scope_expansions cover the three modified files."
           },
           "handover": {
-            "done": "Verified c1 at head a1304242581144c673b766c99971b0dd57b20465; integrity is sensors-intact; lint, types and full suite all exited 0; c1 differential guard proof passed.",
-            "remains": "None.",
-            "next": "No verifier action; proceed with the review steps.",
-            "decided": "Scored c1 pass from the executed differential guard proof plus green full suite; rejected unverifiable because the runner supplied executed evidence for the c1 guard despite the prose criterion record being not-run.",
-            "invariants": "Acceptance tests were not edited or deleted; DELIVERY_STEPS remains the single delivery step vocabulary.",
-            "verified": "`python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; full unittest discovery exit 0 with 2665/2665 passed; c1 guard proof `pass` against reverted implementation 5dd77eebe15f.",
-            "assumed": "The c1 guard case is the intended sensor for the accessor-driven rename criterion; the runner's proof record links that case to c1."
+            "done": "Verified task sofa-87333d036ad8d9f3659016573f4d7803 at head a1304242581144c673b766c99971b0dd57b20465: integrity sensors-intact, c1 pass.",
+            "remains": "none",
+            "next": "Accept change; runner checks lint exit 0, types exit 0, unit-tests exit 0 with 2665/2665 passed.",
+            "decided": "Scored c1 pass on differential guard proof pass plus full-suite exit 0 and collected accessor cases; rejected unverifiable because the prose check's intent is executed by the guard and suite, not missing evidence.",
+            "invariants": "tests/sofa/test_delivery_records.py and tests/sofa/test_delivery_records_guards.py assertions preserved (only slice markers changed to DELIVERY_STEPS actions, plus a DELIVERY_STEPS successor assertion); DELIVERY_CONTRACTS equals table contract steps; freeze_delivery and Delivery._advance read DELIVERY_STEPS.",
+            "verified": "Runner checks: lint exit 0; types exit 0; unit-tests exit 0 2665/2665. Guard differential proof pass for test_accessor_follows_a_step_renamed_in_the_delivery_table against reverted implementation 5dd77eebe15f. Baseline 2656/2656. All changed files are in touchpoints or scope_expansions.",
+            "assumed": "tests/sofa/test_delivery_state_accessor_guards.py is allowed new test coverage; it appears in sources, inventory and green suite but not in the supplied diff text."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-87333d036ad8d9f3659016573f4d7803",
@@ -3813,7 +3818,8 @@
             "request": "Correction limit 3 reached: no-op acknowledgement evidence cites no existing file: worker.current_step/delivery_state",
             "at": "2026-12-23T09:46:05Z"
           }
-        ]
+        ],
+        "last_correction": "criterion passed without an executed check: c1 | c1 not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed"
       },
       "step_carry": {
         "adversarial-review": {

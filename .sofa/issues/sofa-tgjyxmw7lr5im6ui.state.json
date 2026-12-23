@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-tgjyxmw7lr5im6ui",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-23T10:30:12Z",
+  "updated": "2026-12-23T10:51:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,5 +61,6 @@
       }
     }
   },
-  "master_sha256": "4bffca25c39e7d4d7ebd85625bfcf933dbdf1c3a4334cacf5ab51d28b5626917"
+  "master_sha256": "4bffca25c39e7d4d7ebd85625bfcf933dbdf1c3a4334cacf5ab51d28b5626917",
+  "notes": "Re-observed by quality daily review (review-readability) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component quality \u00b7 file level\nLocation: src/sofa/quality.py:default_model_call\nObserved: The quality scanner knows project-config state layout and gateway retry/request shaping; the nested callback is difficult to audit.\nExpected: One owning project_config/gateway interface resolves operator model binding and performs chat-completions calls; quality supplies prompt text and receives parsed content.\nEvidence: Function-local imports pull `bound_models`, `load_workflow`, `local_file`, `project_models`, `read_json` and `state_dir` from .project_config. The function reads state/operator.json, assembles the chat-completions URL (`base.rstrip('/') + '/chat/completions'`) and payload, retries by `payload.pop(\"response_format\")` on HTTP 400/422, then chains dict extraction with three exception types and JSON parsing inside the returned `call(prompt)` closure.\nSuggested change: Add a project_config/gateway helper such as `model_caller_for_project(root)` and have default_model_call delegate; move operator binding and response_format retry into that helper.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: `python -m unittest tests.sofa.test_quality.QualityScanTests` plus gateway/project-config unit tests for operator binding and response_format fallback.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ndefault_model_call reaches into project-config state and gateway request details, then wraps workflow lookup, operator binding, payload construction, retry and parsing in one nested callback. This obscures the boundary between quality scanning and model invocation.\nFinding key: quality-gateway-boundary"
 }

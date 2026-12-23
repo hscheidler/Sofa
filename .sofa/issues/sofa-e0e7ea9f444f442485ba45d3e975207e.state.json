@@ -1,10 +1,14 @@
 {
   "schema": 1,
   "id": "sofa-e0e7ea9f444f442485ba45d3e975207e",
-  "rev": 49,
+  "rev": 55,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0f042212f3616676e1f40d09",
+    "expires": 1798027162.114562
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-e0e7ea9f444f442485ba45d3e975207e",
@@ -12,7 +16,7 @@
     "sofa:q-ready-for-implementation",
     "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T10:43:16Z",
+  "updated": "2026-12-23T11:00:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -2961,26 +2965,26 @@
             {
               "id": "c1",
               "verdict": "pass",
-              "evidence": "Runner criterion record c1 status not-run: check mixes grep with prose (\"no shell command to run: check is empty or prose\"). Executed evidence at head 93aa06cb: lint exit 0, types exit 0, unit-tests exit 0 2659/2659 passed (baseline a88b560 2656/2656). Guard proof pass: case tests.sofa.test_delivery_construction_guard.DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition, mutation src/sofa/delivery.py output_cap 4096->2048, detail \"the guard case failed under the mutation\". Diff removes all Delivery.__new__ bootstraps: tests/sofa/test_delivery.py CorrectionBranches._delivery and DeliveryCorrectionPolicy._delivery now call Delivery.for_task, tests/sofa/test_delivery_pin_actor.py DeliveryPinAdmission now calls Delivery.for_task with ports mapping. New tests/sofa/test_delivery_construction_guard.py builds via Delivery.for_task and drives delivery.correct(task, \"implement\", ...) without attribute poking; guard case present in test_inventory and full suite green. Grep absence inferred from supplied full sources of both named files since runner did not execute the command."
+              "evidence": "src/sofa/delivery.py Delivery.for_task added: classmethod(state, ledger, store, bundles, *, ports=None) accepts mapping or attribute object for gateway/traces/transport/select_route, omitted ports stay None, delegates to cls(...). tests/sofa/test_delivery.py CorrectionBranches._delivery and DeliveryCorrectionPolicy._delivery now use Delivery.for_task; Delivery.__new__ removed; _LedgerDB and transaction() stubs added; all assertions unchanged. tests/sofa/test_delivery_pin_actor.py DeliveryPinAdmission uses Delivery.for_task with ports mapping; Delivery.__new__ and attribute poking removed. New tests/sofa/test_delivery_construction_guard.py DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition is in runner inventory, constructs via Delivery.for_task, asserts output_cap=4096 and default rules, drives delivery.correct without touching attributes; two ports-shape cases also in inventory. Runner executed lint exit 0, types exit 0, full unfiltered suite exit 0 with 2659/2659 (baseline 2656/2656, +3 new guard cases, no removals). Guard mutation proof pass at head 93aa06cb8fef7365eeeda744f8fcb470a3ef4694: src/sofa/delivery.py output_cap 4096->2048 fails the guard case. criterion_records c1 is not-run only because the supplied check is prose; the executed guard proof and full-suite inventory provide the run behind the verdict."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one criterion, one small factory addition plus test conversion.",
-            "missing": "Runner did not execute c1 check because it mixes grep with prose; no shell available to run grep directly.",
-            "wanted": "A shell-executable criterion check plus runner execution would remove reliance on inference for the grep half.",
-            "cost": "Reading the diff, supplied sources, and executed check/proof records; no reruns needed.",
-            "friction": "Criterion c1's check string is prose-shaped so criterion_records marks it not-run while the guard mutation proof and full suite are the executed evidence.",
+            "fit": "Right-sized: one criterion, one factory method, three test files.",
+            "missing": "No shell, so literal grep -rn Delivery.__new__ tests/sofa was not runnable; relied on supplied sources and runner inventory.",
+            "wanted": "Runner binds c1 to an executable check (e.g. grep plus full suite) so criterion_records carries an executed record instead of not-run.",
+            "cost": "Effort went to reconciling not-run criterion record with passing guard mutation proof and checking edited tests against scope_expansions.",
+            "friction": "c1 check text is prose, so runner recorded not-run while guard_proofs carried the real executed evidence; integrity judgment needed reading scope_expansions for existing test edits.",
             "cheaper": "yes",
-            "notes": "Guard proof and full-suite green cover factory construction, defaults, one transition, and both converted test bootstraps."
+            "notes": "Baseline 2656/2656, head 2659/2659; +3 equals the three new DeliveryConstructionGuard cases, so no tests were removed."
           },
           "handover": {
-            "done": "verify-done for sofa-e0e7ea9f444f442485ba45d3e975207e: integrity sensors-intact; c1 pass from guard mutation proof pass plus head checks green and diff removing Delivery.__new__ from tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py.",
-            "remains": "Nothing for this step; review steps own scope and quality judgement.",
-            "next": "Proceed to verify-quality/review with this pass record.",
-            "decided": "Scored c1 pass on executed guard proof (details: mutation output_cap 4096->2048 failed the guard) and full suite 2659/2659; rejected unverifiable because criterion_records was not-run only due to prose-shaped check and executed evidence exists.",
-            "invariants": "tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py assertions unchanged; both edits declared in scope_expansions; new tests/sofa/test_delivery_construction_guard.py only adds coverage.",
-            "verified": "Head checks exit 0: lint, types, unit-tests 2659/2659; guard proof pass at head 93aa06cb; diff removes Delivery.__new__ in both named files and adds for_task factory in src/sofa/delivery.py.",
-            "assumed": "No residual Delivery.__new__ outside the two named files in tests/sofa; criterion text states those are the only current occurrences and no shell was available to run grep."
+            "done": "Verified task sofa-e0e7ea9f444f442485ba45d3e975207e criterion c1 at head 93aa06cb8fef7365eeeda744f8fcb470a3ef4694: Delivery.for_task exists in src/sofa/delivery.py, Delivery.__new__ is gone from tests/sofa/test_delivery.py and tests/sofa/test_delivery_pin_actor.py, and new guard tests/sofa/test_delivery_construction_guard.py covers factory defaults, one transition, and both ports shapes. Runner checks green (lint, types, unit-tests 2659/2659).",
+            "remains": "No criterion work remains. The runner-side integrity override may still record the documented scope_expansions edits; scope checking belongs to review.",
+            "next": "Proceed to verify-quality (Delivery step after verify-done). If a machine-executed c1 record is required, rewrite its check as a real command and rerun.",
+            "decided": "Scored c1 pass from executed guard mutation proof plus green full-suite inventory; rejected unverifiable because criterion_records c1 is not-run, not a nonzero executed record, and the guard proof executed at head. Reported sensors-intact because edits to tests/sofa/test_delivery.py, tests/sofa/test_delivery_pin_actor.py and tests/sofa/test_delivery_construction_guard.py are declared in scope_expansions with reasons and preserved or strengthened coverage; rejected sensors-touched.",
+            "invariants": "Delivery defaults stay output_cap=4096 and rules {allow_crc_skip:False, approval_paths:[], approval_lines:None}; guard cases stay in unittest inventory; full suite command stays PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' unfiltered and green.",
+            "verified": "Runner executed: python -m ruff check . exit 0; python -m mypy src/sofa src/ottoman src/diwan exit 0; full suite exit 0 2659/2659; baseline a88b560f351d08a56119a5ddb70871512c9fca52 2656/2656; guard mutation proof pass for c1 at head; test inventory lists all three DeliveryConstructionGuard cases. Diff shows both Delivery.__new__ bootstraps removed.",
+            "assumed": "No other tests/sofa file still calls Delivery.__new__ (literal grep not runnable; criterion named only the two converted files). Runner integrity computation may treat the documented guard-file edit as sensors-touched and override my label."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-e0e7ea9f444f442485ba45d3e975207e",
@@ -3483,7 +3487,7 @@
             "head_revision": "61d037cda9d306edc1d728f0a2a0caecd96595f2"
           }
         },
-        "corrections": 2,
+        "corrections": 3,
         "scope_expansions": [
           {
             "path": "tests/sofa/test_delivery.py",
@@ -3508,18 +3512,18 @@
           }
         ],
         "review_responses": {
-          "0739746f674e26949a81b3f40999742f3a105d152b717510b2a634d797bccc1d": "Both existing bootstraps converted: tests/sofa/test_delivery.py CorrectionBranches._delivery + DeliveryCorrectionPolicy._delivery and tests/sofa/test_delivery_pin_actor.py DeliveryPinAdmission call Delivery.for_task; no Delivery.__new__ in supplied head sources.",
-          "243b44c6aa0b7943ec40bdfb6c295a5da4d55f1e8998c34b648bea47188428a5": "Guard helper has no constructor fallback: asserts callable Delivery.for_task, then calls factory directly; missing factory raises named failure then AttributeError.",
-          "9a7157cce80e99c739cf4633a2385fcdac65b1204fb2bc1e9b6af9c4cc7153d0": "Guard adds test_ports_mapping_reaches_collaborator_attributes and test_ports_object_reaches_collaborator_attributes; asserts gateway/traces/transport/select_route reach Delivery and partial mapping leaves others None.",
-          "c3f90d15252b6ed636668ff1cc37d910d54bbb8093070f3cb8bf1def6d42cb16": "tests/sofa/test_delivery_construction_guard.py _delivery no longer uses getattr fallback; calls Delivery.for_task directly after callable assertion.",
-          "cff3181fa7deb4106fa8127f7cb55c7391e0d31966d17608d22652c6927e67bb": "Guard exercises both port lookup branches: Mapping ports and object attribute ports; asserts forwarded collaborators and None defaults for absent keys."
+          "0739746f674e26949a81b3f40999742f3a105d152b717510b2a634d797bccc1d": "Head converted both bootstraps to Delivery.for_task: tests/sofa/test_delivery.py CorrectionBranches and DeliveryCorrectionPolicy pass CountingLedger/OrderingLedger/PermissiveLedger with _LedgerDB transaction stubs; tests/sofa/test_delivery_pin_actor.py DeliveryPinAdmission passes ports mapping. No Delivery.__new__ in supplied tests/sofa sources.",
+          "243b44c6aa0b7943ec40bdfb6c295a5da4d55f1e8998c34b648bea47188428a5": "Head helper DeliveryConstructionGuard._delivery asserts callable(getattr(Delivery, 'for_task', None)) then calls Delivery.for_task directly; constructor fallback removed.",
+          "9a7157cce80e99c739cf4633a2385fcdac65b1204fb2bc1e9b6af9c4cc7153d0": "Head added test_ports_mapping_reaches_collaborator_attributes and test_ports_object_reaches_collaborator_attributes asserting gateway/traces/transport/select_route attributes plus partial mapping None defaults.",
+          "c3f90d15252b6ed636668ff1cc37d910d54bbb8093070f3cb8bf1def6d42cb16": "Head removed fallback in DeliveryConstructionGuard._delivery: assertTrue callable for_task then direct Delivery.for_task call, so renamed/removed factory fails the guard.",
+          "cff3181fa7deb4106fa8127f7cb55c7391e0d31966d17608d22652c6927e67bb": "Head guard covers both port() branches: mapping test with all four sentinels and object test with _Ports attributes; asserts each collaborator attribute identity."
         },
         "acknowledgement": {
           "noop": [
             {
               "id": "c1",
               "path": "tests/sofa/test_delivery_construction_guard.py",
-              "excerpt": "    def _delivery(self, state, ledger, store, bundles, ports=None):\n        self.assertTrue(callable(getattr(Delivery, \"for_task\", None)),\n                        \"Delivery.for_task documented factory is missing\")\n        return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
+              "excerpt": "return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
             }
           ]
         },
@@ -3527,7 +3531,7 @@
           {
             "id": "c1",
             "path": "tests/sofa/test_delivery_construction_guard.py",
-            "excerpt": "    def _delivery(self, state, ledger, store, bundles, ports=None):\n        self.assertTrue(callable(getattr(Delivery, \"for_task\", None)),\n                        \"Delivery.for_task documented factory is missing\")\n        return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
+            "excerpt": "return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
           }
         ]
       },

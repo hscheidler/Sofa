@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-uib7r4mghn2goyix",
-  "rev": 7,
-  "status": "open",
-  "assignee": null,
+  "rev": 11,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "acfeeca4b23509f1047cbec7",
-    "expires": 1798025337.1624353
+    "token": "97a8ee7ae8e5b79a7e346f59",
+    "expires": 1798027298.3718045
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
     "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:next-classify-indirect",
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-23T10:31:12Z",
+  "updated": "2026-12-23T11:01:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -219,8 +220,10 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "The test claims to verify earlier rounds are carried forward across repeated compaction, but after the second compaction it only asserts req-0 and req-2, not req-1, which was present in the first blurb. A regression that drops req-1 would pass."
         }
-      }
+      },
+      "research_carry": "- `cd /source && sed -n '250,330p' tests/sofa/test_gateway_context.py && echo \"---\" && wc -l tests/sofa/test_gateway_context.py && grep -n \"def test_repeated_compaction\" -n tests/sofa/test_gateway_context.py` -> def test_protected_prompt_over_threshold_refuses_before_request(self): original, ledger, gateway, events, route = self.prepare(2, 100, [final_round()]) original[0][\"content\"] = \"x\" * 10000 with self.assertRaisesRegex(Refused, \"context threshold reached\"): self.start_step(original, ledger, gateway, events, route) self.assertEqual([], ledger.requests) self.assertEqual([], gateway.calls) def test_com\n- `cd /source && grep -rn \"def compact_research\" src/sofa/ && echo \"---\" && grep -rn \"compact_research\" src/sofa/*.py | head -20` -> src/sofa/gateway.py:356:def compact_research(messages, tool_requests, limit=400): --- src/sofa/gateway.py:356:def compact_research(messages, tool_requests, limit=400): src/sofa/gateway.py:611: messages = compact_research(messages, tool_requests)\n- `cd /source && PYTHONDONTWRITEBYTECODE=1 python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward 2>&1 | tail -20` -> . ---------------------------------------------------------------------- Ran 1 test in 0.000s OK\n- `cd /source && sed -n '340,420p' src/sofa/gateway.py` -> def _window_size(size_bytes, output): \"\"\"A request's window cost in tokens: its serialized size in tokens plus the reserved output. `context_tokens` is the model's window in tokens, so the comparison must be in tokens. Bounding the request by its byte size instead undercounts the window, which made a large work-item prompt fail `context threshold reached` on the first research round. The ledger pr\n- `cd /source && PYTHONDONTWRITEBYTECODE=1 python - <<'EOF'\nimport json\nfrom sofa.gateway import compact_research\nmessages = [{\"role\": \"user\", \"content\": \"grade this work item\"},\n            {\"role\": \"user\", \"content\": \"Before answering, inspect the relevant source\"}]\nfor cid in (\"c1\", \"c2\", \"c3\"):\n    messages.append({\"role\": \"assistant\", \"content\": \"\", \"tool_calls\": [\n        {\"id\": cid, \"type\": \"function\", \"function\": {\"name\": \"inspect_source\", \"arguments\": json.dumps({\"command\": \"echo \" + cid})}}]})\n    messages.append({\"role\": \"tool\", \"tool_call_id\": cid,\n                     \"content\": json.dumps({\"command\": \"echo \" + cid, \"exit_status\": 0, \"output\": cid})})\nmessages.append({\"role\": \"user\", \"content\": \"Time left in this step: 100 seconds. \"})\nrequests = {\"c1\": \"req-0\", \"c2\": \"req-1\", \"c3\": \"req-2\", \"c4\": \"req-3\"}\nfirst = compact_research(messages, requests)\nlater = [*first,\n         {\"role\": \"assistant\", \"content\": \"\", \"tool_calls\": [\n             {\"id\": \"c4\", \"type\": \"function\", \"function\": {\"name\": \"inspect_source\", \"arguments\": json.dumps({\"command\": \"echo c4\"})}}]},\n         {\"role\": \"tool\", \"tool_call_id\": \"c4\", \"content\": json.dumps({\"command\": \"echo c4\", \"exit_status\": 0, \"output\": \"c4\"})},\n         {\"role\": \"user\", \"content\": \"Time left in this step: 90 seconds. \"}]\nsecond = compact_research(later, requests)\nblurb2 = [m for m in second if m.get(\"role\") == \"user\" and m[\"content\"].startswith(\"Compacted earlier research:\")]\nprint(repr(blurb2[0][\"content\"]))\nprint(\"req-1 present:\", \"req-1\" in blurb2[0][\"content\"])\nEOF` -> \"Compacted earlier research:\\n- inspect_source command='echo c1' exit_status=0 request=req-0 excerpt='c1'\\n- inspect_source command='echo c2' exit_status=0 request=req-1 excerpt='c2'\\n- inspect_source command='echo c3' exit_status=0 request=req-2 excerpt='c3'\" req-1 present: True\n- `cd /source && sed -n '580,640p' src/sofa/gateway.py && echo \"--- tests referencing compact_research\" && grep -rn \"compact_research\" tests/ | head -20 && echo \"--- file line counts\" && wc -l src/sofa/gateway.py tests/sofa/test_gateway_context.py` -> tool_requests = {} longest_round = 0 while True: options = {} if source is not None or final_reserve: started = time.monotonic() remaining = deadline - started if remaining <= 0: raise Refused(\"model step reached its deadline before the next request\") research_seconds = remaining - final_reserve if final_reserve and research_seconds <= research_margin(longest_round): researching = False timing = f\n- `search_issues` -> \n- `cd /source && grep -n \"_tool_summary\" -A 12 src/sofa/gateway.py | head -30 && echo \"---\" && sed -n '1,30p' tests/sofa/test_gateway_context.py` -> 250:def _tool_summary(call, result, request, limit): 251- function = call.get(\"function\") if isinstance(call, dict) else None 252- name = function.get(\"name\", \"tool\") if isinstance(function, dict) else \"tool\" 253- arguments = function.get(\"arguments\") if isinstance(function, dict) else None 254- try: 255- parsed = json.loads(arguments) if isinstance(arguments, str) else {} 256- except ValueError: "
     }
   },
-  "master_sha256": "41e97dfd772aaa736893df5ef2842dc04f18c50154db14d3d6b78489709cf48d"
+  "master_sha256": "41e97dfd772aaa736893df5ef2842dc04f18c50154db14d3d6b78489709cf48d",
+  "notes": "Planning paused: ValueError: missing text: basis; deferred 1; no retry charged"
 }
