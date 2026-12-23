@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-pshhg6rgcsthiyaw",
-  "rev": 60,
+  "rev": 62,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ac44c7ce9eb5e2a77cfbd8e2",
-    "expires": 1798070515.3508391
+    "token": "a82aa04bbdbf879af9910fd0",
+    "expires": 1798070794.582144
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect",
-    "sofa:retry:imported-refactoring.classify-indirect:2",
     "sofa:deferred:imported-refactoring.classify-indirect:22"
   ],
-  "updated": "2026-12-23T23:03:49Z",
+  "updated": "2026-12-23T23:10:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -74,11 +71,12 @@
       "evidence": "Verified in /source at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: `src/sofa/quality.py:default_model_call` (line 819) imports `bound_models, load_workflow, local_file, project_models, read_json, state_dir` from `.project_config`; reads `state / \"operator.json\"`; builds `url = base.rstrip(\"/\") + \"/chat/completions\"` (line 844) and calls `gateway.local_json` directly (lines 848, 853); retries 400/422 by `payload.pop(\"response_format\", None)` (line 852). This duplicates request/endpoint logic present in `src/sofa/gateway.py` (`LiteLLM` uses `self.origin + \"/v1/chat/completions\"`, line 154; `bridge` checks `self.path != path + \"/chat/completions\"`, line 739) and `src/sofa/project_config.py` (which already defines the binding/state helpers `state_dir`, `local_file`, `gateway_binding`, `gateway_bearer`, `bound_models`, `project_models`). Callers of `default_model_call` are `src/sofa/quality.py` lines 1461, 2112, 2166. Tests: `tests/sofa/test_quality.py:QualityScanTests` only patches `sofa.quality.default_model_call` (line 433); no test asserts unapproved model base URL rejection before network call. No behavior-contract violation is specified beyond structural duplication, and the expected outcome is moving binding resolution, endpoint construction and retry into the gateway/project-config owner without changing external behavior, so this is a refactoring. Evidence is complete from source; no human clarification needed.",
       "step_runs": [
         "0b4ac375847845c18d2fbeedf302eff4",
-        "56d7d22d1d704be18854de72ef035695"
+        "56d7d22d1d704be18854de72ef035695",
+        "e024d5d368d9486fa725630b0b667234"
       ],
-      "last_step_run": "020354b5b7f146e885044880aad21e39",
-      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "last_step_run": "2753b6c6cb0a473ba113e63e6b894fa5",
+      "process_version": "bbdb0f0b1f6d6d7eadbec548e6d1151f5201e30f1d7605b210c0d4d508cceeda",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Ran deterministic checks at revision f80fa52. `grep -nE \"operator\\.json|chat/completions|bound_models|project_models|def default_model_call|gateway\\.local_json\"` on src/sofa/quality.py, src/sofa/gateway.py, src/sofa/project_config.py prints: quality.py:819 `def default_model_call(repo)`, quality.py:821 imports `bound_models, load_workflow, local_file, project_models, read_json, state_dir`, quality.py:829 `(state / \"operator.json\")`, :831 `read_json(local_file(state, \"operator.json\"))`, :832 `bound_models(op).get(\"model\")`, :844 `base.rstrip(\"/\") + \"/chat/completions\"`, gateway.py:154 `local_json(self.origin + \"/v1/chat/completions\"...)`. Searched pool: 2 search_issues queries (`default_model_call` closed-only -> 8 hits, all unrelated; title/keyword query -> 1 relevant hit sofa-f64qimu4zxhhsh6m). Closest candidates all rejected: sofa-f64qimu4zxhhsh6m (typed gateway binding in gateway_admin.py; different component, fix there does not remove binding lookup from quality.py), sofa-jstqm42s6zbo6vry (prompt-parsing contract of model_call callback; same file, different root problem, fix does not touch binding or endpoint), sofa-uoat5ymsf5tzvqe5 and sofa-zbqgq3sbajrpb6c3 (gateway local_json opener/redirect, transport layer; distinct from binding resolution in quality), sofa-3fdsalwgivv7vsel (provider_budget opener), sofa-iuzf7yb4simsfhaw (gateway_admin local_base validation), sofa-0bc760934af0e4c10d676f69c57c3b4c none; remaining pool hits unrelated components. No candidate names default_model_call or quality.py model-binding bypass. No exact-match item found; total pool 238 hits truncated, unknown items may exist beyond query reach.",
@@ -309,7 +307,53 @@
           "scenario": "`quality.default_model_call` resolves the operator model binding itself and constructs the chat-completions endpoint and payload instead of delegating to a single gateway/model-binding interface. This splits model-call authorization, endpoint validation and audit policy across `quality.py` and the gateway layer, so a changed workflow/model base can redirect project source and prompts outside the normal gateway path."
         }
       },
-      "research_carry": "- `cd /source && sed -n '815,870p' src/sofa/quality.py; echo '---CALLERS'; grep -n \"default_model_call\" src/sofa/quality.py tests/sofa/test_quality.py; echo '---TESTS'; sed -n '423,445p' tests/sofa/test_quality.py; echo '---GW'; grep -n \"def local_json\\|local_json(\\|chat/completions\" src/sofa/gateway.py | head -20; echo '---PLANNER'; grep -n \"operator.json\\|chat/completions\\|def bindings\" src/sofa/project_planner.py | head -20; echo '---HEAD'; git rev-parse --short HEAD` -> raise QualityError(f\"{what} must return a JSON object\") return value def default_model_call(repo): \"\"\"Build a completion callable from the project's approved operator binding.\"\"\" from .project_config import bound_models, load_workflow, local_file, project_models, read_json, state_dir repo = Path(repo) def call(prompt): cfg, _template, _shared = load_workflow(repo) models = project_models(repo, cfg"
+      "research_carry": "- `cd /source && sed -n '815,870p' src/sofa/quality.py; echo '---CALLERS'; grep -n \"default_model_call\" src/sofa/quality.py tests/sofa/test_quality.py; echo '---TESTS'; sed -n '423,445p' tests/sofa/test_quality.py; echo '---GW'; grep -n \"def local_json\\|local_json(\\|chat/completions\" src/sofa/gateway.py | head -20; echo '---PLANNER'; grep -n \"operator.json\\|chat/completions\\|def bindings\" src/sofa/project_planner.py | head -20; echo '---HEAD'; git rev-parse --short HEAD` -> raise QualityError(f\"{what} must return a JSON object\") return value def default_model_call(repo): \"\"\"Build a completion callable from the project's approved operator binding.\"\"\" from .project_config import bound_models, load_workflow, local_file, project_models, read_json, state_dir repo = Path(repo) def call(prompt): cfg, _template, _shared = load_workflow(repo) models = project_models(repo, cfg",
+      "assessment": {
+        "basis": "Indirect maintenance value, not customer impact. The work is a structural refactoring of one internal model-call function. If classified as indirect work, the value is improved local reasoning, lower later change risk, and reduced confusion/spread of an unsafe binding bypass; this file does not map that judgement to a numbered level.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "quality_review_component_score=31.74; coverage=0.3889; heatmap_revision=f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933; generated_at=2026-12-20T02:57:34Z",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "READILY REVERSIBLE: code-only change, no on-disk format or data migration. Rollback is reverting the commit and redeploying src/sofa/quality.py plus the gateway/project_config owner. Consumers are `sofa quality scan`, `sofa quality report`, `sofa status` active-scan reporting, `run_project_review`, and `run_daily_review`; their artifacts live under `.sofa/quality` and keep the existing schema. Recovery evidence is the existing unit test command `python -m unittest tests.sofa.test_quality` plus the new endpoint-rejection unit test. Residual effect: if the refactor adds validation that rejects an existing operator-provided `base`, scheduled quality work can fail with QualityError until the operator binding is corrected; no ledger or snapshot data is lost.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "INDIRECT_MAINTENANCE_VALUE"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One gateway/model-config owner should resolve the binding, validate allowed endpoints/providers, attach credentials and audit the call; the quality scanner should only supply the prompt and consume the completion.\",\"location\":\"src/sofa/quality.py:default_model_call\",\"observed\":\"The quality scanner directly owns operator-binding lookup and HTTP request shaping; only transport is delegated to `gateway.local_json`.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`quality.default_model_call` resolves the operator model binding itself and constructs the chat-completions endpoint and payload instead of delegating to a single gateway/model-binding interface. This splits model-call authorization, endpoint validation and audit policy across `quality.py` and the gateway layer, so a changed workflow/model base can redirect project source and prompts outside the normal gateway path.\",\"sensor\":\"After refactoring, `rg -n \\\"operator\\\\\\\\.json|chat/completions|bound_models|project_models\\\" src/sofa/quality.py` should return no matches, and a unit test should assert an unapproved model base URL is rejected before any network call.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "After refactoring, `rg -n \"operator\\\\.json|chat/completions|bound_models|project_models\" src/sofa/quality.py` should return no matches, and a unit test should assert an unapproved model base URL is rejected before any network call.",
+          "expected": "One gateway/model-config owner should resolve the binding, validate allowed endpoints/providers, attach credentials and audit the call; the quality scanner should only supply the prompt and consume the completion. (observed: The quality scanner directly owns operator-binding lookup and HTTP request shaping; only transport is delegated to `gateway.local_json`.)",
+          "artifact": "After"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Model binding and endpoint resolution bypass the gateway owner",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:default_model_call\nObserved: The quality scanner directly owns operator-binding lookup and HTTP request shaping; only transport is delegated to `gateway.local_json`.\nExpected: One gateway/model-config owner should resolve the binding, validate allowed endpoints/providers, attach credentials and audit the call; the quality scanner should only supply the prompt and consume the completion.\nEvidence: `default_model_call` imports `bound_models`, `load_workflow`, `local_file`, `project_models`, `read_json` and `state_dir` from `.project_config`, reads `state/operator.json`, assembles a request URL as `base.rstrip('/') + '/chat/completions'`, and retries by mutating the payload (`payload.pop(\"response_format\")`).\nSuggested change: Move model-binding resolution, endpoint construction and retry policy into the gateway/project-config owner; make `default_model_call` call a single authorized gateway API that takes the prompt and returns the completion.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: After refactoring, `rg -n \"operator\\\\.json|chat/completions|bound_models|project_models\" src/sofa/quality.py` should return no matches, and a unit test should assert an unapproved model base URL is rejected before any network call.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n`quality.default_model_call` resolves the operator model binding itself and constructs the chat-completions endpoint and payload instead of delegating to a single gateway/model-binding interface. This splits model-call authorization, endpoint validation and audit policy across `quality.py` and the gateway layer, so a changed workflow/model base can redirect project source and prompts outside the normal gateway path.\nFinding key: quality-model-binding-bypass\n\nPinned intake evidence: {\"expected\":\"One gateway/model-config owner should resolve the binding, validate allowed endpoints/providers, attach credentials and audit the call; the quality scanner should only supply the prompt and consume the completion.\",\"location\":\"src/sofa/quality.py:default_model_call\",\"observed\":\"The quality scanner directly owns operator-binding lookup and HTTP request shaping; only transport is delegated to `gateway.local_json`.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"`quality.default_model_call` resolves the operator model binding itself and constructs the chat-completions endpoint and payload instead of delegating to a single gateway/model-binding interface. This splits model-call authorization, endpoint validation and audit policy across `quality.py` and the gateway layer, so a changed workflow/model base can redirect project source and prompts outside the normal gateway path.\",\"sensor\":\"After refactoring, `rg -n \\\"operator\\\\\\\\.json|chat/completions|bound_models|project_models\\\" src/sofa/quality.py` should return no matches, and a unit test should assert an unapproved model base URL is rejected before any network call.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-7caebdca2048f93ea5bc2875b9cd98fd"
+      ]
     }
   },
   "master_sha256": "199485368dbfb6aea0435645a7868479e4c8d35341c2457607d8fe26e28f0ea7",
