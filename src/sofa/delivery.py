@@ -8,12 +8,12 @@ import re
 import subprocess
 import sys
 import uuid
-import xml.etree.ElementTree as ET
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 from .review import finding_signature
-from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace
+from .candidate_checks import (REF, check_evidence, checks_pass, clean, git, inventory_evidence,
+                               proof_evidence, run_checks, workspace)
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
 from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
@@ -158,6 +158,16 @@ def files_at(tree, revision):
 SOURCE_CHAR_LIMIT = 200_000
 
 
+def _cat_file_argv(tree, *args: str) -> list[str]:
+    """Single home for the git cat-file recipe; callers never hand-build it."""
+    return ["git", "-C", str(tree), "cat-file", *args]
+
+
+def blob_text(tree, sha) -> str:
+    """Blob contents at a pinned revision as text; decode is decided here once."""
+    return subprocess.check_output(_cat_file_argv(tree, "blob", sha)).decode()
+
+
 def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):
     """Pinned-revision bodies for the review packet, never a worktree read.
 
@@ -172,7 +182,7 @@ def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT):
         entry = files.get(path)
         if entry is None or entry[0] not in ("100644", "100755"):
             continue
-        body = subprocess.check_output(["git", "-C", tree, "cat-file", "blob", entry[1]]).decode()
+        body = blob_text(tree, entry[1])
         if len(body) <= limit:
             bodies[path] = body
     return bodies
@@ -319,7 +329,7 @@ def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()):
         if path in current:
             mode, blob = current[path]
             need(mode in ("100644", "100755") and old, "not an editable text blob: " + path)
-            data = subprocess.check_output(["git", "-C", tree, "cat-file", "blob", blob]).decode()
+            data = blob_text(tree, blob)
             need(data.count(old) == 1, "edit preimage is missing or ambiguous: " + path)
             content = data.replace(old, new, 1)
         else:
@@ -553,7 +563,7 @@ def verification_unverifiable(output):
 
 
 def inventory(report):
-    return {c.findtext("Name") for c in ET.parse(Path(report["directory"]) / "unit-inventory.xml").getroot()}
+    return inventory_evidence(report).names
 
 
 def prove_guards(tree, head, guards, scope, base_check, **options):
@@ -576,13 +586,8 @@ def prove_guards(tree, head, guards, scope, base_check, **options):
         try:
             mutant = commit_edits(scratch, head, [guard["mutation"]], scope)
             proof = run_checks(scratch, mutant, "check-build", confirm_failure=name, **options)
-            rows = proof["checks"]
-            log = Path(proof["directory"]) / "unit-tests.log"
-            need(len(rows) == 3 and all(r["exit"] == 0 and not r["diagnostics"] for r in rows[:2])
-                 and rows[-1]["exit"] not in (0, 124, 137) and (rows[-1].get("counts") or {}).get("failed", 0) > 0
-                 and rows[-1].get("guard_probe", {}).get("counts") == {"total": 1, "failed": 1}
-                 and rows[-1]["guard_probe"]["exit"] not in (0, 124, 137),
-                 "mutation did not demonstrate a failing guard: " + str(log))
+            evidence = proof_evidence(proof)
+            need(evidence.proven, "mutation did not demonstrate a failing guard: " + evidence.location)
             # The head the proof executed at rides its record: a later round reads which revision a guard
             # was proven against instead of assuming the candidate it is reviewing now. Head is part of the
             # construction itself, so no proof can be appended without the revision it executed at.
@@ -945,9 +950,14 @@ class Delivery:
                  all(output.get(k) == v for k, v in json.loads(r["output"]).items()), "unbound verification receipt")
         for key, phase in (("precheck", "check-build"), ("merge_check", "merge")):
             check = d[key]
-            need(checks_pass(check, head, phase) and inventory(d["baseline"]) <= inventory(check) and
-                 json.loads((Path(check["directory"]) / "manifest.json").read_text()) == check,
-                 "missing or stale runner check evidence")
+            reason = "missing or stale runner check evidence"
+            ready = checks_pass(check, head, phase) and inventory(d["baseline"]) <= inventory(check)
+            need(ready, reason)
+            try:
+                stored = check_evidence(check)
+            except (OSError, ValueError) as exc:
+                raise Refused(reason) from exc
+            need(stored.manifest == check, reason)
         if d["review"]["approval_required"]:
             gate = m.get("decision", {})
             need(gate.get("id") == d.get("approval_gate") and gate.get("revision") == head and
@@ -1032,7 +1042,7 @@ class Delivery:
                        scope_expansions=(m.get("impl") or {}).get("scope_expansions") or [],
                        relationships=m["required_links"], previous=d["history"][-4:],
                        diff=git(tree, "diff", "--no-ext-diff", d["base"], head))
-        context["sources"] = {p: git(tree, "cat-file", "blob", blobs[p][1]) for p in
+        context["sources"] = {p: blob_text(tree, blobs[p][1]) for p in
                               set(scope) | {g["path"] for g in d.get("guards", [])} if p in blobs}
         touched_src = [p for p in git(tree, "diff", "--name-only", "--no-renames", d["base"], head).splitlines()
                        if p.startswith("src/")]
@@ -1063,13 +1073,12 @@ class Delivery:
                 m.update(next_step="parked", park_reason="Pre-implementation base checks failed: " + baseline["directory"])
                 persist(self.store, task, actor=self.actor, remove=cursor_labels(task), add=["sofa:q-failed-work"])
                 return "parked"
-            cases = ET.parse(Path(baseline["directory"]) / "unit-inventory.xml").getroot().findall("TestCase")
-            context["unit_cases"] = [(c.findtext("Name"), (c.findtext("SourceInfo/File") or "").removeprefix(str(tree) + "/"))
-                                     for c in cases]
+            context["unit_cases"] = [(name, source.removeprefix(str(tree) + "/"))
+                                     for name, source in inventory_evidence(baseline).cases]
             for c in defined.values():
                 path = c["artifact"]
                 if path in blobs and builtin_sensor(path):
-                    context["sources"][path] = git(tree, "cat-file", "blob", blobs[path][1])
+                    context["sources"][path] = blob_text(tree, blobs[path][1])
             out = invoke(step)
             expansions = parse_scope_expansion(out)
             expanded_paths = {entry["path"] for entry in expansions}
@@ -1139,7 +1148,7 @@ class Delivery:
                     entry = blobs.get(path)
                     if entry is None or entry[0] not in ("100644", "100755"):
                         return 0
-                    return len(git(tree, "cat-file", "blob", entry[1]).splitlines()) or 1
+                    return len(blob_text(tree, entry[1]).splitlines()) or 1
                 d["history"][-1]["no_op"] = acknowledgement(out, defined, head_lines)
             nxt = "check-build"
         elif step == "check-build":
@@ -1247,7 +1256,7 @@ class Delivery:
                 # An unreachable prior (pruned or rebased out of this workspace) must not abort the review
                 # round: the delta key stays absent and the reason is visible, so the reviewers fall back to
                 # the cumulative base->head diff instead of the delivery step crashing on a git error.
-                reachable = subprocess.run(["git", "-C", str(tree), "cat-file", "-e", prior + "^{commit}"],
+                reachable = subprocess.run(_cat_file_argv(tree, "-e", prior + "^{commit}"),
                                            capture_output=True).returncode == 0
                 if reachable:
                     context["delta"] = git(tree, "diff", "--no-ext-diff", prior, head)
