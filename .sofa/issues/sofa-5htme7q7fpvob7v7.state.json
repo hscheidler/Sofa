@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-5htme7q7fpvob7v7",
-  "rev": 2,
+  "rev": 3,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-22T23:27:42Z",
+  "updated": "2026-12-23T02:04:25Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,6 +59,9 @@
         "command": "Run those tests with a mocked installed_catalog returning no price_floors; currently green, after fix should fail. Use python -m unittest discover -s tests/sofa -p 'test_gateway_*headroom*.py' and -p 'test_gateway_admin.py'.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Price-floor guard tests early-return or wrap assertions in `if ... is not None`, so they pass vacuously when the shipped catalog omits the exact data they claim to protect. The tests can report green while never checking the floor map or the deepseek floor value."
+      },
+      "duplicate_sources": {
+        "sofa-4cvlopi7kjmj3tac": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_admin.py:ConfigTests.test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates; tests/sofa/test_gateway_price_headroom.py:PriceFloorsMapGuardTest\nObserved: Deleting the `price_floors` map or omitting the deepseek entry makes these tests pass green instead of failing the floor-presence and pinning contract.\nExpected: Required floor entries are asserted present, with a clear failure when absent; conditional checks only cover genuinely optional data and are visibly reported.\nEvidence: `floors = gw.installed_catalog().get('price_floors'); if floors is None: return` exits early; the deepseek pin is guarded by `if deepseek_floor is not None`; the price-headroom guard similarly wraps the restored deepseek floor in `if restored is not None`.\nSuggested change: Assert the floor map and required deepseek/glm entries exist before comparing values; replace early returns with `self.fail` or `assertIsNotNone` plus row identifiers.\nImpact: high \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run the two guards against a catalog fixture with no `price_floors` and no deepseek floor; both must fail with the missing-floor condition, not pass.\nAffected paths: tests/sofa/test_gateway_admin.py, tests/sofa/test_gateway_price_headroom.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe price-floor tests can pass without checking the invariant named in their titles because absent floors and absent deepseek entries are silently skipped.\nFinding key: gateway-price-floor-tests-skip"
       }
     }
   },

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-lptk24a2dn47zlsu",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "9953cce69a7444b116f98ee0",
+    "expires": 1797994802.056613
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:18:19Z",
+  "updated": "2026-12-23T02:03:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "New unit test where gateway.infer raises CredentialsExpired and _completion asserts no fallback and correct operator-repair reporting; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The refusal hierarchy conflates transient non-dispatch with operator repair and ledger pause. NotDispatched is documented as the only type that permits fallback, yet CredentialsExpired subclasses it while requiring operator repair, and the completion loop only single-cases BudgetExceeded. This allows a credentials-expiry condition to follow the generic fallback path without distinct handling."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item describes a refusal-taxonomy design change, not a crash or missing capability. Verified in /source (HEAD f80fa52): src/sofa/gateway.py:30 NotDispatched docstring says 'A trusted adapter proved no inference took place. Only this permits fallback.'; src/sofa/gateway.py:34 CredentialsExpired(NotDispatched) says 'The deployment refused authentication before inference. Operator repair required.'; src/sofa/gateway.py:208 BudgetExceeded(NotDispatched): pass. _completion at src/sofa/gateway.py:643-646 catches NotDispatched, calls ledger.not_sent(request), and only special-cases BudgetExceeded with ledger.pause('gateway budget-exhausted'); CredentialsExpired gets no operator-repair branch. runner.dispatch at src/sofa/runner.py:1073 loops over pinned routes; its except NotDispatched at src/sofa/runner.py:1138-1144 defers only when index + 1 == len(routes), so for a multi-route pin any NotDispatched subtype, including CredentialsExpired, continues to the next route (fallback path); except BudgetExceeded at src/sofa/runner.py:1133-1137 releases the item and pauses. Other call sites already treat classes differently: src/sofa/recovery.py:421-430 special-cases CredentialsExpired to park immediately under a 'credentials' hold instead of backoff; src/sofa/implement.py:1304-1308 catches NotDispatched generically and defers; src/sofa/project_planner.py:526-532 raises plain NotDispatched for 401/403/404 so StaticModel credentials failures never carry the CredentialsExpired type. Controller-side operator repair currently relies on text matching: src/sofa/controller.py:1327 provider_fault calls failure.classify, and src/sofa/failure.py _CONFIGURATION_SIGNALS contains 'deployment authorization', 'credential', 'http 401', 'http 403'. Tests: tests/sofa/test_gateway_context.py has 18 tests and no references to CredentialsExpired/BudgetExceeded/NotDispatched; ran `python -m unittest discover -s tests/sofa -p 'test_gateway_context.py'`, result OK (18 tests). tests/sofa/test_recovery.py:20-27 checks LiteLLM.infer raises BudgetExceeded for 403 budget_exceeded and CredentialsExpired for 401; tests/sofa/recovery_conformance.py:140 patches health to CredentialsExpired and expects a credentials hold. The requested change is internal structure/quality: make refusal policies explicit rather than relying on one fallback-permitting base class, with per-class handling at call sites; no new product capability or external contract is requested, and the existing single-route behavior is not changed by splitting exception siblings if call sites are updated explicitly (though multi-route fallback behavior for CredentialsExpired would change, which is the point of the explicit policy). Evidence for fallback being exercised in production multi-route pins was not established; whether multi-route pins exist in deployed configs remains unknown and was not needed to classify the described request.",
+      "step_runs": [
+        "bcf075b279cc409690c5c7dcfdd2b268"
+      ],
+      "last_step_run": "ced820627cce4bf882e7e53872b56547",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "b4a63461880d195400e1cba5f0d64167cfe1e9ddf007d8357bf0016f67f8987b"

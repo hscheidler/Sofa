@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-cyqnah7m456b5afk",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "319734daf384e8540ca332f4",
+    "expires": 1797995193.3601794
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:19:10Z",
+  "updated": "2026-12-23T02:08:20Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Add a fake SpendStore contract test and a new-provider route test; existing python -m unittest discover -s tests/sofa -p 'test_gateway_optimizer.py' must stay green.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Gateway transport currently knows the ledger/provider spend table schema and provider identities. It validates readiness by probing LiteLLM_SpendLogs directly, reconciles receipts with another raw SELECT, and branches on provider string literals in several methods. A spend-schema or provider-policy change therefore edits transport code in multiple places."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/gateway.py: LiteLLM.health runs raw SELECT request_id, model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" LIMIT 0 behind `if route[\"provider\"] == \"copilot\":`; LiteLLM.infer branches `if route[\"provider\"] == \"copilot\" or actual[\"provider\"] == \"copilot\":` and runs raw SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s; _completion branches `route[\"provider\"] != \"strata\" and not classifier_pin(pin)`. Grep for SpendStore/provider_policy/ProviderPolicy in src/sofa/*.py finds no such classes; only unrelated Store in storage.py and _StoreChannel in inbox.py. Provider literals \"copilot\"/\"strata\" also appear in runner.py, chufu.py, operator.py, experiment.py, delivery.py, profile.py, so provider identity is scattered. Tests: tests/sofa/test_gateway_optimizer.py named by item does NOT exist in tests/sofa/ at revision f80fa52; existing tests use LiteLLM with a raw DB or None (tests/sofa/test_runner.py:1283, tests/sofa/test_recovery.py:20, tests/sofa/test_experiment.py:54) and a SQLite FixtureDB emulating LiteLLM_SpendLogs in tests/sofa/step_conformance.py (CREATE TABLE LiteLLM_SpendLogs..., INSERT INTO LiteLLM_SpendLogs, cursor().execute with %s replacement). The behavior is covered and works; requested change is internal structure only (port/policy objects, no behavior change), matching `refactoring`. Intent is clear and checkable from source; no human scope decision needed. The sensor's command needs the test path corrected to existing gateway tests (e.g. test_gateway_local_json.py, test_runner.py, step_conformance.py).",
+      "step_runs": [
+        "e414f78c43ed4d57b8f46803c4027a9c"
+      ],
+      "last_step_run": "8c760485c0404e5e937daf72796d27ac",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "b38ab9ba02be88ba785f477bd350bdf3bb072dcf140726871916a4ad14fca93d"

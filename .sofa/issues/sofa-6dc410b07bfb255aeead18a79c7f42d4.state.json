@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-6dc410b07bfb255aeead18a79c7f42d4",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "33d0adc3510734fa2f734fcf",
+    "expires": 1797995364.2074175
+  },
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-6dc410b07bfb255aeead18a79c7f42d4",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T02:09:31Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "da81c6ad2ccb405c9d7c6e3a4dc73800",
+      "parent": "sofa-eqefqhu7wnbfg27r",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Described TOCTOU is stale at item revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/delivery.py:Delivery.claim takes exclusive delivery.lock (`fcntl.flock(lock, fcntl.LOCK_EX)`) then opens `self.ledger.transaction()`; src/diwan/__init__.py:Ledger.transaction runs `BEGIN IMMEDIATE`. Inside one transaction claim checks ledger.check_holds, active_event, `SELECT paused FROM pool`, `SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')`, planning.rows in_progress, then calls _claim, which runs capacity(), offers/store claim, validate_task, persist before commit. Concurrent claims serialize on delivery.lock and SQLite write transaction. Only claim callers: src/sofa/experiment.py:328 `self.control.claim()` and src/sofa/recovery.py:341 `self.worker.claim()` under recovery.lock. No two-connection concurrent test exists in tests/sofa (grep found none); static code reading is the only evidence. Residual rare race: Ledger._pause writes `UPDATE pool SET paused=...` (src/diwan/__init__.py:270) without delivery.lock; a pause committing after claim() returns but before Delivery.model's `self.ledger.admit` (src/sofa/delivery.py:628) is still caught by Ledger.admit's paused check (src/diwan/__init__.py:222), leaving the task claimed without a run until release/resume. capacity() runs CAPACITY_PROBE inside the write transaction and is not a reservation, but in_progress/single-active-run checks serialize this path. Rejected major/critical from finding's 'Impact: high': no evidenced path where two claims both insert or data is lost, and no reproduction. Work-class ambiguity: metadata work_class is defect while description says 'Work class: refactoring'; treated as quality/test hardening. Priority low: localized optional hardening, no blocked workflow. Cost m: src/sofa/delivery.py plus new tests in tests/sofa/test_delivery.py or delivery_conformance.py, one component, no API change. Value judged above the median threshold (0.044297 USD) because a concurrent claim regression test is useful, but low urgency.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "No schema, wire-format or persistent-format change. deliveries table, pool and runs rows already exist. Reverting a test or local hardening patch via git revert restores prior state; on-disk data remains readable and no migration or restore is required.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "low"
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a concurrent claim test with two SQLite connections and a paused-pool toggle; assert exactly one claim succeeds at capacity limit and none succeeds while paused.",
+          "expected": "One atomic admission: BEGIN IMMEDIATE plus a conditional INSERT ... WHERE NOT EXISTS, a capacity reservation row, or a lock/lease around capacity()+claim(). (observed: Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-eqefqhu7wnbfg27r",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "da81c6ad2ccb405c9d7c6e3a4dc73800",
+      "approval_required": false,
+      "impl": {
+        "base": "2fb349b835b61c85e4eaf81709c1dc44c746e2e4",
+        "branch": "sofa/task-sofa-6dc410b07bfb255aeead18a79c7f42d4",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6dc410b07bfb255aeead18a79c7f42d4",
+        "head": "2fb349b835b61c85e4eaf81709c1dc44c746e2e4"
+      }
+    }
+  },
+  "acceptance_criteria": "Add a concurrent claim test with two SQLite connections and a paused-pool toggle; assert exactly one claim succeeds at capacity limit and none succeeds while paused. -> One atomic admission: BEGIN IMMEDIATE plus a conditional INSERT ... WHERE NOT EXISTS, a capacity reservation row, or a lock/lease around capacity()+claim(). (observed: Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert.)",
+  "master_sha256": "ac4c1bf006bdc130fe11e177ab9b0b6d5ee8c7e68a0f22f10d0cb2534d9a3f0b"
+}

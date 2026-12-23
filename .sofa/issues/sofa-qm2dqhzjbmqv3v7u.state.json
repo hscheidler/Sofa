@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-qm2dqhzjbmqv3v7u",
-  "rev": 6,
-  "status": "open",
+  "rev": 10,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "1ae60c544d92f4ff9809ee69",
-    "expires": 1797993169.1853452
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T01:34:01Z",
-  "closed": null,
+  "updated": "2026-12-23T02:04:41Z",
+  "closed": {
+    "at": "2026-12-23T02:04:41Z",
+    "reason": "Duplicate of sofa-kypzox7u2qlxkyvz: Candidate sofa-kypzox7u2qlxkyvz matches exactly: same gateway component, same src/sofa/gateway.py:bridge.Handler.do_POST path, same shared state dict {'used','charged','error'} plus self.response_started, same do_POST responsibilities, and same expected solution: thin HTTP adapter plus RequestContext owning used/charged/error and a service owning completion/framing. One change resolves both. Source inspection confirms state dict at bridge and mixed validation/heartbeat/_completion/envelope/error handling in do_POST. Nearby candidates sofa-z7z5av7dmzaciwet and sofa-iockeiwhhaw2vn4n are narrower overlapping refactorings, not the same work item."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -70,13 +67,33 @@
       "disposition": "assessed",
       "evidence": "Verified src/sofa/gateway.py `bridge` (def at line 709) and nested `Handler.do_POST`. `state = {\"used\": False, \"charged\": False, \"error\": None}` is created per bridge and shared across closures; `_completion` sets `state[\"charged\"] = True` (gateway.py:649); `do_POST` sets `state[\"used\"]` (gateway.py:742,747), sets `self.response_started` (730,738), catches exceptions into `state[\"error\"] = exc` (811), and `bridge`'s finally re-raises `state[\"error\"]` (831-832). `do_POST` mixes turn-reuse refusal, header/body/alias validation, message sanitization (tool-stripping loop), SSE heartbeat thread setup, `_completion` delegation, OpenAI/SSE framing, and error capture. Callers read dict keys: src/sofa/runner.py:1108 `turn[\"charged\"]`, src/sofa/delivery.py:647 `need(turn[\"charged\"], ...)`, tests/sofa/test_runner.py:1722 `self.assertTrue(turn[\"charged\"])`. Existing tests only cover the bridge end-to-end (tests/sofa/test_runner.py:1717,1796,1844,1874,1999,2022,2048); tests/sofa/test_gateway_context.py has no bridge tests and runs 18 tests OK. This is behavior-preserving internal restructuring; no user-visible defect and no new capability. No operator intent question remains: scope is the cited gateway bridge path and tests",
       "step_runs": [
-        "5c021648e40949c7afecd65d01e7a66a"
+        "5c021648e40949c7afecd65d01e7a66a",
+        "a0582e2e0b5f4d48991e978f3e00d7fb"
       ],
-      "last_step_run": "35639b90bd0b4dd69c190c2d0f8f67f0",
+      "last_step_run": "a47bc5ec15c2493eb502f3a74e087031",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-kypzox7u2qlxkyvz matches exactly: same gateway component, same src/sofa/gateway.py:bridge.Handler.do_POST path, same shared state dict {'used','charged','error'} plus self.response_started, same do_POST responsibilities, and same expected solution: thin HTTP adapter plus RequestContext owning used/charged/error and a service owning completion/framing. One change resolves both. Source inspection confirms state dict at bridge and mixed validation/heartbeat/_completion/envelope/error handling in do_POST. Nearby candidates sofa-z7z5av7dmzaciwet and sofa-iockeiwhhaw2vn4n are narrower overlapping refactorings, not the same work item.",
+        "compared": [
+          "sofa-3t3parh55yxu7nhi",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-7wparv3c72jipg6b",
+          "sofa-bgrfygpl5niikui3",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-jic4zlwglirz53im",
+          "sofa-kypzox7u2qlxkyvz",
+          "sofa-qdgk5exry2smkibx",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-ydc6ulw4jtmjfwjq",
+          "sofa-z7z5av7dmzaciwet"
+        ]
+      },
+      "duplicate_of": "sofa-kypzox7u2qlxkyvz"
     }
   },
-  "master_sha256": "98cbfac01ec9c89506274d122e4fb6bf0c179101e2639d531ba19ea0df35138e",
+  "master_sha256": "50b358d694ddec35a16fe9fe5a3bb7e94ddb30f7dc2b3b28418b2fdf18cc2826",
   "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

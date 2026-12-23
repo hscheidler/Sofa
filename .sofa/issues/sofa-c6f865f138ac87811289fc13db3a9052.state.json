@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-c6f865f138ac87811289fc13db3a9052",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2a90a7cb4a1f1f40deddd0dc",
+    "expires": 1797995122.6698902
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-c6f865f138ac87811289fc13db3a9052",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:20Z",
+  "updated": "2026-12-23T02:07:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -39,7 +44,7 @@
         "value": "Names the bad record and its origin once, at the seam every consumer crosses."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_storage.py",
@@ -63,14 +68,44 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "a824675ff6ce46e99e363d1b185d2375",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
         "entry_sha256": "396ae1498bb378c62b4c580b1084eefada6091904af3d8304e9886039229c0df"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Search: 4 queries (closed_at_invalid storage _shape; malformed closed_at; storage._shape closed_at storage seam; Pin closed_at format storage seam contract); 7-8 hits each.\nSame seam but conflicting fix: sofa-403b0b6499618bc2847cbfa6cfe4de79 also targets src/sofa/storage.py _shape, but demands aware UTC ISO output, parses every non-None closed_at, and pins create/issue/list/update/close contract. This item demands raw closed_at unchanged, no value repair, parse gated on status == 'closed' so open rows pay nothing. Outputs and cost profile conflict; one change cannot satisfy both.\nRejected sofa-9268032e4421731049dedee89f5e71a1: scoped to src/sofa/planning.py dedupe pool predicate only.\nRejected sofa-e791b55df08f8c1e3f02b20ad4feb525: would reject/normalize at Store.update, opposite of permissive update requirement.\nRejected sofa-47cf0b17c9ccf2f451cb41e708e34ee9: tracker schema and history audit, not read-seam warning.\nOther hits unrelated: decisions deadlines, trusted-record digests, reconcile claims, durable writes.\nSource confirms src/sofa/storage.py _shape (~35-38) has no closed_at parse, and src/sofa/planning.py step_context (~227) parses only closed rows for dedupe.",
+        "compared": [
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-403b0b6499618bc2847cbfa6cfe4de79",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-9ed963b82dfc89c029b07fa84272a707",
+          "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-e791b55df08f8c1e3f02b20ad4feb525",
+          "sofa-ec569359a539453642f313c79caf26e8"
+        ]
+      },
+      "step_runs": [
+        "184e813653b9422a913f7a2dc7c98785"
+      ],
+      "last_step_run": "4f7458422e53401ea35340dca2c4280e"
     }
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_storage -v (new case: Store.update(set={'closed_at':'not-a-timestamp','status':'closed'}) then store.issue(id)) -> No exception from issue()/list(); one activity line event=issue.closed_at_invalid with issue id and raw 'not-a-timestamp'; returned closed_at unchanged.\nSame module: closed_at '2000-01-01T00:00:00Z' and a closed row from Store.close() -> No issue.closed_at_invalid line for either; existing ShapeTests still pass.",

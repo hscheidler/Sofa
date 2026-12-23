@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-eqefqhu7wnbfg27r",
-  "rev": 7,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "11215919b9c079d2f7020603",
-    "expires": 1797994446.386088
+    "token": "7f6e8900b851f01e78969193",
+    "expires": 1797995185.53066
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:next-classify"
+    "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-23T01:54:06Z",
+  "updated": "2026-12-23T02:08:15Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,15 +64,16 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery.claim()/capacity() perform separate reads of pool paused state, active runs and host capacity before the claim is recorded. There is no single conditional transaction, so a pause or competing claim can slip between check and write; concurrent workers can oversubscribe the host, and a paused pool can still admit a delivery."
       },
-      "disposition": "context-only",
+      "disposition": "assessed",
       "evidence": "Current src/sofa/delivery.py:Delivery.claim (lines 553-566) already serializes admission: `with (self.state / \"delivery.lock\").open(\"a\") as lock: fcntl.flock(lock, fcntl.LOCK_EX)` then `with self.ledger.transaction() as db:` checking holds, active_event, `SELECT paused FROM pool`, active runs, and in_progress rows before `return self._claim()`, which calls `self.capacity()` and `offers(self.store, self.actor)` (store claim) inside the same lock. `Ledger.transaction` (src/diwan/__init__.py:187-194) uses `BEGIN IMMEDIATE`. `Recovery.claim` (src/sofa/recovery.py:336-341) also wraps with recovery.lock. No concurrency test with two SQLite connections or paused-pool toggle exists (grep of tests/sofa found none); the item's claim that no lock/transaction exists is stale against this revision. Note pool pause writes (`UPDATE pool SET paused=...`, src/diwan/__init__.py:270) do not take delivery.lock, so a pause committing after claim's read can still race; that is a narrower residual observation, not the described missing admission lock.",
       "step_runs": [
         "2e23485971dc4461a2f59335edbfbd8c",
-        "75b7580d0c4044ae9a1057f06a3c5cd5"
+        "75b7580d0c4044ae9a1057f06a3c5cd5",
+        "01248535c692444d9e1fc62bf7c2cb0a"
       ],
-      "last_step_run": "3b6b7d60892c4de8ab258fae332e50da",
+      "last_step_run": "da81c6ad2ccb405c9d7c6e3a4dc73800",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "classify",
+      "next_step": "planned",
       "duplicate_sources": {
         "sofa-iyazfzbio5iuwmzd": "Work class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.claim\nObserved: The pause control and the exclusive-admission control are evaluated outside the ledger transaction that admits the run, so both can be bypassed by a concurrent pause or claim; storage for runs/pool has two owners with no interface.\nExpected: Pause and in-flight checks are evaluated inside the ledger's own transaction (or by a ledger API call that refuses the admit), so no run can be admitted while the pool is paused or another run is in flight; delivery holds no SQL against the ledger schema.\nEvidence: Recorded high-confidence broken-modularization evidence: Delivery.__init__ runs \"CREATE TABLE IF NOT EXISTS deliveries(...)\"; claim reads \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\"; accept reads \"SELECT * FROM deliveries WHERE item=?\"; accept also mutates the repository ref directly via git(repo, \"update-ref\", REF, head, base).\nSuggested change: Add ledger entry points that (a) report pause and in-flight state inside the admit transaction and (b) own the deliveries row, then replace delivery's raw SQL with those calls; keep the ref update behind the same guard, re-asserting the pause state immediately before the CAS update-ref.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: A test that pauses the pool between Delivery.claim's capacity/paused read and ledger.admit (monkeypatched read) and asserts no run is admitted, plus a source guard asserting src/sofa/delivery.py contains no 'SELECT'/'CREATE TABLE'/'INSERT' over ledger tables (python -m unittest tests.sofa.test_delivery -v).\nAffected paths: src/sofa/delivery.py, src/diwan/__init__.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery creates and queries ledger tables directly (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT 1 FROM runs WHERE state NOT IN (...), SELECT * FROM deliveries WHERE item=?) and then admits the run through ledger.admit as a separate step. The pause flag and the single-in-flight-run rule are therefore advisory: a human pausing the pool, or a second delivery claiming the same slot, between the read and the admit is not observed, and the admission proceeds. The same queries also drift from the ledger's own schema and invariants, so an authorization-relevant state (paused, run state) is read without the owner's transaction.\nFinding key: delivery-ledger-sql-pause-toctou"
       },
@@ -108,8 +108,56 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "Delivery.claim()/capacity() perform separate reads of pool paused state, active runs and host capacity before the claim is recorded. There is no single conditional transaction, so a pause or competing claim can slip between check and write; concurrent workers can oversubscribe the host, and a paused pool can still admit a delivery."
         }
-      }
+      },
+      "research_carry": " into sofa/task-sofa-519260651c5285c28c0e5742c87acb47 067674d chore: Delivery accept verifies record head and contradicted pass edb8410 Upgrade merge resolver with source context, whole-file edits, history and\n- `cd /source && grep -rn \"claim\\|paused\\|delivery.lock\\|capacity\" tests/sofa/test_delivery*.py tests/sofa/delivery_conformance.py | grep -i \"claim\\|lock\\|capacity\" | head -40` -> tests/sofa/test_delivery_pin_actor.py:1:\"\"\"C8 sensor: the delivery admission carries a project claim without touching the pin digest. tests/sofa/test_delivery_pin_actor.py:5: claim_actor must stay out of the digest input. The admitted candidate must carry tests/sofa/test_delivery_pin_actor.py:6: claim_actor=PROJECT_ACTOR so diwan.project_flat_rate_pin admits delivery pins. tests/sofa/test_delivery\n- `cd /source && sed -n '196,260p' src/diwan/__init__.py && echo ---- && sed -n '820,860p' src/sofa/delivery.py && echo ---- && grep -n \"def exclusive\\|exclusive(\" src/sofa/recovery.py | head` -> def close(self): \"\"\"Release this thread's connection (the WAL checkpoints on the last close).\"\"\" db = getattr(self.local, \"db\", None) if db is not None: db.close() self.local.db = None def __del__(self): try: self.close() except Exception: pass @staticmethod def event(db, kind, detail): db.execute(\"INSERT INTO events(kind,detail) VALUES(?,?)\", (kind, detail)) def admit(self, candidates): \"\"\"Candid\n- `cd /source && grep -rn \"delivery.lock\\|flock\\|LOCK_EX\" tests/sofa/*.py | head -20 && echo ---- && sed -n '1,80p' tests/sofa/delivery_conformance.py` -> tests/sofa/test_controller_lifecycle.py:40: fcntl.flock(held, fcntl.LOCK_EX) tests/sofa/test_controller_lifecycle.py:42: fcntl.flock(held, fcntl.LOCK_UN) tests/sofa/test_decision_lock.py:4:records, and ``Store.close`` cannot take the writer flock (it is also called from inside tests/sofa/test_decision_lock.py:5:``writer(store)``, and flock is not re-entrant). Both sides take ``.sofa/decisions.lock\n- `cd /source && grep -n \"INSERT INTO deliveries\\|UPDATE deliveries\\|DELETE FROM deliveries\" src/sofa/delivery.py && echo ---- && sed -n '770,815p' src/sofa/delivery.py && echo ---- && sed -n '25,50p' src/sofa/recovery.py` -> 774: db.execute(\"INSERT INTO deliveries VALUES(?,?,?,?,'prepared',?)\", 779: db.execute(\"UPDATE deliveries SET state='accepted' WHERE item=?\", (task[\"id\"],)) ---- if row[\"state\"] == \"accepted\": return else: need(git(repo, \"rev-parse\", REF) == base, \"experiment target moved; no merge\") db.execute(\"INSERT INTO deliveries VALUES(?,?,?,?,'prepared',?)\", (task[\"id\"], base, head, str(repo), proof)) with \n- `search_issues` -> \n- `cd /source && grep -rn \"claim()\\|\\.claim(\" src/sofa/chufu.py src/sofa/controller.py src/sofa/experiment.py src/sofa/runner.py src/sofa/serve.py 2>/dev/null | head -20 && echo ---- && ls .sofa 2>/dev/null; ls docs 2>/dev/null | head` -> src/sofa/controller.py:2409: instance.claim(repo, address(repo)) src/sofa/experiment.py:328: self.control.claim() ---- memory project.json quality sofa-native.json tracker.json 3rd-party design reference\n- `cd /source && sed -n '600,640p' src/sofa/delivery.py && echo ---- && grep -n \"release_task\\|def offers\" src/sofa/decisions.py | head -20 && echo ---- && sed -n '320,340p' src/sofa/experiment.py` -> route = self.select_route(step, reviewer) need(route in b[\"routes\"] and route[\"provider\"] == \"strata\", \"private source requires a pinned local deployment\") pin = dict(delivery=True, step=step, item=task[\"id\"], family=task[\"metadata\"][\"sofa\"][\"parent\"], base=d[\"base\"], head=d[\"head\"], round=d[\"round\"], version=self.version, perspective=perspective, context=digest(context), routes=[route], tokens=b[\n- `cd /source && grep -n \"release_task\\|Refused\" src/sofa/experiment.py | head -30 && echo ---- && grep -n \"def release_task\" -A 30 src/sofa/decisions.py` -> 18:from diwan import Ledger, Refused, encode, units 349: except (Refused, OSError, subprocess.CalledProcessError, ValueError) as exc: 351: reason=str(exc) if isinstance(exc, Refused) else \"inspect supervisor error before resuming\")) ---- 130:def release_task(store, task, run, policy, queue): 131- m = task[\"metadata\"][\"sofa\"] 132- if m.get(\"released_by\") == run: 133- return 134- a = m[\"assessment\"]\n- `cd /source && git blame -L 547,572 -- src/sofa/delivery.py && echo ---- && git log -S \"delivery.lock\" --oneline --all -- src/sofa/delivery.py src/sofa/*.py | head && echo ---- && sed -n '655,700p' src/sofa/decisions.py` -> d6e754e9 sofa/delivery.py (hscheidler 2026-12-05 19:33:53 -0800 547) def capacity(self): d6e754e9 sofa/delivery.py (hscheidler 2026-12-05 19:33:53 -0800 548) limits = self.bundles[\"implement\"][\"host_limits\"] d6e754e9 sofa/delivery.py (hscheidler 2026-12-05 19:33:53 -0800 549) c = json.loads(subprocess.check_output([sys.executable, \"-c\", CAPACITY_PROBE, str(self.state)])) d6e754e9 sofa/delivery.py \n- `cd /source && grep -n \"def accept\\|self.accept\\|\\.accept(\\|def gate\\|def advance\" src/sofa/delivery.py src/sofa/experiment.py src/sofa/recovery.py src/sofa/chufu.py | head -30 && echo ---- && sed -n '735,790p' src/sofa/delivery.py` -> src/sofa/delivery.py:709: def gate(self, task, resume, question): src/sofa/delivery.py:728: def accept(self, task, tree): src/sofa/delivery.py:781: def advance(self, item, *, open_review=None): src/sofa/delivery.py:1076: self.accept(task, tree) ---- # describes a run this candidate never had. Forwarding the records into the gate is what lets a # pass an executed nonzero exit contradicts be refused\n- `cd /source && grep -rn \"UPDATE pool SET paused\" src/ | head -20 && echo ---- && grep -rn \"def offers\" -A 25 src/sofa/decisions.py` -> src/diwan/__init__.py:270: db.execute(\"UPDATE pool SET paused=?,reset_at=?\", (reason, reset_at)) src/diwan/__init__.py:285: db.execute(\"UPDATE pool SET paused=NULL,reset_at=NULL\") src/diwan/__init__.py:304: db.execute(\"UPDATE pool SET paused=NULL,reset_at=NULL\") src/diwan/__init__.py:327: db.execute(\"UPDATE pool SET paused=NULL,reset_at=NULL,period=period+?\", (int(elapsed or new_period),)) src/diw",
+      "assessment": {
+        "basis": "Described TOCTOU is stale at item revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/delivery.py:Delivery.claim takes exclusive delivery.lock (`fcntl.flock(lock, fcntl.LOCK_EX)`) then opens `self.ledger.transaction()`; src/diwan/__init__.py:Ledger.transaction runs `BEGIN IMMEDIATE`. Inside one transaction claim checks ledger.check_holds, active_event, `SELECT paused FROM pool`, `SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')`, planning.rows in_progress, then calls _claim, which runs capacity(), offers/store claim, validate_task, persist before commit. Concurrent claims serialize on delivery.lock and SQLite write transaction. Only claim callers: src/sofa/experiment.py:328 `self.control.claim()` and src/sofa/recovery.py:341 `self.worker.claim()` under recovery.lock. No two-connection concurrent test exists in tests/sofa (grep found none); static code reading is the only evidence. Residual rare race: Ledger._pause writes `UPDATE pool SET paused=...` (src/diwan/__init__.py:270) without delivery.lock; a pause committing after claim() returns but before Delivery.model's `self.ledger.admit` (src/sofa/delivery.py:628) is still caught by Ledger.admit's paused check (src/diwan/__init__.py:222), leaving the task claimed without a run until release/resume. capacity() runs CAPACITY_PROBE inside the write transaction and is not a reservation, but in_progress/single-active-run checks serialize this path. Rejected major/critical from finding's 'Impact: high': no evidenced path where two claims both insert or data is lost, and no reproduction. Work-class ambiguity: metadata work_class is defect while description says 'Work class: refactoring'; treated as quality/test hardening. Priority low: localized optional hardening, no blocked workflow. Cost m: src/sofa/delivery.py plus new tests in tests/sofa/test_delivery.py or delivery_conformance.py, one component, no API change. Value judged above the median threshold (0.044297 USD) because a concurrent claim regression test is useful, but low urgency.",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "No schema, wire-format or persistent-format change. deliveries table, pool and runs rows already exist. Reverting a test or local hardening patch via git revert restores prior state; on-disk data remains readable and no migration or restore is required.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "reported-only",
+        "value": "low"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"One atomic admission: BEGIN IMMEDIATE plus a conditional INSERT ... WHERE NOT EXISTS, a capacity reservation row, or a lock/lease around capacity()+claim().\",\"location\":\"src/sofa/delivery.py:Delivery.claim\",\"observed\":\"Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Delivery.claim()/capacity() perform separate reads of pool paused state, active runs and host capacity before the claim is recorded. There is no single conditional transaction, so a pause or competing claim can slip between check and write; concurrent workers can oversubscribe the host, and a paused pool can still admit a delivery.\",\"sensor\":\"Add a concurrent claim test with two SQLite connections and a paused-pool toggle; assert exactly one claim succeeds at capacity limit and none succeeds while paused.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a concurrent claim test with two SQLite connections and a paused-pool toggle; assert exactly one claim succeeds at capacity limit and none succeeds while paused.",
+          "expected": "One atomic admission: BEGIN IMMEDIATE plus a conditional INSERT ... WHERE NOT EXISTS, a capacity reservation row, or a lock/lease around capacity()+claim(). (observed: Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Serialize delivery admission checks with the claim write",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component delivery \u00b7 class level\nLocation: src/sofa/delivery.py:Delivery.claim\nObserved: Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert.\nExpected: One atomic admission: BEGIN IMMEDIATE plus a conditional INSERT ... WHERE NOT EXISTS, a capacity reservation row, or a lock/lease around capacity()+claim().\nEvidence: Recorded smell: Delivery.__init__ runs CREATE TABLE, claim reads SELECT paused FROM pool and SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled'); capacity() runs CAPACITY_PROBE and re-compares cpu/memory/disk against bundle host_limits. No transaction or lock around the read-then-write admission sequence is described.\nSuggested change: Move paused/active-run/capacity checks into the same ledger transaction as the delivery insert; use a conditional insert and return the inserted row, or serialize claims with a reservation/lock.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a concurrent claim test with two SQLite connections and a paused-pool toggle; assert exactly one claim succeeds at capacity limit and none succeeds while paused.\nAffected paths: src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery.claim()/capacity() perform separate reads of pool paused state, active runs and host capacity before the claim is recorded. There is no single conditional transaction, so a pause or competing claim can slip between check and write; concurrent workers can oversubscribe the host, and a paused pool can still admit a delivery.\nFinding key: delivery-admission-toctou\n\nPinned intake evidence: {\"expected\":\"One atomic admission: BEGIN IMMEDIATE plus a conditional INSERT ... WHERE NOT EXISTS, a capacity reservation row, or a lock/lease around capacity()+claim().\",\"location\":\"src/sofa/delivery.py:Delivery.claim\",\"observed\":\"Capacity, pause and active-run checks are separate reads from the admission/write; two concurrent claims can both pass and insert.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Delivery.claim()/capacity() perform separate reads of pool paused state, active runs and host capacity before the claim is recorded. There is no single conditional transaction, so a pause or competing claim can slip between check and write; concurrent workers can oversubscribe the host, and a paused pool can still admit a delivery.\",\"sensor\":\"Add a concurrent claim test with two SQLite connections and a paused-pool toggle; assert exactly one claim succeeds at capacity limit and none succeeds while paused.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-6dc410b07bfb255aeead18a79c7f42d4"
+      ]
     }
   },
-  "master_sha256": "e45ed16819138f426d6a93d1f950c7cb294f46d3f004323a3717e7639946d404"
+  "master_sha256": "e45ed16819138f426d6a93d1f950c7cb294f46d3f004323a3717e7639946d404",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

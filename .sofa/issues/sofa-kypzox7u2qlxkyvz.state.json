@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-kypzox7u2qlxkyvz",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-22T23:21:12Z",
+  "updated": "2026-12-23T02:04:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +58,9 @@
         "command": "Add handler tests for refused path, oversized body, streaming setup, and error propagation; current gateway tests do not exercise bridge.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The request handler carries path/turn refusal, body validation, message sanitization, streaming heartbeat setup, completion delegation, OpenAI/SSE envelope framing, and error capture. Lifecycle state is a bare string-keyed dict shared across bridge, do_POST, and _completion. This obscures the HTTP contract and makes response/state changes risky."
+      },
+      "duplicate_sources": {
+        "sofa-qm2dqhzjbmqv3v7u": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:bridge.Handler.do_POST\nObserved: A provider error or failure after response start is represented by unconstrained shared-dict keys rather than an explicit request outcome, so callers and tests cannot distinguish validation, streaming, and completion failures reliably.\nExpected: A request object owns used/charged/error/response_started transitions; validation, streaming, provider delegation, and response framing are separable units with explicit outcomes.\nEvidence: `do_POST` performs turn-reuse refusal, body/alias validation, tool-stripping message sanitization, SSE heartbeat thread setup, `_completion` delegation, OpenAI/SSE response framing, and error capture into `state['error']`; `bridge` shares `state = {'used': False, 'charged': False, 'error': None}` across nested scopes, and `self.response_started` is informal per-request state.\nSuggested change: Extract a per-request state object and split `do_POST` into validation, streaming setup, completion delegation, and response framing functions; have `bridge` propagate an explicit outcome rather than a shared error key.\nImpact: high \u00b7 Effort: l \u00b7 Confidence: high\nCheck/sensor: Add focused bridge tests for reused turn, invalid body, streaming success, and provider error after headers; assert the request-state transitions and error type without driving the full provider loop.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe bridge request path mixes validation, streaming, provider delegation, response framing, and mutable lifecycle state, making failure modes hard to classify and test.\nFinding key: gateway-bridge-state-and-request-path"
       }
     }
   },

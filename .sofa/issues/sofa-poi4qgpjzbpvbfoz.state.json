@@ -1,21 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-poi4qgpjzbpvbfoz",
-  "rev": 5,
+  "rev": 7,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2e0fc71fba3f52cff1db3bb6",
-    "expires": 1797994623.973176
+    "token": "2a18e64e250921a5adce536b",
+    "expires": 1797994787.2351394
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:step-pending",
-    "sofa:q-internal-defects",
-    "sofa:next-classify"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T01:58:31Z",
+  "updated": "2026-12-23T02:01:40Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +67,12 @@
       "evidence": "Verified at /source revision: src/sofa/promote.py:29 `refusal_body(exc)` does `raw = exc.read()` then `raw.decode(\"utf-8\",\"replace\") if isinstance(raw,(bytes,bytearray)) else str(raw)` \u2014 no cap, no streaming, no truncation marker. Caller `Promoter.merge_pull_request` (src/sofa/promote.py, around `except HTTPError as exc`) only ever uses `body[:200]` in `self.log(\"merge.refused\", ...)` and `from exc` messages, and passes `body` to `merge_refusal_transient(exc.code, body)`, which only regex-searches `TRANSIENT_MERGE`; so full materialization of an arbitrary remote body is unnecessary. Existing tests in tests/sofa/test_promote.py `RefusalBodyTests` cover only byte decoding (b\"\\xff\" -> \"\\ufffd\") and str passthrough (Fake/Text read()); no bound or large-body test exists. Reporter observation (unbounded read) matches the code; my check adds that all consumers already slice/search and would tolerate truncation. The item labels this 'refactoring', but the expected change alters returned text (bounded read + truncation marker), so it is not behavior-preserving; the rejected alternative is refactoring. Unbounded allocation from untrusted forge input is a resource-exhaustion fault, so classified defect rather than enhancement (rejected: enhancement, because no new user-facing capability is requested, only a safety bound/marker).",
       "step_runs": [
         "bd5f62e7d1d44b7c944b30b16b798d3c",
-        "dfcdc2782ac443c28d0d1a7d234c0f0d"
+        "dfcdc2782ac443c28d0d1a7d234c0f0d",
+        "ae00c858087a46b28cc8b451ce339211"
       ],
-      "last_step_run": "d42135b9ce7846b4a7596f2c446a93bb",
+      "last_step_run": "500c283b49db403d86b46946f74b8463",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "classify",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool: 3 queries (refusal_body promote.py unbounded HTTPError read; finding key; candidate keys). Seeded candidate set 12, matched pool items 8.\nClosest: sofa-d7pc657wzucpvpw6 and sofa-dwi2yr6u3txttttt, gateway.local_json unbounded reads plus provider_budget.remaining. Different component and function; fix touches gateway, not promote.refusal_body.\nClosest: sofa-nar4kawcwipppmue, delivery.source_bodies unbounded blob loads. Different component and root problem.\nSource check: src/sofa/promote.py refusal_body does raw = exc.read(), no cap. tests/sofa/test_promote.py RefusalBodyTests has no bound case.\nNo candidate covers promote.refusal_body; no same root problem in same component.",
@@ -112,7 +111,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "promote.refusal_body reads the entire HTTPError body with exc.read() before decoding. A misbehaving or compromised forge response can be arbitrarily large, causing memory exhaustion in the merge step."
         }
-      }
+      },
+      "assessment": {
+        "basis": "Item's `refusal_body` in /source/src/sofa/promote.py reads unbounded `exc.read()`; all consumers slice/search it (body[:200] logged at promote.py:1769, `TRANSIENT_MERGE.search(body or \"\")` at line 48). This is a real code-confirmed resource-exhaustion defect, but it requires a misbehaving/compromised forge returning an arbitrarily large refusal body, and the impact is limited to the merge-step worker process (mitigated by worker isolation/restart) \u2014 rare likelihood with a localized blast radius and a simple documented fix (cap read, add marker). The item labels it refactoring, but the expected behavior changes returned text (truncation marker), so it is classified as defect rather than behavior-preserving refactoring. Cost is s: single function, one file, one small unit test in tests/sofa/test_promote.py RefusalBodyTests, no API change. Priority low: limited impact on a rare path, low cost, optional hardening rather than an active blocked workflow. Value_threshold not a blocker because this is a defect with real (if rare) safety value rather than a performance-only enhancement; however the same cost band and low priority reflect that it is optional hardening. Chosen: defect (unbounded memory from untrusted response). Rejected: refactoring (behavior text changes) and enhancement (no new capability).",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "rare",
+        "measurement": "\u060c",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the single commit touching `src/sofa/promote.py::refusal_body` and its new test in `tests/sofa/test_promote.py::RefusalBodyTests`; no persisted data or wire format changes, previous behavior fully restored.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "\u060c"
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Read at most a fixed bound (for example 64 KiB) and mark truncation; never allocate the full remote body.\",\"location\":\"src/sofa/promote.py:refusal_body\",\"observed\":\"The refusal body is fully materialized in memory without a cap.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"promote.refusal_body reads the entire HTTPError body with exc.read() before decoding. A misbehaving or compromised forge response can be arbitrarily large, causing memory exhaustion in the merge step.\",\"sensor\":\"Add a unit test with an HTTPError whose read() returns more than the cap and assert refusal_body returns bounded, truncated text.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a unit test with an HTTPError whose read() returns more than the cap and assert refusal_body returns bounded, truncated text.",
+          "expected": "Read at most a fixed bound (for example 64 KiB) and mark truncation; never allocate the full remote body. (observed: The refusal body is fully materialized in memory without a cap.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Bound the forge refusal body read",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component delivery \u00b7 class level\nLocation: src/sofa/promote.py:refusal_body\nObserved: The refusal body is fully materialized in memory without a cap.\nExpected: Read at most a fixed bound (for example 64 KiB) and mark truncation; never allocate the full remote body.\nEvidence: refusal_body does raw = exc.read() then returns raw.decode('utf-8','replace') if isinstance(raw, (bytes, bytearray)) else str(raw). No size limit or streaming is present.\nSuggested change: Use read(REFUSAL_BODY_LIMIT) or stream and truncate, and include a truncation marker in the returned text.\nImpact: low \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a unit test with an HTTPError whose read() returns more than the cap and assert refusal_body returns bounded, truncated text.\nAffected paths: src/sofa/promote.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\npromote.refusal_body reads the entire HTTPError body with exc.read() before decoding. A misbehaving or compromised forge response can be arbitrarily large, causing memory exhaustion in the merge step.\nFinding key: promote-refusal-body-unbounded\n\nPinned intake evidence: {\"expected\":\"Read at most a fixed bound (for example 64 KiB) and mark truncation; never allocate the full remote body.\",\"location\":\"src/sofa/promote.py:refusal_body\",\"observed\":\"The refusal body is fully materialized in memory without a cap.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"promote.refusal_body reads the entire HTTPError body with exc.read() before decoding. A misbehaving or compromised forge response can be arbitrarily large, causing memory exhaustion in the merge step.\",\"sensor\":\"Add a unit test with an HTTPError whose read() returns more than the cap and assert refusal_body returns bounded, truncated text.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/promote.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-39fc49635db834ad8083863181186afd"
+      ]
     }
   },
   "master_sha256": "b4c88f51d27099e4ea6d8e7f345e6da49d6161ed3ee3c6fd2234e3ec7de91060"

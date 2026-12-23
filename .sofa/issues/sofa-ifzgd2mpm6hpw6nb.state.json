@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ifzgd2mpm6hpw6nb",
-  "rev": 3,
-  "status": "open",
+  "rev": 7,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "720baf14cb0403e10fe766b3",
-    "expires": 1797992641.8022852
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T01:27:35Z",
-  "closed": null,
+  "updated": "2026-12-23T02:02:10Z",
+  "closed": {
+    "at": "2026-12-23T02:02:10Z",
+    "reason": "Duplicate of sofa-zt7gx7eh5netspyp: Both items name the same two inline formulas in src/sofa/gateway.py:_completion. Current checkout lines 603 and 613: `bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64` and `bound = sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`. Booking at line 634 uses `token_estimate(bound)`; `_window_size` (line 341) is called only at lines 609 and 616. sofa-zt7gx7eh5netspyp's Observed/Expected/Evidence describe this exact drift and ask for one `_window_size` route for every admission and compaction check. One fix (route both checks through `_window_size` / one helper) resolves both. Item adds detail that sofa-zt7gx7eh5netspyp lacks: source=None booking path is never window-compared (guard at line 608 requires `source is not None`), production bridge filters messages to role/content at lines 761-764, and proposed test with source=None plus tool_calls/metadata. Rejected sofa-sfwjctutw4na4sku: same root problem but its suggested change is `_window_size(messages, output, source=...)`, keeping a source-dependent seam, and it misreads booking (ledger.begin_request already books token_estimate(bound); `_window_size` is not book site). Related, not the closest original. Rejected sofa-fwv7og3fcmuuny77 (performance caching, different fix) and sofa-be2m4wljfxzlndhq (test harness refactor) as distinct work."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -69,12 +66,33 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52 in src/sofa/gateway.py. In _completion the initial request measurement at gateway.py:603 is `bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64`, so `source=None` counts only each message's content string plus 64 slack. The post-compaction loop at gateway.py:614 always uses `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`, serializing full message dictionaries, but that loop is only reachable from the admission check at gateway.py:608, which requires `source is not None`. Booking at gateway.py:634 is `ledger.begin_request(run, route, token_estimate(bound), output)`, so for `source=None` the booked bound is computed from the content-only formula, while the actual request sent by `gateway.infer(request, route, messages, output, ...)` carries full message dictionaries. `_window_size` (gateway.py:341, documented as the request window cost and the one seam the window compare and booking must agree on) is only called on the `source is not None` branch at gateway.py:609 and :616; the `source=None` booking path never compares against it. The two formulas are not equivalent: for a plain message, full JSON adds role/key/JSON syntax and escaping beyond `content`, and for messages carrying `tool_calls` or metadata the omission is larger. In production, bridge at gateway.py:761-764 filters incoming messages to `{'role', 'content'}` before calling _completion, so metadata payloads are not reachable through bridge, but the content-only formula still differs from the serialized-request formula and is used for booking. Existing tests/sofa/test_gateway_context.py tests (e.g. test_begin_request_books_the_token_estimate_not_raw_bytes, test_requests_that_fit_are_sent_verbatim) pass `tempfile.mkdtemp()` as source, so the `source=None` formula is untested; `MESSAGE_SLACK = 64` in that file mirrors the per-message slack. No test was run in this step (source inspection only).",
       "step_runs": [
-        "e46d3498e191457eb32960358ca76316"
+        "e46d3498e191457eb32960358ca76316",
+        "620082864b9c450085282dddbeae7bcf"
       ],
-      "last_step_run": "acf10bc221544f65a006cbf75df169e2",
+      "last_step_run": "eb2981a80fd34205a1ad69ed70e0a90a",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Both items name the same two inline formulas in src/sofa/gateway.py:_completion. Current checkout lines 603 and 613: `bound = sum(len((m[\"content\"] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64` and `bound = sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`. Booking at line 634 uses `token_estimate(bound)`; `_window_size` (line 341) is called only at lines 609 and 616. sofa-zt7gx7eh5netspyp's Observed/Expected/Evidence describe this exact drift and ask for one `_window_size` route for every admission and compaction check. One fix (route both checks through `_window_size` / one helper) resolves both. Item adds detail that sofa-zt7gx7eh5netspyp lacks: source=None booking path is never window-compared (guard at line 608 requires `source is not None`), production bridge filters messages to role/content at lines 761-764, and proposed test with source=None plus tool_calls/metadata. Rejected sofa-sfwjctutw4na4sku: same root problem but its suggested change is `_window_size(messages, output, source=...)`, keeping a source-dependent seam, and it misreads booking (ledger.begin_request already books token_estimate(bound); `_window_size` is not book site). Related, not the closest original. Rejected sofa-fwv7og3fcmuuny77 (performance caching, different fix) and sofa-be2m4wljfxzlndhq (test harness refactor) as distinct work.",
+        "compared": [
+          "sofa-4fu6ih6wg4bghnjv",
+          "sofa-7wparv3c72jipg6b",
+          "sofa-be2m4wljfxzlndhq",
+          "sofa-fwv7og3fcmuuny77",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-uib7r4mghn2goyix",
+          "sofa-wkliv32a26dkcr2z",
+          "sofa-wlqigdohbczpyhdo",
+          "sofa-ydc6ulw4jtmjfwjq",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zsifkncszz3uzviq",
+          "sofa-zt7gx7eh5netspyp"
+        ]
+      },
+      "duplicate_of": "sofa-zt7gx7eh5netspyp"
     }
   },
-  "master_sha256": "d40a92b9566a7378f2bc38f6b75bc75635a9c62f9f841e5d97bd04683624be52"
+  "master_sha256": "bcfe186711eec8b07b83b1d65e8721bda9beadd35324aa7080a0231a59ad97a4"
 }

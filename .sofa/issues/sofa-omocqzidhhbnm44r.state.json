@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-omocqzidhhbnm44r",
-  "rev": 4,
+  "rev": 6,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5bad26f9079b2c4603fb0879",
-    "expires": 1797993403.0452588
+    "token": "6d1f8411c39c108bae77dbf5",
+    "expires": 1797995115.7995212
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-23T01:37:51Z",
+  "updated": "2026-12-23T02:07:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -68,11 +68,51 @@
       "disposition": "assessed",
       "evidence": "Own inspection at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: src/sofa/gateway.py:json_body returns json.loads(raw) on success and raw.decode('utf-8', errors='backslashreplace') on ValueError/UnicodeDecodeError; both are plain str, so b'not json' and the valid JSON string b'\"not json\"' both yield 'not json'. Only in-repo caller is src/sofa/project_planner.py:501 in received(): self.log(\"provider.response\", request=request, status=status, body=json_body(raw)); the value is written to a log event and not branched on, so reporter's 'treated as successful result' is a latent helper-contract ambiguity, not an observed production misbehavior. local_json already raises Refused for empty and non-JSON bodies; tests in tests/sofa/test_gateway_local_json.py::GatewayLocalJsonTests cover 'empty response' and 'non-JSON response'. grep of tests found no direct json_body test. Adding a raise or typed sentinel while keeping the logger fallback explicit changes only internal helper structure, matching refactoring. Tests were read, not executed; the listed unit check is missing but does not block routing.",
       "step_runs": [
-        "bb01b8e7e42c4bf59419d6fb09c8ec25"
+        "bb01b8e7e42c4bf59419d6fb09c8ec25",
+        "7aa020bcbd7047a4bb8d84c93bf1756c"
       ],
-      "last_step_run": "1739315a82db4675aad1227eee069ccb",
+      "last_step_run": "22f975caa623465191186638356cfb2d",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Search: runner candidates 12; search_issues path query 0 hits; keyword queries returned 8 gateway-adjacent hits; grep json_body in src/tests. Source check: src/sofa/gateway.py:json_body catches ValueError/UnicodeDecodeError and returns raw.decode(...), while json.loads returns ordinary str; sole caller src/sofa/project_planner.py:501 only logs provider.response body; grep found no direct json_body test. Closest candidates rejected: sofa-d7pc657wzucpvpw6 and sofa-dwi2yr6u3txttttt bound response reads in local_json/provider_budget, not json_body success/failure typing; sofa-2rvn5kvwygmawhry checks provider_budget.remaining payload shape; sofa-4knxez4jm3a7tcxv and sofa-wnlxwtcp5uqrp27c carry budget reset epoch out of prose; sofa-g65a22evlfmvtfcm and sofa-lptk24a2dn47zlsu fix CredentialsExpired/NotDispatched policy; sofa-uzki6545icvlhump wraps research.search json.loads arguments. No candidate names gateway.json_body fallback ambiguity or proposes same helper contract fix.",
+        "compared": [
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-4873ce25c0308bb7d3b09e946218e029",
+          "sofa-4knxez4jm3a7tcxv",
+          "sofa-bd2tlm5okf3al2sp",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-dwi2yr6u3txttttt",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-ff2f2857ac83e105255a42632562d69c",
+          "sofa-g65a22evlfmvtfcm",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-lptk24a2dn47zlsu",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-poi4qgpjzbpvbfoz",
+          "sofa-q5ecq3cxieec6m6l",
+          "sofa-uzki6545icvlhump",
+          "sofa-vizn4k7mse2mshug",
+          "sofa-wnlxwtcp5uqrp27c",
+          "sofa-xcfidnlzjjbhckxy"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway.py:json_body",
+          "sensor": "Add a unit test that `json_body(b'not json')` raises or returns a sentinel, and a test that a genuine JSON string body is distinguished from that failure.",
+          "expected": "Malformed JSON raises a named refusal/error or returns a typed result; only valid JSON produces a successful value.",
+          "observed": "A malformed response can be treated as a successful string result by a caller that expects a decoded body.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "`json_body` returns a plain string both for a valid JSON string payload and for a parse failure, so callers cannot tell success from an invalid upstream body."
+        }
+      }
     }
   },
   "master_sha256": "2c5acd0581e11b6cccfb31c82c74221c30f960dedaf0d3e18277055ad31c99ae",
