@@ -1,21 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-pzr5u2bnbw7er7nj",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0a030e801c4407f2b99aa71b",
-    "expires": 1798047127.9279323
+    "token": "fc42748b85e7aced8909f004",
+    "expires": 1798047377.834789
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
-    "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T16:33:42Z",
+  "updated": "2026-12-23T16:37:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +67,12 @@
       "evidence": "tests/sofa/test_gateway_admin.py:ProbeTests.test_probe_returns_none_when_nothing_answers contains only `self.assertIsNone(gw.probe(\"http://127.0.0.1:9/v1\", timeout=1))`: real loopback URL, real timeout, no stub. src/sofa/gateway_admin.py defines `probe(endpoint, *, headers=None, timeout=5)` at line 259. The test's outcome depends on host port-9 state and refusal timing rather than probe's error handling. Replacing it with a patched opener/transport raising URLError or returning non-200 preserves product behavior and makes the test deterministic; the reporter's finding is supported by the test source. Not a question of scope: the test is clearly the target and stubbing is the standard approach. The sensor command to bind port 9 was not run here, but the test source alone is sufficient.",
       "step_runs": [
         "17f07c5d3f834444af56e82f60bb6725",
-        "079a9f1e2808487b830a007456da37c7"
+        "079a9f1e2808487b830a007456da37c7",
+        "52e368cfc725414180df8170dfaf129a"
       ],
-      "last_step_run": "f5f869c3d51b4b3f91fe2262cf008595",
+      "last_step_run": "e653003fdbd749d78e2f32ac3b0d62f3",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "ProbeTests.test_probe_returns_none_when_nothing_answers (tests/sofa/test_gateway_admin.py:180-182) does `self.assertIsNone(gw.probe(\"http://127.0.0.1:9/v1\", timeout=1))` \u2014 real loopback URL, real timeout, no stub. Candidate list has no item naming this test or finding key probe-flaky-loopback-test; search_issues queries 'probe-flaky-loopback-test', 'test_probe_returns_none_when_nothing_answers', '127.0.0.1:9 probe timeout stub opener', and path filter tests/sofa/test_gateway_admin.py returned zero matches in the open plus 30-day closed pool. Closest candidates are different work: sofa-zbqgq3sbajrpb6c3 (gateway.local_json opener reused per request, a performance refactor in src/sofa/gateway.py; fixing it does not make this test deterministic), sofa-hlieuqcvjqmzky5r (closed 2026-12-14, service_health timeout classification in src/sofa/gateway.py and tests/sofa/test_service_health.py, different function and settimeout fault), sofa-yvns7sapbpjzy435 (tests/sofa/test_runner.py symlink checkout environment dependency, same 'test depends on host' pattern but different component and fix), sofa-yqk67vgpnz34owrc (runner ledger concurrency race tests, different component and mechanism), and sofa-iuzf7yb4simsfhaw (src/sofa/gateway_admin.py build_config local_base validation; same file, different function and defect). No candidate shares the same root problem in the same component, so no link is proposed.",
@@ -301,7 +300,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "The test that is supposed to exercise probe's 'nothing answers' recovery path calls the real probe against http://127.0.0.1:9/v1 with timeout=1. The outcome depends on whether anything listens on port 9 and on host connection-refusal timing rather than on probe's failure handling, so the error path is only exercised when the environment happens to leave the port closed (and costs a fixed 1s ceiling on hosts that do not refuse immediately)."
         }
-      }
+      },
+      "assessment": {
+        "basis": "tests/sofa/test_gateway_admin.py:180-182 ProbeTests.test_probe_returns_none_when_nothing_answers runs `self.assertIsNone(gw.probe(\"http://127.0.0.1:9/v1\", timeout=1))`. src/sofa/gateway_admin.py:259-266 `probe` calls `local_json(endpoint.rstrip(\"/\") + \"/models\", headers or {}, None, timeout)` and returns None on OSError. Test source alone proves real loopback URL, real 1s timeout, no stub. Replacing with mock.patch of local_json/opener raising URLError makes it deterministic. Not run here because final answer requested before research reserve.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "value_threshold: median_cost_usd 0.033466, median_requests 19.0, median_runs 9.0, sample_items 1188",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "git checkout tests/sofa/test_gateway_admin.py restores prior test; no data or runtime effect.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Low indirect value: one flaky test in tests/sofa/test_gateway_admin.py burns 1s and depends on host port 9; no production code changes."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The unreachable-endpoint path is exercised deterministically by stubbing the opener/socket or by binding a local refusing endpoint owned by the test.\",\"location\":\"tests/sofa/test_gateway_admin.py:ProbeTests.test_probe_returns_none_when_nothing_answers\",\"observed\":\"Test result measures the host network stack; on a host with a listener on port 9 (or different refusal behaviour) it fails for reasons unrelated to probe's error path, and it always burns the probe timeout budget.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The test that is supposed to exercise probe's 'nothing answers' recovery path calls the real probe against http://127.0.0.1:9/v1 with timeout=1. The outcome depends on whether anything listens on port 9 and on host connection-refusal timing rather than on probe's failure handling, so the error path is only exercised when the environment happens to leave the port closed (and costs a fixed 1s ceiling on hosts that do not refuse immediately).\",\"sensor\":\"Bind a listener on 127.0.0.1:9 (or run in a container that binds it) and rerun `python -m unittest tests.sofa.test_gateway_admin`; current test fails while a stubbed test passes deterministically.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Bind a listener on 127.0.0.1:9 (or run in a container that binds it) and rerun `python -m unittest tests.sofa.test_gateway_admin`; current test fails while a stubbed test passes deterministically.",
+          "expected": "The unreachable-endpoint path is exercised deterministically by stubbing the opener/socket or by binding a local refusing endpoint owned by the test. (observed: Test result measures the host network stack; on a host with a listener on port 9 (or different refusal behaviour) it fails for reasons unrelated to probe's error path, and it always burns the probe timeout budget.)",
+          "artifact": "Bind"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Probe failure-path test depends on the host leaving loopback port 9 closed",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component gateway \u00b7 function level\nLocation: tests/sofa/test_gateway_admin.py:ProbeTests.test_probe_returns_none_when_nothing_answers\nObserved: Test result measures the host network stack; on a host with a listener on port 9 (or different refusal behaviour) it fails for reasons unrelated to probe's error path, and it always burns the probe timeout budget.\nExpected: The unreachable-endpoint path is exercised deterministically by stubbing the opener/socket or by binding a local refusing endpoint owned by the test.\nEvidence: `self.assertIsNone(gw.probe(\"http://127.0.0.1:9/v1\", timeout=1))` \u2014 a real URL and real timeout with no stub or local refused socket.\nSuggested change: Patch gateway_admin's HTTP opener (or an injected probe transport) to raise URLError/return non-200 and assert probe returns None, removing the real 127.0.0.1:9 network dependency and the timeout budget.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Bind a listener on 127.0.0.1:9 (or run in a container that binds it) and rerun `python -m unittest tests.sofa.test_gateway_admin`; current test fails while a stubbed test passes deterministically.\nAffected paths: tests/sofa/test_gateway_admin.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe test that is supposed to exercise probe's 'nothing answers' recovery path calls the real probe against http://127.0.0.1:9/v1 with timeout=1. The outcome depends on whether anything listens on port 9 and on host connection-refusal timing rather than on probe's failure handling, so the error path is only exercised when the environment happens to leave the port closed (and costs a fixed 1s ceiling on hosts that do not refuse immediately).\nFinding key: probe-flaky-loopback-test\n\nPinned intake evidence: {\"expected\":\"The unreachable-endpoint path is exercised deterministically by stubbing the opener/socket or by binding a local refusing endpoint owned by the test.\",\"location\":\"tests/sofa/test_gateway_admin.py:ProbeTests.test_probe_returns_none_when_nothing_answers\",\"observed\":\"Test result measures the host network stack; on a host with a listener on port 9 (or different refusal behaviour) it fails for reasons unrelated to probe's error path, and it always burns the probe timeout budget.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"The test that is supposed to exercise probe's 'nothing answers' recovery path calls the real probe against http://127.0.0.1:9/v1 with timeout=1. The outcome depends on whether anything listens on port 9 and on host connection-refusal timing rather than on probe's failure handling, so the error path is only exercised when the environment happens to leave the port closed (and costs a fixed 1s ceiling on hosts that do not refuse immediately).\",\"sensor\":\"Bind a listener on 127.0.0.1:9 (or run in a container that binds it) and rerun `python -m unittest tests.sofa.test_gateway_admin`; current test fails while a stubbed test passes deterministically.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/test_gateway_admin.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-6cafbbc9c3a5f8b417267a99f937c661"
+      ]
     }
   },
   "master_sha256": "149536350fe83daf91fda1d8fa8cba0a009eb733120ff0f3f21c1e848858d7f0"

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-3v4bvbgqtsgd3cj3",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "619fecb767352e625a7905e1",
+    "expires": 1798047725.6575627
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:39:07Z",
+  "updated": "2026-12-23T16:44:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "python -m unittest tests.sofa.test_quality_html tests.sofa.test_quality -v, plus a test that changes FAMILY_WEIGHTS while keeping SCORING_VERSION and asserts deltas are reported as not comparable.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The snapshot document is an implicit dict schema assembled in _score_snapshot and consumed by the Markdown/HTML renderers and review statistics. Consumers navigate it defensively ((old.get(\"families\") or {}).get(family).get(\"raw_density\"), next((c for c in snap.get(\"components\") or [] ...))) and tests rebuild the same 13-field component shape by hand. Numeric-delta compatibility is decided by comparing the `scoring` block, so changing FAMILY_WEIGHTS without bumping SCORING_VERSION silently keeps stale deltas 'comparable'."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, HEAD matches item revision. src/sofa/quality.py _score_snapshot builds an unvalidated dict schema: component fields id/name/kind/paths/test_paths/size_lines/status/score/rank/coverage/families (11 computed keys at the scored_components.append block) plus families fields status/observations/weighted_observations/raw_density/relative_score/files_total/files_inspected/lines_total/lines_inspected; raw_density and relative_score are nullable (`None` when lines<=0 or no reference; score None when status 'unscored'). No schema declaration or validator exists; _read_json only checks JSON-object shape, and _load_history attaches `_snapshot_path`. Consumers navigate defensively: _delta_section `(old.get(\"families\") or {}).get(family) or {}` / `old_f.get(\"raw_density\")`, _trend_section `next((c for c in snap.get(\"components\") or [] if c[\"id\"] == cid), None)`, render_report and _heatmap_cell chain `.get`. Compatibility: `_compatible(previous, current)` returns `previous.get(\"scoring\") == current.get(\"scoring\")`; snapshot[\"scoring\"] holds version=SCORING_VERSION (line 119, value 1), family_weights=FAMILY_WEIGHTS (line 110), confidence_weights. Note: my direct execution of _compatible with changed family_weights but same SCORING_VERSION returned False, and _delta_section printed 'Scoring basis changed ... not comparable' (because full scoring block is compared), so the item's claim that a weights edit without bump stays comparable did NOT reproduce in current code; however malformed scoring dict `{\"scoring\": new[\"scoring\"]}` returned True, and junk snapshots (`components` entries missing families, null families, no generated_at) silently produced 'No component score...' and 'Not enough comparable snapshots (2/3)' without validation error. So the core gap is lack of schema validation/documentation and non-explicit compatibility, not the specific weights-without-bump bug as stated. Tests cited by item (tests/sofa/test_quality_html.py, snapshot()/component(), test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas) do not exist in this checkout: only tests/sofa/test_quality.py, test_quality_schedule.py, test_absent_block_quality_scans_guard.py; grep finds no such symbols. Existing tests cover raw_density None (test_quality.py:194) and comparison (126-127, 216-217), not schema validation. docs/design/process-definition.md 654-671 describes the quality scheduler but no snapshot schema contract. Change is internal structure/documentation preserving behavior -> refactoring; intent is concrete and code facts verified -> assessed. Missing check: running `python -m unittest tests.sofa.test_quality_html tests.sofa.test_quality -v` impossible (first module absent); I did not run the test suite, only a direct python call of _compatible/_delta_section/_trend_section.",
+      "step_runs": [
+        "7991fe2e64524cb9930c1bdb3d6ed4aa"
+      ],
+      "last_step_run": "bea397a014f8440a9f0a4b307bf4a505",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7a7e01b7dac1af7febf5f38accd18f290c8c912f7f8115f02daec0591049876f"

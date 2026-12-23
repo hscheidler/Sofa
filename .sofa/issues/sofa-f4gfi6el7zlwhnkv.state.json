@@ -1,19 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-f4gfi6el7zlwhnkv",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "693476645b85141f477bcc2a",
-    "expires": 1798046941.479787
+    "token": "73d4e91707a98f4aa34e2a80",
+    "expires": 1798047696.1727974
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T16:29:01Z",
+  "updated": "2026-12-23T16:42:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +26,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "c7f3790496a3a549c4084bc03790ad99f0de647b6cc5ce28dcec423faace0c6b"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -63,8 +66,18 @@
         "command": "python -m unittest tests.sofa.test_quality -v, plus new cases: main([\"--review\",\"project\",\"--scan\"]) -> 2, main([\"--scan\",\"--bogus\"]) -> 2, and a forced unexpected exception -> 1.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "quality_scan.py parses arguments by membership/index tests: `--scan` wins over `--review` regardless of order, `--review` takes the next token as the mode, and unknown or extra arguments are ignored when a known flag is present. The usage line is duplicated verbatim, and only QualityError/OSError/ValueError are converted to the documented exit codes, so other failures escape as tracebacks instead of the 0/1/2 contract the subprocess caller relies on."
-      }
+      },
+      "research_carry": "- `sed -n '1,200p' src/sofa/quality_scan.py; echo \"---TESTS---\"; grep -n \"quality_scan\\|main(\\|usage\" tests/sofa/test_quality.py | head -60` -> \"\"\"Subprocess entry point for the scheduled quality processes. The controller launches this module with python -I for run items: --scan monthly smell scan -> heatmap snapshot and report --review project monthly project-wide review perspectives -> refactoring issues --review daily daily lowest-quality component review -> refactoring issues It reads SOFA_PROJECT_ROOT and uses the same functions as t",
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/quality_scan.py:main (revision f80fa52): `if \"--scan\" in argv:` is checked before `if \"--review\" in argv:`, so `--review project --scan` runs scan_project and `--review --scan` sets mode to `--scan`, giving the duplicated `usage: quality_scan.py --scan | --review project|daily` stderr print and return 2. Unknown/extra flags are ignored because only membership and `argv.index(\"--review\")` are used; no argparse or full-argv validation exists. Only `except (QualityError, OSError, ValueError) as exc:` catches errors (prints `quality scan failed: ...`, returns 1); any other exception (e.g. KeyError on malformed snapshot) escapes as a traceback and process exit code 1 from Python's uncaught exception path, not the intended documented mapping. `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` executes at import time. tests/sofa/test_quality.py has no tests exercising quality_scan.main argv parsing or exit codes (grep showed only controller-quality tests at lines 437-514); the cited sensor `python -m unittest tests.sofa.test_quality -v` and new argv cases were not run in this step. Expected contract (mutually exclusive required --scan/--review {project,daily}, unknown args exit 2 with single usage constant, documented exit-code mapping with unexpected errors -> 1) is not met by current behavior, so this is an observed-vs-expected behavior mismatch (defect), not behavior-preserving refactoring despite the item's proposed work_class.",
+      "step_runs": [
+        "9c8ced326a14455bb3e17bf2191732e2"
+      ],
+      "last_step_run": "ed35c33f2d8a4c0dbc49bb97d38a637b",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "f6d13d9b7879bdb9aed8ebb314453759ac3a3423a84354895607b54129a3af60"
+  "master_sha256": "f6d13d9b7879bdb9aed8ebb314453759ac3a3423a84354895607b54129a3af60",
+  "notes": "Planning paused: TimeoutError: timed out; deferred 1; no retry charged"
 }

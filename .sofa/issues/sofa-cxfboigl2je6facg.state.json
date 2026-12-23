@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-cxfboigl2je6facg",
-  "rev": 4,
+  "rev": 9,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "93d1244344411007193b3301",
+    "expires": 1798048169.4848115
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect",
+    "sofa:retry:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-23T11:20:04Z",
+  "updated": "2026-12-23T16:51:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,12 +71,54 @@
       "disposition": "assessed",
       "evidence": "Requested change is internal only: memoise catalog parse and derive upstream in one pass; no behavior change named. Verified at HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Code: src/sofa/gateway_admin.py:48 installed_catalog calls `with_upstream(load_yaml(local_file(SHARED/\"config\"/\"gateway\", \"strata.yaml\").read_text()))` then loops over `catalog.get(\"model_list\", [])` calling upstream_of and setdefault on three views (info/params/row). with_upstream (gateway_admin.py:123) does `deepcopy(registry)` then `named_routes(registry)` which recursively yields dicts/lists (gateway_admin.py:106). No cache exists anywhere in the file (grep for lru_cache/mtime found none in gateway_admin.py). Ran check: patched gw.load_yaml with a spy, called installed_catalog() twice and build_config({}) once -> 3 load_yaml calls, and the two installed_catalog() results are distinct objects (`a is b` False). Callers: build_config (gateway_admin.py:149), used by status (gateway_admin.py:269) and config write (gateway_admin.py:288). Tests: tests/sofa/test_gateway_admin.py calls gw.installed_catalog() at lines 47, 58, 68, 86 and build_config at 21, 36, 55, 91, 101, 107; test_gateway_price_headroom.py imports installed_catalog and calls it at lines 72, 128, 182, 273, 321 plus catalog_text() reading the same file. test_gateway_admin.py:107 mocks gw.installed_catalog itself, so a cached implementation is unaffected. test_with_upstream_derives_only_missing_join_keys asserts the input registry is not mutated by with_upstream, so with_upstream's copy semantics must remain. No test mutates the catalog mid-run; tests import the shipped file via local_file. Ran `PYTHONPATH=src python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_gateway_price_headroom tests.sofa.test_strata_price_pin_guard tests.sofa.test_gateway_deepseek_headroom tests.sofa.test_concurrency_limit_single_source tests.sofa.test_report_protection` -> 51 tests OK. All grader-relevant facts are checkable: no genuine scope question; production call frequency is unmeasured but that affects assessment rating, not class/route.",
       "step_runs": [
-        "464bd26274ee43149febdddcc9d5c085"
+        "464bd26274ee43149febdddcc9d5c085",
+        "f40bd833415b4261ada6b1efbb497ad4"
       ],
-      "last_step_run": "f20602e5cfcc4cf4aaf538371a894d15",
+      "last_step_run": "b828cf7f4a2e475eb4009ddef7577bb1",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "classify-indirect",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work. gateway_admin.py installed_catalog reads strata.yaml line 48, with_upstream deepcopy line 133, named_routes recursion lines 106-121, no cache. Closest sofa-nocwe7xr65ottj3l module split, sofa-txkiql4ft5ygkfox canonical upstream key: design refactors, no memoization. sofa-x3rjoij2qfwkhj3z test dependency, sofa-70327299c59557a13dfc85911e2e4238 drift status: different goals. Searches covered pool open+30d closed.",
+        "compared": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-345a97c42b8311e6c04de4e39deee047",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-cabdc0389a62250ea94d1109ea7c568e",
+          "sofa-e2f55268699277b204043d60447f6ee6",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7",
+          "sofa-iuzf7yb4simsfhaw",
+          "sofa-jntlntozpo5bjbyq",
+          "sofa-jstqm42s6zbo6vry",
+          "sofa-lhh4dlwjftggnpmp",
+          "sofa-m4k35r65l67oal7y",
+          "sofa-nocwe7xr65ottj3l",
+          "sofa-p23spagvnjomfbqh",
+          "sofa-peainksblysky62d",
+          "sofa-rpaesgvkkh7jytgc",
+          "sofa-txkiql4ft5ygkfox",
+          "sofa-x3rjoij2qfwkhj3z",
+          "sofa-yljerone4evmuwba",
+          "sofa-z5gkk7nlcuhfdkmq",
+          "sofa-zbqgq3sbajrpb6c3",
+          "sofa-zv5v5jjcaoxzdwhp"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway_admin.py:installed_catalog",
+          "sensor": "Count calls with a test that patches `gateway_admin.load_yaml` and calls `installed_catalog()` (and `build_config({})`) repeatedly, asserting the parse runs once; keep tests/sofa/test_gateway_admin.py and tests/sofa/test_gateway_price_headroom.py green, and confirm no test relies on mid-run catalog edits being observed by a cached load (the test that mocks installed_catalog patches the function itself, so it is unaffected).",
+          "expected": "The installed catalog is parsed and joined once per catalog file version and reused for the process lifetime (invalidated on file mtime/content change), and the join-key derivation touches only route-bearing mappings without deep-copying the entire registry.",
+          "observed": "Each installed_catalog() call performs file read + YAML parse + full deep copy + recursive tree walk + per-row setdefault pass with no caching.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "installed_catalog() reads config/gateway/strata.yaml from disk, parses the YAML, then runs with_upstream, which deep-copies the whole registry and recursively walks every dict/list via named_routes to find route-bearing mappings, and then performs a second pass over model_list setting three views of the join key. The input is a shipped, content-addressed catalog that changes only when the operator reinstalls, yet the whole pipeline runs per call. build_config and the admin/status paths depend on it, and the test module itself calls installed_catalog() several times per run against the live installed file. Production call frequency is not evidenced in this slice, so this is a plausible cost rather than a confirmed bottleneck."
+        }
+      },
+      "research_carry": "- `cd /source && sed -n '1,200p' src/sofa/gateway_admin.py` -> \"\"\"The machine-level LiteLLM gateway: one shared endpoint per machine. The gateway is operator-owned and machine-scoped \u2014 one process, one OpenRouter key, one spend database \u2014 shared by every Sofa instance on the host. `sofa gateway` materializes its config from the installed catalog (idempotent, content-addressed) and starts it; `sofa init` never writes it, so two projects cannot clobber each oth\n- `cd /source && sed -n '200,340p' src/sofa/gateway_admin.py && echo ---- && wc -l src/sofa/gateway_admin.py && grep -rn \"installed_catalog\" src tests | head -60` -> raise Refused(f\"gateway env file not found: {path}\") info = path.stat() if os.name != \"nt\" and (info.st_mode & 0o077 or info.st_uid != os.getuid()): raise Refused(f\"gateway env file must be a private regular file you own (mode 600): {path}\") env = {} for line in path.read_text(encoding=\"utf-8\").splitlines(): line = line.strip() if not line or line.startswith(\"#\"): continue name, sep, value = line.\n- `read_memory` -> \n- `read_memory` -> \n- `cd /source && git log --oneline -3 && PYTHONPATH=src python - <<'EOF'\nimport time, sys\nfrom sofa import gateway_admin as gw\nt=time.perf_counter()\nfor _ in range(100):\n    gw.installed_catalog()\ndt=time.perf_counter()-t\nprint(\"100 calls sec\", dt, \"per call ms\", dt*10)\norig=gw.load_yaml\ncalls=[]\ndef spy(*a, **k):\n    calls.append(1); return orig(*a, **k)\ngw.load_yaml=spy\na=gw.installed_catalog(); b=gw.installed_catalog(); cfg=gw.build_config({})\nprint(\"load_yaml calls\", len(calls), \"distinct\", a is b)\n# measure parse vs total\nimport yaml\nfrom sofa.project_config import SHARED, local_file\np=local_file(SHARED/\"config\"/\"gateway\", \"strata.yaml\")\ntext=p.read_text()\nt=time.perf_counter()\nfor _ in range(100):\n    yaml.safe_load(text)\nprint(\"parse per call ms\", (time.perf_counter()-t)*10)\nprint(\"size bytes\", len(text), \"model_list rows\", len(a.get(\"model_list\",[])))\nEOF` -> f80fa52 Save the live work-item store 6f45107 Open human gates for operator-judgment work 3cc8e12 Report active quality scans in status and reconcile README guards 100 calls sec 0.25128378701629117 per call ms 2.5128378701629117 load_yaml calls 3 distinct False parse per call ms 2.3279659601394087 size bytes 4783 model_list rows 3\n- `cd /source && PYTHONPATH=src timeout 120 python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_gateway_price_headroom tests.sofa.test_strata_price_pin_guard tests.sofa.test_gateway_deepseek_headroom tests.sofa.test_concurrency_limit_single_source tests.sofa.test_report_protection 2>&1 | tail -5; echo ----; sed -n '1,130p' tests/sofa/test_gateway_admin.py` -> ................................................... ---------------------------------------------------------------------- Ran 51 tests in 0.337s OK ---- \"\"\"The machine-level LiteLLM gateway: binding, catalog-derived config, and safe (idempotent) writes.\"\"\" import os import tempfile import unittest from pathlib import Path from unittest import mock from diwan import Refused from sofa import gatewa\n- `read_memory` -> \n- `search_issues` -> "
     }
   },
-  "master_sha256": "cd133b99c820966ce5fcd5b6bc8b07fd303efeddff7ff881b6c81d414e8e1788"
+  "master_sha256": "cd133b99c820966ce5fcd5b6bc8b07fd303efeddff7ff881b6c81d414e8e1788",
+  "notes": "Sofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

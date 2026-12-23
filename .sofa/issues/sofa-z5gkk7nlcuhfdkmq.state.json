@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-z5gkk7nlcuhfdkmq",
-  "rev": 4,
+  "rev": 11,
   "status": "open",
   "assignee": null,
-  "lease": null,
-  "priority": 2,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1734057e264318804bfba0a8",
+    "expires": 1798047950.2136192
+  },
+  "priority": 4,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:deferred:internal-intake.dedupe:1",
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-23T11:19:36Z",
+  "updated": "2026-12-23T16:47:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,15 +68,66 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_completion reads the run row and the full usage list inside the outer while True to compute the remaining research rounds: `row = ledger.get(run)`, `pin = json.loads(row['pin'])`, and `research_left = row['iterations'] - len(ledger.usage(run)) - 1`. The loop is the per-round iteration over research turns, so the same invariant row and the growing usage list are fetched and decoded again for each round on top of the begin_request/settle traffic. If ledger.usage returns a list of rows (it is used via len()), the per-round cost also grows with the number of prior rounds, making the loop quadratic in ledger reads. The ledger already owns iterations/usage, so this is accounting performed outside the object that holds the data."
       },
-      "disposition": "context-only",
+      "disposition": "not-worth-it",
       "evidence": "Item 'gateway-ledger-usage-per-round' claims _completion re-reads ledger.get(run), re-decodes pin and calls ledger.usage(run) each research round. At /source, src/sofa/gateway.py:_completion reads these once before the `while True` loop: inside `if researching:` it does `row = ledger.get(run)`, `pin = json.loads(row[\"pin\"])`, `research_left = row[\"iterations\"] - len(ledger.usage(run)) - 1`; the loop body only decrements `research_left -= 1` and calls `ledger.begin_request`/`ledger.settle`. tests/sofa/test_gateway_context.py LedgerStub defines get()/usage()/begin_request()/settle(), and `python -m unittest tests.sofa.test_gateway_context -v` was not run (research budget cut). The described per-round re-read does not exist in the inspected code, so there is no standalone change left.",
       "step_runs": [
-        "d69da371edac41d890ab191443f445e7"
+        "d69da371edac41d890ab191443f445e7",
+        "cff0c2d7ecaf4e069f83099c70266273",
+        "7c5327647e6a41a9a396d02ee5febcf2"
       ],
-      "last_step_run": "12ab9c3614524dfb8a906f70f7490719",
+      "last_step_run": "ef0df131417a47db8ec4ad46a9f58e4d",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "low-value-candidates",
+      "research_carry": "- `grep -n \"def _completion\" -A 220 src/sofa/gateway.py | head -260` -> 538:def _completion(ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve=0, 539- tracker=None, memory=None, schema=None, validate=None, read_issue=None): 540- from .research import (INSPECT, MEMORY, READ_ISSUE, SEARCH, inspect, memory_call, 541- read_issue as read_issue_call, search) 542- tools = [INSPECT, *([SEARCH] if tracker else []), *([MEMORY] if memor\n- `search_issues` -> ",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "All candidates are different findings. Target: _completion computes research_left once at src/sofa/gateway.py:557, outside while True at :582; only decrement at :672. Candidates: sfwjctutw4na4sku (_window_size/accounting), wlqigdohbczpyhdo (split function), prx5lx6ij4vgjirt (reported_costs memory durability), nexezlhdk75wqi7f (runner raw SQL), jic4zlwglirz53im (docstrings), kg6l5hs62e2o5ilo (delivery scans), cxfboigl2je6facg (installed_catalog cache), 4qlrvoyacfytirqh (max_input units), d7pc657wzucpvpw6 (HTTP body bounds), 8dd4bb027aceefece24f6fb8129836c3 (settle test), 2rvn5kvwygmawhry (provider_budget payload), 4yifwlnieyjpqoj2 (quality file reads). No candidate concerns per-round ledger.get/usage in _completion. Metadata also records that the described per-round re-read does not exist: get() at :550 and usage() at :557 are already hoisted.",
+        "compared": [
+          "sofa-2rvn5kvwygmawhry",
+          "sofa-4qlrvoyacfytirqh",
+          "sofa-4yifwlnieyjpqoj2",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-cxfboigl2je6facg",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-jic4zlwglirz53im",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-prx5lx6ij4vgjirt",
+          "sofa-sfwjctutw4na4sku",
+          "sofa-wlqigdohbczpyhdo"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway.py:_completion",
+          "sensor": "Extend the LedgerStub in tests/sofa/test_gateway_context.py to count get()/usage() calls and assert they are 1 and 0-or-1 respectively for a 2-round scripted run; `python -m unittest tests.sofa.test_gateway_context -v` must stay green.",
+          "expected": "The run row and pin are read once per _completion invocation and the remaining-rounds count is decremented locally (or obtained as a single scalar count from the ledger), so each round costs one begin_request and one settle and no re-reads.",
+          "observed": "Each research round issues a fresh run-row read, a pin JSON decode and a full usage read to derive a single count that only changes when this loop books a request.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "_completion reads the run row and the full usage list inside the outer while True to compute the remaining research rounds: `row = ledger.get(run)`, `pin = json.loads(row['pin'])`, and `research_left = row['iterations'] - len(ledger.usage(run)) - 1`. The loop is the per-round iteration over research turns, so the same invariant row and the growing usage list are fetched and decoded again for each round on top of the begin_request/settle traffic. If ledger.usage returns a list of rows (it is used via len()), the per-round cost also grows with the number of prior rounds, making the loop quadratic in ledger reads. The ledger already owns iterations/usage, so this is accounting performed outside the object that holds the data."
+        }
+      },
+      "assessment": {
+        "basis": "Item describes per-round ledger.get/usage re-reads and pin re-decode inside while True. Inspected src/sofa/gateway.py:_completion: get(), json.loads(row[\"pin\"]) and usage() are before while True; loop decrements research_left locally and calls begin_request/settle only. Ran `python -m unittest tests.sofa.test_gateway_context -v`: 18 tests OK. Alternative considered: assess as minor refactoring with cost band s; rejected because the described code does not exist at revision f80fa52, leaving no change and no maintenance value. Dedupe evidence in item metadata also records the per-round re-read does not exist.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "performance_only": true,
+        "priority": "backlog",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "No change proposed; nothing to roll back. If ever changed, revert of single-file edit restores prior state; no data or consumer migration.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "- local reasoning: ledger reads hoisted above loop; one get() and one usage() per _completion; no hidden per-round state to reconstruct.\n- later work cheaper: no change remains; `row = ledger.get(run)` and `research_left = row[\"iterations\"] - len(ledger.usage(run)) - 1` at src/sofa/gateway.py:550,557 run once; loop only decrements at :672 and calls begin_request/settle; benefit is zero.\n- development carried: _completion is in gateway; no open item found naming it; no blocked work.\n- confusion cost: none observed; local research_left is clear and tested.\n- spread: none; no duplicated per-round re-read pattern exists to copy.\n- fix risk: no fix needed; tests pin behavior."
+      }
     }
   },
-  "master_sha256": "333c653f7e66c8be31c6823009957142442062e08940dc447ad402adadee9f54"
+  "master_sha256": "333c653f7e66c8be31c6823009957142442062e08940dc447ad402adadee9f54",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

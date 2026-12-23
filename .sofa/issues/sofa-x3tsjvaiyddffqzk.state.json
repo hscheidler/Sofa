@@ -1,19 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-x3tsjvaiyddffqzk",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "aef44936747f3d7edc5f8715",
-    "expires": 1798047210.2947683
+    "token": "8d8a9ef21b7c49fc5d65252c",
+    "expires": 1798047518.8089852
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T16:33:30Z",
+  "updated": "2026-12-23T16:40:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +26,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "a68eb8eb53db5251986984d53d198016807d8a13ac9bb549ab57305bbdedf434"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -63,8 +66,18 @@
         "command": "python -m unittest tests.sofa.test_quality -v, plus a test that scans a repo with an uncommitted edit of an owned file and asserts the snapshot revision identity differs from the clean-HEAD scan.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "revision_of returns either a 40-hex HEAD commit or the literal magic string \"working-tree\", while list_repo_files enumerates only HEAD-tracked files (git ls-tree ... HEAD). Consumers treat `revision` as the identity of the scanned content (active scan record, review finding keys/dedupe, report and HTML headings), so a dirty worktree and a clean checkout share the sentinel value and cannot be distinguished, and untracked/edited content is not represented in the identity."
-      }
+      },
+      "research_carry": "- `cd /source && git rev-parse HEAD && grep -n \"revision_of\\|working-tree\\|list_repo_files\\|revision\" src/sofa/quality.py | head -80` -> f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 246:def revision_of(repo): 253: return \"working-tree\" 284:def list_repo_files(repo): 794: files = list_repo_files(repo) 1134:def _score_snapshot(repo, revision, component_map, owners, files, scan, previous=None, now=None): 1261: \"revision\": revision, 1315: if previous.get(\"revision\") != current.get(\"revision\"): 1316: lines.append(f\"Revision changed: `{previ\n- `cd /source && grep -rn \"revision_of\\|working-tree\" src tests | head -60` -> src/sofa/quality.py:246:def revision_of(repo): src/sofa/quality.py:253: return \"working-tree\" src/sofa/quality.py:1462: revision = revision_of(repo) src/sofa/quality.py:2115: revision = (snapshot or {}).get(\"revision\") or revision_of(repo) src/sofa/quality.py:2117: revision = revision_of(repo) src/sofa/quality.py:2200: revision = snapshot.get(\"revision\") or revision_of(repo) src/sofa/quality.py:22\n- `cd /source && sed -n '230,310p' src/sofa/quality.py && echo ---- && sed -n '1935,2050p' src/sofa/quality.py && echo ---- && sed -n '2090,2220p' src/sofa/quality.py` -> def _read_json(path): try: value = json.loads(Path(path).read_text(encoding=\"utf-8\")) except (OSError, ValueError) as exc: raise QualityError(f\"unreadable JSON: {path}: {exc}\") from exc if not isinstance(value, dict): raise QualityError(f\"expected a JSON object: {path}\") return value def _git(repo, *args): return subprocess.check_output([\"git\", \"-C\", str(repo), *args], text=True, stderr=subprocess\n- `cd /source && grep -rn -i \"quality\\|revision\\|working-tree\" --include=\"*.md\" . | grep -v node_modules | head -60; echo ----; grep -rn \"finding\\|dedupe\\|source.*revision\" src/sofa/quality.py | head -80` -> ./docs/reference/code-review.md:20:Select representative scenarios: common use, important edge cases, expected changes, misuse, and failures. Give important quality requirements measurable responses where possible: ./docs/reference/reading-list.md:55:| Armin Ronacher | Critic of agent-driven chaos and of the code quality of Beads and Gas Town. | [Agent Psychosis](https://lucumr.pocoo.org/2026/1/18\n- `cd /source && grep -n \"_find_existing_quality_issue\" -A40 src/sofa/quality.py | head -70; echo ----; sed -n '150,185p' tests/sofa/test_quality.py; echo ----; sed -n '1400,1520p' src/sofa/quality.py` -> 1902:def _find_existing_quality_issue(store, title, description, location): 1903- from .planning import _similar, already_filed 1904- found = already_filed(store, title, description, location=location) 1905- if found: 1906- return found 1907- try: 1908- rows = store.list(status=\"open\") 1909- except Exception: 1910- try: 1911- rows = store.list() 1912- except Exception: 1913- rows = [] 1914- for ro\n- `cd /source && grep -n \"revision\" tests/sofa/test_quality.py | head -50; echo ----; sed -n '651,700p' docs/design/process-definition.md` -> 169: self.assertEqual(active[\"revision\"], quality.revision_of(repo)) 324: self.assertIn(\"revision\", sofa[\"intake_evidence\"]) 367: \"revision\": \"a\" * 40} 474: \"updated_at\": \"2026-12-20T00:00:01Z\", \"revision\": \"a\" * 40, ---- ### Quality scan processes ``` code-quality-heatmap (in []): compute-heatmap -> closed-successful quality-review-scan (in []): rank-quality-areas -> select-review-skill -> review\n- `cd /source && grep -rn \"working-tree\\|source.*revision\\|\\[\\\"revision\\\"\\]\" src/sofa | head -60; echo ----; sed -n '300,335p' tests/sofa/test_quality.py; echo ----; grep -rn \"quality_review\\|finding_key\" src/sofa | grep -v \"quality.py\" | head -40` -> src/sofa/quality.py:253: return \"working-tree\" src/sofa/quality.py:1551: return {\"source\": snapshot.get(\"revision\"), \"areas\": areas, \"heatmap\": snapshot} src/sofa/quality.py:1623: \"source\": {\"path\": source_path, \"revision\": revision, src/sofa/quality.py:1962: evidence[\"revision\"] = revision src/sofa/quality.py:2020: \"source\": {\"path\": source, \"revision\": revision, \"entry_sha256\": digest}, src/sofa\n- `cd /source && grep -rn \"revision\" docs/design/*.md docs/reference/*.md 2>/dev/null | grep -i \"snapshot\\|quality\\|heatmap\\|working\" | head -30; echo ----; grep -rn \"snapshot.*revision\\|revision.*snapshot\" src tests | head -30; echo ----; git log --oneline -8 -- src/sofa/quality.py` -> docs/design/process-definition.md:967:`quality_scan` with its process id, revision, last progress message and update time, whether it docs/design/requirements.md:610:- **Sustained quality is a hypothesis, not a pass condition established by green tests.** Record the starting revision and compare review failures, rework, later defects/reverts and their observation windows with the cost and throughp",
+      "disposition": "assessed",
+      "evidence": "Reporter observations confirmed by source inspection.\n- src/sofa/quality.py:revision_of returns HEAD 40-hex commit, else literal \"working-tree\". Dirty worktree does not trigger sentinel; sentinel only on _git failure (OSError/SubprocessError).\n- Uncommitted edits invisible in identity. list_repo_files enumerates HEAD tree via `git ls-tree -r --name-only -z HEAD`; _read_text reads working-tree bytes from `Path(repo) / path`. Clean and dirty worktree share same revision.\n- Consumers treat revision as content identity: scan status in scan_project (`\"revision\": revision`); snapshot `\"revision\"` in _score_snapshot; _snapshot_identity for daily queue reset; _save_snapshot run_id; render_report \"Revision changed\" comparison; _review_issue_body \"Revision:\" heading.\n- Partial inaccuracy in item evidence: _file_review_issue finding dedupe does not key on revision. `already_filed` (src/sofa/planning.py) matches location or title+description; external_ref hashes `[mode, perspective, location, finding_key]`. Revision used in intake metadata via _review_intake_evidence (accepts only 40-hex) and _snapshot_identity.\n- run_project_review and run_daily_review replace non-40-hex revision with revision_of(repo), which can still return \"working-tree\".\n- tests/sofa/test_quality.py:169 asserts active[\"revision\"] == quality.revision_of(repo); no test covers dirty worktree or sentinel.\n- Item requests behavior change (dirty scan identity differs from clean HEAD), so class is defect despite pipeline hardcoding `\"work_class\": \"refactoring\"` in _file_review_issue. No human scope question; evidence sufficient.",
+      "step_runs": [
+        "1fec6a95f1594ba39d408d43464d3bde"
+      ],
+      "last_step_run": "a84cd5c892424efc9bb148ba144b74fa",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
-  "master_sha256": "c1c1b5cf11bae584d189cea6a15182a5f2f71c5b616888b0db8435ccf09be782"
+  "master_sha256": "c1c1b5cf11bae584d189cea6a15182a5f2f71c5b616888b0db8435ccf09be782",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

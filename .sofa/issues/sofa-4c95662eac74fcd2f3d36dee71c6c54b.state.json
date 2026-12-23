@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
-  "rev": 253,
+  "rev": 259,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4a8882c25e5ce31182f67dc9",
-    "expires": 1798046719.9795
+    "token": "2eec1f1e4ffae4330cda66d5",
+    "expires": 1798048085.5383785
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:3",
     "sofa:deferred:implement.implement:4",
-    "sofa:next-verify-done"
+    "sofa:next-referee"
   ],
-  "updated": "2026-12-23T16:30:45Z",
+  "updated": "2026-12-23T16:50:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -84,16 +84,17 @@
         "src/sofa/research.py:210-218 (docstring)",
         "tests/sofa/test_check_sandbox_boundary_guards.py",
         "tests/sofa/test_check_sandbox_scope_guards.py",
-        "src/sofa/project_planner.py"
+        "src/sofa/project_planner.py",
+        "tests/sofa/test_check_sandbox_docstring_contract.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "referee",
       "released_by": "91d6aecd575e46e8890d6cf760c11e12",
       "approval_required": false,
       "impl": {
         "base": "bfae9e542c9ca662192c5260a26327c8c43514ee",
         "branch": "sofa/task-sofa-4c95662eac74fcd2f3d36dee71c6c54b",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-4c95662eac74fcd2f3d36dee71c6c54b",
-        "head": "15ca622b4fa768b6b8316a6df559f6d50e41dfcd",
+        "head": "b83b44f77985e53aa5bd9b08978419bf6c983267",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0703046cbfb1906a9dc03101f70ae182",
@@ -199,17 +200,25 @@
             {
               "name": "unit-tests",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
-              "exit": 0,
-              "diagnostics": [],
+              "exit": 1,
+              "diagnostics": [
+                "FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release)",
+                "AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran",
+                "FAILED (failures=1)",
+                "Traceback (most recent call last):"
+              ],
               "counts": {
-                "total": 2814,
-                "passed": 2814
+                "total": 2817,
+                "passed": 2816,
+                "failed": 1
               },
-              "failures": [],
-              "passed": true
+              "failures": [
+                "test_controller_claim_refresh_release"
+              ],
+              "passed": false
             }
           ],
-          "passed": true
+          "passed": false
         },
         "baseline": {
           "checks": [
@@ -3107,7 +3116,7 @@
             }
           }
         ],
-        "implement_head": "15ca622b4fa768b6b8316a6df559f6d50e41dfcd",
+        "implement_head": "b83b44f77985e53aa5bd9b08978419bf6c983267",
         "guard_proof_carry": {
           "head": "15ca622b4fa768b6b8316a6df559f6d50e41dfcd",
           "digest": "8eb280de8ab3ce5e20e5184ff98416f488b88cef1997e224e6bb06bad518ca3d",
@@ -3207,7 +3216,7 @@
             "excerpt": "raise Refused(\"offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, \""
           }
         ],
-        "corrections": 2,
+        "corrections": 4,
         "scope_expansions": [
           {
             "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
@@ -3250,6 +3259,13 @@
             "step": "implement",
             "head": "fc1a9fbcc400446871fb9bdd03e2eae735260695",
             "at": "2026-12-23T15:42:54Z"
+          },
+          {
+            "path": "tests/sofa/test_check_sandbox_docstring_contract.py",
+            "reason": "drive-by observation check-sandbox-failure-contract-has-no-behavioral-test: add three focused behavior cases (timeout, spawn OSError, nonzero returncode) driving real check_sandbox with subprocess.run stubbed. New tests only; no existing assertion weakened or removed.",
+            "step": "implement",
+            "head": "15ca622b4fa768b6b8316a6df559f6d50e41dfcd",
+            "at": "2026-12-23T16:45:35Z"
           }
         ],
         "verification": {
@@ -3258,36 +3274,36 @@
             {
               "id": "C1-boundary-diff",
               "verdict": "fail",
-              "evidence": "Executed record exit=1 (status executed, output empty) for `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py | grep -q . && exit 1 || exit 0`: grep matched a non-empty diff, so the command exited 1 where exit 0 was required. Supplied net diff edits only src/sofa/research.py::check_sandbox (docstring plus two 'offline shell check failed: ' Refused prefixes) and adds three test modules, so one or more of the three named files still differ from base bfae9e54 (head src/sofa/project_planner.py carries module-level `from .research import RESEARCH_STEPS, check_sandbox`). Guard proof for tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_the_boundary_refusal_machinery_stays_untouched passed under mutation, but that does not override the executed nonzero criterion check. Exact change to pass: restore src/sofa/project_planner.py, src/sofa/controller.py and src/diwan/__init__.py to exact base bfae9e542c9ca662192c5260a26327c8c43514ee content so `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- <those files>` is empty and the command exits 0, while keeping the src/sofa/research.py fix."
+              "evidence": "Task sofa-4c95662eac74fcd2f3d36dee71c6c54b. FAIL. Executed record at head 15ca622b: command `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py | grep -q . && exit 1 || exit 0`, exit 1, output empty. Exit 1 means at least one of those three files differs from base bfae9e54 at head; the supplied change diff shows only src/sofa/research.py plus 3 new test files, so a residual difference in one of the three protected files remains. The C1 guard proof passed (mutation `def check_sandbox(extra=None):` fails tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_the_boundary_refusal_machinery_stays_untouched), but the guard is not the criterion's executable check. Exact fix: restore the differing file(s) among src/sofa/project_planner.py, src/sofa/controller.py, src/diwan/__init__.py to byte-identical content at bfae9e542c9ca662192c5260a26327c8c43514ee (e.g. `git checkout bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py`), keep check_sandbox parameter-free with diwan.Refused and controller.ERRORS intact, then rerun the check and require exit 0."
             },
             {
               "id": "C7-tempdir-scope",
               "verdict": "pass",
-              "evidence": "tests/sofa/test_check_sandbox_scope_guards.py::CheckSandboxScopeGuards.test_check_sandbox_gains_no_temporary_directory_scope is present in the collected test_inventory. Guard proof record: criterion=C7-tempdir-scope, method=mutation, proof=pass, detail='the guard case failed under the mutation' (mutation inserts tempfile.TemporaryDirectory() before the probe in src/sofa/research.py). Head src/sofa/research.py::check_sandbox has no TemporaryDirectory or mkdtemp; the supplied diff adds only the docstring and the two Refused message prefixes. Full unfiltered suite green: 2814/2814 passed, exit 0."
+              "evidence": "Task sofa-4c95662eac74fcd2f3d36dee71c6c54b. PASS. Read src/sofa/research.py::check_sandbox (defined near line 442, not 210): body contains neither TemporaryDirectory nor mkdtemp; it builds the probe, calls subprocess.run(capture_output=True, text=True, timeout=5, stdin=DEVNULL), and raises diwan.Refused. Signature has no parameters. Guard proof C7 passed: mutation inserting `tempfile.TemporaryDirectory()` before the probe makes tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_check_sandbox_gains_no_temporary_directory_scope fail; that case is in test_inventory at revision 15ca622b and the full suite is green 2814/2814 (C8 record exit 0)."
             },
             {
               "id": "C8-build-and-full-suite",
               "verdict": "pass",
-              "evidence": "Executed record exit=0 for `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`: ruff 'All checks passed!', mypy 'Success: no issues found in 72 source files', unittest 2814/2814 passed. Baseline also passed: lint exit 0, types exit 0, unit-tests 2447/2447 exit 0. Runner staleness note: criterion text claims 2454 passed, runner records 2814 passed; note reported, does not flip pass. Guard proof record for tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_recorded_contract_stays_inside_the_full_unfiltered_suite is proof=pass."
+              "evidence": "Task sofa-4c95662eac74fcd2f3d36dee71c6c54b. PASS. Executed record exit 0 at head for `python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'`. Lint output 'All checks passed!'; mypy output 'Success: no issues found in 72 source files' (only annotation-unchecked notes); unit tests passed 2814/2814, exit 0. Baseline record: lint/types/unit-tests all exit 0, 2447/2447, same commands, diagnostics []. No pyproject/config or suppression edit in the diff. Staleness note reported: criterion text says 2454 passed, executed record says 2814; the note does not flip the pass. Guard proof C8 passed (docstring-removal mutation fails tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_recorded_contract_stays_inside_the_full_unfiltered_suite). All 7 new check_sandbox cases are in the collected inventory."
             }
           ],
           "retrospective": {
-            "fit": "right-sized: one docstring plus guard tests",
-            "missing": "per-file diff-vs-base listing behind C1's executed exit=1; only net diff was supplied, and it excludes project_planner.py, controller.py and diwan/__init__.py",
-            "wanted": "runner include `git diff --stat bfae9e542c9ca662192c5260a26327c8c43514ee` in inputs so the C1-failing files can be named exactly",
-            "cost": "mostly reconciling C1 executed exit=1 with the supplied net diff",
-            "friction": "implement metadata says project_planner.py restored to base, but C1 executed record says diff vs base remains non-empty",
-            "cheaper": "yes",
-            "notes": "C8 count staleness (2454 vs 2814) reported, no verdict effect; all three guard proofs pass; scope_expansions declare prior implement edits to protected guard files with coverage preserved and no weakening visible at head"
+            "fit": "Right-sized: one docstring plus two refusal-message prefixes plus three new guard modules; verifier only read supplied sources and runner records.",
+            "missing": "No shell, so could not diff src/sofa/project_planner.py, src/sofa/controller.py, src/diwan/__init__.py against base bfae9e54; only the runner's C1 exit 1 record was available.",
+            "wanted": "Runner-supplied diff-vs-base for the three C1 files (or the offending file and lines) so a nonzero C1 exit can be attributed without a shell.",
+            "cost": "Reading ~8000 lines of supplied sources (controller.py, diwan/__init__.py, project_planner.py, research.py), 3 guard files and a ~2800-case inventory; most effort cross-checking executed records against criterion prose.",
+            "friction": "C1 executed record contradicts the supplied diff (exit 1 while the diff shows no edit to the three files); stale hints forced symbol lookup (criterion 210-218 vs check_sandbox near line 442; count 2454 vs 2814).",
+            "cheaper": "unsure",
+            "notes": "C1-boundary-diff is the only failing criterion. Test integrity is intact: only new test files versus base; protected-guard edits are declared in scope_expansions and the current assertions are preserved or strengthened (no skip, no tautology)."
           },
           "handover": {
-            "done": "verify-done for sofa-4c95662eac74fcd2f3d36dee71c6c54b at head 15ca622b4fa768b6b8316a6df559f6d50e41dfcd: C1-boundary-diff fail, C7-tempdir-scope pass, C8-build-and-full-suite pass; integrity sensors-intact",
-            "remains": "1) fix C1 in next implement round: make `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py` empty; 2) rerun check-build and verify-done",
-            "next": "run `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py` and restore differing content to base bfae9e54 so the command exits 0, keeping the src/sofa/research.py check_sandbox fix",
-            "decided": "C1 scored fail from the executed exit=1 record; rejected scoring pass from the supplied net diff because a nonzero executed record overrides declarative evidence",
-            "invariants": "src/sofa/research.py::check_sandbox stays parameter-free; no TemporaryDirectory/mkdtemp in check_sandbox; controller.ERRORS still contains diwan.Refused; check_research still raises diwan.Refused; full unfiltered suite command unchanged; guards tests/sofa/test_check_sandbox_boundary_guards.py, tests/sofa/test_check_sandbox_docstring_contract.py, tests/sofa/test_check_sandbox_scope_guards.py keep all cases",
-            "verified": "read supplied sources and diff; C1 executed exit=1; C8 executed exit=0 with 2814/2814; baseline passed; guard proofs C1/C7/C8 all proof=pass; test_inventory contains all 7 new test cases",
-            "assumed": "declared scope_expansions to protected guard files preserved coverage (head sources show no removed or weakened assertion); protection-commit diff itself was not supplied, so exact implement-commit edits to those guards could not be independently diffed"
+            "done": "verify-done for sofa-4c95662eac74fcd2f3d36dee71c6c54b at head 15ca622b: integrity sensors-intact; C1-boundary-diff fail (executed exit 1); C7-tempdir-scope pass; C8-build-and-full-suite pass (exit 0, 2814/2814).",
+            "remains": "C1-boundary-diff: residual diff in at least one of src/sofa/project_planner.py, src/sofa/controller.py, src/diwan/__init__.py versus base bfae9e54 must be removed; then rerun the C1 check and verify.",
+            "next": "Run `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py`; restore the differing file(s) to bfae9e54 bytes without dropping check_sandbox's docstring in src/sofa/research.py or the new tests; rerun `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py | grep -q . && exit 1 || exit 0` expecting exit 0.",
+            "decided": "C1 judged fail although the supplied diff shows only research.py and new tests: executed record exit 1 is authoritative and a pass contradicting a nonzero exit is refused; rejected overriding it from prose since no shell was available. C7 judged pass: collected inventory contains the guard cases, full suite green, mutation proof passed; rejected unverifiable because executed evidence exists. Integrity judged sensors-intact: diff adds new test files only; protected-guard edits are declared in scope_expansions with preserved/strengthened assertions; rejected sensors-touched because no coverage was weakened or removed and scope belongs to review.",
+            "invariants": "C1 check command `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py | grep -q . && exit 1 || exit 0` must exit 0; check_sandbox stays parameter-free; diwan.Refused stays the refusal type; controller.ERRORS keeps Refused; C8 commands in config/process/process.sofa.yaml stay unchanged; src/sofa/research.py::check_sandbox keeps the failure-contract docstring and no TemporaryDirectory/mkdtemp.",
+            "verified": "Read runner records: criterion_records C1 exit 1, C8 exit 0; checks head lint/types/unit-tests exit 0 with 2814/2814; baseline 2447/2447; guard_proofs 3 pass; test_inventory contains all 7 new cases. Read supplied src/sofa/research.py check_sandbox: no temp dir, docstring present, no params. Read controller.ERRORS includes Refused.",
+            "assumed": "Supplied sources equal candidate head. Did not verify which of the three C1 files differs from base bfae9e54 or the exact differing lines, because this step has no shell."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-4c95662eac74fcd2f3d36dee71c6c54b",
@@ -3315,7 +3331,13 @@
               "status": "executed",
               "exit": 0
             }
-          }
+          },
+          "scope": "Supplied diff touches src/sofa/research.py and 3 new files under tests/sofa/ (test_check_sandbox_boundary_guards.py, test_check_sandbox_docstring_contract.py, test_check_sandbox_scope_guards.py). Touchpoints also name src/sofa/project_planner.py; 6 scope_expansions record guard-seam edits and project_planner reverts. C1 executed record exit 1 shows one of src/sofa/project_planner.py, src/sofa/controller.py, src/diwan/__init__.py still differs from bfae9e54, so the boundary is not clean yet. Scope verdict is left to review.",
+          "reproduction": "No defect reproduction test in this task. Runner mutation guard proofs: 3 of 3 pass. C1 executable expected exit 0, observed exit 1.",
+          "diagnostics": "Baseline: lint exit 0; types exit 0, diagnostics []; unit-tests exit 0, 2447/2447, diagnostics []. Head: lint exit 0; types exit 0, diagnostics []; unit-tests exit 0, 2814/2814, diagnostics []. Build configuration compared: config/process/process.sofa.yaml project_checks.sofa commands unchanged; diff touches no pyproject/config. Head mypy output carries only annotation-unchecked notes; ResourceWarnings from sqlite connections appear in test output; runner recorded no ruff/mypy diagnostic at either revision.",
+          "design_promises": "check_sandbox parameter-free: kept. No TemporaryDirectory/mkdtemp in check_sandbox: kept. Nonzero returncode, TimeoutExpired and spawn OSError all raise diwan.Refused naming the failed step: kept, docstring added and timeout/OSError messages prefixed 'offline shell check failed: '. diwan.Refused type and controller.ERRORS entry: present in supplied sources. No signature change; only refusal message prefix changed.",
+          "unverified": "C1 residual differing file and lines not identified: no shell to diff the three files against bfae9e54, only the runner's exit 1 record. All three criteria had executed evidence; none is unverifiable.",
+          "coverage": "Read: supplied diff (4 files), src/sofa/research.py (check_sandbox, sandbox_command), src/sofa/project_planner.py (check_research, imports), src/sofa/controller.py (ERRORS), src/diwan/__init__.py (Refused), 3 new test files, config/process/process.sofa.yaml, project vocabulary, checks, baseline, guard_proofs, test_inventory, criterion_records, criterion_staleness. Runner executed: lint, types, unit-tests at head; baseline same 3; C1 check exit 1; C8 check exit 0; 3 guard mutation proofs all pass. Could not reach: actual git diff of the three C1 files, base bfae9e54 source, protection-commit guard file contents."
         },
         "prediction": {
           "probability": 0.94,
@@ -3636,7 +3658,7 @@
           "a3d40a1da187dfeff4b7648e49e1d92def0223c31e2314c0c4298f3363cbdfb1": "Head replaces or-True with guard module basename test_ assertion.",
           "2986ae5c6a991f01ff9ab5b2807df086064d7f96613f7de2389f1f3d9c5f8289": "Head checks guard module source file basename; tautology removed."
         },
-        "referee_rounds": 8,
+        "referee_rounds": 9,
         "referee_questions": [
           "correction_limit | implement | correction limit 3 reached: criterion passed without an executed check: c1-boundary-diff | c1-boundary-diff not-run: no shell command to run: check is empty or prose, a human must confirm it | verify-done failed",
           "correction_limit | implement | correction limit 3 reached: verify-done failed: c1-boundary-diff fail: executed record c1-boundary-diff: command `git diff 0d5512e0 -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py | grep -q . && exit 1 || exit 0` exited 1; criterion expected exit 0. supplied diff vs base bfae9e54 touches only src/sofa/research.py and new tests under tests/sofa/test_check_sandbox_*; it shows no change to src/sofa/project_planner.py, src/sofa/controller.py, src/diwan/__init__.py. nonzero executed record blocks a pass. exact fix: rebind/rerun the c1 check a",
@@ -3645,7 +3667,8 @@
           "correction_limit | implement | correction limit 3 reached: check-build failed: lint: f401 [*] `.research.check_sandbox` imported but unused | --> src/sofa/project_planner.py:26:39 | |",
           "correction_limit | implement | correction limit 3 reached: verify-done failed: c1-boundary-diff fail: executed record c1-boundary-diff exit 1, output empty: `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py` is non-empty. offending change: src/sofa/project_planner.py carries module-level line `from .research import research_steps, check_sandbox` (head source), while scope_expansions record base layout had check_sandbox imported locally inside check_research (expansion at head c965db78 says reverted; later expansion at h",
           "correction_limit | implement | correction limit 3 reached: verify-done failed: c1-boundary-diff fail: executed c1-boundary-diff record: command `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py | grep -q . && exit 1 || exit 0`, exit 1, output empty. nonzero exit means at least one named path differs from base; expected exit 0. head src/sofa/project_planner.py carries module-level `from .research import research_steps, check_sandbox` and check_research calls check_sandbox; scope_expansions record implement edits to src/s",
-          "correction_limit | implement | correction limit 3 reached: verify-done failed: c1-boundary-diff fail: executed record exit=1 (status executed, output empty) for `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py | grep -q . && exit 1 || exit 0`: grep matched a non-empty diff, so the command exited 1 where exit 0 was required. supplied net diff edits only src/sofa/research.py::check_sandbox (docstring plus two 'offline shell check failed: ' refused prefixes) and adds three test modules, so one or more of the three named f"
+          "correction_limit | implement | correction limit 3 reached: verify-done failed: c1-boundary-diff fail: executed record exit=1 (status executed, output empty) for `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py | grep -q . && exit 1 || exit 0`: grep matched a non-empty diff, so the command exited 1 where exit 0 was required. supplied net diff edits only src/sofa/research.py::check_sandbox (docstring plus two 'offline shell check failed: ' refused prefixes) and adds three test modules, so one or more of the three named f",
+          "correction_limit | implement | correction limit 3 reached: check-build failed: unit-tests: fail: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.controllerclaimrefreshreleasetest.test_controller_claim_refresh_release) | assertionerror: none != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | failed (failures=1)"
         ],
         "criteria_amendments": [
           {
@@ -3861,6 +3884,13 @@
             }
           ],
           "passed": false
+        },
+        "last_correction": "check-build failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)",
+        "referee_request": {
+          "kind": "correction_limit",
+          "reason": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)",
+          "resume": "implement",
+          "round": 9
         }
       },
       "step_carry": {

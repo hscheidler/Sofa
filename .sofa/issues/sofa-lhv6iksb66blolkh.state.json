@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-lhv6iksb66blolkh",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "642a0a8f2a9c6204667473c2",
+    "expires": 1798047871.615602
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:39:27Z",
+  "updated": "2026-12-23T16:47:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests -v, plus a property-style test over overlapping globs asserting _explicit_owner and _validate_partition agree.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The persisted component map is a public artifact read by the scanner, the validator and the residual fill, yet 'which component owns this path' is answered by three independent implementations with different tie-breaking and error rules. _explicit_owner picks max _pattern_specificity over paths then test_paths and contains an unreachable trailing duplicate `if test:` block; _validate_partition re-walks test_paths then paths and raises on overlap; _fill_unowned derives ownership again through _owner_map. _normalize_component also coerces paths and test_paths with two parallel branches and two near-identical error messages."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected src/sofa/quality.py at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. _explicit_owner (src/sofa/quality.py:379-398) first matches test_paths, then paths, then repeats the identical test_paths comprehension under '# A component path prefix may include its mirrored test tree.'; the trailing block is unreachable because a test path with matching test_paths already returned earlier, so `return matches[0]` there is dead. _validate_partition (src/sofa/quality.py:648-675) independently re-walks `comp.get(\"test_paths\") or []` and `comp.get(\"paths\") or []` with `_is_owned(path)` re-checked inside the paths loop; it raises `overlapping component ownership for {path}` when the union of matching component ids exceeds one, which is stricter than _explicit_owner's max-specificity pick, so no map accepted by validation resolves differently, but the rules are duplicated. _owner_map (src/sofa/quality.py:438-446) calls _explicit_owner and is reused by _fill_unowned (src/sofa/quality.py:677-679) and scan paths at lines 1493 and 2185, so residual fill shares the resolver rather than being a third matcher; the item's 'three independent implementations' wording overstates this. _normalize_component (src/sofa/quality.py:353-373) has mirrored `if isinstance(paths, str)` / `if isinstance(tests, str)` coercion blocks and separate messages `invalid paths for component {cid}` / `invalid test_paths for component {cid}`. Existing tests/sofa/test_quality.py ComponentDiscoveryTests (lines 74-123) cover only happy-path structural/model maps and import quality._owner_map; no test asserts overlap or invalid paths/test_paths errors. All described code structure matches the item; requested change is consolidation of internal structure without changing valid-map behavior.",
+      "step_runs": [
+        "1b257a9acfc747b4a00e06c1c97a6e4d"
+      ],
+      "last_step_run": "d76bae454c934319bf3f620d4f6bda60",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "46901426b51d2ff1c9b9ce7329324a0f44457811ec4d9105a42e14ac7c8c66c9"
