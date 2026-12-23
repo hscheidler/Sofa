@@ -1019,9 +1019,13 @@ spec` selects another shipped workflow; `sofa init . --workflow none` gives a da
 model work.
 
 `sofa status .` reports the resolved workflow, eligible count, active issues and steps, the log
-path and health. `sofa shutdown .` stops taking new work, names the active steps and waits for
-them; Ctrl-C while waiting (or `--force`) cancels the remaining worker trees and holds interrupted
-issues for inspection. Once shutdown begins, other calls report `shutdown in progress`.
+path and health. Active-step and planner-health model labels resolve historical gateway aliases
+through the installed catalog to the configured upstream models (for example
+`deepseek/deepseek-v4.1-flash-1214` and `subquadratic/subq-savant-1.5`), while ledger history and
+internal route/deferral keys keep the stable aliases. `sofa shutdown .` stops taking new work,
+names the active steps and waits for them; Ctrl-C while waiting (or `--force`) cancels the
+remaining worker trees and holds interrupted issues for inspection. Once shutdown begins, other
+calls report `shutdown in progress`.
 
 ### 8.2 Controller log and step transcripts
 

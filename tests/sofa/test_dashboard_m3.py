@@ -1661,7 +1661,7 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn(".sub-card {\n  min-width: 0; display: flex;", css)
         self.assertIn(".chart-card { margin: 0;", css)
 
-    def test_provider_spend_rows_are_relabelled_to_billing_provider(self):
+    def test_provider_spend_relabels_billing_provider_and_keeps_historical_models_separate(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
             ledger_metrics = {
@@ -1672,7 +1672,13 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                     {"provider": "strata", "model": "z-ai/glm-5.3-flash",
                      "requests": 2, "tokens": 8, "cost_usd": 0.5},
                     {"provider": "strata", "model": "strata",
-                     "requests": 1, "tokens": 4, "cost_usd": 0.25},
+                     "input_usd_per_token": 0, "output_usd_per_token": 0,
+                     "requests": 1, "tokens": 4, "cost_usd": 0.0},
+                    {"provider": "strata", "model": "strata",
+                     "input_usd_per_token": 2.4e-8, "output_usd_per_token": 1.44e-7,
+                     "requests": 2, "tokens": 6, "cost_usd": 0.25},
+                    {"provider": "openrouter", "model": "deepseek/deepseek-v4.1-flash-1214",
+                     "requests": 4, "tokens": 12, "cost_usd": 2.0},
                 ],
                 "pool": {"soft_usd": 40.0, "hard_usd": 50.0, "paused": None, "period": 1},
                 "burn_per_day": 2.0, "error": "",
@@ -1682,19 +1688,28 @@ class FeedbackRoundTwoTests(unittest.TestCase):
                 extras = dashboard_m3.build_extras(
                     issues=[], items=[], ledger_path="ledger.db", repo=repo,
                     project={"name": "sofa"}, logs=repo / ".sofa" / "logs",
-                    ledger_figures={"spend": 1.75, "done": 0, "failed": 0, "retries": 0})
+                    ledger_figures={"spend": 3.75, "done": 0, "failed": 0, "retries": 0})
         self.assertEqual({row["provider"] for row in extras["settings"]["providers"]},
-                         {"openrouter"})
+                         {"openrouter", "strata"})
         self.assertEqual({row["provider"] for row in extras["cost_by_provider"]},
-                         {"openrouter"})
-        models = {row["model"]: row for row in extras["settings"]["providers"]}
-        self.assertNotIn("strata", models)
-        self.assertIn("subquadratic/subq-savant-1.5", models)
-        self.assertAlmostEqual(models["subquadratic/subq-savant-1.5"]["cost_usd"], 0.75)
-        self.assertAlmostEqual(models["subquadratic/subq-savant-1.5"]["requests"], 3)
-        self.assertIn("deepseek/deepseek-v4.1-flash-1214", models)
-        self.assertAlmostEqual(models["deepseek/deepseek-v4.1-flash-1214"]["cost_usd"], 1.0)
-        self.assertAlmostEqual(models["deepseek/deepseek-v4.1-flash-1214"]["requests"], 3)
+                         {"openrouter", "strata"})
+        rows = {(row["provider"], row["model"]): row for row in extras["settings"]["providers"]}
+        self.assertNotIn(("openrouter", "strata"), rows)
+        for key in (("openrouter", "deepseek/deepseek-v4.1-flash-1017"),
+                    ("openrouter", "z-ai/glm-5.3-flash"),
+                    ("strata", "qwen4-35b-a3b-compact"),
+                    ("openrouter", "qwen/qwen4-35b-a3b"),
+                    ("openrouter", "deepseek/deepseek-v4.1-flash-1214")):
+            self.assertIn(key, rows)
+        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1017")]["cost_usd"], 1.0)
+        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1017")]["requests"], 3)
+        self.assertAlmostEqual(rows[("openrouter", "z-ai/glm-5.3-flash")]["cost_usd"], 0.5)
+        self.assertAlmostEqual(rows[("strata", "qwen4-35b-a3b-compact")]["cost_usd"], 0.0)
+        self.assertEqual(rows[("strata", "qwen4-35b-a3b-compact")]["requests"], 1)
+        self.assertAlmostEqual(rows[("openrouter", "qwen/qwen4-35b-a3b")]["cost_usd"], 0.25)
+        self.assertEqual(rows[("openrouter", "qwen/qwen4-35b-a3b")]["requests"], 2)
+        self.assertAlmostEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1214")]["cost_usd"], 2.0)
+        self.assertEqual(rows[("openrouter", "deepseek/deepseek-v4.1-flash-1214")]["requests"], 4)
 
     def test_settings_budget_shows_unmetered_local_provider_and_model_names(self):
         with tempfile.TemporaryDirectory() as tmp:

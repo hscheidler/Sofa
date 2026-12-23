@@ -202,30 +202,8 @@ def _git_remote(repo: Path | str | None) -> str:
 
 def _gateway_catalog() -> dict[str, tuple[Any, Any, Any, str]]:
     """Alias to (billing provider, input rate, output rate, upstream model) from the catalog."""
-    # The catalog is keyed by gateway alias; callers display the upstream model, never the alias or
-    # the transport provider name such as strata.
-    try:
-        from .project_config import gateway_rows, model_entry
-        rows = gateway_rows()
-    except Exception:
-        return {}
-    catalog: dict[str, tuple[Any, Any, Any, str]] = {}
-    for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, Mapping):
-            continue
-        name = row.get("model_name")
-        params = row.get("litellm_params")
-        if isinstance(name, str) and isinstance(params, Mapping):
-            try:
-                provider = model_entry(row)[0]
-            except Exception:
-                provider = None
-            route = params.get("model")
-            upstream = str(route).split("/", 1)[1] if isinstance(route, str) and "/" in route else (
-                str(route) if isinstance(route, str) else "")
-            catalog[name] = (provider, params.get("input_cost_per_token"),
-                             params.get("output_cost_per_token"), upstream)
-    return catalog
+    from .project_config import gateway_catalog
+    return gateway_catalog()
 
 
 def display_model(
@@ -239,13 +217,10 @@ def display_model(
     model names. The gateway catalog maps each to its configured upstream model;
     an unknown model is left unchanged so a retired route still renders literally.
     """
-    raw = str(model or "")
-    if not raw:
-        return ""
-    info = (catalog if catalog is not None else _gateway_catalog()).get(raw)
-    if isinstance(info, (tuple, list)) and len(info) > 3 and info[3]:
-        return str(info[3])
-    return raw
+    from .project_config import display_model as resolve_display_model
+    if catalog is None:
+        catalog = _gateway_catalog()
+    return resolve_display_model(model, catalog)
 
 
 def _model_pool_rows(repo: Path | str | None,
@@ -464,6 +439,16 @@ def _priority_label(row: Mapping[str, Any]) -> str:
     return known.get(value, value or "unset")
 
 
+def _rate_equal(left: Any, right: Any) -> bool:
+    if left is None or right is None:
+        return False
+    try:
+        a, b = float(left), float(right)
+    except (TypeError, ValueError):
+        return False
+    return abs(a - b) <= max(abs(a), abs(b), 1e-18) * 1e-9
+
+
 def build_extras(
     *,
     issues: list[Any],
@@ -526,6 +511,11 @@ def build_extras(
                              int(ledger_figures.get("done") or 1)),
     }
     catalog = _gateway_catalog()
+    try:
+        from .project_config import model_history
+        history = model_history()
+    except Exception:
+        history = {}
     local_ids: set[str] = set()
     try:
         from . import model_pools
@@ -541,14 +531,44 @@ def build_extras(
         item = dict(row)
         raw_provider = str(item.get("provider") or "")
         raw_model = str(item.get("model") or "")
-        info = catalog.get(raw_model)
-        if info is not None:
-            provider = info[0] or raw_provider
-            model = info[3] or raw_model
-        elif raw_provider == "strata" and "/" in raw_model and raw_model not in local_ids:
-            provider, model = hosted_provider, raw_model
-        else:
-            provider, model = raw_provider, raw_model
+        # Resolve a retargeted shared id through its recorded route history (matched by the settled
+        # route rates) when available; the historical row keeps the model that actually served it,
+        # where an alias like `strata` is a provider/gateway id rather than a model name. Otherwise
+        # preserve the settled model id instead of rewriting it to the alias's current upstream model,
+        # so retired-model spend remains visible. Billing provider still comes from the catalog so old
+        # gateway-local rows are labelled by the provider that billed them.
+        provider = model = None
+        entries = history.get(raw_model) or []
+        input_rate = item.get("input_usd_per_token")
+        output_rate = item.get("output_usd_per_token")
+        has_rates = input_rate is not None and output_rate is not None
+        if entries:
+            for entry in entries:
+                if (has_rates and isinstance(entry, Mapping)
+                        and _rate_equal(entry.get("input_rate"), input_rate)
+                        and _rate_equal(entry.get("output_rate"), output_rate)):
+                    provider, model = str(entry.get("provider") or ""), str(entry.get("upstream") or "")
+                    break
+            if provider is None and not has_rates:
+                # The legacy aggregate row carries no per-route rates: zero cost is the unmetered
+                # local entry; positive cost picks the metered hosted entry of the shared id.
+                zero_cost = float(item.get("cost_usd") or 0) == 0
+                for entry in entries:
+                    if not isinstance(entry, Mapping):
+                        continue
+                    local = entry.get("provider") == raw_provider and entry.get("input_rate") == 0
+                    if local == zero_cost:
+                        provider, model = str(entry.get("provider") or ""), str(entry.get("upstream") or "")
+                        break
+        if provider is None or model is None:
+            info = catalog.get(raw_model)
+            if info is not None:
+                provider = info[0] or raw_provider
+            elif raw_provider == "strata" and "/" in raw_model and raw_model not in local_ids:
+                provider = hosted_provider
+            else:
+                provider = raw_provider
+            model = raw_model
         key = (str(provider), str(model))
         target = merged.get(key)
         if target is None:
@@ -559,6 +579,9 @@ def build_extras(
             target["cost_usd"] = float(target.get("cost_usd") or 0) + float(item.get("cost_usd") or 0)
             if "pico_usd" in target or "pico_usd" in item:
                 target["pico_usd"] = int(target.get("pico_usd") or 0) + int(item.get("pico_usd") or 0)
+    for row in merged.values():
+        row.pop("input_usd_per_token", None)
+        row.pop("output_usd_per_token", None)
     providers = sorted(merged.values(), key=lambda row: (-float(row.get("cost_usd") or 0),
                                                          str(row.get("provider") or ""),
                                                          str(row.get("model") or "")))

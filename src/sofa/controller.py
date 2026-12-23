@@ -27,8 +27,9 @@ from .storage import StoreError
 from . import model_pools, store_commit
 from .gateway import next_utc_midnight, reset_in_reason
 from .project import command, project_store
-from .project_config import (WORKFLOWS, gateway_providers, ledger_path, load_workflow, local_file, read_json,
-                             registry_document, selection, state_dir, write_json)
+from .project_config import (WORKFLOWS, display_model, gateway_catalog, gateway_providers, ledger_path,
+                             load_workflow, local_file, read_json, registry_document, selection, state_dir,
+                             write_json)
 from diwan import Ledger, MODEL_UNAVAILABLE, PROJECT_ACTOR as ACTOR, Refused, project_flat_rate_pin
 
 
@@ -982,6 +983,40 @@ def recover_planning_attempt(repo, env, steps, *, active=None, reason="worker st
     return "step.failed", reason
 
 
+def displayed_status(result):
+    """Copy a status report with its public model labels resolved to configured upstream names.
+
+    ``Worker.info`` keeps the routing alias so route admission, deferrals and ledger history stay
+    keyed by the id the ledger recorded. The public report resolves historical gateway aliases through
+    the configured catalog, so ``sofa status`` names the model actually served rather than a retired
+    alias; an unknown model is left unchanged for the same reason the dashboard leaves it literal.
+    """
+    if not isinstance(result, Mapping):
+        return result
+    catalog = gateway_catalog()
+    displayed = dict(result)
+    active = displayed.get("active_steps")
+    if isinstance(active, list):
+        entries = []
+        for entry in active:
+            if isinstance(entry, Mapping):
+                entry = dict(entry)
+                if entry.get("model"):
+                    entry["model"] = display_model(entry["model"], catalog)
+            entries.append(entry)
+        displayed["active_steps"] = entries
+    health = displayed.get("health")
+    if isinstance(health, Mapping):
+        health = dict(health)
+        planner = health.get("planner")
+        if isinstance(planner, Mapping) and planner.get("model"):
+            planner = dict(planner)
+            planner["model"] = display_model(planner["model"], catalog)
+            health["planner"] = planner
+        displayed["health"] = health
+    return displayed
+
+
 def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg: None):
     health = {}
     try:
@@ -1180,9 +1215,10 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
         dashboard = dashboard_status(repo)
     except Exception as exc:  # noqa: BLE001 - dashboard state is auxiliary status, never a status failure
         dashboard = {"state": "unknown", "pid": None, "port": None, "url": "", "error": str(exc)}
-    return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
-                ready=count, health=health, self_deploy=_self_deploy_status(repo),
-                dashboard=dashboard)
+    return displayed_status(dict({**logs, **result}, project=str(repo), config=str(path),
+                                 workflow=str(selection(repo)[1]) if steps else None,
+                                 ready=count, health=health, self_deploy=_self_deploy_status(repo),
+                                 dashboard=dashboard))
 
 
 @dataclass
@@ -1312,14 +1348,15 @@ class Controller:
         # `.get`, not `[]`: status is the report a caller reads on a controller built outside launch (a guard
         # or a probe hands it only the step-log dir), and a missing log key raised KeyError before the report
         # reached stdout. Both keys stay present in the documented shape; only an unset value reads None.
-        return dict(pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
-                    log=self.env.get("SOFA_CONTROLLER_LOG"), step_logs=self.env.get("SOFA_STEP_LOG_DIR"),
-                    uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
-                    active_steps=[w.info for w in workers],
-                    **({"unavailable_models": unavailable} if unavailable else {}),
-                    **({"route_saturated": route_saturated} if route_saturated else {}),
-                    **({"quality_scan": quality_scan} if quality_scan else {}),
-                    **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy)
+        return displayed_status(dict(
+            pid=os.getpid(), state="draining" if self.draining else "unhealthy" if self.error else "running",
+            log=self.env.get("SOFA_CONTROLLER_LOG"), step_logs=self.env.get("SOFA_STEP_LOG_DIR"),
+            uptime_seconds=int(time.monotonic()-self.started), workflow_version=version(self.steps), error=self.error,
+            active_steps=[w.info for w in workers],
+            **({"unavailable_models": unavailable} if unavailable else {}),
+            **({"route_saturated": route_saturated} if route_saturated else {}),
+            **({"quality_scan": quality_scan} if quality_scan else {}),
+            **({"triggers": triggers} if triggers else {}), self_deploy=self_deploy))
 
     def trigger_status(self):
         '''Read declared triggers and their persisted fire/pause state for status.'''

@@ -462,8 +462,12 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   input/output tokens, the compact `max Task` column (tooltip: maximum parallel requests based on
   provider limits), and the compact `Task` column (tooltip: configured parallel tasks in Sofa;
   inline editable for multi-task pools and fixed at 1 for the assistant pool);
-  provider spend chart/table with billing-provider labels, resolved upstream
-  model names, current-month requests/tokens/fixed-decimal cost columns using provider-reported
+  provider spend chart/table with billing-provider labels, the actual model for every model
+  that contributed during the current month (registry `model_history` matches settled route rates
+  for retargeted ids such as `strata`, keeping local unmetered entries like
+  `strata · qwen4-35b-a3b-compact` at $0 and historical hosted entries such as
+  `openrouter · qwen/qwen4-35b-a3b` separate instead of calling the shared id an OpenRouter model),
+  current-month requests/tokens/fixed-decimal cost columns using provider-reported
   request cost when the ledger recorded it (falling back to the declared-rate cost for older rows),
   and no line-chart option on the categorical provider/model chart. The Sofa ledger pool budget
   is an inline editable field: clicking its `$80.00` value opens a `$` input with inline cancel
