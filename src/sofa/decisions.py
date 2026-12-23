@@ -18,6 +18,25 @@ from .planning import criteria, derived, edges, need, persist, plannable, rows, 
 FIRST_STEPS = frozenset({"worktree", "separate-defects"})
 
 
+def _deadline(d):
+    """Parse a stored decision deadline, refusing an offset-less or unparseable stamp by name.
+
+    ``datetime.fromisoformat`` accepts a stamp that carries no UTC offset, and comparing that naive value with
+    the aware clock raises a bare TypeError out of the overdue check, so the refusal names the gate and the
+    stored value instead. No naive-to-UTC coercion: a coerced stamp would hide the corrupt record, and a
+    caller cannot act on a bare TypeError.
+    """
+    stamp = d.get("deadline")
+    try:
+        parsed = datetime.fromisoformat(stamp)
+    except (TypeError, ValueError):
+        raise Refused("decision gate " + str(d.get("id")) + " deadline is not a timestamp: "
+                      + str(stamp)) from None
+    need(parsed.tzinfo is not None and parsed.utcoffset() is not None,
+         "decision gate " + str(d.get("id")) + " deadline is not a timezone-aware timestamp: " + str(stamp))
+    return parsed
+
+
 class _LockDepth(threading.local):
     """Per-thread count of held decision locks, so a nested take re-enters instead of blocking on its own flock."""
 
@@ -99,25 +118,6 @@ def release_task(store, task, run, policy, queue):
         persist(store, task, add=["sofa:waiting"])
     else:
         persist(store, task, add=["sofa:q-" + queue])
-
-
-def _deadline(d):
-    """Parse a stored decision deadline, refusing an offset-less or unparseable stamp by name.
-
-    ``datetime.fromisoformat`` accepts a stamp that carries no UTC offset, and comparing that naive value with
-    the aware clock raises a bare TypeError out of the overdue check, so the refusal names the gate and the
-    stored value instead. No naive-to-UTC coercion: a coerced stamp would hide the corrupt record, and a
-    caller cannot act on a bare TypeError.
-    """
-    stamp = d.get("deadline")
-    try:
-        parsed = datetime.fromisoformat(stamp)
-    except (TypeError, ValueError):
-        raise Refused("decision gate " + str(d.get("id")) + " deadline is not a timestamp: "
-                      + str(stamp)) from None
-    need(parsed.tzinfo is not None and parsed.utcoffset() is not None,
-         "decision gate " + str(d.get("id")) + " deadline is not a timezone-aware timestamp: " + str(stamp))
-    return parsed
 
 
 def decide(store, waiter, gate_id, action, actor, answer, *, now=None):
@@ -317,7 +317,7 @@ def tick(store, now=None):
         d = item["metadata"]["sofa"]["decision"]
         if d["state"] != "waiting":
             results.append(decide(store, item["id"], d["id"], d["state"], d["actor"], d["answer"], now=now))
-        elif now >= _deadline(d):
+        elif now >= datetime.fromisoformat(d["deadline"]):
             results.append(decide(store, item["id"], d["id"], "expired", "sofa-deadline",
                                   "Decision deadline elapsed", now=now))
     return results
