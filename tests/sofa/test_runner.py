@@ -11,7 +11,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from diwan import Ledger, PROJECT_ACTOR, Refused, identity, units
-from sofa.runner import (FIELDS, internal_style, operator_answer_note, result, validate_step, worktree)
+from sofa.runner import (FIELDS, classification_referee_note, internal_style, operator_answer_note, result,
+                         validate_step, worktree)
 
 
 def git(repo, *args):
@@ -65,6 +66,19 @@ class OperatorAnswerNoteTests(unittest.TestCase):
         self.assertEqual(operator_answer_note("classify", None), "")
         self.assertEqual(operator_answer_note("classify", ""), "")
         self.assertEqual(operator_answer_note("implement", "some answer"), "")
+
+    def test_a_deferred_classification_question_gets_a_referee_brief(self):
+        note = classification_referee_note(
+            {"classification_referee_question": "TypedDict or dataclasses?"})
+        self.assertIn("TypedDict or dataclasses?", note)
+        self.assertIn("independent referee", note)
+        self.assertIn("No operator answer exists", note)
+        dedupe = classification_referee_note(
+            {"classification_referee_question": "Same work or not?", "classification_referee_resume": "dedupe"})
+        self.assertIn("dedupe pass deferred", dedupe)
+        self.assertIn("unique or duplicates", dedupe)
+        self.assertEqual(classification_referee_note({}), "")
+        self.assertEqual(classification_referee_note({"classification_referee_question": None}), "")
 
 
 class InternalStyleTests(unittest.TestCase):
@@ -682,6 +696,23 @@ class AccountingTests(unittest.TestCase):
         self.assertEqual((json.loads(q["actual"]), q["cost"]), (identity(PRIMARY), units(.020)))
         with self.assertRaisesRegex(Refused, "conflicting completion"):
             self.ledger.complete(run, answer())
+
+    def test_latest_define_done_supersedes_the_old_independence_reference(self):
+        # Recovering a task onto the verifier route reruns define-done with a different model; the older
+        # implementer-model define-done must not block the later independent implement attempt.
+        for route in (PRIMARY, OTHER):
+            run = self.ledger.admit([pin("define-done", routes=[route], ceiling=.1)])
+            request = self.ledger.begin_request(run, route, 10, 10)
+            self.ledger.settle(request, request, route, 10, 10)
+            self.ledger.complete(run, answer())
+            self.ledger.published(run)
+        run = self.ledger.admit([pin("implement", routes=[PRIMARY], ceiling=.1)])
+        self.ledger.not_sent(self.ledger.begin_request(run, PRIMARY, 10, 10))
+        self.ledger.cancel(run, "end fixture")
+        run = self.ledger.admit([pin("implement", routes=[OTHER], ceiling=.1)])
+        with self.assertRaisesRegex(Refused, "independence"):
+            self.ledger.begin_request(run, OTHER, 10, 10)
+        self.ledger.cancel(run, "end fixture")
 
     def test_replay_and_uncertain_or_missing_meter(self):
         run, req = self.spend("rework", 10, 5, ceiling=.1)
@@ -2136,6 +2167,32 @@ class AccountingTests(unittest.TestCase):
                     shell.assert_not_called()
                     self.assertEqual([r["state"] for r in self.ledger.usage(run)], ["settled"])
             self.ledger.cancel(run, "end fixture")
+
+    def test_research_accepts_a_valid_final_answer_while_tools_are_still_offered(self):
+        from unittest.mock import Mock
+        from sofa.gateway import _completion
+        route = {**FREE, "max_output_tokens": 10000}
+        calls = [{"id": "call-1", "type": "function", "function": {"name": "inspect_source",
+                  "arguments": json.dumps(dict(command="ls", then_answer=False))}}]
+        replies = [("tool_calls", {"tool_calls": calls}), ("stop", {"content": json.dumps(answer())})]
+        sent = []
+        def infer(request, route, messages, cap, **kwargs):
+            sent.append(kwargs)
+            reason, msg = replies.pop(0)
+            return request, route, 50, 40, [dict(finish_reason=reason, message={"role": "assistant", **msg})]
+        gateway = Mock()
+        gateway.infer.side_effect = infer
+        run = self.ledger.admit([{**pin("separate-defects", routes=[route], iterations=4), "tokens": 24000}])
+        with patch("sofa.research.inspect", return_value=({"exit_code": 0, "output": "evidence"}, False)) as shell:
+            _, _, _, reply = _completion(self.ledger, run, route, gateway,
+                                         [{"role": "user", "content": "Classify."}], None, Path("fixture"),
+                                         None, {}, time.monotonic() + 30)
+            self.assertEqual(json.loads(reply["content"]), answer())
+            self.assertIn("tools", sent[0])
+            self.assertIn("tools", sent[1])
+            shell.assert_called_once()
+            self.assertEqual([r["state"] for r in self.ledger.usage(run)], ["settled", "settled"])
+        self.ledger.cancel(run, "end fixture")
 
     def test_a_refused_tool_call_is_handed_back_instead_of_failing_the_step(self):
         # A malformed read_memory call (here: neither key nor link) is a correctable turn, not a reason to abort

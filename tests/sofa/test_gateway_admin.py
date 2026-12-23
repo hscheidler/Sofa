@@ -15,12 +15,13 @@ class ConfigTests(unittest.TestCase):
         base = {r["model_name"]: r["litellm_params"] for r in config["model_list"]}
         # `strata` (the classification route) is now a hosted openrouter route too, so it is not rebased onto the
         # local base; a local `openai/` route would be. The one shipped catalog now has no local route.
-        self.assertEqual(base["strata"]["model"], "openrouter/qwen/qwen4-35b-a3b")
+        self.assertEqual(base["strata"]["model"], "openrouter/subquadratic/subq-savant-1.5")
         self.assertNotIn("api_base", base["strata"])
         self.assertEqual(base["deepseek/deepseek-v4.1-flash-1017"]["model"],
-                         "openrouter/deepseek/deepseek-v4.1-flash-1017")
+                         "openrouter/deepseek/deepseek-v4.1-flash-1214")
         self.assertNotIn("api_base", base["deepseek/deepseek-v4.1-flash-1017"])
-        self.assertIn("z-ai/glm-5.3-flash", base)
+        self.assertEqual(base["z-ai/glm-5.3-flash"]["model"],
+                         "openrouter/subquadratic/subq-savant-1.5")
 
     def test_write_config_is_idempotent_and_refuses_drift(self):
         config = gw.build_config({})
@@ -47,18 +48,17 @@ class ConfigTests(unittest.TestCase):
         floors = gw.installed_catalog().get("price_floors")
         if floors is None:
             return  # the catalog may not declare price_floors; the checks below apply once it does
-        self.assertEqual(floors.get("z-ai/glm-5.3-flash"), {"prompt": 0.074, "completion": 0.24},
-                         "the glm verifier's documented list price floor must survive the deepseek "
-                         "re-derivation untouched")
+        self.assertEqual(floors.get("z-ai/glm-5.3-flash"), {"prompt": 0.05, "completion": 0.25},
+                         "the verifier route's documented list price floor must match Subquadratic: SubQ Savant 1.5")
         deepseek_floor = floors.get("deepseek/deepseek-v4.1-flash-1017")
         if deepseek_floor is not None:
-            self.assertEqual(deepseek_floor, {"prompt": 0.036, "completion": 0.50},
+            self.assertEqual(deepseek_floor, {"prompt": 0.034, "completion": 0.60},
                              "a re-pinned deepseek floor must equal the operator-confirmed list price "
-                             "(sofa-ylcpqdhbe7q5nfr2); the stale unsourced 0.045/0.25 figure under-covers")
+                             "for DeepSeek V4.1 Flash 1214")
         rates = {row["model_name"]: row["litellm_params"] for row in gw.installed_catalog()["model_list"]}
         for name, floor in floors.items():
-            self.assertLessEqual(floor["prompt"], float(rates[name]["input_cost_per_token"]) * 1e6)
-            self.assertLessEqual(floor["completion"], float(rates[name]["output_cost_per_token"]) * 1e6)
+            self.assertLessEqual(floor["prompt"], round(float(rates[name]["input_cost_per_token"]) * 1e6, 12))
+            self.assertLessEqual(floor["completion"], round(float(rates[name]["output_cost_per_token"]) * 1e6, 12))
 
     def test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it(self):
         # C6 promise: the rendered catalog is derived from config/models/models.yaml, so each row names
@@ -101,13 +101,13 @@ class ConfigTests(unittest.TestCase):
         # C6 promise: a local route is rebased onto local_base. The shipped catalog has no local route,
         # so the row is mocked with both local signals the implementation may key on (openai/ prefix,
         # provider api_base); whichever trigger the registry rendering uses, the rebase must still land.
-        local_route = {"model_name": "qwen/qwen4-35b-a3b",
-                       "litellm_params": {"model": "openai/qwen/qwen4-35b-a3b",
+        local_route = {"model_name": "lab/local-model",
+                       "litellm_params": {"model": "openai/lab/local-model",
                                           "api_base": "http://operator-host:8080/v1"}}
         with mock.patch.object(gw, "installed_catalog", return_value={"model_list": [local_route]}):
             config = gw.build_config({"local_base": "http://localhost:9090/v1"})
         params = config["model_list"][0]["litellm_params"]
-        self.assertEqual(params["model"], "openai/qwen/qwen4-35b-a3b")
+        self.assertEqual(params["model"], "openai/lab/local-model")
         self.assertEqual(params["api_base"], "http://localhost:9090/v1")
 
     def test_with_upstream_derives_only_missing_join_keys(self):

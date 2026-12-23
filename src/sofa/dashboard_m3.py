@@ -202,6 +202,8 @@ def _git_remote(repo: Path | str | None) -> str:
 
 def _gateway_catalog() -> dict[str, tuple[Any, Any, Any, str]]:
     """Alias to (billing provider, input rate, output rate, upstream model) from the catalog."""
+    # The catalog is keyed by gateway alias; callers display the upstream model, never the alias or
+    # the transport provider name such as strata.
     try:
         from .project_config import gateway_rows, model_entry
         rows = gateway_rows()
@@ -224,6 +226,26 @@ def _gateway_catalog() -> dict[str, tuple[Any, Any, Any, str]]:
             catalog[name] = (provider, params.get("input_cost_per_token"),
                              params.get("output_cost_per_token"), upstream)
     return catalog
+
+
+def display_model(
+    model: Any,
+    catalog: Mapping[str, tuple[Any, Any, Any, str]] | None = None,
+) -> str:
+    """Return the upstream model name for a controller/ledger model alias.
+
+    Historical aliases (``strata``, ``z-ai/glm-5.3-flash``,
+    ``deepseek/deepseek-v4.1-flash-1017``) are routing ids, not current
+    model names. The gateway catalog maps each to its configured upstream model;
+    an unknown model is left unchanged so a retired route still renders literally.
+    """
+    raw = str(model or "")
+    if not raw:
+        return ""
+    info = (catalog if catalog is not None else _gateway_catalog()).get(raw)
+    if isinstance(info, (tuple, list)) and len(info) > 3 and info[3]:
+        return str(info[3])
+    return raw
 
 
 def _model_pool_rows(repo: Path | str | None,
@@ -274,6 +296,12 @@ def _model_pool_rows(repo: Path | str | None,
                 if isinstance(value, str) and value:
                     overrides.setdefault(role, value)
     catalog = _gateway_catalog()
+    try:
+        from .project_config import route_parallel_caps
+        route_caps = route_parallel_caps()
+    except Exception:
+        route_caps = {}
+    from . import pool_settings
     rows: list[dict[str, Any]] = []
     for name, members in table.items():
         chosen = overrides.get(name)
@@ -305,6 +333,13 @@ def _model_pool_rows(repo: Path | str | None,
         for member in members:
             info = catalog.get(member)
             display_members.append(str(info[3]) if info is not None and info[3] else str(member))
+        max_parallel = route_caps.get(chosen)
+        if type(max_parallel) is not int or max_parallel <= 0:
+            max_parallel = record.get("max_parallel_requests")
+        if type(max_parallel) is not int or max_parallel <= 0:
+            max_parallel = 1
+        parallel_tasks = (pool_settings.configured_tasks(repo, name, max_parallel)
+                          if repo is not None else pool_settings.default_tasks(repo, name, max_parallel))
         rows.append({
             "pool": name,
             "model": chosen,
@@ -313,6 +348,9 @@ def _model_pool_rows(repo: Path | str | None,
             "provider": provider,
             "upstream": record.get("upstream"),
             "members": display_members,
+            "max_parallel_requests": max_parallel,
+            "parallel_tasks": parallel_tasks,
+            "parallel_tasks_editable": pool_settings.editable(name),
             "input_usd_per_million": input_rate * 1e6 if isinstance(input_rate, (int, float))
             and not isinstance(input_rate, bool) else None,
             "output_usd_per_million": output_rate * 1e6 if isinstance(output_rate, (int, float))

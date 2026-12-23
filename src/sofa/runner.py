@@ -100,6 +100,33 @@ def operator_answer_note(step, answer):
             "assessment with disposition=assessed. Do not ask a question the answer settles, never repeat a "
             "question already answered, and do not raise a question that cannot change a rating.")
 
+
+def classification_referee_note(meta):
+    """Binding referee brief appended when a classification pass deferred its own question.
+
+    The operator is not a research assistant. A classification question is answered by the same evidence-bound
+    loop that produced it: choose the best-supported interpretation and ratings, record the rejected alternative,
+    and continue. This note is only for the retry after a non-plannable classification result.
+    """
+    if not isinstance(meta, dict):
+        return ""
+    question = meta.get("classification_referee_question")
+    if not isinstance(question, str) or not question.strip():
+        return ""
+    if meta.get("classification_referee_resume") == "dedupe":
+        return ("\nA previous dedupe pass deferred this question to a human:\n" + question.strip() +
+                "\nNo operator answer exists and none will be requested. Act as the independent referee: settle "
+                "whether the item is unique or duplicates one of the supplied candidates from the work item, "
+                "repository, tests, history, project memory and project rules. Return decision unique, or "
+                "duplicate with the candidate original and evidence; do not defer an internal implementation "
+                "detail or return unresolved unless the evidence is genuinely unavailable.")
+    return ("\nA previous classification pass deferred this question to a human:\n" + question.strip() +
+            "\nNo operator answer exists and none will be requested. Act as the independent referee: settle the "
+            "question from the work item, repository, tests, history, project memory and project rules. Choose "
+            "the best-supported work class, scope and ratings, record the rejected alternative in basis or "
+            "evidence, and return a complete assessment with disposition assessed (or not-worth-it when the "
+            "measured-value rule applies). Do not defer the question again.")
+
 REPORT_ENUM = {"retrospective.cheaper": ("yes", "no", "unsure")}
 REPORT_CONTRACT = {
     name: {key: REPORT_ENUM.get(f"{name}.{key}") for key in keys}
@@ -1310,11 +1337,15 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                     note = store.memory(key)
                     return {"note": note} if note is not None else {"error": "no such memory: " + key}
                 return {"notes": store.memory_linked(link)}
-        if bundle["step"] in CLASSIFIERS:
+        if bundle["step"] in CLASSIFIERS or bundle["step"] == "dedupe":
             # The operator_answer is the only decision history a classifier needs; the accumulated `decisions`
-            # list just repeats settled questions and buries the premise it must apply.
-            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items()
-                    if k not in ("decisions", "research_carry")}
+            # list just repeats settled questions and buries the premise it must apply. Dedupe also hides the
+            # duplicate_sources bookkeeping: those entries are already-closed duplicates of this item, never
+            # compared candidates, and exposing them led the model to name an unseen closed original.
+            omitted = {"decisions", "research_carry"}
+            if bundle["step"] == "dedupe":
+                omitted.add("duplicate_sources")
+            sofa = {k: v for k, v in (item["metadata"].get("sofa") or {}).items() if k not in omitted}
             data["metadata"] = {**item["metadata"], "sofa": sofa}
         prompt = bundle["prompt"] + "\nWork item data:\n" + encode(data)
         carry = (item["metadata"].get("sofa") or {}).get("research_carry")
@@ -1332,6 +1363,7 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                        "nonempty evidence, and the complete retrospective and handover objects. "
                        "Do not answer the work item directly or use Markdown.")
         prompt += operator_answer_note(bundle["step"], (item["metadata"]["sofa"] or {}).get("operator_answer"))
+        prompt += classification_referee_note(item["metadata"].get("sofa") or {})
         prompt += operator_boundary_note(item["metadata"].get("sofa") or {})
         deadline = time.monotonic() + bundle["timeout"]
         schema = answer_schema(bundle)

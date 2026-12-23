@@ -1273,6 +1273,8 @@ class Worker:
                                  "is already present is evidence — judge against it instead of asking for it to be "
                                  "run again.")
         if step == "referee":
+            request = ((meta.get("impl") or {}).get("referee_request")
+                       if isinstance(meta.get("impl"), dict) else None) or {}
             bundle["prompt"] += ("\nThe referee request under referee_request carries the kind, the concrete "
                                  "failure and the requested resume step. You may widen scope visibly: return "
                                  "decision allow_exception with the concrete files, directories or globs needed "
@@ -1285,6 +1287,15 @@ class Worker:
                                  "{id, kind, check, expected, artifact} preserving the original intent and "
                                  "assertion strength. Never weaken or delete a guard test merely to make "
                                  "verification pass.")
+            if request.get("kind") == "risk_approval":
+                bundle["prompt"] += ("\nThis request is a release-time risk approval: decide whether this work "
+                                     "order can proceed to implementation. Its assessment, design, criteria, "
+                                     "touchpoints and rollback are supplied. If the scope, design and rollback "
+                                     "are concrete and review will catch defects, approve by returning decision "
+                                     "allow_exception with allowed_paths [] and an instruction to proceed. Do not "
+                                     "park for internal implementation, design, cost or technical-detail choices "
+                                     "the model can reason itself; park only for a genuine product/scope "
+                                     "preference or unavailable permission that repository evidence cannot settle.")
         if step == "adversarial-review":
             bundle["prompt"] += ("\nBe adversarial: check the diff against each done criterion and the "
                                  "promised behavior and look for a defect the implementer missed. Verdict: "
@@ -2335,7 +2346,7 @@ class Worker:
             ctx["operator_guidance"] = m["operator_guidance"]
         if m.get("operator_retrospective"):
             ctx["operator_retrospective"] = m["operator_retrospective"]
-        if m.get("parent") and step in ("verify-done", "implement"):
+        if m.get("parent") and step in ("verify-done", "implement", "referee"):
             # A criterion may bind a decision recorded on the parent item rather than on this task.
             try:
                 parent = self.store.issue(m["parent"])["metadata"]["sofa"]
@@ -2343,6 +2354,8 @@ class Worker:
                 parent = {}
             if parent.get("operator_answer"):
                 ctx["parent_operator_answer"] = parent["operator_answer"]
+            if step == "referee" and parent.get("design"):
+                ctx["design"] = parent["design"]
         if step in ("protect-tests", "implement", "verify-done"):
             ctx["sources"] = self.sources(tree, m)
             ctx["citation_gaps"] = self.citation_gaps(tree, m)
@@ -2417,6 +2430,8 @@ class Worker:
             ctx["review_findings_to_address"] = (impl.get("review_findings_to_address")
                                                  or (impl.get("adversarial_review") or {}).get("open") or {})
             ctx["repo_files"] = self.repo_files(tree)
+            if isinstance(m.get("assessment"), dict):
+                ctx["assessment"] = m["assessment"]
         return ctx
 
     # --- the step machine ----------------------------------------------------------------
@@ -2647,8 +2662,9 @@ class Worker:
                 if not path.startswith("tests/") and tree is not None and not scope_path_exists(tree, path):
                     raise Refused("referee allowed path does not exist: " + path)
             req = impl.get("referee_request") or {}
+            risk_review = req.get("kind") == "risk_approval"
             amended = None
-            if decision != "park" and out.get("criteria") is not None:
+            if decision != "park" and not risk_review and out.get("criteria") is not None:
                 amended = list(criteria(out["criteria"]).values())
                 m["done_criteria"] = amended
                 # Old proofs and executed records described the previous criterion text; clear them so the
@@ -2682,13 +2698,24 @@ class Worker:
             # Any refereed continuation (retry or an allowed exception) grants one focused extra correction
             # round, not a fresh full budget: the next correction lands at the configured cap and a further
             # distinct question returns to the referee; a repeated question fails to the operator gate.
-            impl["corrections"] = max(0, self.correction_limit(m) - 1)
+            # A release-time risk approval is not a correction round, so it leaves that budget untouched.
+            if not risk_review:
+                impl["corrections"] = max(0, self.correction_limit(m) - 1)
             impl["referee_directive"] = {"root_cause": root_cause, "instruction": instruction,
                                          "decision": decision, "paths": paths}
             impl["referee_request"] = None
-            resume = req.get("resume") if req.get("resume") in CURSORS and req.get("resume") != "referee" else "implement"
-            if amended is not None:
-                resume = "check-build"
+            if risk_review:
+                m["approval_required"] = False
+                m["risk_approval"] = {
+                    "decision": decision, "root_cause": root_cause, "instruction": instruction,
+                    "risk": (m.get("assessment") or {}).get("change_risk"),
+                    "at": task.get("updated")}
+                resume = "worktree"
+            else:
+                resume = (req.get("resume") if req.get("resume") in CURSORS
+                          and req.get("resume") != "referee" else "implement")
+                if amended is not None:
+                    resume = "check-build"
             self.log("implement.referee_decided", issue=task["id"], decision=decision, resume=resume,
                      allowed_paths=paths, criteria_changed=amended is not None)
             return resume
@@ -3081,7 +3108,7 @@ class Worker:
     def open_operator_gate(self, task, m, question, resume, *, queue=QUEUE):
         """Open a human decision gate when automation needs operator input, preserving branch and worktree."""
         from .decisions import open_decision
-        if resume not in CURSORS or resume in ("worktree", "referee"):
+        if resume not in CURSORS or resume == "referee":
             resume = "implement"
         policy = {"owner": self.op.get("owner") or "operator", "gate_seconds": 7 * 86400}
         store = getattr(self, "store", None)
@@ -3528,6 +3555,9 @@ class Worker:
         elif nxt == "human-gate":
             m["next_step"] = "human-gate"
             add = {"sofa:waiting"}
+        elif nxt == "worktree":
+            m["next_step"] = "worktree"
+            add = {"sofa:q-" + QUEUE}
         elif nxt == OUT_QUEUE:
             if m.get("impl", {}).get("polish"):
                 # A polish rework fixes minor findings and merges without another review.

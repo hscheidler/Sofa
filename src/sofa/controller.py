@@ -308,6 +308,39 @@ def _store(repo):
     return Store(repo)
 
 
+def pull_request_backlog(records):
+    """Count open pull-request work that is still actionable.
+
+    Waiting gates and held items are excluded: an operator decision or an inspection hold must not stall
+    every new task indefinitely. Active and queued reviews both count as current work in progress.
+    """
+    excluded = {HOLD, "sofa:waiting", "sofa:q-failed-work"}
+    count = 0
+    for row in records:
+        if not isinstance(row, Mapping) or row.get("status") == "closed":
+            continue
+        labels = set(row.get("labels") or [])
+        if "sofa:q-pull-request" in labels and not (labels & excluded):
+            count += 1
+    return count
+
+
+def starts_new_work(name, spec):
+    """Whether a step starts a new task instead of completing current work.
+
+    Every planning, intake and scheduled-producer step starts work. In implementation, only the
+    worktree step starts a new task; the remaining implement and validate-and-merge steps finish
+    a task that already has a workspace or pull request.
+    """
+    process = str(spec.get("process") or "")
+    cursor = str(spec.get("cursor") or name.rsplit(".", 1)[-1])
+    if spec.get("delivery"):
+        if process == "implement":
+            return cursor == "worktree"
+        return process != "validate-and-merge"
+    return bool(process)
+
+
 def step_selector(steps, name):
     """The (labels, exclude, type) a step's ready query uses. Shared by `ready` and the health count so a
     report and the dispatcher can never disagree about which items a step has."""
@@ -381,7 +414,16 @@ def concurrency_limits(repo):
             return 1, 1
         profile, _versions = load_profile(name=name)
         limits = profile["scheduling"]["concurrency"]
-        return max(1, int(limits["per_project"])), max(1, int(limits.get("classifier", 1)))
+        delivery = max(1, int(limits["per_project"]))
+        classifier = max(1, int(limits.get("classifier", 1)))
+        try:
+            from .pool_settings import classifier_override
+            override = classifier_override(repo)
+            if override is not None:
+                classifier = max(1, int(override))
+        except Exception:
+            pass
+        return delivery, classifier
     except Exception:
         return 1, 1
 
@@ -401,7 +443,12 @@ def route_caps(repo):
     lazily so a catalogue problem is a per-launch wait, never an import-time cycle.
     """
     from .project_config import route_parallel_caps
-    return route_parallel_caps()
+    caps = route_parallel_caps()
+    try:
+        from .pool_settings import apply_route_caps
+        return apply_route_caps(repo, caps)
+    except Exception:
+        return caps
 
 
 def our_peer(sock):
@@ -2139,6 +2186,7 @@ class Controller:
                 activity("model.budget_check_failed", error=str(exc))  # A 429 still defers the model.
         store = _store(self.repo)
         records = store.records()  # one full scan per advance, shared by the trigger check and every step
+        wip_pull_requests = pull_request_backlog(records)
         try:
             # Store work happens only when something is queued. The gate reads without the lock; the drain
             # re-swaps under it, so an accept racing the gate is drained on the next tick and never lost.
@@ -2177,6 +2225,10 @@ class Controller:
                 # A shutdown can arrive while this advance() is walking the steps. Return before claiming
                 # another item; the next tick interrupts in-flight workers when force is set.
                 return
+            if wip_pull_requests and starts_new_work(name, spec):
+                # Complete current work before starting new tasks: an actionable pull-request backlog
+                # holds planning/intake/new-worktree steps while started tasks and reviews keep moving.
+                continue
             if len(self.workers) >= self.max_workers:
                 break
             classifiers = self.classifiers_running()
@@ -2480,6 +2532,9 @@ def serve(repo, env, profile, notify, listener_fd):
         except (OSError, ValueError) as exc:
             activity("instance.claim_failed", error=str(exc))
         notify(c.status())
+        # Read the provider's credits at startup instead of waiting for the first dispatch poll (which a
+        # ledger gate can skip), so the dashboard and status have the provider budget as soon as Sofa starts.
+        c.provider_budget()
         stop = threading.Event()
         responder = threading.Thread(target=serve_clients, args=(c, stop), daemon=True)
         responder.start()
