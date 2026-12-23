@@ -1,22 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-2ls6kh4cwsjqpv26",
-  "rev": 15,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 16,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "8a78ab9f28081eb0ef356289",
     "expires": 1798060451.019271
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:deferred:internal-intake.dedupe:2",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:deferred:internal-intake.dedupe:2"
   ],
-  "updated": "2026-12-23T20:14:11Z",
+  "updated": "2026-12-23T20:21:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -77,11 +75,12 @@
       "evidence": "Verified in src/sofa/quality.py: `_pid_alive` (around lines 182-194) returns False for `type(pid) is not int or pid <= 0 or os.name != \"posix\"`, returns False on ProcessLookupError and generic OSError, and returns True on PermissionError. `active_scan_status` (around lines 197-212) returns None for missing file (`if not path.is_file(): return None`), catches `QualityError` from `_read_json(path)` and returns None, and returns None for non-dict payloads or `not _pid_alive(value.get(\"pid\"))`; otherwise it returns the record. `_read_json` (around lines 231-238) raises `QualityError` with the path for OSError/ValueError and for non-object JSON, so the error text exists but is swallowed by `active_scan_status`. The existing test `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` (around lines 173-181) covers only a dead pid (`99999999`) and the live `os.getpid()`; it does not cover malformed JSON, non-dict JSON, non-int pid, PermissionError, OSError, or non-POSIX hosts. Callers found by grep are `src/sofa/controller.py` around lines 1070 (`_status` helper) and 1200 (`Controller.status`), both treating a truthy result as the active scan record; no warning channel exists. Reporter observation confirmed: corrupt/unreadable records and unknown liveness are collapsed into None/False. Nuance verified: `_pid_alive`'s docstring says POSIX-only liveness probe, and PermissionError on POSIX `os.kill(pid, 0)` means the process exists but is not signalable, so True is POSIX liveness semantics rather than a wrong answer, though the new requested error/tri-state contract is absent. Tests were not run for this routing step.",
       "step_runs": [
         "3ff5e5161dda461f85b0ce563209305d",
-        "a84c29f6cdd647cfb9c87c7075d37ea6"
+        "a84c29f6cdd647cfb9c87c7075d37ea6",
+        "33575bbe6a27438280da16e9e63f6248"
       ],
-      "last_step_run": "f84b493c49ab4aeea4a4898bb0ebc4ca",
+      "last_step_run": "ad25db65ec5447f9a24b948f171708c6",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "research_carry": "- `sed -n '150,260p' src/sofa/quality.py && printf '\\n---TESTS---\\n' && sed -n '130,210p' tests/sofa/test_quality.py && printf '\\n---CALLERS---\\n' && grep -R \"active_scan_status\" -n src tests | head -50` -> def _utc(now=None): if now is None: return datetime.now(timezone.utc) if isinstance(now, datetime): return now.astimezone(timezone.utc) return datetime.fromtimestamp(float(now), timezone.utc) def _iso(dt): return dt.strftime(\"%Y-%m-%dT%H:%M:%SZ\") def _slug(value): slug = re.sub(r\"[^a-z0-9._-]+\", \"-\", str(value).strip().lower()).strip(\"-\") return slug or \"component\" def _unique_id(base, used): cand\n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `read_issue` -> \n- `grep -n \"SCAN_STATUS_FILE\\|def scan_project\\|scan-status\" src/sofa/quality.py | head -30` -> 39:SCAN_STATUS_FILE = \"scan-status.json\" 203: path = _quality_root(repo) / SCAN_STATUS_FILE 1450:def scan_project(repo, *, now=None, model_call=None, refresh_components=False, progress=None): 1466: status_path = _quality_root(repo) / SCAN_STATUS_FILE",
       "dedupe": {
         "decision": "unique",
@@ -111,7 +110,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "active_scan_status catches QualityError from _read_json and returns None, so a malformed or unreadable scan-status.json is reported identically to a missing file. _pid_alive further collapses non-integer pid, non-POSIX hosts and different OSError outcomes into a single bool (PermissionError -> True, all other OSError -> False). Callers cannot distinguish 'idle' from 'broken status record' or 'liveness unknown', and broken state is silently hidden."
         }
-      }
+      },
+      "assessment": {
+        "basis": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: src/sofa/quality.py `_pid_alive` returns False for `type(pid) is not int or pid <= 0 or os.name != \"posix\"`, False on ProcessLookupError/OSError, True on PermissionError. src/sofa/quality.py `active_scan_status` returns None when `not path.is_file()`, catches `QualityError` from `_read_json(path)` and returns None, and returns None for non-dict payloads or `not _pid_alive(value.get(\"pid\"))`. `_read_json` already raises `QualityError(f\"unreadable JSON: {path}: {exc}\")` for OSError/ValueError and `QualityError(f\"expected a JSON object: {path}\")` for non-object JSON; active_scan_status discards both. Callers: src/sofa/controller.py lines ~1068-1074 and ~1199-1213 both do `quality_scan = active_scan_status(...)` and include it only when truthy; their broad `except Exception` handlers suppress failures. Documented behavior: docs/design/process-definition.md:967 says `quality_scan` is reported with pid, revision, last progress message and update time; docs/design/requirements.md:17 says development is cross-platform Linux, macOS, Windows. Tests: tests/sofa/test_quality.py `test_scan_writes_an_active_scan_status_for_status_reporting` (around line 155), `test_active_scan_status_ignores_dead_process_records` (around line 173, only pid 99999999 and os.getpid()), and `test_controller_status_reports_an_active_command_line_quality_scan` (around line 464). Statistics read: daily quality review function-level finding quality-scan-status-conflation, component quality, heatmap revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 dated 2026-12-20T02:57:34Z, component score 31.74 (provisional), coverage 0.3889; no threshold for naming the finding was supplied in the item, so threshold is unknown and the measured values are 31.74 score and 0.3889 coverage. Not measured/unknown: defect density per change, test kill rate, mutation survivors, and whether other open items' touchpoints name this component (search_issues surfaced only related quality items, not a count). `search_issues` for active_scan_status returned related open items sofa-v5cdt476u6l6dyqd (PID identity/reuse), sofa-k5bsqnj6tcns6ufn (serialization/owner token), sofa-iiyy53i5ygksuvuz (foreign PID authentication), sofa-hawiyi5boo323rr7 (documentation inventory); they are candidates, not duplicates of this fix. Boundary note: active_scan_status is an internal function, but a new warning/error field or changed return contract could become visible in `sofa status` JSON, which the runner should weigh; the minimal contract can stay inside src/sofa/quality.py and tests/sofa/test_quality.py. Priority low chosen over normal because this is a limited-impact secondary diagnostic path with a workaround and little cost of delay; normal rejected because the primary scan workflow and documented status presence are not blocked. Cost band m chosen over s because tests must be extended beyond dead/live coverage and implementation likely touches `_pid_alive`, `active_scan_status` and its contract tests; l rejected because no public API or on-disk format migration is needed if the contract is kept internal.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "value_threshold: median_cost_usd=0.027529, median_requests=18.0, median_runs=7.0, sample_items=1302, basis=ledger-median-completed-item (runner evidence); finding impact/effort metadata: impact=medium, effort=s, confidence=high; heatmap measurement: score=31.74, coverage=0.3889, status=provisional, revision=f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: revert the change to src/sofa/quality.py (and any caller update in src/sofa/controller.py) with `git revert` or an equivalent patch; `_pid_alive`, `active_scan_status` and `_read_json` then restore their prior single-bool/single-None behavior. Affected consumers: src/sofa/controller.py `_status` helper (around line 1070) and `Controller.status` (around line 1200), both consuming `active_scan_status(repo)`; docs/design/process-definition.md:967 documents the `quality_scan` status field. Affected data: none persistent; the status record under the quality root is transient runtime state written through `_atomic_write`/`_write_json` by `scan_project` and removed by `finish_status` (`status_path.unlink(missing_ok=True)`), with no b-tree, migration or stored schema change. Recovery evidence: existing tests `tests/sofa/test_quality.py::QualityScanTests.test_active_scan_status_ignores_dead_process_records`, `test_scan_writes_an_active_scan_status_for_status_reporting` and `test_controller_status_reports_an_active_command_line_quality_scan` pin the current live/dead and controller status behavior; rollback restores the exact prior source. Residual effects: any new warning/error field or raised typed error exposed through `sofa status` disappears after revert; operators relying on the new warning lose it, but no data is lost and no manual cleanup is required.",
+        "scope_changes_cost": true,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local_reasoning: small surface, but None currently conflates missing file, corrupt JSON, unreadable file, invalid pid, non-POSIX, dead pid and unknown liveness across src/sofa/quality.py `_pid_alive` and `active_scan_status`; reading the two functions is not enough to know the status contract. cheaper_later_work: an explicit missing/corrupt/unknown contract plus tests for malformed JSON, non-dict JSON, non-int pid, PermissionError and OSError removes guesswork from future edits, but only two internal call sites exist. development_carried: two callers in src/sofa/controller.py (`_status` helper around line 1070 and `Controller.status` around line 1200), plus one integration test at tests/sofa/test_quality.py:464; `search_issues` returned related open items sofa-v5cdt476u6l6dyqd, sofa-k5bsqnj6tcns6ufn, sofa-iiyy53i5ygksuvuz, sofa-hawiyi5boo323rr7, none sharing this exact missing-vs-corrupt/error-channel fix. confusion_cost: high probability that a future reader treats the single None as idle while a record is corrupt or liveness is unknown; `except QualityError: return None` silently discards the path-bearing message from `_read_json`. spread: low; the `os.kill(pid, 0)` probe exists only in `_pid_alive` (grep `os.name`/`_pid_alive` found no copy elsewhere). fix_risk: medium to high; the contract choice (warning versus typed error, whether dead pid still yields None) changes active_scan_status behavior and existing tests only pin dead-pid and live-pid cases. severity criteria matched: minor indirect criterion 'recurring extra work confined to one component with a known workaround' \u2014 one component, optional diagnostic path, workaround is reading the status file or process table directly; major rejected because no repeated defects or blocked changes are evidenced (commit 3cc8e12 added this status reporting on 2026-12-19/20 and no defect history exists); trivial rejected because the change alters error-handling behavior and touches both source and test files."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Distinguish missing file (idle), malformed/unreadable record (surface a warning or typed error with path), and unknown liveness (alive/dead/unknown) instead of collapsing them into None/False; validate pid explicitly and handle non-POSIX deliberately.\",\"location\":\"src/sofa/quality.py:active_scan_status/_pid_alive\",\"observed\":\"A corrupt status file (empty, `[]`, non-JSON, permission denied), a non-int pid, or a non-POSIX host all silently yield `active_scan_status(...) is None` with no error channel; a PermissionError is reported as definitely alive. The existing test only exercises a dead pid and a live pid.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"active_scan_status catches QualityError from _read_json and returns None, so a malformed or unreadable scan-status.json is reported identically to a missing file. _pid_alive further collapses non-integer pid, non-POSIX hosts and different OSError outcomes into a single bool (PermissionError -> True, all other OSError -> False). Callers cannot distinguish 'idle' from 'broken status record' or 'liveness unknown', and broken state is silently hidden.\",\"sensor\":\"Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with malformed JSON, non-dict JSON, non-int pid, and mocked `os.kill` PermissionError/OSError cases, asserting the chosen warning/error contract instead of silent None.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with malformed JSON, non-dict JSON, non-int pid, and mocked `os.kill` PermissionError/OSError cases, asserting the chosen warning/error contract instead of silent None.",
+          "expected": "Distinguish missing file (idle), malformed/unreadable record (surface a warning or typed error with path), and unknown liveness (alive/dead/unknown) instead of collapsing them into None/False; validate pid explicitly and handle non-POSIX deliberately. (observed: A corrupt status file (empty, `[]`, non-JSON, permission denied), a non-int pid, or a non-POSIX host all silently yield `active_scan_status(...) is None` with no error channel; a PermissionError is reported as definitely alive. The existing test only exercises a dead pid and a live pid.)",
+          "artifact": "Extend"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Scan status collapses corrupt/unreadable records and unknown liveness into 'no scan running'",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-error-handling \u00b7 component quality \u00b7 function level\nLocation: src/sofa/quality.py:active_scan_status/_pid_alive\nObserved: A corrupt status file (empty, `[]`, non-JSON, permission denied), a non-int pid, or a non-POSIX host all silently yield `active_scan_status(...) is None` with no error channel; a PermissionError is reported as definitely alive. The existing test only exercises a dead pid and a live pid.\nExpected: Distinguish missing file (idle), malformed/unreadable record (surface a warning or typed error with path), and unknown liveness (alive/dead/unknown) instead of collapsing them into None/False; validate pid explicitly and handle non-POSIX deliberately.\nEvidence: `try: value = _read_json(path) except QualityError: return None` in active_scan_status; `_pid_alive` has `if type(pid) is not int or pid <= 0 or os.name != \"posix\": return False`, `except PermissionError: return True`, `except OSError: return False`; `_read_json` raises QualityError for OSError/ValueError and non-object JSON.\nSuggested change: Make the status reader distinguish missing vs corrupt/unreadable records (return or record an explicit error/warning) and make liveness tri-state (alive/dead/unknown); only return None for a genuinely absent record.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with malformed JSON, non-dict JSON, non-int pid, and mocked `os.kill` PermissionError/OSError cases, asserting the chosen warning/error contract instead of silent None.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nactive_scan_status catches QualityError from _read_json and returns None, so a malformed or unreadable scan-status.json is reported identically to a missing file. _pid_alive further collapses non-integer pid, non-POSIX hosts and different OSError outcomes into a single bool (PermissionError -> True, all other OSError -> False). Callers cannot distinguish 'idle' from 'broken status record' or 'liveness unknown', and broken state is silently hidden.\nFinding key: quality-scan-status-conflation\n\nPinned intake evidence: {\"expected\":\"Distinguish missing file (idle), malformed/unreadable record (surface a warning or typed error with path), and unknown liveness (alive/dead/unknown) instead of collapsing them into None/False; validate pid explicitly and handle non-POSIX deliberately.\",\"location\":\"src/sofa/quality.py:active_scan_status/_pid_alive\",\"observed\":\"A corrupt status file (empty, `[]`, non-JSON, permission denied), a non-int pid, or a non-POSIX host all silently yield `active_scan_status(...) is None` with no error channel; a PermissionError is reported as definitely alive. The existing test only exercises a dead pid and a live pid.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"active_scan_status catches QualityError from _read_json and returns None, so a malformed or unreadable scan-status.json is reported identically to a missing file. _pid_alive further collapses non-integer pid, non-POSIX hosts and different OSError outcomes into a single bool (PermissionError -> True, all other OSError -> False). Callers cannot distinguish 'idle' from 'broken status record' or 'liveness unknown', and broken state is silently hidden.\",\"sensor\":\"Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with malformed JSON, non-dict JSON, non-int pid, and mocked `os.kill` PermissionError/OSError cases, asserting the chosen warning/error contract instead of silent None.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-cc8d69dc84ec3dc73990294158c9bc6a"
+      ]
     }
   },
   "master_sha256": "e81b1fc37e8315437828b34e99f209924f044328c16156815f1247477e409326",

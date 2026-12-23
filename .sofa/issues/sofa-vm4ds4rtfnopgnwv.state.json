@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-vm4ds4rtfnopgnwv",
-  "rev": 3,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "b10d3228268173262d242abb",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T20:21:24Z",
+  "updated": "2026-12-23T20:23:04Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,7 +68,15 @@
       },
       "duplicate_sources": {
         "sofa-g5zp56vv3fuvhpni": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component quality \u00b7 function level\nLocation: src/sofa/quality.py:_read_text/_chunk_files/_read_json\nObserved: A single very large tracked file, a symlink to a large pseudo-file, or an oversized `components.json`/snapshot JSON is fully loaded into memory before `MAX_SLICE_CHARS`, `MAX_PROMPT_FILES`, or error handling can limit it.\nExpected: File and JSON inputs are checked with `stat()`/bounded reads against explicit maximum sizes before decoding; oversized inputs are skipped or reported as controlled scan errors.\nEvidence: `_read_text(repo, path, *, limit=None)` has an optional truncation limit, but the observed `_chunk_files` call passes no limit and re-applies truncation after reading (`text[:max_chars] + ...`). `_read_json` calls `Path(path).read_text(encoding=\"utf-8\")` directly, with no stat or maximum-size check; the binary check `raw[:4096]` occurs only after the full read.\nSuggested change: Add explicit `MAX_FILE_BYTES`/`MAX_JSON_BYTES` constants, stat files before opening, use a bounded `read(max_bytes + 1)` to detect oversize, and pass that limit consistently through `_read_text`/`_chunk_files` and `_read_json`.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Add a test creating a large tracked file (or sparse file) and an oversized state JSON, run the scan path, and assert it fails or skips within the configured bound instead of reading the whole file; run `python -m unittest tests.sofa.test_quality`.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe scanner reads tracked repository files and state JSON before applying output-size limits. A malicious or accidental oversized file or JSON document can consume large memory or stall the scan worker before truncation/prompt limits take effect. Inputs should be size-checked before reading.\nFinding key: quality-unbounded-input-read"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (matches item Revision). Constants in src/sofa/quality.py:139-140 are only MAX_SLICE_CHARS = 60000 and MAX_PROMPT_FILES = 2000; no byte cap exists (`grep -n MAX_FILE_BYTES|MAX_JSON_BYTES` finds nothing). `list_repo_files` (quality.py:284) runs `subprocess.check_output([\"git\",\"-C\",...\"ls-tree\",\"-r\",\"--name-only\",\"-z\",\"HEAD\"])` and materializes `files = [entry.decode(...) for entry in raw.split(b\"\\0\")]` with no count cap; the fallback `root.rglob(\"*\")` is likewise unbounded. `_read_text` (quality.py:301) calls `raw = full.read_bytes()` unconditionally, then checks `b\"\\0\" in raw[:4096]`, then decodes, then truncates only if `limit` is passed; symlink/non-file check occurs before read but no stat size check. Its `limit` parameter is never passed by any caller (quality.py:869, 956, 1000, 1057, 1146, 1718 all call without limit). `_chunk_files` (quality.py:863) calls `_read_text(repo, path)` with no limit, computes `_line_count(text)` on full text, then truncates with `text[:max_chars] + \"\\n... [truncated]\"` and sets `truncated=True`; the docstring claims 'truncating a single oversized file rather than dropping it' but memory is already spent. `_read_json` (quality.py:231) calls `Path(path).read_text(encoding=\"utf-8\")` directly with no stat or size bound. tests/sofa/test_quality.py has no references to `_read_text`, `_read_json`, `list_repo_files` internals or truncation (only quality._owner_map at line 82 and an unrelated 'Split oversized component' fixture at line 277), so the suggested sparse/mocked-size test is genuinely absent. The duplicate source (sofa-g5zp56vv3fuvhpni, quality-unbounded-input-read) describes the same code paths (`_read_text`/`_chunk_files`/`_read_json`), confirming both findings are one bounded-read change. This is an internal resource-bounding change with unchanged scan output contract (bounded prefix, explicit truncation/skip marking), i.e. refactoring, not a behavior change. No scope question remains: all required code facts are settled from source.",
+      "step_runs": [
+        "417c3167365a45df9f44d0702840bcad"
+      ],
+      "last_step_run": "93dce005481f40f8b0d0c732124700ed",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "b2e55827988ca981bf84208610ed1bd76f506118087879a358bf262490c758f5"

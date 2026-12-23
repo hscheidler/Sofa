@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-fa8043d5eb5a45a63ae970da3ff01d1d",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-fa8043d5eb5a45a63ae970da3ff01d1d",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T20:31:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "8b6050e12f114125a26f9b18f145fe1c",
+      "parent": "sofa-ksbtta7yjnopyqp5",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Observed: _quality_root returns Path(repo)/.sofa/quality; _atomic_write runs mkdir/mkstemp/os.replace with no symlink confinement. Reproduced: symlinked .sofa/quality redirected discover_components to write components.json outside repo, and _write_json wrote latest.json outside repo. Major: write outside scanned repository is a broken primary workflow/security defect; workaround exists in the normal case (no symlink), and it only triggers on a crafted checkout",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "wrong-result",
+        "likelihood": "regular",
+        "measurement": "value_threshold median_cost_usd=0.027493",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Reverting src/sofa/quality.py and tests/sofa/test_quality.py restores prior behavior; no on-disk format change beyond existing .sofa/quality files; no migration needed",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "quality"
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a test that creates `.sofa/quality` as a symlink to an external temporary directory, invokes a state-writing quality operation, and asserts no file is created outside the repo; run `python -m unittest discover -s tests -p test_quality.py`.",
+          "expected": "Quality state directories and files should be verified to resolve inside the scanned repository, reject symlinked state paths, and use no-follow/openat-style operations where supported. (observed: A symlinked `.sofa/quality` parent redirects `mkstemp` and `os.replace` to the symlink target directory.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ksbtta7yjnopyqp5",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/quality.py"
+      ],
+      "next_step": "referee",
+      "released_by": "8b6050e12f114125a26f9b18f145fe1c",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for quality state writes are not confined against symlinked state directories? rollback: reverting src/sofa/quality.py and tests/sofa/test_quality.py restores prior behavior; no on-disk format change beyond existing .sofa/quality files; no migration needed"
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Quality state writes are not confined against symlinked state directories? Rollback: Reverting src/sofa/quality.py and tests/sofa/test_quality.py restores prior behavior; no on-disk format change beyond existing .sofa/quality files; no migration needed",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "Add a test that creates `.sofa/quality` as a symlink to an external temporary directory, invokes a state-writing quality operation, and asserts no file is created outside the repo; run `python -m unittest discover -s tests -p test_quality.py`. -> Quality state directories and files should be verified to resolve inside the scanned repository, reject symlinked state paths, and use no-follow/openat-style operations where supported. (observed: A symlinked `.sofa/quality` parent redirects `mkstemp` and `os.replace` to the symlink target directory.)",
+  "master_sha256": "62007291ed9bebc311f02b9372fd27341174db275964fe174b12160677fe7b83"
+}

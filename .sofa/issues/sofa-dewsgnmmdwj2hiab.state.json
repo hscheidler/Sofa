@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-dewsgnmmdwj2hiab",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "97ec2240b43acb6716d05caf",
+    "expires": 1798061008.8897948
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T11:01:54Z",
+  "updated": "2026-12-23T20:24:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add a test that snapshots sys.path, imports sofa.quality_scan, and asserts no permanent entry was added; or run `python -I -c 'import sofa.quality_scan; print(sys.path[0])'`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "quality_scan.py executes sys.path.insert(0, ...) at module import. Any importer (tests, controller, another worker) gets a process-global import-path mutation, which can shadow installed packages and creates order-dependent shared state. The isolated-mode entry point only needs this when run as a script."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/quality_scan.py executes top-level `sys.path.insert(0, str(Path(__file__).resolve().parents[1]))` at line 17, before `def main`. Comment says isolated mode `-I` needs src on sys.path. Launch sites are script invocations: src/sofa/project_planner.py quality_scan_command returns `[sys.executable, \"-I\", str(Path(__file__).with_name(\"quality_scan.py\")), ...]`. Only need is when run as script, so moving insertion under `if __name__ == \"__main__\"` (or equivalent) preserves behavior while removing import-time global mutation. Class is refactoring: internal structure/quality change preserving CLI behavior. Not defect because reported behavior is an import side effect rather than a wrong user-facing result; rejected alternative defect. Missing check: no runtime test executed here beyond source inspection; suggested sensor is import with `sys.path` snapshot.",
+      "step_runs": [
+        "7fdd87bc19184b8b979043cd16481e42"
+      ],
+      "last_step_run": "10149e9013b7434eb12359734775f785",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "21b0593c6c7cb941b7bcb71b44e6cba6d1913123177f80f6b34ea480141ded94"

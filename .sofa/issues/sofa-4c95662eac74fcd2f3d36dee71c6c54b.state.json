@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
-  "rev": 326,
+  "rev": 330,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "d10166f47fff1a9b6686363f",
-    "expires": 1798060787.7330606
+    "token": "9a2fea4bb1f4772b9ec438f2",
+    "expires": 1798061353.4142327
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:3",
     "sofa:deferred:implement.implement:7",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T20:19:47Z",
+  "updated": "2026-12-23T20:29:13Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -87,7 +87,7 @@
         "src/sofa/project_planner.py",
         "tests/sofa/test_check_sandbox_docstring_contract.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "91d6aecd575e46e8890d6cf760c11e12",
       "approval_required": false,
       "impl": {
@@ -3073,7 +3073,50 @@
           "test_docstring_records_the_failure_contract",
           "test_the_boundary_refusal_machinery_stays_untouched"
         ],
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "C1-boundary-diff",
+            "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
+            "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_the_boundary_refusal_machinery_stays_untouched",
+            "wrong_change": "check_sandbox loses its recorded failure-contract docstring, changes its parameter-free signature, controller.ERRORS stops catching diwan.Refused, or check_research stops propagating a sandbox Refused",
+            "evidence": "Case first requires inspect.getdoc(research.check_sandbox) not None, which is red on base bfae9e54 where the supplied diff shows no docstring on src/sofa/research.py::check_sandbox; then pins empty inspect.signature parameters, diwan.Refused in sofa.controller.ERRORS, Refused from project_planner.check_research({}), and a stubbed check_sandbox Refused reaching project_planner.check_research. Supplied head check: unit-tests 2817/2817 passed."
+          },
+          {
+            "criterion": "C1-boundary-diff",
+            "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
+            "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_probe_timeout_surfaces_as_refused_naming_the_failed_step",
+            "wrong_change": "probe TimeoutExpired surfaces as diwan.Refused without the 'offline shell check failed' failed-step prefix",
+            "evidence": "Stubs research.sandbox_command and research.subprocess.run with subprocess.TimeoutExpired; asserts Refused text contains 'offline shell check failed' and 'timed out'. Base src/sofa/research.py::check_sandbox raises the timeout Refused without that prefix; head adds it, so the case is red on revert and green at head."
+          },
+          {
+            "criterion": "C1-boundary-diff",
+            "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
+            "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_spawn_oserror_surfaces_as_refused_naming_the_failed_step",
+            "wrong_change": "spawn OSError surfaces as diwan.Refused without the 'offline shell check failed' failed-step prefix",
+            "evidence": "Stubs research.sandbox_command and research.subprocess.run with OSError; asserts Refused text contains 'offline shell check failed' and 'spawn'. Base src/sofa/research.py::check_sandbox raises the OSError Refused without that prefix; head adds it, so the case is red on revert and green at head."
+          },
+          {
+            "criterion": "C1-boundary-diff",
+            "path": "tests/sofa/test_check_sandbox_docstring_contract.py",
+            "case": "tests.sofa.test_check_sandbox_docstring_contract.CheckSandboxDocstringContract.test_docstring_records_the_failure_contract",
+            "wrong_change": "check_sandbox docstring is absent or omits the recorded failure-contract tokens returncode, timeout, OSError, Refused, step",
+            "evidence": "Case requires inspect.getdoc(research.check_sandbox) not None and checks each of the five lowercased tokens in the docstring with comments stripped. Base has no docstring, so red on revert; head docstring carries all five tokens, and the supplied head suite is green (2817/2817)."
+          },
+          {
+            "criterion": "C7-tempdir-scope",
+            "path": "tests/sofa/test_check_sandbox_scope_guards.py",
+            "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_check_sandbox_gains_no_temporary_directory_scope",
+            "wrong_change": "check_sandbox creates a TemporaryDirectory or mkdtemp (unrequested scope), or loses its recorded failure-contract docstring",
+            "evidence": "Case first requires inspect.getdoc(research.check_sandbox) not None (red on base revert), then asserts inspect.getsource(research.check_sandbox) contains neither 'TemporaryDirectory' nor 'mkdtemp'. Head src/sofa/research.py::check_sandbox source has neither token; supplied head suite is green."
+          },
+          {
+            "criterion": "C8-build-and-full-suite",
+            "path": "tests/sofa/test_check_sandbox_scope_guards.py",
+            "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_recorded_contract_stays_inside_the_full_unfiltered_suite",
+            "wrong_change": "the check_sandbox guard module stops matching the unittest test_*.py discovery pattern (or the recorded contract docstring is dropped), so the full unfiltered suite passes without running the failure-contract guards",
+            "evidence": "Case requires the recorded docstring (red on base revert), then checks the guard module source filename starts with 'test_' and the module name contains 'test_check_sandbox'. Supplied head checks: lint exit 0, types exit 0, and PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' passed 2817/2817."
+          }
+        ],
         "implement_head": "b83b44f77985e53aa5bd9b08978419bf6c983267",
         "guard_proof_carry": {
           "head": "b83b44f77985e53aa5bd9b08978419bf6c983267",
@@ -3114,15 +3157,21 @@
           "criteria": [
             {
               "id": "C1-boundary-diff",
-              "evidence": "src/sofa/research.py::check_sandbox keeps parameter-free signature, docstring records failure contract, controller.ERRORS contains Refused; guard modules tests/sofa/test_check_sandbox_*.py present at head"
+              "path": "src/sofa/research.py",
+              "excerpt": "def check_sandbox():",
+              "evidence": "check_sandbox keeps parameter-free signature; controller.ERRORS includes diwan.Refused; check_research in project_planner.py calls check_sandbox and raises Refused; timeout/OSError/nonzero returncode each raise Refused naming 'offline shell check failed'; all three guard modules exist and pass in head suite 2817/2817 (C8 executed exit 0)."
             },
             {
               "id": "C7-tempdir-scope",
-              "evidence": "src/sofa/research.py::check_sandbox source has no TemporaryDirectory or mkdtemp; probe list only"
+              "path": "src/sofa/research.py",
+              "excerpt": "probe = [*sandbox_command(), \"/usr/bin/prlimit\", \"--\", \"/bin/sh\", \"-ec\",",
+              "evidence": "check_sandbox source has no TemporaryDirectory or mkdtemp; tests/sofa/test_check_sandbox_scope_guards.py passes in full suite."
             },
             {
               "id": "C8-build-and-full-suite",
-              "evidence": "src/sofa/research.py docstring plus guard tests in tests/sofa/test_check_sandbox_*.py; head suite 2817/2817 per previous verification"
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "cmd: \"python -m ruff check .\"",
+              "evidence": "previous_verification criterion record C8 executed exit 0: ruff All checks passed, mypy 72 files no issues, unittest 2817/2817 passed."
             }
           ]
         },
@@ -3876,8 +3925,7 @@
         },
         "guard_repair_seen": [
           "c70e1a68abee8ef6e38b33036b2032eebbae3fbedf87a36c5122bc1d3d3775ef"
-        ],
-        "last_correction": "criterion C1-boundary-diff has no executed guard proof | criterion C7-tempdir-scope has no executed guard proof | criterion C8-build-and-full-suite has no executed guard proof"
+        ]
       },
       "step_carry": {
         "adversarial-review": {

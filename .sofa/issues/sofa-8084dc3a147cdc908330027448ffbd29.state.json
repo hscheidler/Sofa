@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-8084dc3a147cdc908330027448ffbd29",
-  "rev": 12,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c6d511604b1685b9e440211c",
-    "expires": 1798058727.3973794
+    "token": "4defdf1e4f220fb7a200ce4d",
+    "expires": 1798061176.662562
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-8084dc3a147cdc908330027448ffbd29",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T19:47:50Z",
+  "updated": "2026-12-23T20:30:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,23 +26,23 @@
       "base": "19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8",
       "work_class": "operations",
       "assessment": {
-        "basis": ": Controller health sets `health[\"ottoman\"] = {\"ok\": True}` without calling `reconcile()` (src/sofa/controller.py:467).: No `tracker.reconcile()` call exists anywhere in src/sofa (grep).: Held ids are listed at controller.py:584-593, so only hold listing exists, not drift reporting.: `sofa status` scan cost is documented at controller.py:585-587 (33 scans ~194s), so the new read must reuse the `records` scan or run at launch only.",
-        "change_risk": "low",
-        "cost_band": "s",
+        "basis": "Location confirmed by shell grep/sed in /source at HEAD 19d2e8bdc29d5716fd8f555ac43bfae041d6e8a8. src/sofa/controller.py diagnostics() sets `health[\"ottoman\"] = {\"ok\": True}` at line 467 with no `Tracker.reconcile()` call; grep found no `tracker.reconcile()` in src/sofa. src/ottoman/store.py Tracker.reconcile() at line 433 returns a list of problem strings and only reads `issues/*.md` and `issues/*.state.json`; Store wraps `self.tracker = Tracker(...)` at src/sofa/storage.py:58, so Store can call it directly. Held ids are listed at src/sofa/controller.py:584-593 for `HOLD = \"sofa:needs-inspection\"` with no count. Criteria applied: work_class=operations because the product is the factory's own operator diagnostics (declared work_class operations). impact=indirect because diagnostic-only and does not block a customer workflow; severity=minor because the vocabulary explicitly puts missing diagnostics under minor, and both workarounds exist (inspect files or call Tracker.reconcile directly). likelihood=regular because held-for-inspection records arise on ordinary interrupted/failed steps (tests/sofa/controller_conformance.py asserts `health[\"interrupted_or_failed\"][\"issues\"]`), while the reconcile drift path itself is rarer; unknown frequency for drift is bounded by minor. change_risk=high because the health JSON is a documented operator/CLI surface (tests assert exact `health[...]` dicts; README documents status health), `diagnostics()` also runs at launch (controller.py:1362) and launch rejects any non-ok health except `interrupted_or_failed` and `budget`, so surfacing `health[\"ottoman\"]` problems changes launch/status behavior, and tests/sofa/test_controller_tick.py currently has only tick-latching tests (thin coverage). Reversibility: readily-reversible, reconcile and diagnostics are read-only with no migration or stored data. cost_band=m: one component but tests must be extended beyond local coverage and the health output shape is extended; rejected s because of test extension and output contract change. priority=normal applying the operations default and evidence: diagnostic value is real and cheap-ish, but no blocked primary workflow or frequent severe failure supports high/urgent; rejected low/backlog because drift is currently unreachable from the operator surface and holds are common operator states. Rejected clarification-needed: no product decision remains; rejected not-worth-it: no measured overhead floor evidence. Coverage: read controller diagnostics(), store reconcile()/Store, controller_conformance health assertions, ottoman reconcile tests, controller_tick tests; did NOT execute the test suite or measure reconcile runtime cost in this step, so runtime cost remains an assumption.",
+        "change_risk": "high",
+        "cost_band": "m",
         "disposition": "assessed",
-        "evidence_strength": "confirmed-by-check",
+        "evidence_strength": "static-reasoning",
         "impact": "indirect",
         "likelihood": "regular",
         "measurement": ": null",
         "performance_only": false,
         "priority": "normal",
-        "question": "",
+        "question": "jev",
         "reversibility": "readily-reversible",
-        "rollback": ": Drop the extra reconcile call and count field; status returns to the current shape.",
+        "rollback": ": Remove the added `Tracker.reconcile()` call and new health fields; status and launch return to current shape. No stored data, on-disk format, or migration involved. - src/ottoman/store.py reconcile() is read-only and leaves master/state files untouched, so rollback needs no data repair. - Existing tests are extended only; no consumer migration.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": ": Drift problems the store already computes reach `sofa status`; operators see count of needs-inspection holds per run.`;"
+        "value": "`sofa status` and launch diagnostics expose existing reconcile drift and a numeric needs-inspection hold count, closing a diagnostic gap without adding new store data."
       },
       "pool": "chufu",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
@@ -109,7 +109,7 @@
         "src/sofa/controller.py",
         "tests/sofa/test_controller_tick.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "e7084464963f4384b2dd9e5182d0fba2",
       "approval_required": false,
       "source": {
@@ -148,9 +148,10 @@
       },
       "step_runs": [
         "da93adea08be4e09bfb48a20e7cf0e21",
-        "2f0b0d6250734172b24fdd612eba1176"
+        "2f0b0d6250734172b24fdd612eba1176",
+        "38ed06b619ba477895214ef7ecafc261"
       ],
-      "last_step_run": "f1e9a4eeb5c041fcb9528746f2078fc8",
+      "last_step_run": "75343d2c1b0e49c79e17c6623168497c",
       "grouped_tasks": [
         {
           "id": "sofa-a711a17a8b864acef71f13f0158b06c9",
@@ -276,7 +277,8 @@
           "sofa-a711a17a8b864acef71f13f0158b06c9"
         ],
         "run": "f1e9a4eeb5c041fcb9528746f2078fc8"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "health check on a temp repo with one mangled state (rev null) -> health reports an ottoman problem string containing the issue id, and health is not `ok: true`\ntwo records labelled sofa:needs-inspection, run the health check -> a numeric held count equals 2 alongside the existing id list",

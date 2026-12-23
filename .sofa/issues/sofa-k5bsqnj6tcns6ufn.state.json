@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-k5bsqnj6tcns6ufn",
-  "rev": 7,
-  "status": "open",
+  "rev": 11,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "141520ed9653ecec708cf7cf",
-    "expires": 1798060246.1296077
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:1",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T20:12:33Z",
-  "closed": null,
+  "updated": "2026-12-23T20:30:28Z",
+  "closed": {
+    "at": "2026-12-23T20:30:28Z",
+    "reason": "Duplicate of sofa-b3guhaq7vbb6em5v: Verified /source f80fa52: scan_project writes singleton .sofa/quality/scan-status.json (quality.py:1466-1498) with no lock or scan id; active_scan_status returns any live-pid record (quality.py:197-210); finish_status checks only pid. Existing tests at tests/sofa/test_quality.py:155,173 cover one scan only. Closest candidate sofa-b3guhaq7vbb6em5v has same root problem (no lock/lease around quality scan state) and same component, but its scope covers components.json/latest.json/heatmap history coherence, while this item covers scan-status ownership/lock. A repo-level scan lock around scan_project suggested by both would fix both, yet the status record also needs an owner token / per-scan file not covered by that candidate. Same component, same concurrent-scan race; one fix (scan lease + ownership-checked status writes) resolves both. Other candidates rejected: sofa-v5cdt476u6l6dyqd (PID-reuse identity; adjacent not same race), sofa-2ls6kh4cwsjqpv26 (corrupt record error channel), sofa-hawiyi5boo323rr7 (doc inventory), sofa-ksbtta7yjnopyqp5 (symlink confinement), others in delivery/gateway/provider_budget different components."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -79,13 +76,39 @@
       "disposition": "assessed",
       "evidence": "Verified /source at f80fa52: src/sofa/quality.py defines SCAN_STATUS_FILE = \"scan-status.json\" and _quality_root() -> .sofa/quality. active_scan_status() reads that one path and returns value only when isinstance(value, dict) and _pid_alive(value.get(\"pid\")); _pid_alive() uses `type(pid) is not int or pid <= 0 or os.name != \"posix\"` then os.kill(pid, 0), mapping ProcessLookupError->False, PermissionError->True, other OSError->False. scan_project() builds status = {\"schema\", \"pid\": os.getpid(), \"started_at\", \"updated_at\", \"revision\", \"message\"} with NO scan id/owner token. report() rewrites status_path via _write_json(status_path, status) on every progress tick with no lock or compare-and-swap. finish_status() reads current and unlinks only `if current.get(\"pid\") == os.getpid()`; it is not a no-op but is the only ownership check, and any scan in the same pid (or after a prior writer replaced the file) can still remove a record that another live scan relied on. Active-scan docstring says both on-demand CLI and scheduled compute worker write this file and returns None \"when no scan process is alive\"; with two concurrent scans the later writer silently replaces the other's record, and a dead/crashed last writer makes active_scan_status() return None while the other scan is still running, directly contradicting the documented contract. Existing tests at tests/sofa/test_quality.py:155 (test_scan_writes_an_active_scan_status_for_status_reporting) and :173 (test_active_scan_status_ignores_dead_process_records) exercise only one scan at a time; no concurrency/owner test exists. Corrections to item evidence: this revision already stores started_at/updated_at and finish_status() checks pid, so the claims that only pid/message are written and cleanup is unconditional are stale/partly inaccurate; the missing lock, missing scan id/owner token, PID-reuse acceptance, single record slot and tri-state liveness collapse remain real. Residual unknowns: whether two scans ever run in the same process (threads) or only separate CLI/scheduler processes; not settled by source. Severity/cost belongs to assessment. The request is a behavioral correctness fix (race produces wrong active status), not behavior-preserving refactoring.",
       "step_runs": [
-        "52d52cc3a7f34fb4931e40c654cb44f1"
+        "52d52cc3a7f34fb4931e40c654cb44f1",
+        "d4ec67bd8d0a47be887c6a03bcf6f3ba"
       ],
-      "last_step_run": "f6ef09a7a0244cb889135d38f3c10d40",
+      "last_step_run": "fcab8adebafe4228a7d3fbae2677b69b",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Verified /source f80fa52: scan_project writes singleton .sofa/quality/scan-status.json (quality.py:1466-1498) with no lock or scan id; active_scan_status returns any live-pid record (quality.py:197-210); finish_status checks only pid. Existing tests at tests/sofa/test_quality.py:155,173 cover one scan only. Closest candidate sofa-b3guhaq7vbb6em5v has same root problem (no lock/lease around quality scan state) and same component, but its scope covers components.json/latest.json/heatmap history coherence, while this item covers scan-status ownership/lock. A repo-level scan lock around scan_project suggested by both would fix both, yet the status record also needs an owner token / per-scan file not covered by that candidate. Same component, same concurrent-scan race; one fix (scan lease + ownership-checked status writes) resolves both. Other candidates rejected: sofa-v5cdt476u6l6dyqd (PID-reuse identity; adjacent not same race), sofa-2ls6kh4cwsjqpv26 (corrupt record error channel), sofa-hawiyi5boo323rr7 (doc inventory), sofa-ksbtta7yjnopyqp5 (symlink confinement), others in delivery/gateway/provider_budget different components.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-2ls6kh4cwsjqpv26",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-7309d747b10771b9d4bd42f7b61a7d17",
+          "sofa-74077b5e1a158143d6e1684fee2aeb04",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-b3guhaq7vbb6em5v",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-qxczhli3oii6hjzl",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-v5cdt476u6l6dyqd",
+          "sofa-w2rahmcjiwvzj3zr",
+          "sofa-xugtqqxffznnb2ya"
+        ]
+      },
+      "duplicate_of": "sofa-b3guhaq7vbb6em5v"
     }
   },
-  "master_sha256": "4acfa914bc21655aadb048a2920b86c22964e1dfa6504f50d3c8f2aadbee1d3a",
+  "master_sha256": "50d0553e2279d2fd2720abb4fae0f7cb000520ea1668e28e1b3ff616f1b5d312",
   "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }
