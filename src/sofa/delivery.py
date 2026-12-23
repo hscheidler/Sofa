@@ -352,6 +352,34 @@ def builtin_sensor(path):
             or path in (".clang-tidy", "CMakePresets.json"))
 
 
+def parse_verification(output, records=None):
+    """One reading of a verify-done reply: its integrity label and normalized criterion rows.
+
+    The gate, the failure lister and the unverifiable check consume this function, so how a criterion row
+    is understood — its id, verdict, whitespace-collapsed evidence and whether an executed record with a
+    nonzero exit contradicts it — is decided in one place instead of three traversals.
+    """
+    integrity = output.get("integrity")
+    record_map = records or {}
+    rows = []
+    for row in output.get("criteria") or []:
+        if not isinstance(row, dict):
+            continue
+        rec = record_map.get(row.get("id")) or {}
+        if not isinstance(rec, Mapping):
+            rec = {}
+        raw_evidence = row.get("evidence")
+        evidence = " ".join(raw_evidence.split()) if isinstance(raw_evidence, str) else raw_evidence
+        rows.append({
+            "id": row.get("id"),
+            "verdict": row.get("verdict"),
+            "evidence": evidence,
+            "contradicted": rec.get("status") == "executed" and rec.get("exit") not in (0, None),
+            "record": rec,
+        })
+    return integrity, rows
+
+
 def check_verification(output, defined, records=None):
     """Gate the verify-done reply, optionally cross-checked against executed criterion records.
 
@@ -360,23 +388,16 @@ def check_verification(output, defined, records=None):
     """
     # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a
     # KeyError, if it ever reaches this projection without being re-asked first.
-    need(output.get("integrity") in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
-    rows = seq(output.get("criteria"), "criterion verdicts")
-    need(len(rows) == len(defined) and {r["id"] for r in rows} == set(defined), "missing or duplicated criterion")
+    integrity, rows = parse_verification(output, records)
+    need(integrity in ("sensors-intact", "sensors-touched", "out-of-scope"), "unknown test integrity")
+    listed = seq(output.get("criteria"), "criterion verdicts")
+    need(len(rows) == len(listed) == len(defined) and {r["id"] for r in rows} == set(defined),
+         "missing or duplicated criterion")
     for r in rows:
         need(r["verdict"] in ("pass", "fail", "unverifiable") and text(r["evidence"], "criterion evidence"),
              "invalid criterion verdict")
-    # A verdict is only as good as the run behind it: an executed record with a nonzero exit contradicts a
-    # ``pass`` or ``unverifiable`` verdict. A ``not-run`` record contradicts nothing, so it adds no rule, and the
-    # two-argument call keeps today's shape check for a caller that has no records to compare against.
-    contradicted = set()
-    if records is not None:
-        for r in rows:
-            rec = records.get(r["id"]) or {}
-            if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
-                contradicted.add(r["id"])
-    return (output["integrity"] == "sensors-intact"
-            and all(r["verdict"] == "pass" and r["id"] not in contradicted for r in rows))
+    return (integrity == "sensors-intact"
+            and all(r["verdict"] == "pass" and not r["contradicted"] for r in rows))
 
 
 def criterion_failures(output, records=None):
@@ -389,22 +410,19 @@ def criterion_failures(output, records=None):
     contradicted pass carries no non-pass row, so without the stored ``records`` the reason for exactly the case
     this change exists to catch collapsed to "no criterion verdict" — no id, no run behind it.
     """
+    integrity, rows = parse_verification(output, records)
     parts = []
-    integrity = output.get("integrity")
     if integrity and integrity != "sensors-intact":
         parts.append("test integrity is " + str(integrity) + ": do not edit the acceptance tests")
-    records = records or {}
-    for row in output.get("criteria") or []:
-        if not isinstance(row, dict):
+    for row in rows:
+        if row["verdict"] != "pass":
+            parts.append("%s %s: %s" % (row["id"], row["verdict"],
+                                        " ".join(str(row["evidence"] or "").split())[:400]))
             continue
-        if row.get("verdict") != "pass":
-            parts.append("%s %s: %s" % (row.get("id"), row.get("verdict"),
-                                        " ".join(str(row.get("evidence") or "").split())[:400]))
-            continue
-        rec = records.get(row.get("id")) or {}
-        if rec.get("status") == "executed" and rec.get("exit") not in (0, None):
+        if row["contradicted"]:
+            rec = row["record"]
             parts.append("%s pass contradicted by its executed record: status %s, exit %s, %s"
-                         % (row.get("id"), rec.get("status"), rec.get("exit"),
+                         % (row["id"], rec.get("status"), rec.get("exit"),
                             " ".join(str(rec.get("reason") or rec.get("command") or "").split())[:200]))
     return " | ".join(parts) or "no criterion verdict"
 
@@ -415,10 +433,10 @@ def verification_unverifiable(output):
     The implementer cannot produce evidence no step can gather, so that reply parks for a person instead of
     spending a corrective round (implement.py:1242 applies the same rule on the other path).
     """
-    rows = [r for r in output.get("criteria") or [] if isinstance(r, dict)]
-    return (output.get("integrity") == "sensors-intact" and bool(rows)
-            and all(r.get("verdict") != "fail" for r in rows)
-            and any(r.get("verdict") == "unverifiable" for r in rows))
+    integrity, rows = parse_verification(output)
+    return (integrity == "sensors-intact" and bool(rows)
+            and all(r["verdict"] != "fail" for r in rows)
+            and any(r["verdict"] == "unverifiable" for r in rows))
 
 
 def inventory(report):
