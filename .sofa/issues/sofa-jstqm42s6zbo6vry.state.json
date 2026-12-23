@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-jstqm42s6zbo6vry",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e7d8092449d4baac2e4bb21c",
+    "expires": 1798049097.5403457
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:42:22Z",
+  "updated": "2026-12-23T17:06:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Update the test fake to dispatch on `request.kind`/`request.family`/`request.scope`; add a test that changes prompt wording and still asserts grouping vs smell routing.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Consumers supplied via model_call receive only a raw prompt string, so they must infer whether the call is component grouping or a smell scan and parse family/scope from English text; the expected response shape also changes by prompt kind. This makes alternate model adapters, caching, logging, and tests brittle."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source: src/sofa/quality.py `_request_model_components` builds a prose prompt and calls `model_call(prompt)`; `_scan_slices` calls `model_call(spec[\"prompt\"])` where prompt is built with `Smell family: {family}\\nSkill: ...\\nScope: {scope}` (around line 906); `scan_project` docstring states ``model_call`` receives a prompt string; `default_model_call(repo)` wraps the raw prompt directly into `{\"messages\": [{\"role\": \"user\", \"content\": prompt}]}`. Also `run_project_review`/`run_daily_review` call `model_call(prompt)` with prose `Perspective: ...\\nScope: whole project`. tests/sofa/test_quality.py `smell_model` dispatches via `if \"grouping the files\" in prompt:` and extracts family/scope with `prompt.split(\"Smell family: \", 1)[1]` and `prompt.split(\"Scope: \", 1)[1]`; `group_reply` returns `{\"components\": ...}` while smell replies return `{\"observations\": ...}`. The item describes an internal API/protocol refactor preserving behavior; naming/shape of the protocol is an internal design choice, not an operator scope decision. No tests were run; source inspection only.",
+      "step_runs": [
+        "da0b4971d5f54b598ed3801942ddd7ef"
+      ],
+      "last_step_run": "d1f5239d925f435faa2b5142335bcfb8",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "d355e847036a0a04ab7d13e53863e1556028b6c30fd9395a7df6a2f59f646fbf"

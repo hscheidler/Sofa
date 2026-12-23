@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ewdsjxpnoiqhwpvy",
-  "rev": 5,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T11:27:36Z",
-  "closed": null,
+  "updated": "2026-12-23T16:56:25Z",
+  "closed": {
+    "at": "2026-12-23T16:56:25Z",
+    "reason": "Duplicate of sofa-d4crc56vynjuurd2: Candidate sofa-d4crc56vynjuurd2 covers same defect: fixed sibling temp paths, 0600 applied only after replace, one atomic-write helper. Candidate names gateway_admin/provider_budget; observed code src/sofa/gateway_admin.py:save_binding creates tmp '.binding.json.new' via write_text before os.replace then chmod 0o600; write_config lacks chmod; provider_budget.py:remember uses path.name+'.new'. Same fix (unique 0600 temp before write + fsync + shared helper) resolves both. Current item adds directory 0o700 enforcement for pre-existing dirs; that is conditional merge detail, not separate component. Other candidates rejected: sofa-f64qimu4zxhhsh6m binding typed object; sofa-peainksblysky62d docs; sofa-nocwe7xr65ottj3l module split; sofa-fy3g472j2niwfd2r credential error; sofa-kzksekcfe5jggcd5 tests; sofa-rfxyvlcsb6upreha implement edits; quality-related items different component."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -65,15 +66,42 @@
       "disposition": "assessed",
       "evidence": "Verified in src/sofa/gateway_admin.py: save_binding (line 233) does path.parent.mkdir(mode=0o700, parents=True, exist_ok=True), writes tmp = path.with_name('.' + path.name + '.new') via tmp.write_text(json.dumps(binding...)), os.replace(tmp, path), and only then os.chmod(path, 0o600) (comment: 'the binding carries the gateway master key'). Existing directory mode is not tightened by mkdir(exist_ok=True), and the temp file is created with umask default before any chmod, so secret bytes (master_key) are readable during the window and the final file inherits the temp mode until chmod. The same pattern exists in write_config (line 180: mkdir mode=0o700, temp '.name.new', write_text, os.replace, no chmod) and src/sofa/provider_budget.py:remember (lines 92-98: mkdir mode=0o700, temp path.name + '.new', write_text, os.replace, no chmod). The project itself documents the expected contract in src/sofa/project_config.py:write_json docstring: 'Setting the mode before the swap is what keeps a private file private for its whole life: os.replace carries the temp file's mode, so a chmod after it leaves a permissive window and a crash between the two leaves the file readable for good.' Existing test tests/sofa/test_gateway_admin.py:BindingTests.test_binding_round_trips_under_the_machine_home only asserts final binding mode 0o600; it does not set umask, pre-create 0o755 home, assert directory 0o700, or check temp mode before os.replace. This is a security defect (observed secret-file permissions violate the private-file contract), not merely internal restructuring. Missing check: the proposed regression test was not run here; the reproduction is the described umask 0o022 + pre-created 0o755 SOFA_GATEWAY_HOME test.",
       "step_runs": [
-        "10487a5c9a6a4c248b72051ad2bf45ae"
+        "10487a5c9a6a4c248b72051ad2bf45ae",
+        "dc7bb139ae604439a112351153f8397b"
       ],
-      "last_step_run": "3dc7063c2fc649909f97b4b06bbec298",
+      "last_step_run": "80d3c9c70b9e4580aab6073d85186733",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe",
+      "next_step": "closed",
       "duplicate_sources": {
         "sofa-teimlxxqj3wppanf": "Work class: refactoring\nQuality review: daily \u00b7 review-data-durability \u00b7 component gateway \u00b7 class level\nLocation: src/sofa/gateway_admin.py:save_binding\nObserved: A crash or concurrent reader between `os.replace` and `chmod` can expose the master-key binding with default permissions. The three persistent writers already disagree on temp naming and permission hardening.\nExpected: One shared atomic-write helper that creates the temp file with restrictive mode (0o600 for the binding), writes and fsyncs it, fsyncs the directory, then replaces; no post-replace permission window.\nEvidence: Recorded observation: `write_config` and `save_binding` use `path.with_name('.' + path.name + '.new')` + `write_text` + `os.replace`; only `save_binding` applies `chmod 0o600` after the replace; `provider_budget.remember` uses `path.name + '.new'` instead. No fsync appears in any of the three paths. `tests/sofa/test_gateway_admin.py:test_write_config_is_idempotent_and_refuses_drift` tests content/idempotence only, not crash or permission ordering.\nSuggested change: Introduce a single durable atomic-write utility with mode, fsync and directory-fsync semantics; use it for `write_config`, `save_binding` and `provider_budget.remember`.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a test that monkeypatches `os.replace` to inspect the temp file mode before replacement and asserts 0o600 for the binding; add a test that raises after write and asserts no permissive binding file remains. Static check: `grep -n 'chmod\\|os.replace\\|\\.new' src/sofa/gateway_admin.py src/sofa/provider_budget.py`.\nAffected paths: src/sofa/gateway_admin.py, src/sofa/provider_budget.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe gateway binding file carries the master key and is written by `save_binding`/`write_config`, while `provider_budget.remember` implements a third atomic-write recipe. The recorded implementation applies `chmod(0o600)` only after `os.replace`, leaving a window where the secret file has the process umask; write_config does not chmod at all, and temp naming differs between writers.\nFinding key: gateway-binding-atomic-write"
-      }
+      },
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-d4crc56vynjuurd2 covers same defect: fixed sibling temp paths, 0600 applied only after replace, one atomic-write helper. Candidate names gateway_admin/provider_budget; observed code src/sofa/gateway_admin.py:save_binding creates tmp '.binding.json.new' via write_text before os.replace then chmod 0o600; write_config lacks chmod; provider_budget.py:remember uses path.name+'.new'. Same fix (unique 0600 temp before write + fsync + shared helper) resolves both. Current item adds directory 0o700 enforcement for pre-existing dirs; that is conditional merge detail, not separate component. Other candidates rejected: sofa-f64qimu4zxhhsh6m binding typed object; sofa-peainksblysky62d docs; sofa-nocwe7xr65ottj3l module split; sofa-fy3g472j2niwfd2r credential error; sofa-kzksekcfe5jggcd5 tests; sofa-rfxyvlcsb6upreha implement edits; quality-related items different component.",
+        "compared": [
+          "sofa-27tvccxnqbdoycul",
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-gmn5kfsdmc4tf6be",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-kzksekcfe5jggcd5",
+          "sofa-nocwe7xr65ottj3l",
+          "sofa-peainksblysky62d",
+          "sofa-rfxyvlcsb6upreha",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-tzjxj3koe5bvfb2b",
+          "sofa-vooxgszba4eqsvb7"
+        ]
+      },
+      "duplicate_of": "sofa-d4crc56vynjuurd2"
     }
   },
-  "master_sha256": "c93cf5a75f48d2df51e460e5c4aa447d501a5b89373e1e835f355977e0ccb247"
+  "master_sha256": "fa8e7a95375fb22d632410d36d4ec1d46da381ba98542da310462cddf101659f"
 }

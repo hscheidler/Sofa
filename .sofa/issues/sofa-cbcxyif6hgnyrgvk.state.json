@@ -1,22 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-cbcxyif6hgnyrgvk",
-  "rev": 5,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "cbd11961d4d379ae144aa228",
-    "expires": 1798048280.2344291
-  },
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T16:51:20Z",
-  "closed": null,
+  "updated": "2026-12-23T16:52:25Z",
+  "closed": {
+    "at": "2026-12-23T16:52:25Z",
+    "reason": "Duplicate of sofa-d4crc56vynjuurd2: Same root problem and same fix as sofa-d4crc56vynjuurd2. Both hit the three writers: src/sofa/provider_budget.py:remember (`path.name + \".new\"`, write_text, os.replace, no mode/fsync), src/sofa/gateway_admin.py:write_config (`\".\" + path.name + \".new\"`, write_text, os.replace, no chmod), src/sofa/gateway_admin.py:save_binding (same temp, chmod 0o600 only after replace). Both call for one mkstemp/O_EXCL 0600 helper (fchmod, fsync, os.replace) shared by remember/write_config/save_binding; one helper resolves both. Extra detail here (symlink race, mkdir mode only applies to new dirs, shared gateway home) merges into original. sofa-ewdsjxpnoiqhwpvy overlaps but is the mode-before-content angle on save_binding only; it names the same helper as suggested change, so it is a sibling narrowing, not the original. Search: search_issues query \"predictable temp path symlink write_text provider_budget gateway_admin\" returned 8 items; also read source. No tests run."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -69,12 +66,35 @@
       "disposition": "assessed",
       "evidence": "Reporter claims predictable temp paths, symlink-following writes, missing O_EXCL/0600, and stale directory mode in gateway state writes. I verified all three writers. src/sofa/provider_budget.py:remember does `path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)`, then `temp = path.with_name(path.name + \".new\")`, `temp.write_text(json.dumps(...) + \"\\n\", encoding=\"utf-8\")`, `os.replace(temp, path)`: fixed name, no O_EXCL, no mode set, no fsync, no symlink check. src/sofa/gateway_admin.py:write_config uses `tmp = path.with_name(\".\" + path.name + \".new\")`, `tmp.write_text(data, encoding=\"utf-8\")`, `os.replace(tmp, path)`, and never chmods the result. src/sofa/gateway_admin.py:save_binding uses the same fixed `.\"+path.name+\".new\"` write_text/replace then `os.chmod(path, 0o600)` only after replace. Path.write_text follows a pre-created symlink, so a directory writer can truncate an arbitrary victim file before os.replace; mkdir(mode=0o700) does not fix an existing directory's mode. gateway_admin module docstring states state lives under $SOFA_GATEWAY_HOME and can be a host-shared path when multiple containers reach one gateway, supporting the shared-writable-directory premise. Existing code elsewhere already uses mkstemp/fchmod/fsync (src/sofa/instance.py:_write, src/sofa/project_gc.py:_atomic_write, src/sofa/quality.py), so the safe pattern is established in repo. tests/sofa/test_gateway_admin.py:test_write_config_is_idempotent_and_refuses_drift only checks return values/Refused, not temp names, permissions, or symlink victims; no test exercises provider_budget.remember's file write. Not verified: no test executed; actual runtime permissions and deployment directory ownership unknown; whether a real attacker can write the state directory is environment-dependent. Main change is behavior (0600 mode, exclusive temp, symlink-safe write), not behavior-preserving refactoring; rejected class refactoring because permissions and symlink handling change observable behavior.",
       "step_runs": [
-        "3304205f94f84b07af3bf003431f6ece"
+        "3304205f94f84b07af3bf003431f6ece",
+        "876ef17b13094c56a93caf13abd0b02e"
       ],
-      "last_step_run": "b649afc5c2c2478bbe4e6e20cccaaa19",
+      "last_step_run": "c730d266f49d47379c63ae69848104b0",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root problem and same fix as sofa-d4crc56vynjuurd2. Both hit the three writers: src/sofa/provider_budget.py:remember (`path.name + \".new\"`, write_text, os.replace, no mode/fsync), src/sofa/gateway_admin.py:write_config (`\".\" + path.name + \".new\"`, write_text, os.replace, no chmod), src/sofa/gateway_admin.py:save_binding (same temp, chmod 0o600 only after replace). Both call for one mkstemp/O_EXCL 0600 helper (fchmod, fsync, os.replace) shared by remember/write_config/save_binding; one helper resolves both. Extra detail here (symlink race, mkdir mode only applies to new dirs, shared gateway home) merges into original. sofa-ewdsjxpnoiqhwpvy overlaps but is the mode-before-content angle on save_binding only; it names the same helper as suggested change, so it is a sibling narrowing, not the original. Search: search_issues query \"predictable temp path symlink write_text provider_budget gateway_admin\" returned 8 items; also read source. No tests run.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-27tvccxnqbdoycul",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-d4crc56vynjuurd2",
+          "sofa-ewdsjxpnoiqhwpvy",
+          "sofa-f64qimu4zxhhsh6m",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-gmn5kfsdmc4tf6be",
+          "sofa-ksbtta7yjnopyqp5",
+          "sofa-peainksblysky62d",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-vf5nmg5yvlqluwwp",
+          "sofa-yvns7sapbpjzy435"
+        ]
+      },
+      "duplicate_of": "sofa-d4crc56vynjuurd2"
     }
   },
-  "master_sha256": "e0350baa4320e1a37a89de5e61a9d45158d0813aebec624bde5e9cdc732e53dd"
+  "master_sha256": "9335729340972d54f25e5b3d5b26e55c1f514bc945ae49512437c7877512d11b"
 }

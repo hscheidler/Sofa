@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-b3c0fb7c21a27d3a18802fa4e18baddc",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8e6afb020aa5d992c6553e5b",
+    "expires": 1798049204.6798508
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-b3c0fb7c21a27d3a18802fa4e18baddc",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T17:06:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "c8ef6473a8d8467b95f8ed3245cc3f06",
+      "parent": "sofa-3fdsalwgivv7vsel",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "defect",
+      "assessment": {
+        "basis": "Confirmed in /source/src/sofa/provider_budget.py:remaining: `request = urllib.request.Request(KEY_URL, headers={\"Authorization\": \"Bearer \" + api_key})` then `with urllib.request.urlopen(request, timeout=timeout) as response:`. KEY_URL is `https://openrouter.ai/api/v1/key`. Default urlopen builds an opener with ProxyHandler (honors HTTP(S)_PROXY) and HTTPRedirectHandler; Python's HTTPRedirectHandler.redirect_request copies Request headers (incl. Authorization) to the new URL without host check. Contrast /source/src/sofa/gateway.py:local_json using `build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout)`; _NoRedirect in /source/src/ottoman/__init__.py is an HTTPRedirectHandler returning None. Existing tests/sofa/test_provider_budget.py:RemainingTests patches `provider_budget.urllib.request.urlopen` directly (so no redirect/proxy protection tested); tests/sofa/test_gateway_local_json.py patches gateway.build_opener. Class: defect (credential sent to unintended origin), though work item label is refactoring; classification by underlying problem => defect. Severity: impact degraded/wrong-result for credential confidentiality with documented workaround (can set no proxy / no redirect but not via API), occurs always in the vulnerable path. Major per criteria (primary security behavior wrong; workaround not in documented API). Priority normal: security defect but secondary path (budget polling), small effort, risk low; no evidence of active exploitation. Cost s: one file, one function, plus local tests. Risk medium: behavioral change in transport, existing tests patch urlopen and will need adjusting; rollback trivial (revert commit). Missing check: full unit test run not executed in this step; code reading and Python behavior confirmed.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "always",
+        "measurement": "runner value_threshold median_cost_usd 0.032239 (sample_items 1207)",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the change to src/sofa/provider_budget.py; no persistent state or migrations affected.",
+        "scope_changes_cost": false,
+        "severity": "major",
+        "source_trust": "confirmed-in-code",
+        "value": "Provider API credential can leak to another origin via redirect or proxy; fix is small and local."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a unit test that patches the opener to return a 302 to another host and asserts the caller refuses and never sends Authorization to the redirect target; compare with tests/sofa/test_gateway_local_json.py's transport assertions.",
+          "expected": "Use the same no-proxy/no-redirect transport as local_json or a redirect handler that rejects cross-origin redirects and strips Authorization on host change; require the final URL to remain https://openrouter.ai/api/v1/key. (observed: Credential-bearing request is issued through the default redirect- and proxy-following opener, with no post-redirect host/scheme validation.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-3fdsalwgivv7vsel",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/provider_budget.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "c8ef6473a8d8467b95f8ed3245cc3f06",
+      "approval_required": false,
+      "impl": {
+        "base": "63d5bbe46b7f82639af098a1fec3cb229389643a",
+        "branch": "sofa/task-sofa-b3c0fb7c21a27d3a18802fa4e18baddc",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-b3c0fb7c21a27d3a18802fa4e18baddc",
+        "head": "63d5bbe46b7f82639af098a1fec3cb229389643a"
+      }
+    }
+  },
+  "acceptance_criteria": "Add a unit test that patches the opener to return a 302 to another host and asserts the caller refuses and never sends Authorization to the redirect target; compare with tests/sofa/test_gateway_local_json.py's transport assertions. -> Use the same no-proxy/no-redirect transport as local_json or a redirect handler that rejects cross-origin redirects and strips Authorization on host change; require the final URL to remain https://openrouter.ai/api/v1/key. (observed: Credential-bearing request is issued through the default redirect- and proxy-following opener, with no post-redirect host/scheme validation.)",
+  "master_sha256": "83e7be587c945d604ba34518c048d72ad616fc350680a3d04822f384e0f06e90"
+}

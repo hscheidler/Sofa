@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-a1bf6eb23563749229dacfb2f5c54670",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "4de49e4750a30381835351e5",
+    "expires": 1798048810.4667797
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-a1bf6eb23563749229dacfb2f5c54670",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:19Z",
+  "updated": "2026-12-23T17:02:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,7 +45,7 @@
         "value": "next config-write crash leaves a recorded fsync/rename order, so the cause is read from system output, not the source."
       },
       "pool": "chufu",
-      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "src/sofa/project_config.py:149-179 and tests/sofa/test_project_config_write_order.py",
@@ -64,14 +69,45 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "6415afa73fb8461295565d05e0a32468",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "1650c1d08aad090be39e0d6d7bb62e02b8397e56",
         "entry_sha256": "ac1dada20d62bac1891161afee7281a63cdc6918242ba413cfdfa4d6d44c9227"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-ac53dca245fb7b1e9033ee7c6e7683fd fixes durability itself: extract shared helper, flush+fsync temp, fsync dir, test order. Same parent sofa-gmn5kfsdmc4tf6be as this item (discovered-from). This item instead adds runtime observability: emit one activity('config.write') event with path, temp fsync flag, dir fsync flag, ordered after fsync and replace; no event on OSError. Different component behavior (activity.py sink) and different fix; one fix does not resolve both. sofa-c10c98a2f595b858d6c35795784e3dfd is closed, ottoman store Tracker.health, different component. sofa-a7b2efc20bc8003f7c216d15dd3a116e is test-only ottoman fault harness, not runtime config.write event. Source confirms src/sofa/activity.py activity() exists as stderr sink and src/sofa/project_config.py write_json/write_jsonl have no activity, no fsync. Searched dedupe pool (open + closed within 2592000s window) with queries 'config.write activity write_json fsync', 'Record config-write fsync/rename order in an activity event', 'write_json fsync activity event durable config', 'project_config write_jsonl durability platform'; 8 matches each, none describe emitting a config.write activity event.",
+        "compared": [
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-341e5ed25ed6d2f12cc10f6cd49b0726",
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-7c9fe09bcd372e56bfda086183204d14",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-b776f84960e8b2810901a8290cfc3e86",
+          "sofa-bf901c0c1629d1a78e33ad3a5ac30246",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-d7649f3e7c4738e0a2f761e44a133b47",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7"
+        ]
+      },
+      "step_runs": [
+        "1343f0c76a9348d799cf78e133e6ecec"
+      ],
+      "last_step_run": "6cf8506108dc4e6190ff9e410af8cff4"
     }
   },
   "acceptance_criteria": "Run a unit test that spies os.fsync and os.replace, calls sofa.project_config.write_json on a target in a temporary directory, and captures the sofa activity stderr stream. -> Exactly one JSON event line with event 'config.write' is emitted, carrying the target path and the field durable=true, and its position follows the fsync of the temp file and the replace of the target.\nRun the same test with the os.fsync spy raising OSError. -> write_json raises OSError (no success record emitted), and the target still holds the previous content or is absent, with the temp file removed.",

@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-e2f55268699277b204043d60447f6ee6",
-  "rev": 10,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 11,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "8ffa6745a515f2f5eb243d01",
@@ -13,9 +13,10 @@
   "labels": [
     "sofa:task-sofa-e2f55268699277b204043d60447f6ee6",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-23T16:51:27Z",
+  "updated": "2026-12-23T16:52:28Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -43,7 +44,7 @@
         "value": "Silent strata rate/cap edit turns red naming the field; stale headroom comment becomes checkable."
       },
       "pool": "chufu",
-      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_gateway_price_headroom.py",
@@ -88,14 +89,43 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "5faaaea7f1074d33b954756b2b8e760d",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "09ac6bd2dfefd977c8deca588cbdd199eac2747a",
         "entry_sha256": "bc3bf28907e65b103343771c1b2c8dc1d8a6f57ae225dade6414bc053b57fffb"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidate sofa-17fdb17bc0b04f167da5d86665de0cdf (closed, grouped-into sofa-70327299c59557a13dfc85911e2e4238) covers gap 1+2: new catalog-validation function in src/sofa/project_config.py walking every openrouter/ block at catalog load, plus list_price_per_million field in strata.yaml. This item is test-local: pin strata numeric values and headroom assertions in existing CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned (tests/sofa/test_gateway_price_headroom.py:95-100). Distinct artifact, distinct fix; one does not resolve the other. sofa-70327299... (gateway_admin status drift) and sofa-19c348... (diwan settle event) touch other components. sofa-f86cd878... guards gateway_rows model_list type. No candidate pins strata rates/cap or stale equals-cap comment.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-19c348a208ddd4df69cf703ba8109b43",
+          "sofa-3eb3973008806181f678d903fecd6437",
+          "sofa-403feeab436146e51b7c75c47e0b1919",
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-493d4e602b5c5c1f7f8ba4c6cba240d8",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-92670d6383fe0359bdcf6c78bec31aa9",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-d3ad2fa3b9b035ed207f7f028689f190",
+          "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+          "sofa-d7e770d7d843e2bae856c9621c8c01a7",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7"
+        ]
+      },
+      "step_runs": [
+        "ab1c0922d27e40f99b3f36eb932f2bb5"
+      ],
+      "last_step_run": "5227915b480f4f1ea4776683fc78363c"
     }
   },
   "acceptance_criteria": "In CatalogBoundaryGuardTest.test_untouched_blocks_stay_pinned, feed a catalog whose strata input_cost_per_token is 3.0e-8 (fresh temp strata.yaml or patched loader) and run the guard. -> Guard fails; message names strata input_cost_per_token, expected 2.4e-8, got 3.0e-8.\nFeed a catalog whose strata output_cost_per_token is 1.5e-7 and run the guard. -> Guard fails; message names strata output_cost_per_token, expected 1.44e-7, got 1.5e-7.\nFeed a catalog whose strata max_price prompt is 0.04 and separately completion 0.2; run the guard. -> Guard fails each time; message names strata max_price prompt (or completion) with expected 0.03 / 0.18 and the observed value.\nFeed a catalog whose strata max_price prompt is 0.02, below both rate 0.024/M and cited list price 0.024/M; run the headroom assertion. -> Guard fails; message states numeric headroom broken: rate 0.024/M (or list 0.024/M) is not below cap 0.02/M.\nRun the unchanged catalog guard and the wider suite. -> All pass; strata 2.4e-8 / 1.44e-7, cap 0.03 / 0.18, 0.024/0.144 below cap asserted without weakening deepseek (:89-94) or glm (:54-79) assertions.",

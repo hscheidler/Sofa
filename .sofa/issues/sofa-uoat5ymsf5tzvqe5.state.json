@@ -1,18 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-uoat5ymsf5tzvqe5",
-  "rev": 7,
+  "rev": 11,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2af5d42b017233001b018c97",
+    "expires": 1798048786.2315197
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:deferred:internal-intake.separate-defects:1",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T12:02:43Z",
+  "updated": "2026-12-23T17:01:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,11 +69,102 @@
       "disposition": "assessed",
       "evidence": "Reporter's claims verified at revision f80fa52. src/sofa/gateway.py:18 has `from ottoman import _NoRedirect`; src/sofa/gateway.py:89 builds `build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout)` in `local_json`. src/ottoman/__init__.py defines `class _NoRedirect(HTTPRedirectHandler)` whose `redirect_request` returns None, and exports it only as the private name `_NoRedirect` in `__all__`. Grep over all *.py finds `_NoRedirect` only in those two files. tests/sofa/test_gateway_local_json.py covers HTTPError reraise, empty 200 opt-in, non-JSON refusal, and valid JSON only; it mocks `gateway.build_opener` via `Recording`/`Raising`, so no test exercises redirect refusal or non-forwarding of Authorization. `local_json` is used by many Authorization-bearing callers (e.g. gateway.py `LiteLLM.health`, `forge.py`, `implement.py`, `promote.py`). The behavior (refuse redirects) exists; the requested work is internal exposure/relocation of the handler plus missing test coverage, i.e. structure and quality without changing behavior. No genuine scope question: suggested change offers two acceptable implementation options (public ottoman.NoRedirect or local handler in gateway.py), an internal design choice.",
       "step_runs": [
-        "8a72fc9968d44cc6b4dfcc735e02595a"
+        "8a72fc9968d44cc6b4dfcc735e02595a",
+        "98adab10d5624f0c980c2b4a8de7d760",
+        "647a18fd6faa4b8cbe4c4a290bd4cbfc"
       ],
-      "last_step_run": "2a171adb0a9645e8884e08d3884585ad",
+      "last_step_run": "ae5273e2fbdd431e8bc4018c808f652b",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest candidates differ in component, fix, and symptom. src/sofa/gateway.py:18 `from ottoman import _NoRedirect` and :89 `build_opener(ProxyHandler({}), _NoRedirect())` show the private cross-package symbol; src/ottoman/__init__.py:16 exports `_NoRedirect`, :19 defines `class _NoRedirect(HTTPRedirectHandler)`. tests/sofa/test_gateway_local_json.py has no redirect case and mocks `gateway.build_opener`, so no redirect refusal/Authorization check. sofa-3fdsalwgivv7vsel concerns provider_budget.py:remaining following redirects with default urlopen, not gateway._NoRedirect exposure or its regression test. sofa-zbqgq3sbajrpb6c3 concerns opener construction per request, not handler visibility or redirect behavior. sofa-d7pc657wzucpvpw6 concerns response body caps. sofa-pshhg6rgcsthiyaw concerns model binding ownership in quality.py. No candidate matches this finding key or requested public/local handler plus redirect test.",
+        "compared": [
+          "sofa-3fdsalwgivv7vsel",
+          "sofa-4e6kjgdeifgnbfm2",
+          "sofa-5h3rycazlflewkrh",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-ayecarzy3dmf5g2e",
+          "sofa-d7pc657wzucpvpw6",
+          "sofa-dewsgnmmdwj2hiab",
+          "sofa-e77xtq2m2rigtk7i",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-fs7qpeyakk7all3t",
+          "sofa-fy3g472j2niwfd2r",
+          "sofa-g6jxynblz6inobsk",
+          "sofa-ignyxymwnsxatktf",
+          "sofa-kzksekcfe5jggcd5",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-nplxiniqf6igzeae",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-pshhg6rgcsthiyaw",
+          "sofa-rabfciijpttqvdtk",
+          "sofa-rfxyvlcsb6upreha",
+          "sofa-sir3sutkdxzofzdz",
+          "sofa-vooxgszba4eqsvb7",
+          "sofa-z7z5av7dmzaciwet",
+          "sofa-zbqgq3sbajrpb6c3"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/gateway.py:local_json",
+          "sensor": "Add a test to tests/sofa/test_gateway_local_json.py using a local server returning 302 to a second server; assert local_json raises HTTPError or Refused and the second server receives no Authorization header. Also assert the module no longer imports _NoRedirect. Run python -m unittest tests.sofa.test_gateway_local_json.",
+          "expected": "The no-redirect handler is a public or local implementation, and a test proves local_json refuses redirects without forwarding Authorization.",
+          "observed": "The no-redirect security control depends on a private cross-package symbol and lacks a redirect regression test.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "gateway.local_json prevents redirects on credential-bearing calls by importing _NoRedirect from the sibling ottoman package, a private symbol. A security control on Authorization-bearing traffic should not depend on another package's private name, and there is no regression test asserting that a 302 is refused. Expose a public no-redirect handler or implement one locally and test redirect behavior."
+        }
+      },
+      "assessment": {
+        "basis": "Severity minor: indirect criterion 'recurring extra work confined to one component with a known workaround' and 'dead test coverage'/missing diagnostics; no current defect, localized blast radius. Major/critical indirect criteria (repeated defects or blocked changes, structural defect preventing safe work) not evidenced. Priority normal: documented maintenance benefit to a credential-bearing path, not blocked; refactoring default is normal; below high because no current broken workflow. Change risk low per risk vocabulary: local behavior-preserving cleanup, no public API change required if local handler chosen; existing tests pin local_json behavior. Rejected alternative: medium risk (several files) \u2014 rejected because gateway.py + test (or ottoman public alias) is a single local change with no on-disk or contract impact. Cost s: 2-3 touchpoints, no test rewrite, no API change. Reversibility readily-reversible: plain patch revert, no data/format migration. Disposition assessed rather than not-worth-it: median completed item cost $0.032 is tiny compared with value of pinning a security control. performance_only false: benefit is maintainability and test coverage, not speed. scope_changes_cost false.",
+        "change_risk": "low",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "value_threshold: ledger-median-completed-item, median_cost_usd 0.032293, median_requests 18.0, median_runs 8.0, sample_items 1206, window_seconds 2592000",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Classify indirect-value refactoring sofa-uoat5ymsf5tzvqe5 (gateway-no-redirect-private)",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: revert the commit touching src/sofa/gateway.py, src/ottoman/__init__.py and tests/sofa/test_gateway_local_json.py. Affected consumers: in-process callers of sofa.gateway.local_json only; no persisted data, wire format or external API changes. Recovery evidence: no migrations or state; prior behavior (build_opener with no-redirect handler) restored exactly by git revert. Residual effects: none known.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Structural/quality issue in credential-bearing HTTP path. local_json in src/sofa/gateway.py imports private ottoman symbol `_NoRedirect` (`from ottoman import _NoRedirect`, line 18) and builds `build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout)`. src/ottoman/__init__.py:19 defines `class _NoRedirect(HTTPRedirectHandler)` with `redirect_request` returning None; exported only under the private name in `__all__`. Grep shows `_NoRedirect` referenced only in these two files. tests/sofa/test_gateway_local_json.py mocks `gateway.build_opener` via `Recording`/`Raising`, so no test exercises redirect refusal or Authorization non-forwarding. local_json has many callers (34 grep hits in src; e.g. gateway.py LiteLLM.health, project_config.py, quality.py, gateway_admin.py), so component carries wide development weight. No observed failure: behavior (refuse redirects) currently exists; value is in lowering future confusion/spread risk and adding regression coverage."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"The no-redirect handler is a public or local implementation, and a test proves local_json refuses redirects without forwarding Authorization.\",\"location\":\"src/sofa/gateway.py:local_json\",\"observed\":\"The no-redirect security control depends on a private cross-package symbol and lacks a redirect regression test.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"gateway.local_json prevents redirects on credential-bearing calls by importing _NoRedirect from the sibling ottoman package, a private symbol. A security control on Authorization-bearing traffic should not depend on another package's private name, and there is no regression test asserting that a 302 is refused. Expose a public no-redirect handler or implement one locally and test redirect behavior.\",\"sensor\":\"Add a test to tests/sofa/test_gateway_local_json.py using a local server returning 302 to a second server; assert local_json raises HTTPError or Refused and the second server receives no Authorization header. Also assert the module no longer imports _NoRedirect. Run python -m unittest tests.sofa.test_gateway_local_json.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add a test to tests/sofa/test_gateway_local_json.py using a local server returning 302 to a second server; assert local_json raises HTTPError or Refused and the second server receives no Authorization header. Also assert the module no longer imports _NoRedirect. Run python -m unittest tests.sofa.test_gateway_local_json.",
+          "expected": "The no-redirect handler is a public or local implementation, and a test proves local_json refuses redirects without forwarding Authorization. (observed: The no-redirect security control depends on a private cross-package symbol and lacks a redirect regression test.)",
+          "artifact": "Add"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Make the no-redirect credential control a public, tested contract",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:local_json\nObserved: The no-redirect security control depends on a private cross-package symbol and lacks a redirect regression test.\nExpected: The no-redirect handler is a public or local implementation, and a test proves local_json refuses redirects without forwarding Authorization.\nEvidence: src/sofa/gateway.py imports from ottoman import _NoRedirect and builds build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout). tests/sofa/test_gateway_local_json.py covers empty, non-JSON, and HTTPError cases but has no redirect case and no assertion that Authorization is not forwarded.\nSuggested change: Expose ottoman.NoRedirect as a public API or define a small local no-redirect handler in gateway.py, and add a redirect regression test for every credential-bearing local_json path.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a test to tests/sofa/test_gateway_local_json.py using a local server returning 302 to a second server; assert local_json raises HTTPError or Refused and the second server receives no Authorization header. Also assert the module no longer imports _NoRedirect. Run python -m unittest tests.sofa.test_gateway_local_json.\nAffected paths: src/sofa/gateway.py, src/ottoman/__init__.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ngateway.local_json prevents redirects on credential-bearing calls by importing _NoRedirect from the sibling ottoman package, a private symbol. A security control on Authorization-bearing traffic should not depend on another package's private name, and there is no regression test asserting that a 302 is refused. Expose a public no-redirect handler or implement one locally and test redirect behavior.\nFinding key: gateway-no-redirect-private\n\nPinned intake evidence: {\"expected\":\"The no-redirect handler is a public or local implementation, and a test proves local_json refuses redirects without forwarding Authorization.\",\"location\":\"src/sofa/gateway.py:local_json\",\"observed\":\"The no-redirect security control depends on a private cross-package symbol and lacks a redirect regression test.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"gateway.local_json prevents redirects on credential-bearing calls by importing _NoRedirect from the sibling ottoman package, a private symbol. A security control on Authorization-bearing traffic should not depend on another package's private name, and there is no regression test asserting that a 302 is refused. Expose a public no-redirect handler or implement one locally and test redirect behavior.\",\"sensor\":\"Add a test to tests/sofa/test_gateway_local_json.py using a local server returning 302 to a second server; assert local_json raises HTTPError or Refused and the second server receives no Authorization header. Also assert the module no longer imports _NoRedirect. Run python -m unittest tests.sofa.test_gateway_local_json.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/gateway.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-fa1c81cf757f55c90bb5d4b02dfd9cfa"
+      ]
     }
   },
   "master_sha256": "f7cab3243f05b6a42b2c4fef485bdb13babbea6f49d6e4f6e24359c52423bea6",

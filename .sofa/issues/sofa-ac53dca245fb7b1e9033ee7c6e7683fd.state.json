@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "015a8b978795e0faef1cf614",
+    "expires": 1798049108.1139424
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-ac53dca245fb7b1e9033ee7c6e7683fd",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:19Z",
+  "updated": "2026-12-23T17:06:58Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,7 +45,7 @@
         "value": "both config writers are pinned to the same durable contract, so neither can silently drift from the ottoman pattern again."
       },
       "pool": "chufu",
-      "process_version": "7402c4a953c73f6bf91bfd2fd55661159483ad25755489fc06c251e912b9d72e",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_project_config_durable_contract.py",
@@ -64,14 +69,39 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "6415afa73fb8461295565d05e0a32468",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "1650c1d08aad090be39e0d6d7bb62e02b8397e56",
         "entry_sha256": "1246ca006f0395d72a760d7504f1ff050660a5c27c6c3fdc5bd750083c2e9dff"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Confirmed at source: write_json (src/sofa/project_config.py:149-160) and write_jsonl (:163-179) each inline the same non-durable atomic pattern (temp file, flush via text close, tmp.replace(path), no os.fsync, no directory fsync). The ottoman pattern is separate code (src/ottoman/store.py _atomic_write_bytes/_fsync_dir, tests/ottoman/test_atomic_write_fsync.py:23). No open or recent-pool issue covers this contract test; sofa-a59178204be1330f1f5491ba02ef54cf is about the binding predicate (closed, grouped-into another), and no project_config test for durable write exists yet (tests/sofa has test_project_config_pair_guard.py, test_project_config_pair_order.py only). Candidates checked and rejected: sofa-a1bf6eb23563749229dacfb2f5c54670 (activity event on config writes \u2014 different fix, no shared helper); sofa-c10c98a2f595b858d6c35795784e3dfd (ottoman health durability level \u2014 different component, closed); sofa-a7b2efc20bc8003f7c216d15dd3a116e (ottoman fault harness \u2014 test sensor for store, not config writers); sofa-a59178204be1330f1f5491ba02ef54cf (binding predicate, closed); sofa-4d04db0e56de8508beb0f8b4bd8afafb (publication push lease, unrelated).",
+        "compared": [
+          "sofa-4873ce25c0308bb7d3b09e946218e029",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-5dea24fa05036a4cba304ab250df6f88",
+          "sofa-894c05f1bd26df0a872c59446b1fafdb",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-a1bf6eb23563749229dacfb2f5c54670",
+          "sofa-a59178204be1330f1f5491ba02ef54cf",
+          "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
+          "sofa-b0d00c60be326c493e148a99ec34c93a",
+          "sofa-c10c98a2f595b858d6c35795784e3dfd",
+          "sofa-c6f865f138ac87811289fc13db3a9052",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7"
+        ]
+      },
+      "step_runs": [
+        "24e2092da2934798a7edc27720eb7921"
+      ],
+      "last_step_run": "6e5b47a48c134c57ad867d5e1244db98"
     }
   },
   "acceptance_criteria": "Run a test that spies os.fsync, os.replace and os.open and calls both sofa.project_config.write_json and write_jsonl on a target in a temporary directory. -> Each call produces exactly one temp-file fsync ordered before the replace and one directory fsync ordered after it, and the target holds the payload; both writers go through the one helper.\nRun the same test with the temp-file os.fsync spy raising OSError. -> write_json and write_jsonl raise OSError, emit no success activity event, leave the previous target content intact and remove the temp file.",

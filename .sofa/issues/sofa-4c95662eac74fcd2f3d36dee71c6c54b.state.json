@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
-  "rev": 259,
-  "status": "open",
-  "assignee": null,
+  "rev": 264,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "2eec1f1e4ffae4330cda66d5",
-    "expires": 1798048085.5383785
+    "token": "d8f56f44bc228ee79384f325",
+    "expires": 1798048979.9587188
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:3",
     "sofa:deferred:implement.implement:4",
-    "sofa:next-referee"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T16:50:49Z",
+  "updated": "2026-12-23T17:02:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -87,7 +87,7 @@
         "src/sofa/project_planner.py",
         "tests/sofa/test_check_sandbox_docstring_contract.py"
       ],
-      "next_step": "referee",
+      "next_step": "check-build",
       "released_by": "91d6aecd575e46e8890d6cf760c11e12",
       "approval_required": false,
       "impl": {
@@ -3181,21 +3181,18 @@
         ],
         "guard_rejections": [],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "C1-boundary-diff",
-              "path": "src/sofa/project_planner.py",
-              "excerpt": "from .research import RESEARCH_STEPS, check_sandbox"
+              "evidence": "src/sofa/project_planner.py module-level `from .research import RESEARCH_STEPS, check_sandbox`; src/sofa/controller.py `ERRORS = (OSError, ValueError, ImportError, Refused, StoreError, sqlite3.Error, subprocess.SubprocessError)`; src/diwan/__init__.py `class Refused(RuntimeError)`; none edited by supplied diff (diff touches only src/sofa/research.py and 3 new tests/sofa files)."
             },
             {
               "id": "C7-tempdir-scope",
-              "path": "src/sofa/research.py",
-              "excerpt": "Failure contract: every way the probe can fail surfaces as a diwan Refused"
+              "evidence": "src/sofa/research.py::check_sandbox docstring plus body: no TemporaryDirectory or mkdtemp; guards in tests/sofa/test_check_sandbox_scope_guards.py assert that absence and pass at head."
             },
             {
               "id": "C8-build-and-full-suite",
-              "path": "src/sofa/research.py",
-              "excerpt": "raise Refused(\"offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, \""
+              "evidence": "config/process/process.sofa.yaml project_checks.sofa commands unchanged; previous_verification records lint/types exit 0 and 2814/2814 suite pass; referee root cause: lone failure tests/sofa/test_instance_guard.py::test_controller_claim_refresh_release is pre-existing timing flake, not touched by this change."
             }
           ]
         },
@@ -3216,7 +3213,7 @@
             "excerpt": "raise Refused(\"offline shell check failed; verify sed, awk, git and /dev/null inside Bubblewrap, prlimit, \""
           }
         ],
-        "corrections": 4,
+        "corrections": 2,
         "scope_expansions": [
           {
             "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
@@ -3772,6 +3769,17 @@
             "criteria_changed": false,
             "request": "Correction limit 3 reached: verify-done failed: C1-boundary-diff fail: Executed record exit=1 (status executed, output empty) for `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py | grep -q . && exit 1 || exit 0`: grep matched a non-empty diff, so the command exited 1 where exit 0 was required. Supplied net diff edits only src/sofa/research.py::check_sandbox (docstring plus two 'offline shell check failed: ' Refused prefixes) and adds three test modules, so one or more of the three named f",
             "at": "2026-12-23T16:19:25Z"
+          },
+          {
+            "round": 9,
+            "kind": "correction_limit",
+            "decision": "retry",
+            "root_cause": "Pre-existing timing flake, not task defect. check-build unit-tests at head b83b44f7: tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release failed with 'AssertionError: None != \\'live\\' : notify() did not observe a live marker: claim ran after notify or never ran' (2816 passed / 1 failed). Task diff touches only src/sofa/research.py::check_sandbox (docstring plus two Refused message prefixes) and adds tests/sofa/test_check_sandbox_boundary_guards.py, tests/sofa/test_check_sandbox_docstring_contract.py, tests/sofa/test_check_sandbox_scope_guards.py; those tests mock subprocess and restore patches. Earlier head 15ca622b ran the full suite green (2814/2814) and baseline was 2447/2447, so this unrelated concurrency test flaked.",
+            "instruction": "Do not edit tests/sofa/test_instance_guard.py or any unrelated file; keep the current src/sofa/research.py check_sandbox fix and the three tests/sofa/test_check_sandbox_* guard files, rerun `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` plus ruff, mypy and the C1 command, and confirm exit 0 and that test_controller_claim_refresh_release passes before finishing.",
+            "allowed_paths": [],
+            "criteria_changed": false,
+            "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)",
+            "at": "2026-12-23T16:59:24Z"
           }
         ],
         "criterion_records": {
@@ -3884,13 +3892,6 @@
             }
           ],
           "passed": false
-        },
-        "last_correction": "check-build failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)",
-        "referee_request": {
-          "kind": "correction_limit",
-          "reason": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)",
-          "resume": "implement",
-          "round": 9
         }
       },
       "step_carry": {
