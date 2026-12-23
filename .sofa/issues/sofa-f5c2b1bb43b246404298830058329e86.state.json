@@ -1,23 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-f5c2b1bb43b246404298830058329e86",
-  "rev": 93,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "4d5893a8902655601722c6f6",
-    "expires": 1798035554.568525
-  },
+  "rev": 99,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
   "priority": 0,
   "labels": [
     "sofa:task-sofa-f5c2b1bb43b246404298830058329e86",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
-    "sofa:next-merge",
-    "sofa:q-pull-request"
+    "sofa:deferred:validate-and-merge.merge:2"
   ],
-  "updated": "2026-12-23T13:19:14Z",
-  "closed": null,
+  "updated": "2026-12-23T13:29:39Z",
+  "closed": {
+    "at": "2026-12-23T13:29:39Z",
+    "reason": "Merged pull request #437: Per-test payload builder plus declared git/sqlite prerequisite for dispatch fixture"
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -90,13 +88,12 @@
         "src/sofa/runner.py:validate_step read-only reference (no edit)",
         "tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py"
       ],
-      "next_step": "merge",
+      "next_step": "closed-successful",
       "released_by": "10a262684b8d48509eb4aceed547b81a",
       "approval_required": false,
       "impl": {
         "base": "65e52bff62ef9e59e316f0ad4b88d3574d5f4f4a",
         "branch": "sofa/task-sofa-f5c2b1bb43b246404298830058329e86",
-        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-f5c2b1bb43b246404298830058329e86",
         "head": "9a8a4e31a96fd68095a7e7fae4cc41d4b13860e6",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
@@ -3576,84 +3573,6 @@
         },
         "review_pending_key": "3e3b2172ec2e0164157125cf136f0401d4379b89f9b1ee63707b8ef809650d32",
         "review_posted_key": "3e3b2172ec2e0164157125cf136f0401d4379b89f9b1ee63707b8ef809650d32",
-        "polish": {
-          "prerequisite-check-after-sqlite3-import": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap",
-            "scenario": "On a Python build or host where sqlite3 cannot be imported, DispatchTreeGuard.dispatch_once calls bootstrap; bootstrap executes `import sqlite3` and `from diwan import Ledger` before `require_dispatch_prerequisites()`, so the intended SkipTest naming sqlite3 is never reached and the dispatch cases error with ImportError/ModuleNotFoundError instead of skipping.",
-            "expected": "The declared prerequisite check runs before any sqlite3-dependent import in the dispatch bootstrap path and raises unittest.SkipTest with a message naming sqlite3.",
-            "observed": "`bootstrap` imports sqlite3 and diwan.Ledger before calling `require_dispatch_prerequisites()`; the helper's `importlib.import_module(\"sqlite3\")` ImportError handling is only reached after those earlier imports have already succeeded.",
-            "evidence": "Head source of tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap shows `import sqlite3`, `from diwan import Ledger`, then `require_dispatch_prerequisites()`. The helper raises `unittest.SkipTest(\"dispatch fixture needs sqlite3: %s\" ...)` on ImportError, but the helper is not the first sqlite3-dependent step. The new NamedPrerequisiteSkipGuard mocks module.importlib.import_module and calls require_dispatch_prerequisites() directly; it does not exercise bootstrap's earlier imports. Full suite 2574/2574 exit 0; mutation proof for c3 pass; lint and types exit 0.",
-            "impact": "degraded",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Call `require_dispatch_prerequisites()` at the very start of DispatchTreeGuard.bootstrap, before `import sqlite3` and `from diwan import Ledger` (or wrap those imports so ImportError raises unittest.SkipTest naming sqlite3). Keep the existing git/sqlite3 skip messages and guards.",
-            "cause": "prerequisite-check-after-sqlite3-import",
-            "signature": "6d2b2dec9d84733731e4ff5a766db1b740dd080f89b926490cdbc6aaff8296e2"
-          },
-          "dispatch-bootstrap-imports-sqlite3-before-prerequisite-check": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap",
-            "scenario": "Run the DispatchTreeGuard cases on a Python installation where the sqlite3 stdlib module cannot be imported.",
-            "expected": "require_dispatch_prerequisites() runs first and raises unittest.SkipTest naming sqlite3, so the dispatch cases are skipped rather than failing.",
-            "observed": "bootstrap executes `import sqlite3` and `from diwan import Ledger` before require_dispatch_prerequisites(). A failed sqlite3 import raises ModuleNotFoundError/ImportError from the fixture body, producing an ERROR and never reaching the declared skip.",
-            "evidence": "The supplied diff shows `import sqlite3` and `from diwan import Ledger` above `require_dispatch_prerequisites()` in DispatchTreeGuard.bootstrap. require_dispatch_prerequisites() contains the sqlite3 import check, but it is only reachable after those imports succeed. NamedPrerequisiteSkipGuard patches module.importlib.import_module and calls require_dispatch_prerequisites() directly, not bootstrap, and its source assertion only checks ordering before git(\"init\"). The input's own verification residual_observation records the same ordering.",
-            "impact": "On a host without a working sqlite3 import, the test suite reports an ERROR in the dispatch fixture instead of the promised named skip; localized to test execution, no product data impact.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Call require_dispatch_prerequisites() as the first executable statement of bootstrap, before `import sqlite3` and `from diwan import Ledger`; alternatively catch ImportError from those imports and raise unittest.SkipTest naming sqlite3. Extend the guard to exercise bootstrap with a failing sqlite3 import.",
-            "cause": "dispatch-bootstrap-imports-sqlite3-before-prerequisite-check",
-            "signature": "a6aedd26f529d1f761a2bf797a2d174742be4e4cf58904e52ebf72c4c28fca62"
-          },
-          "dispatch-bootstrap-imports-before-prerequisite-check": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap",
-            "scenario": "On a host where `import sqlite3` raises ModuleNotFoundError/ImportError (CPython built without _sqlite3 or a broken sqlite3 extension), any DispatchTreeGuard case calls dispatch_once -> bootstrap, and the bare `import sqlite3` (followed by `from diwan import Ledger`) runs before `require_dispatch_prerequisites()`, so the declared sqlite3 check is never reached and the case reports ERROR instead of a named skip.",
-            "expected": "The bootstrap helper first checks `git --version` and the sqlite3 import and raises unittest.SkipTest with a message naming git/sqlite (task description; c3 guard intent), so a host missing sqlite3 reports a skip naming sqlite3.",
-            "observed": "bootstrap starts with `import sqlite3`, `from pathlib import Path`, `from diwan import Ledger`, and only then calls `require_dispatch_prerequisites()`. A missing sqlite3 therefore surfaces as an uncaught import error inside the fixture body. The c3 guard NamedPrerequisiteSkipGuard calls `require_dispatch_prerequisites()` directly with importlib.import_module patched, and only asserts that `require_dispatch_prerequisites()` appears somewhere between `def bootstrap` and `git init`; it never exercises the top imports of bootstrap.",
-            "evidence": "Diff hunk adding `def bootstrap(self, root):` in tests/sofa/test_runner_tree_wiring.py: `import sqlite3`; `from pathlib import Path`; `from diwan import Ledger`; `require_dispatch_prerequisites()`; then repo/state mkdir and the git try block. In tests/sofa/test_runner_tree_wiring_payloads_prerequisites_guard.py, NamedPrerequisiteSkipGuard patches `module.importlib.import_module` and asserts SkipTest for `require_dispatch_prerequisites()`, and its source check only compares `def bootstrap` with `git init`; it does not assert ordering against `import sqlite3` or the diwan import. The runner suite is green at 2574/2574 in an environment where sqlite3 is present, so this branch has no executed proof.",
-            "impact": "On a host without a working sqlite3 module, the three DispatchTreeGuard cases fail with an ERROR traceback instead of a skip naming the missing prerequisite, defeating the declared c3 prerequisite behavior and making the suite red on that host.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "minor",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "In DispatchTreeGuard.bootstrap, call require_dispatch_prerequisites() as the first statement, before `import sqlite3` and `from diwan import Ledger` (or wrap those imports in try/except ImportError -> unittest.SkipTest naming sqlite3). Extend the c3 guard to assert this ordering (or exercise bootstrap with the sqlite3 import blocked) and re-run the full unfiltered suite.",
-            "cause": "dispatch-bootstrap-imports-before-prerequisite-check",
-            "signature": "2f07dd4abcd5fbc48f2551f6f4e35b4a1ebf12333aa221b570396c72b6b48b46"
-          },
-          "bootstrap-git-catch-wraps-ledger-create": {
-            "attribution": "introduced",
-            "location": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard.bootstrap try/except around git calls and Ledger.create",
-            "scenario": "If `Ledger.create(root / 'ledger.sqlite', 1, 1)` raises an OSError rather than a sqlite3.Error, the surrounding `except (OSError, subprocess.SubprocessError)` catches it and raises `unittest.SkipTest('dispatch fixture needs a working git: ...')`, blaming git for a ledger-creation failure.",
-            "expected": "A failure creating the SQLite ledger is reported as a sqlite3/ledger prerequisite problem (or propagates as a real error); the git catch covers only git commands.",
-            "observed": "One try block contains `git init`, config, commit, rev-parse and `Ledger.create(...)`. `sqlite3.Error` from Ledger.create is correctly turned into a sqlite3-named skip, and git failures into a git-named skip, but an OSError from the ledger path falls into the git arm and is mislabelled. No test exercises an OSError from Ledger.create.",
-            "evidence": "New bootstrap body in tests/sofa/test_runner_tree_wiring.py: `try:` ... `revision = git('rev-parse', 'HEAD')` ... `ledger = Ledger.create(root / 'ledger.sqlite', 1, 1)` `except (OSError, subprocess.SubprocessError) as exc: raise unittest.SkipTest('dispatch fixture needs a working git: %s' % (exc,)) from None` `except sqlite3.Error as exc: raise unittest.SkipTest('dispatch fixture needs sqlite3: %s' % (exc,)) from None`. The suite green result and mutation proofs only cover the git-failure and patched import paths.",
-            "impact": "A developer whose host cannot create the ledger file sees a skip blaming git, which misdirects diagnosis; the real ledger failure is hidden.",
-            "likelihood": "rare",
-            "evidence-strength": "static-reasoning",
-            "source-trust": "confirmed-in-code",
-            "severity": "trivial",
-            "disposition": "assessed",
-            "status": "open",
-            "owner": "implementer",
-            "fix": "Split the bootstrap try blocks: wrap only the git commands in `except (OSError, subprocess.SubprocessError)` with the git-naming message, and wrap `Ledger.create(...)` in `except sqlite3.Error` with the sqlite3-naming message plus `except OSError` naming the ledger path (or let that OSError propagate).",
-            "cause": "bootstrap-git-catch-wraps-ledger-create",
-            "signature": "dc4aa7060f10b36fc12295ac5b7e11425dd5405ab7e109d6fb2591441207cbba"
-          }
-        },
         "review_findings_to_address": {
           "prerequisite-check-after-sqlite3-import": {
             "attribution": "introduced",
@@ -3803,6 +3722,41 @@
               "reason": ""
             }
           }
+        },
+        "merge_check": {
+          "checks": [
+            {
+              "name": "lint",
+              "command": "python -m ruff check .",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "types",
+              "command": "python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": null,
+              "failures": [],
+              "passed": true
+            },
+            {
+              "name": "unit-tests",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "diagnostics": [],
+              "counts": {
+                "total": 2830,
+                "passed": 2830
+              },
+              "failures": [],
+              "passed": true
+            }
+          ],
+          "passed": true
         }
       },
       "step_carry": {
@@ -3820,5 +3774,5 @@
   },
   "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_runner_tree_wiring -v -> exit 0, all seven cases in TreeWiringGuard and DispatchTreeGuard run and pass, zero failures and zero errors; no absolute case count asserted\npython snippet that calls the new payload builder twice and asserts `first.ANSWER is not second.ANSWER` and `first.PIN is not second.PIN`, plus a check that no test body names the module-level dict constants directly -> exit 0; two builder calls return distinct object identities for ANSWER, PIN, ITEM, BUNDLE, CONTEXT, RETRO, HANDOVER, TEXT; test bodies obtain payloads only from the builder or setUp\nrun the dispatch cases with git made unusable (`GIT_DIR=/nonexistent GIT_WORK_TREE=/nonexistent`) and observe skip versus error via unittest verbose output -> DispatchTreeGuard cases report skip with a message naming git (and sqlite) as the missing prerequisite, not ERROR from subprocess CalledProcessError or sqlite3.OperationalError\ndiff review of the dispatch fixture literals (10/5 ledger metering, 1/1 pool, max_output_tokens 100) and the git config steps -> each unexplained numeric literal and git config step carries a one-line comment saying what it pins; no behavior change",
   "master_sha256": "0710d15d762ea4b6ca8eebee427128028318381f8c27b7e787289fcda8e702bc",
-  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 1; no retry charged\nPlanning paused: Refused: forge merge is temporarily unavailable and will be retried: HTTP 405 {\"message\":\"Please try again later\",\"url\":\"https://codeberg.org/api/swagger\"}; deferred 2; no retry charged"
 }

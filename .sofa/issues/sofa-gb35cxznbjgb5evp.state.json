@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-gb35cxznbjgb5evp",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ffe285cd35df50e6314bf297",
+    "expires": 1798038017.8339746
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:29:08Z",
+  "updated": "2026-12-23T14:02:16Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "python -m unittest tests.sofa.test_quality.QualityScanTests; add focused unit tests for slice planning, observation normalization and coverage accumulation.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_scan_slices is a >150-line orchestrator mixing skill loading/hashing, slice construction and truncation, per-family prompt assembly, sequential model calls, per-slice exception handling, coverage bookkeeping, observation field sanitization/clamping and progress reporting. The observation normalization loop nests 6-7 levels under `for item in raw_observations`, using continue as the only escape. A prompt-shaping, coverage or truncation change all edit this one function, and the in-place coverage cells are then consumed by _score_snapshot, coupling the two."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: src/sofa/quality.py:937 defines `_scan_slices(repo, component_map, owners, files, model_call, *, progress=None)` returning at line ~1129 \u2014 199 lines in one function. It contains: skill loading/hashing (`_read_skill(COORDINATOR_SKILL)`, loop over `FAMILY_ORDER`), nested closure `add_slices(family, paths, component_id)` calling `_chunk_files` and `_smell_prompt`, coverage setup with literal dict keys `\"files_total\"`, `\"files_inspected\"`, `\"lines_total\"`, `\"lines_inspected\"`, `\"status\"`, `\"truncated\"` (lines ~1002-1011), sequential `model_call(spec[\"prompt\"])` loop with per-slice exception handling, `unexamined_files`/`inspected_files` handling, coverage mutation via `coverage[(cid, family)][\"truncated\"] = True`, observation normalization loop (`for item in raw_observations` with sequential isinstance/component_id checks and inline truncations `[:200]`, `[:500]`, `[:2000]`, `[:120]`, `[:300]`), and final coverage status computation (`not_applicable`/`complete`/`partial`/`unscored`, sorting `files_inspected`). src/sofa/quality.py:1134 `_score_snapshot` reads `scan[\"coverage\"]` and duplicates the same literal keys in its fallback default dict (line ~1159-1162), confirming the coupling described. tests/sofa/test_quality.py:116 `QualityScanTests` has only end-to-end tests through `quality.scan_project` (6 tests), no focused unit tests for slice planning, observation normalization, or coverage accumulation. Running `python -m unittest tests.sofa.test_quality.QualityScanTests` failed in this sandbox: `git -C <tmp>/repo init -q` returned exit status 1 for all 6 tests (environment git failure, not a code result), so behavioral equality after refactor remains unverified here. The item is a pure internal-structure change preserving behavior \u2192 refactoring; the code facts establish the scope fully, so assessed rather than clarification-needed.",
+      "step_runs": [
+        "f292d68d04cd481282cb39e1ab31d0df"
+      ],
+      "last_step_run": "22fed87efc3b41498066594ce5598049",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7f1aabad53dd1305ec01d6b64defc1428c792d92790e774555465f5d38e3feb9"

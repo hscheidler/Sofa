@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-t2jtpudwahagd7mg",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "351359ffb2c4bfa3084a6ece",
+    "expires": 1798037825.461619
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:49:54Z",
+  "updated": "2026-12-23T13:59:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "python -m unittest tests.sofa.test_quality tests.sofa.test_quality_schedule tests.sofa.test_quality_html; then inspect src/sofa/quality.py for module boundaries and run a dependency check on the extracted modules.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "quality.py is a single ~2000-line module owning component discovery, file enumeration/ownership, skill prompt assembly, model invocation, slice orchestration/coverage, scoring/normalization, Markdown/HTML reporting, snapshot history and process-liveness state. A plausible change\u2014adding a smell family or changing coverage accounting\u2014must edit QUALITY constants plus _scan_slices, _score_snapshot, _delta_section, render_report and _trend_section. The lack of package boundaries makes unrelated change drivers converge on one file and prevents callers from using scoring without the full scan/report stack."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 (git rev-parse HEAD == item revision; no diff to src/sofa/quality.py or tests). src/sofa/quality.py is 2227 lines / 2006 nonblank with 85 top-level definitions (84 FunctionDef, 1 ClassDef QualityError, 69 private functions) and only 16 public names, mixing unrelated clusters cited by the item: constants QUALITY_DIR/LATEST_FILE/SCAN_STATUS_FILE/FAMILY_* (lines ~32-140); process state _pid_alive/active_scan_status/_atomic_write (~182-240); discovery _read_skill/_normalize_component/_memory_component_notes/_manifest_components (~323-648); ownership _explicit_owner/_infer_test_owner/_owner_map (~379-449); gateway default_model_call (~819); prompt assembly _smell_prompt (~895); orchestration _scan_slices/scan_project (~937, 1450); scoring _score_snapshot/_delta_section/_trend_section (~1134-1370); reporting render_report (~1381); review pipeline _review_files_bundle/_normalize_review_issues/_file_review_issue/run_project_review/run_daily_review (~1654-2227). src/sofa is a flat package with no subpackages (find src/sofa -type d returns only src/sofa), so no existing package boundaries. Callers depend on the facade: src/sofa/planning.py:387 imports QualityError, statistics_for_review; src/sofa/project_planner.py:144 imports QUALITY_PROCESS_ENTRY_STEPS, QUALITY_PROCESS_MODES; src/sofa/controller.py:1070/1200/1455/1474 imports active_scan_status, QUALITY_PROCESS_ENTRY_STEPS, fire_due_heatmap_scans; src/sofa/project.py:609 imports quality module for scan_project/latest_report/latest_snapshot/run_project_review/run_daily_review; src/sofa/quality_scan.py:19 imports QualityError, run_daily_review, run_project_review. Tests exercise private internals and patch module path: tests/sofa/test_quality.py:82 calls quality._owner_map(quality.list_repo_files(...)), :433 patches \"sofa.quality.default_model_call\"; tests/sofa/test_quality_schedule.py checks declared quality processes. Note: the item's sensor names tests/sofa/test_quality_html.py, which does not exist in the checkout (ls tests/sofa | grep -i quality -> test_absent_block_quality_scans_guard.py, test_quality.py, test_quality_schedule.py); this is a stale path hint, not a scope question, and does not change the route. The request is behavior-preserving structural splitting (module split with quality.py as thin facade), which is refactoring; intent is clear and the cited facts are directly verifiable in source, so no clarification or further evidence is needed. Severity, risk, cost and priority belong to the assessment step.",
+      "step_runs": [
+        "a77cafefbd13414abb38a81088993076"
+      ],
+      "last_step_run": "82f62f055e664282bceab5fe85c4c7f6",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "2ccb35d97ece43459a4aba9cef694c567ffad7140473b0a7d29ecc1420503e84",

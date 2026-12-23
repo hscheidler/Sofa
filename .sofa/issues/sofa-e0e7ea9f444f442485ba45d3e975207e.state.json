@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-e0e7ea9f444f442485ba45d3e975207e",
-  "rev": 62,
+  "rev": 68,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0b56db50b42255e12735f9eb",
+    "expires": 1798036866.0389094
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-e0e7ea9f444f442485ba45d3e975207e",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T12:13:01Z",
+  "updated": "2026-12-23T13:43:33Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,7 +67,7 @@
         "tests/sofa/test_delivery_pin_actor.py",
         "tests/sofa/test_delivery_construction_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "fa12deb6cfaa495283cd92f1df22d10a",
       "approval_required": false,
       "impl": {
@@ -237,7 +241,7 @@
           ],
           "passed": true
         },
-        "protection_head": "96a716f9e9ec6ae0d8f31c70d558c9d0cc725414",
+        "protection_head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2900,24 +2904,42 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_delivery_construction_guard.py",
+            "case": "tests.sofa.test_delivery_construction_guard.DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition",
+            "wrong_change": "Delivery.for_task is removed or non-callable, the factory defaults drift (output_cap or rules), the factory stops producing a usable Delivery, or the optional ports mapping/object lookup fails to forward gateway, traces, transport or select_route.",
+            "evidence": "Existing inventory already holds this guard case. It asserts Delivery.for_task is callable, constructs through it, checks output_cap 4096 and default rules, and drives a Delivery.correct transition without attribute poking. Sibling cases in the same file verify mapping and object ports forwarding plus omitted-port None defaults. The criterion check command runs this file and rejects any Delivery.__new__ under tests/sofa. Baseline is green at 2659/2659 unit tests."
+          }
+        ],
         "implement_head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
         "guard_proof_carry": {
           "head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
-          "digest": "3dff47f5ba84e562a05f5bb86a04ffeacf3de6c7eb648ad2cd5f2e7b83461547",
+          "digest": "04045df82083d056413f21d37c407575dab692c767c7213dae153e7eb7d7fcc2",
           "proofs": [
             {
               "criterion": "c1",
               "case": "tests.sofa.test_delivery_construction_guard.DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition",
-              "path": "src/sofa/delivery.py",
+              "path": null,
+              "head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to a88b560f351d"
             }
           ]
         },
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_delivery_construction_guard.DeliveryConstructionGuard.test_construction_entry_point_enforces_defaults_and_drives_a_transition",
+            "path": null,
+            "head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to a88b560f351d"
+          }
+        ],
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
@@ -3472,18 +3494,18 @@
           }
         ],
         "review_responses": {
-          "0739746f674e26949a81b3f40999742f3a105d152b717510b2a634d797bccc1d": "Head converted both bootstraps to Delivery.for_task: tests/sofa/test_delivery.py CorrectionBranches and DeliveryCorrectionPolicy pass CountingLedger/OrderingLedger/PermissiveLedger with _LedgerDB transaction stubs; tests/sofa/test_delivery_pin_actor.py DeliveryPinAdmission passes ports mapping. No Delivery.__new__ in supplied tests/sofa sources.",
-          "243b44c6aa0b7943ec40bdfb6c295a5da4d55f1e8998c34b648bea47188428a5": "Head helper DeliveryConstructionGuard._delivery asserts callable(getattr(Delivery, 'for_task', None)) then calls Delivery.for_task directly; constructor fallback removed.",
-          "9a7157cce80e99c739cf4633a2385fcdac65b1204fb2bc1e9b6af9c4cc7153d0": "Head added test_ports_mapping_reaches_collaborator_attributes and test_ports_object_reaches_collaborator_attributes asserting gateway/traces/transport/select_route attributes plus partial mapping None defaults.",
-          "c3f90d15252b6ed636668ff1cc37d910d54bbb8093070f3cb8bf1def6d42cb16": "Head removed fallback in DeliveryConstructionGuard._delivery: assertTrue callable for_task then direct Delivery.for_task call, so renamed/removed factory fails the guard.",
-          "cff3181fa7deb4106fa8127f7cb55c7391e0d31966d17608d22652c6927e67bb": "Head guard covers both port() branches: mapping test with all four sentinels and object test with _Ports attributes; asserts each collaborator attribute identity."
+          "0739746f674e26949a81b3f40999742f3a105d152b717510b2a634d797bccc1d": "tests/sofa/test_delivery.py CorrectionBranches._delivery and DeliveryCorrectionPolicy._delivery now use Delivery.for_task; tests/sofa/test_delivery_pin_actor.py uses for_task with ports.",
+          "243b44c6aa0b7943ec40bdfb6c295a5da4d55f1e8998c34b648bea47188428a5": "Fallback removed: DeliveryConstructionGuard._delivery asserts Delivery.for_task callable and calls it directly.",
+          "9a7157cce80e99c739cf4633a2385fcdac65b1204fb2bc1e9b6af9c4cc7153d0": "Guard now tests ports mapping, ports object, partial mapping; asserts gateway/traces/transport/select_route forwarding.",
+          "c3f90d15252b6ed636668ff1cc37d910d54bbb8093070f3cb8bf1def6d42cb16": "Guard has no constructor fallback; missing for_task fails assertTrue before direct Delivery.for_task call.",
+          "cff3181fa7deb4106fa8127f7cb55c7391e0d31966d17608d22652c6927e67bb": "Ports mapping/object/partial cases exercise both port lookup branches and assert collaborator values reach Delivery."
         },
         "acknowledgement": {
           "noop": [
             {
               "id": "c1",
               "path": "tests/sofa/test_delivery_construction_guard.py",
-              "excerpt": "return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
+              "excerpt": "    def _delivery(self, state, ledger, store, bundles, ports=None):\n        self.assertTrue(callable(getattr(Delivery, \"for_task\", None)),\n                        \"Delivery.for_task documented factory is missing\")\n        return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
             }
           ]
         },
@@ -3491,7 +3513,7 @@
           {
             "id": "c1",
             "path": "tests/sofa/test_delivery_construction_guard.py",
-            "excerpt": "return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
+            "excerpt": "    def _delivery(self, state, ledger, store, bundles, ports=None):\n        self.assertTrue(callable(getattr(Delivery, \"for_task\", None)),\n                        \"Delivery.for_task documented factory is missing\")\n        return Delivery.for_task(state, ledger, store, bundles, ports=ports)"
           }
         ],
         "referee_rounds": 1,
@@ -3519,12 +3541,6 @@
             "at": "2026-12-23T11:09:21Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Criterion c1 is unexecutable: its check mixes a grep command with prose (\"grep -rn \\\"Delivery.__new__\\\" tests/sofa (currently ...); after the change ...\"), so verify-done records c1 status=not-run with reason \"no shell command to run: check is empty or prose\". Evidence: project checks at head 93aa06c pass (ruff exit 0, mypy exit 0, unit-tests 2659/2659), and guard_proofs c1 mutation output_cap 4096->2048 makes tests/sofa/test_delivery_construction_guard.py fail; the diff already converts both Delivery.__new__ test bootstraps and guards ports mapping/object.",
-          "instruction": "Resume verify-done with c1 replaced by an executable command that asserts no Delivery.__new__ under tests/sofa and runs tests/sofa/test_delivery_construction_guard.py.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "93aa06cb8fef7365eeeda744f8fcb470a3ef4694",
           "records": {
@@ -3538,11 +3554,7 @@
               "reason": ""
             }
           }
-        },
-        "guard_repair_seen": [
-          "93fcb0ff20884b38fbbf122c3ffa8626e70597a2d88937f96349f3663998c65d"
-        ],
-        "last_correction": "criterion c1 has no executed guard proof"
+        }
       },
       "step_carry": {
         "adversarial-review": {

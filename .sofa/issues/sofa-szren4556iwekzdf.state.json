@@ -1,21 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-szren4556iwekzdf",
-  "rev": 16,
+  "rev": 20,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "bec82c47c7cc7d1e5e6e40c7",
-    "expires": 1798034629.8781817
+    "token": "548e2940986df2faa9c250c2",
+    "expires": 1798037818.7548857
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-enhancements",
     "sofa:step-pending",
-    "sofa:next-plan-tasks"
+    "sofa:deferred:enhancement.plan-tasks:1"
   ],
-  "updated": "2026-12-23T13:08:14Z",
+  "updated": "2026-12-23T13:57:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -26,7 +25,7 @@
         "entry_sha256": "fd9c76ccab921f8ed4b5e4ab6cbfd104be38b69da012739f563dfbf1a2a88130"
       },
       "work_class": "enhancement",
-      "next_step": "plan-tasks",
+      "next_step": "planned",
       "origin": {
         "kind": "retrospective-review",
         "memories": [
@@ -77,9 +76,10 @@
         "df34dbfd76624721b5e1926e74fe9869",
         "33cf6e017f4240bf8a750d9d33bcf6ee",
         "8c48bdba58794aa48d008dc311cfd1d2",
-        "59caae30376b48b095ebf01a9936b6c7"
+        "59caae30376b48b095ebf01a9936b6c7",
+        "9123cea57a134292b54e12cdbff5753b"
       ],
-      "last_step_run": "7366660a4b3d4db7bf325c253289b766",
+      "last_step_run": "65945c6b1bd14aae947c1c8471483fdd",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "scope_check": {
         "in_scope": true,
@@ -178,9 +178,91 @@
           "id": "C10-schema-docs",
           "kind": "checklist"
         }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1-default-envelope",
+            "C2-text-filter",
+            "C3-path-and-text-combined",
+            "C4-offset-limit-paging-filtered",
+            "C6-description-limit",
+            "C7-arg-validation",
+            "C9-regression-guards"
+          ],
+          "depends_on": [],
+          "description": "Change research.py search() and SEARCH schema: accept text, offset, limit, description_limit; validate all new args; filtered predicate applies literal case-insensitive text over title+' '+description; sort matching by id; slice offset:offset+limit; total=len(matching); truncated=offset+len(rows)<total; default limit 100 filtered, 8 ranked; description_limit default 800; keep query ignored filtered; _refuse(prefix) for errors. runner.py: SearchResults gains offset, limit; search_row(row, description_limit=SEARCH_TEXT_CAP) caps description to min(description_limit, existing text); tracker_for re-validates and accepts new args. research.search returns matches,total,truncated,window_seconds,offset,limit. Tests: update exact-set assertions in tests/sofa/test_research_search_filters.py::Envelope and ArgumentGuards to superset; add new acceptance file tests/sofa/test_research_search_dedupe_contract.py covering TextFilter, PathAndText, PagingFiltered, DescriptionLimit, ArgumentValidation per C2,C3,C4,C6,C7,C1. Keep nine row keys; default description <=800; full suite, ruff, mypy green.",
+          "key": "T1-core-contract",
+          "title": "Add filtered text and envelope paging fields",
+          "touchpoints": [
+            "src/sofa/research.py:search",
+            "src/sofa/research.py:SEARCH",
+            "src/sofa/research.py:_refuse",
+            "src/sofa/runner.py:SearchResults",
+            "src/sofa/runner.py:search_row",
+            "src/sofa/runner.py:tracker_for",
+            "tests/sofa/test_research_search_filters.py:Envelope",
+            "tests/sofa/test_research_search_filters.py:ArgumentGuards",
+            "tests/sofa/test_research_search_dedupe_contract.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C5-ranked-paging-total",
+            "C9-regression-guards"
+          ],
+          "depends_on": [
+            "T1-core-contract"
+          ],
+          "description": "Change planning.shortlist to expose full positive-score ranking (optional limit=None/offset=0 preserving default callers limit=5/cap=200); tracker_for ranked branch slices ranked[offset:offset+limit], joins each hit to pool row, passes description_limit to search_row, total=len(all positive), truncated=offset+len(rows)<total, updates _shown. Add tests/sofa/test_research_search_dedupe_contract.py::PagingRanked per C5; existing tests/sofa/test_shortlist_guards.py still pass; full suite, ruff, mypy green.",
+          "key": "T2-ranked-paging",
+          "title": "Expose full ranked score order and ranked paging",
+          "touchpoints": [
+            "src/sofa/planning.py:shortlist",
+            "src/sofa/runner.py:tracker_for",
+            "tests/sofa/test_research_search_dedupe_contract.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C8-repeat-cache",
+            "C9-regression-guards"
+          ],
+          "depends_on": [
+            "T2-ranked-paging"
+          ],
+          "description": "Add bounded per-step OrderedDict cache (max 64) in tracker_for closure keyed by normalized (query,path,labels,closed,closed_within_seconds,text,offset,limit,description_limit); identical call returns cached SearchResults copy without shortlist; updates _shown; cache disappears with step. Add tests/sofa/test_research_search_dedupe_contract.py::RepeatCache per C8; full suite, ruff, mypy green.",
+          "key": "T3-repeat-cache",
+          "title": "Add bounded per-step repeat cache",
+          "touchpoints": [
+            "src/sofa/runner.py:tracker_for",
+            "tests/sofa/test_research_search_dedupe_contract.py"
+          ]
+        },
+        {
+          "criteria": [
+            "C10-schema-docs",
+            "C9-regression-guards"
+          ],
+          "depends_on": [
+            "T1-core-contract"
+          ],
+          "description": "Update src/sofa/research.py:SEARCH function description and parameter properties to name text, offset, limit, description_limit, envelope offset/limit, defaults, and per-step repeat caching; remove stale open-only/100-only wording; ensure properties declare integer/string types. Verify checklist C10 and C9 regression suite.",
+          "key": "T4-schema-docs",
+          "title": "Update search_issues schema documentation",
+          "touchpoints": [
+            "src/sofa/research.py:SEARCH"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9097d143c631cad1871832c413363771",
+        "sofa-ddf0360f1ccf8e00c545893ea58b1823",
+        "sofa-91162da8aab8c3be253b4602145f52c4",
+        "sofa-7eece57ccb2f612010f09bd3f675d1dd"
       ]
     }
   },
   "master_sha256": "73747b9ce015098efdcd2cab16a83d38c34152c1d4e5ebd5519062651873e382",
-  "notes": "Sofa step enhancement.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
+  "notes": "Sofa step enhancement.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

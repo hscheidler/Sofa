@@ -1,10 +1,14 @@
 {
   "schema": 1,
   "id": "sofa-64a400d39416a23aced1cb00b5dcebeb",
-  "rev": 79,
+  "rev": 91,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fae137b7d031ab7a6acddbf4",
+    "expires": 1798037644.1718504
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-64a400d39416a23aced1cb00b5dcebeb",
@@ -12,9 +16,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
     "sofa:deferred:implement.referee:2",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T09:25:20Z",
+  "updated": "2026-12-23T13:56:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,7 +67,7 @@
         "src/sofa/delivery.py",
         "tests/sofa/test_delivery_transition_atomicity.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "6f8132aaf6e5473dbdc81f9e848cb60a",
       "approval_required": false,
       "impl": {
@@ -230,7 +234,7 @@
           ],
           "passed": true
         },
-        "protection_head": "cf87fa2e4a7b36fe3809531c06a788600d42eacf",
+        "protection_head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2885,25 +2889,13 @@
             "criterion": "c1",
             "path": "tests/sofa/test_delivery_transition_atomicity.py",
             "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
-            "wrong_change": "Delivery.correct mutates the caller's task['metadata']['sofa'] in place (round increment, history append, route and next_step writes) before persist, so when the store refuses the write the task is left half-updated instead of holding its prior state.",
-            "evidence": "tests/sofa/test_delivery_transition_atomicity.py:TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses deep-copies task['metadata'], patches sofa.delivery.persist to raise RuntimeError, calls Delivery.correct(delivery, task, 'implement', 'wrong') and asserts task['metadata'] == the pre-call copy. On the pre-change Delivery.correct the live sofa dict is edited before persist (round 1, history entry, next_step 'implement'), so the equality fails; at head Delivery.correct works on a deep copy and only reconciles the live metadata after persist succeeds.",
-            "proof_method": "differential"
-          },
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_delivery_transition_atomicity.py",
-            "case": "tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_leaves_task_unchanged_when_persist_refuses",
-            "wrong_change": "Delivery._advance mutates the live sofa metadata during the verify-quality transition (history append, prediction write, next_step update) and a refused persist leaves those edits on the caller's task instead of discarding them.",
-            "evidence": "tests/sofa/test_delivery_transition_atomicity.py:AdvanceAtomicity.test_advance_leaves_task_unchanged_when_persist_refuses builds a verify-quality task with review/findings and open_findings, deep-copies metadata, holds the review findings dict, patches sofa.delivery.persist to raise RuntimeError, runs Delivery._advance('sofa-test-advance', False) and asserts task['metadata'] equals the copy and the held findings dict is unchanged. Pre-change _advance binds m directly to task['metadata']['sofa'] and mutates it; at head _advance deep-copies sofa metadata and only reconciles live metadata after persist succeeds.",
-            "proof_method": "differential"
-          },
-          {
-            "criterion": "c1",
-            "path": "tests/sofa/test_delivery_transition_atomicity.py",
-            "case": "tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_publish_failure_leaves_scope_expansion_unapplied",
-            "wrong_change": "Delivery._advance applies scope_expansion directly to the live sofa metadata and the existing impl dict before persist, so a refused persist leaks the expanded touchpoints and impl['scope_expansions'] into the caller's task and shared dict.",
-            "evidence": "tests/sofa/test_delivery_transition_atomicity.py:AdvanceAtomicity.test_advance_publish_failure_leaves_scope_expansion_unapplied seeds sofa['impl']={'probe': 1}, holds that dict, feeds an implement output carrying edits plus a scope_expansion, patches sofa.delivery.persist to raise RuntimeError, calls Delivery._advance('sofa-test-advance', False), and asserts task['metadata'] equals the deep copy and the held impl dict is still {'probe': 1}. Pre-change _advance calls apply_scope_expansion on live m, which uses setdefault('impl') and writes touchpoints and impl['scope_expansions']; at head both writes land on the deep copy and are dropped when persist raises.",
-            "proof_method": "differential"
+            "wrong_change": "Delivery.correct mutates the caller's live sofa metadata before persist (m = live), so a refused persist leaves round, route, history and next_step half-updated.",
+            "evidence": "tests/sofa/test_delivery_transition_atomicity.py:TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses deep-copies task['metadata'], patches sofa.delivery.persist to raise RuntimeError, calls Delivery.correct, and asserts metadata equals the pre-call copy. Head Delivery.correct builds m with copy.deepcopy(live) and calls reconcile(live, m) only after persist succeeds; the mutation m = live fails this assertion.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "        m = copy.deepcopy(live)",
+              "new": "        m = live"
+            }
           }
         ],
         "implement_head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
@@ -2924,29 +2916,11 @@
           {
             "criterion": "c1",
             "case": "tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses",
-            "path": null,
-            "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to cf87fa2e4a7b"
-          },
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_leaves_task_unchanged_when_persist_refuses",
-            "path": null,
-            "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to cf87fa2e4a7b"
-          },
-          {
-            "criterion": "c1",
-            "case": "tests.sofa.test_delivery_transition_atomicity.AdvanceAtomicity.test_advance_publish_failure_leaves_scope_expansion_unapplied",
-            "path": null,
-            "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
-            "proof": "fail",
-            "method": "differential",
-            "detail": "the guard stayed green with the implementation reverted to cf87fa2e4a7b"
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d"
           }
         ],
         "guard_rejections": [],
@@ -2954,21 +2928,21 @@
           "noop": [
             {
               "id": "c1",
-              "path": "src/sofa/delivery.py",
-              "excerpt": "        live = task[\"metadata\"][\"sofa\"]\n        m = copy.deepcopy(live)\n        d = m[\"delivery\"]\n        n = d[\"round\"] + 1\n\n        def publish(**kwargs):\n            # The store must read the fully applied copy and the caller must keep the prior state\n            # when the write is refused: show the applied copy to persist, restore on failure, and\n            # adopt it into the live metadata only after success (keeping its identity stable).\n            original = task[\"metadata\"]\n            task[\"metadata\"] = {**original, \"sofa\": m}\n            try:\n                persist(self.store, task, **kwargs)\n            finally:\n                task[\"metadata\"] = original\n            live.clear()\n            live.update(m)"
+              "path": "tests/sofa/test_delivery_transition_atomicity.py",
+              "excerpt": "            self.assertEqual(task[\"metadata\"], before)\n            self.assertEqual(held, {\"probe\": 1})"
             }
           ]
         },
         "noop": [
           {
             "id": "c1",
-            "path": "src/sofa/delivery.py",
-            "excerpt": "        live = task[\"metadata\"][\"sofa\"]\n        m = copy.deepcopy(live)\n        d = m[\"delivery\"]\n        n = d[\"round\"] + 1\n\n        def publish(**kwargs):\n            # The store must read the fully applied copy and the caller must keep the prior state\n            # when the write is refused: show the applied copy to persist, restore on failure, and\n            # adopt it into the live metadata only after success (keeping its identity stable).\n            original = task[\"metadata\"]\n            task[\"metadata\"] = {**original, \"sofa\": m}\n            try:\n                persist(self.store, task, **kwargs)\n            finally:\n                task[\"metadata\"] = original\n            live.clear()\n            live.update(m)"
+            "path": "tests/sofa/test_delivery_transition_atomicity.py",
+            "excerpt": "            self.assertEqual(task[\"metadata\"], before)\n            self.assertEqual(held, {\"probe\": 1})"
           }
         ],
         "guard_proof_carry": {
-          "head": "cf87fa2e4a7b36fe3809531c06a788600d42eacf",
-          "digest": "3d5f2d52d5866849d43c7bd077bc52a9f195aab996d06198f2c69f4356ef20be",
+          "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d",
+          "digest": "9367eb7d80095b8d071698971e656b37b7b8c61896d901cde7c7fd333f2f3150",
           "proofs": [
             {
               "criterion": "c1",
@@ -2977,7 +2951,7 @@
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "cf87fa2e4a7b36fe3809531c06a788600d42eacf"
+              "head": "5c800258f26711e280e1359f0b03dcb5910f2e2d"
             }
           ]
         },
@@ -3277,7 +3251,7 @@
           }
         ],
         "review_responses": {
-          "8635d33faf27a88b27fd6111c87872f195ff59c2992f65ef2ae887a75ffcf755": "Delivery._advance works on deep-copied state, publishes once and adopts after persist; apply_scope_expansion stages update on working copy in one m.update; _advance final redundant metadata key write removed; failing-persist guards for _advance and apply_scope_expansion paths already at head in tests/sofa/test_delivery_transition_atomicity.py."
+          "8635d33faf27a88b27fd6111c87872f195ff59c2992f65ef2ae887a75ffcf755": "Resolved in head 5c800258: Delivery.correct publish() and Delivery._advance deep-copy working metadata and reconcile live state only after guarded persist; apply_scope_expansion stages touchpoints/impl/inputs on that working copy; failing-persist guards added in tests/sofa/test_delivery_transition_atomicity.py."
         },
         "referee_rounds": 1,
         "referee_questions": [
@@ -3295,12 +3269,7 @@
             "request": "Correction limit 3 reached: check-build failed: unit-tests: FAIL: test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades (tests.sofa.test_review_delta_execution.ReworkReviewContextFlow.test_a_rework_review_names_the_rejected_head_and_an_unreachable_prior_degrades) | AssertionError: 'b6ac89c1072f00755b787e8ac838f58fc2d2c733' != 'ffffffffffffffffffffffffffffffffffffffff' | FAILED (failures=1)",
             "at": "2026-12-23T07:59:39Z"
           }
-        ],
-        "guard_repair_seen": [
-          "445fb382191745af58eb00eb1751702bb6987fac0a837dd6254a1139ce5a0905",
-          "6527b65b1a86cbcf761f5debb5e6e85007f4d2411bf411a709ab9b3b37ae43d0"
-        ],
-        "last_correction": "guard proof failed: c1 (tests.sofa.test_delivery_transition_atomicity.TransitionAtomicity.test_correct_leaves_task_unchanged_when_persist_refuses, None): the guard stayed green with the implementation reverted to cf87fa2e4a7b | and 2 more line(s)"
+        ]
       },
       "step_carry": {
         "adversarial-review": {

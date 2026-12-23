@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-655bgcrfbupbshrp",
-  "rev": 11,
+  "rev": 13,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1759cb2cafb1e0406d7dff8a",
+    "expires": 1798037897.6169982
+  },
   "priority": 2,
   "labels": [
     "sofa:q-internal-enhancements",
     "sofa:step-pending",
-    "sofa:next-define-done"
+    "sofa:next-plan-tasks"
   ],
-  "updated": "2026-12-23T12:02:38Z",
+  "updated": "2026-12-23T14:02:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -22,7 +26,7 @@
         "entry_sha256": "6eb7391c7788af530c1597ad8de14d8580d6b51d0b5a9b35c53ca54e111c1151"
       },
       "work_class": "enhancement",
-      "next_step": "define-done",
+      "next_step": "plan-tasks",
       "origin": {
         "kind": "retrospective-review",
         "memories": [
@@ -83,15 +87,16 @@
         "c829960b96864dff94f57c5bed492f55",
         "33a38b8902114339aab6856299429d49",
         "5992778c648240c0a99c1863bf71e19d",
-        "0bfde0f14e5a426e862d8663c28727f2"
+        "0bfde0f14e5a426e862d8663c28727f2",
+        "ca1368d9c94048c1af363e390e271268"
       ],
-      "last_step_run": "6af45e876bb04bec97cc287b3966de6c",
+      "last_step_run": "3854fffcce844d92954e8b1f62e6c923",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "scope_check": {
         "in_scope": true,
         "reason": "Item improves sofa's own review/verify step context. Work changes runner-supplied evidence. No other project owns this. No scope change needed."
       },
-      "design": "Chosen approach: add one bounded, opt-in contextual tool plus runner-built anchor index for review and verify surfaces, not a rewrite of `sources`.\n\nParts and files:\n- `src/sofa/delivery.py` `Delivery._advance` already puts `sources`, `base_sources`, and guarded/touched source bodies into review/verify context. Extend that context with `anchor_index` and numbered `source_excerpts`, built from the already pinned `blobs`/`files_at` revision data, never the worktree. Keep raw `sources` unchanged for compatibility and byte-exact matching.\n- `src/sofa/research.py` owns the existing `inspect_source` tool path and `research_python`; reuse the tool-dispatch mechanism rather than inventing a second protocol. Add a bounded tool, e.g. `read_source_anchor`, allowed only for review/verify steps, returning `{path, start, end, text, numbered_text, sha256}` and an error when the requested path is outside the supplied/cited/guard file set.\n- Index builder in `src/sofa/implement.py` or a small helper alongside `line_excerpt`: derive `{path: {sha256, line_count, anchors:[{symbol|head, line}]}}` from the same source bytes already sent. It must preserve exact original text; numbering is presentation only.\n- Inputs: existing `sources` remains map path->unnumbered bytes. New fields are additive: `source_excerpts[path]` numbered lines with stable line numbers; `anchor_index` lookup for cited/touchpoint/guard files; `anchor_request` tool contract documented in the review/verify prompt. One call may request additional ranges/anchors, bounded by existing output limits.\n- Ensure review/verify prompts carry the index; implementation/context tests should assert numbering and exact preimage agreement.\n\nWhy: evidence from memories shows nearly all review/verify effort spent counting lines and locating exact old/new substrings. Numbered excerpts make citations direct; exact head text makes edit preimages copyable; one bounded anchor request removes manual re-reading. Rejected alternative: numbering `sources` globally. Rejected because existing byte-exact preimage validation and tests depend on raw source text; changing it risks breaking `_validate_edit_preimages` and all current source consumers. Rejected alternative: adding an open-ended shell/read tool. Rejected because review runs are read-only and shell absence/SSRF/resource costs dominate; bounded repository-file anchors are sufficient.\n\nUX/states: for a review/verify agent, default context is a compact numbered excerpt plus index; missing file is an explicit error listing available anchors; no shell is required. Main flow: inspect indexed anchor, request one extra range if needed, copy exact text. Feedback is deterministic line numbers and checksums.\n\nSecurity: treat all repository bytes as untrusted data. Validate paths as normalized relative paths, reject absolute, `..`, `.git`, symlinks; never read outside pinned blob set. Cap range length, file count, and output bytes. No credentials, network, or worktree access. Injection remains inert text inside JSON.\n\nPerformance: index and excerpts derive from already-fetched blobs, linear in total supplied bytes; request serves at most bounded ranges. Preserve existing length caps; degrade by truncating with explicit marker.\n\nAssumptions/risks: review packets may not currently expose `research` tool allowlist; delivery must wire the read-only anchor tool into review/verify invocation or provide the same capability in-context. Exact line numbering must follow `str.splitlines()` consistently with existing `line_excerpt`. Private tests may pin context shape, so additive keys only. Existing `sources` retrieval and `test_delivery_sources.py` must remain green.",
+      "design": "Chosen approach: additive review/verify context and a bounded anchor tool, not a rewrite of `sources`. Keep `context[\"sources\"]` and `context[\"base_sources\"]` byte-exact and unchanged. Add `context[\"source_excerpts\"]` and `context[\"anchor_index\"]` built in `Delivery._advance` (`src/sofa/delivery.py`) from the same pinned `blobs` and `source_bodies` already fetched, never from the worktree. Reuse `line_excerpt` (`src/sofa/implement.py`) for numbered presentation. Add one bounded read-only tool in `src/sofa/research.py` beside the existing research tool dispatch (currently `if function.get(\"name\") != \"inspect_source\"` at `research.inspect`) that serves additional anchor/range requests only for review/verify, returning `{path, start, end, text, numbered_text, sha256}` or an explicit error listing available anchors. Allow only normalized relative paths from the supplied/cited/guard index; reject absolute, `..`, `.git`, symlinks; cap range length, file count and output bytes; preserve existing truncation marker. Wire the tool into review/verify invocation/prompts and allowlist. Rejected alternative: numbering `sources` itself; rejected because existing byte-exact preimage validation and source consumers depend on raw text. Rejected alternative: unrestricted shell/read tool; rejected because review runs are read-only and a bounded pinned-blob anchor tool avoids worktree access, SSRF and open-ended resource use. Boundaries: implementation/verify-done behavior that already uses `line_excerpt` stays as-is except for additive exports; `tests/sofa/test_delivery_sources.py` and existing `sources`/`base_sources` retrieval remain green; no persistent format change.",
       "assessment": {
         "basis": "Reporter asks for line-numbered excerpts and an anchor index for review/verify context. Confirmed in code: src/sofa/delivery.py `Delivery._advance` sets `context[\"sources\"]` from `git(tree, \"cat-file\", \"blob\", blobs[p][1])` and `context[\"base_sources\"] = source_bodies(...)`, raw unnumbered text; no anchor_index or source_excerpts key exists. src/sofa/research.py line 33 defines `\"name\": \"inspect_source\"` as the only research tool (dispatch at `if function.get(\"name\") != \"inspect_source\"`), so review/verify has no bounded anchor tool. This is a new capability (not a bug: no expected behavior is violated) and not `ktlo` (not a dependency/CVE/upstream contract). Retrospective memories consistently cite line counting and exact-substring matching as dominant cost; this is a documented benefit to a supported workflow, not a performance-only change. Severity: impact degraded (work is slower but still completable by hand), likelihood always in review/verify turns -> minor-to-major boundary; chose minor because no primary workflow is broken and a manual workaround exists. Risk: additive context keys and a new tool touch delivery, research and possibly implement/prompts plus tests; design itself notes private tests may pin context shape; reversibility readily-reversible (additive fields, no persistent format). Cost l: several components, test extensions/rewrite likely, API-compatible additions. Priority normal: useful workflow improvement with no blocked workflow; not backlog because it is not performance-only and has identified recurring beneficiaries.",
         "change_risk": "high",
@@ -111,7 +116,44 @@
         "source_trust": "confirmed-in-code",
         "value": "Review/verify runs get numbered source excerpts, an anchor index and one bounded anchor request instead of manual line counting and substring hunting. No runtime hot-path cost."
       },
-      "disposition": "assessed"
+      "disposition": "assessed",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/delivery.py Delivery._advance context[\"sources\"]/context[\"base_sources\"]; src/sofa/implement.py line_excerpt; tests/sofa/test_delivery_sources.py",
+          "check": "New unit test in tests/sofa/test_delivery_sources.py (class DeliveryAnchorContextGuard) calls source_excerpts/anchor_index builders and Delivery context assembly; asserts `source_excerpts[path]` contains 1-based numbered lines matching `line_excerpt(content, path)` and that stripping the `N: ` prefixes reproduces the pinned head text byte-for-byte. Run with `PYTHONPATH=src python3 -m unittest tests.sofa.test_delivery_sources`.",
+          "expected": "Exit 0; all tests in the module pass; numbered excerpt strips back to exact pinned head bytes; no new diagnostic.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/research.py inspect tool dispatch and new read_source_anchor handler; src/sofa/research.py CAP and truncation helpers",
+          "check": "New unit test in tests/sofa/test_research.py calls research.inspect with function name `read_source_anchor` (and with `inspect_source`) to request (a) an indexed path/range, (b) a path outside the supplied/cited/guard set, (c) an absolute or `..` path, and (d) a range over the output cap. Run with `PYTHONPATH=src python3 -m unittest tests.sofa.test_research`.",
+          "expected": "Exit 0; allowed request returns `{path,start,end,text,numbered_text,sha256}` with text matching the pinned blob and a correct sha256; disallowed paths return explicit Refused/error naming allowed anchors and never read the filesystem; oversized range is truncated with the existing explicit marker.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery._advance; tests/sofa/test_delivery_sources.py DeliverySourceGuard",
+          "check": "New unit test in tests/sofa/test_delivery_sources.py runs `PYTHONPATH=src python3 -m unittest tests.sofa.test_delivery_sources tests.sofa.test_research` and asserts that `context[\"sources\"]` values are identical to `git cat-file blob` output for every supplied path and that `anchor_index` keys equal the cited/guard/touchpoint path set with line counts from `content.splitlines()`.",
+          "expected": "Exit 0; `sources` and `base_sources` remain byte-exact and unchanged; `anchor_index` covers every cited/guard/touchpoint file supplied; no worktree reads occur; no new diagnostic.",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff.lint] select = [\"E4\", \"E9\", \"F\"]; pyproject.toml [tool.mypy] files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]; tests/sofa/test_delivery_sources.py; tests/sofa/test_research.py",
+          "check": "Run the project build gates: `ruff check .` and `mypy` using the pin in pyproject.toml, then `PYTHONPATH=src python3 -m unittest discover -s tests -t . -p 'test_*.py'` (the full unfiltered suite).",
+          "expected": "Every command exits 0; full unfiltered suite has zero failures/errors; no new ruff, mypy or test diagnostic.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.model / review/verify context; src/sofa/research.py tool dispatch; src/sofa/gateway.py research tool prompt",
+          "check": "New regression guard test asserts review/verify prompt or tool allowlist includes the bounded anchor tool while non-review/verify steps do not; it invokes the review/verify request path (not only string presence) and checks the returned excerpt for a cited file. Run with `PYTHONPATH=src python3 -m unittest tests.sofa.test_delivery_sources`.",
+          "expected": "Exit 0; review/verify can request one additional bounded anchor and receive numbered text; other steps are refused; no worktree access.",
+          "id": "C5",
+          "kind": "executable"
+        }
+      ]
     }
   },
   "master_sha256": "27505643e71b4f44f3b7a74fade704c2480ebb1dd1eee477eb5801c1633139d1"

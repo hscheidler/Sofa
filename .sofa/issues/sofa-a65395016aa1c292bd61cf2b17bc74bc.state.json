@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-a65395016aa1c292bd61cf2b17bc74bc",
-  "rev": 74,
+  "rev": 80,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8f3d42b342a0748cd749622c",
+    "expires": 1798036916.9044194
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-a65395016aa1c292bd61cf2b17bc74bc",
     "sofa:deferred:validate-and-merge.adversarial-review:1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T11:54:14Z",
+  "updated": "2026-12-23T13:43:05Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +65,7 @@
         "src/sofa/promote.py",
         "tests/sofa/test_promoter_review_turn_state.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "f6032a86be924402a7c87abdbb550df5",
       "approval_required": false,
       "impl": {
@@ -239,7 +243,7 @@
         "pending_guard_cases": [
           "test_review_turn_data_is_explicit_and_scoped_to_the_turn"
         ],
-        "protection_head": "081ec9fe2d945ba4c74385b0719da978f61d6c92",
+        "protection_head": "23ff909d6451cacb07caea5f24a17cca9db3e8df",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2904,7 +2908,15 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "23ff909d6451cacb07caea5f24a17cca9db3e8df",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_promoter_review_turn_state.py",
+            "case": "tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_review_turn_data_is_explicit_and_scoped_to_the_turn",
+            "wrong_change": "Promoter.review keeps staging the review turn on instance state (self._review_head / self._review_probes) and Promoter.probe_base / Promoter.file_followup read those attributes as fallback defaults, so a filing before review or after an earlier review at another head reports a stale or non-empty head (and stale probes) instead of the turn's own values.",
+            "evidence": "At base 9d86eb205672688b5db48efb70bf7ec2f68e619e, Promoter.review assigns self._review_head = head and self._review_probes = base_probes; the case's between-turn file_followup after a HEAD_ONE review therefore gets head_revision HEAD_ONE and fails its '' assertion. At head 23ff909d6451cacb07caea5f24a17cca9db3e8df, Promoter.review passes head to perspectives and scope_by_base and head+probes to record_observation/file_followup without writing those attributes, so the case passes. Supplied checks: full unit command exit 0, 2661/2661 passed; referee record reports differential guard proof 'pass' for this case at head."
+          }
+        ],
         "implement_head": "23ff909d6451cacb07caea5f24a17cca9db3e8df",
         "corrections": 2,
         "scope_expansions": [
@@ -2981,7 +2993,17 @@
             }
           ]
         },
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_review_turn_data_is_explicit_and_scoped_to_the_turn",
+            "path": null,
+            "head": "23ff909d6451cacb07caea5f24a17cca9db3e8df",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 081ec9fe2d94"
+          }
+        ],
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
@@ -3453,11 +3475,10 @@
           }
         },
         "review_responses": {
-          "9429c4d5e023e9e10e24fcd5dbd7c79da67c45434474ec6615bd117e00183b0c": "Resolved at head: Promoter._accepts returns False for uninspectable callables and accepts only VAR_KEYWORD or named POSITIONAL_OR_KEYWORD/KEYWORD_ONLY names; probe_base uses keyword head.",
-          "f9cc1bbda1eb7e99621f08a53749f2b5926960bb9c88582aa0444a4cc3b0177a": "Resolved at head: VAR_POSITIONAL alone returns False; test_args_only_perspective_double_still_runs guards historical *args perspective doubles.",
-          "3728a8fdf856a1935f2909db6f5e518ffa48e0cc30a462933f5606e2e1f2b4fc": "Resolved at head: probe_base is called with head=head only when keyword-capable; added test_kwargs_only_probe_base_receives_head for **kwargs-only probe_base."
+          "9429c4d5e023e9e10e24fcd5dbd7c79da67c45434474ec6615bd117e00183b0c": "Resolved at head: Promoter._accepts returns False on uninspectable callables and VAR_POSITIONAL alone is not accepted; probe_base is called with keyword head=head, and guard tests cover ArgsOnly, KeywordOnly, Kwargs and Uninspectable.",
+          "f9cc1bbda1eb7e99621f08a53749f2b5926960bb9c88582aa0444a4cc3b0177a": "Resolved at head: Promoter._accepts treats only VAR_KEYWORD or named keyword-capable parameters as keyword acceptance; test_args_only_perspective_double_still_runs asserts *args-only perspectives still completes review.",
+          "3728a8fdf856a1935f2909db6f5e518ffa48e0cc30a462933f5606e2e1f2b4fc": "Resolved at head: _accepts is call-shape aware for the keyword call sites; probe_base receives head=head, not a third positional argument; tests cover *args-only perspectives, keyword-only probe_base, **kwargs-only probe_base and uninspectable callables."
         },
-        "last_correction": "criterion c1 has no executed guard proof",
         "criteria_amendments": [
           {
             "round": 2,
@@ -3466,12 +3487,6 @@
             "at": "2026-12-23T10:51:58Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Criterion c1 is bound to prose, not a command. Verification record: executions.c1 reason 'no shell command to run: check is empty or prose, a human must confirm it', status 'not-run', causing 'criterion passed without an executed check'. Code checks all pass: checks lint exit 0, types exit 0, unit-tests 2661/2661 exit 0. Bound guard exists and passes: tests/sofa/test_promoter_review_turn_state.py::PromoterReviewTurnStateTests.test_review_turn_data_is_explicit_and_scoped_to_the_turn, differential guard proof 'pass' at head 23ff909d6451cacb07caea5f24a17cca9db3e8df. Behavior is correct per operator ruling (keep 'unprobed'/'' defaults, thread head/probes explicitly: src/sofa/promote.py Promoter.review passes head to perspectives/scope_by_base and head+probes to record_observation/file_followup, no self._review_head assignment in review). Only the criterion binding needs an executable command.",
-          "instruction": "Make no code changes; re-run verify-done so c1 executes the bound guard command above and confirm it passes with the default/empty-string behavior unchanged, as the operator ruled.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "23ff909d6451cacb07caea5f24a17cca9db3e8df",
           "records": {
@@ -3479,16 +3494,21 @@
               "id": "c1",
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_promoter_review_turn_state.py' -v",
               "exit": 0,
-              "output": "test_accepts_requires_keyword_capability (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_accepts_requires_keyword_capability)\n_accepts is keyword-call aware; positional catch-alls and uninspectable callables fall back. ... ok\ntest_args_only_perspective_double_still_runs (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_args_only_perspective_double_still_runs)\nA *args-only perspectives double is called with its historical signature. ... adversarial-review.carry_discarded reason=no_entry key=9e3ba917454d4d07e156684533a1af29078a2846fc51da86ced85e983f2e8c50\nok\ntest_kwargs_only_probe_base_receives_head (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_kwargs_only_probe_base_receives_head)\nA **kwargs-only probe_base receives the review turn's head as a keyword. ... ok\ntest_probe_base_keyword_only_head_is_threaded (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_probe_base_keyword_only_head_is_threaded)\nA keyword-only probe_base receives the review turn's head. ... ok\ntest_review_turn_data_is_explicit_and_scoped_to_the_turn (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_review_turn_data_is_explicit_and_scoped_to_the_turn)\nCriterion c1: explicit turn threading; defaults preserved; a second turn sees its own head/probes. ... adversarial-review.carry_discarded reason=no_entry key=9e3ba917454d4d07e156684533a1af29078a2846fc51da86ced85e983f2e8c50\nadversarial-review.carry_discarded reason=no_entry key=d57ca2ca8e2713a85aa24d990fb303070a57efef5fd337bac0db2a7a3a286889\nok\n\n----------------------------------------------------------------------\nRan 5 tests in 0.002s\n\nOK\n",
+              "output": "test_accepts_requires_keyword_capability (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_accepts_requires_keyword_capability)\n_accepts is keyword-call aware; positional catch-alls and uninspectable callables fall back. ... ok\ntest_args_only_perspective_double_still_runs (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_args_only_perspective_double_still_runs)\nA *args-only perspectives double is called with its historical signature. ... adversarial-review.carry_discarded reason=no_entry key=9e3ba917454d4d07e156684533a1af29078a2846fc51da86ced85e983f2e8c50\nok\ntest_kwargs_only_probe_base_receives_head (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_kwargs_only_probe_base_receives_head)\nA **kwargs-only probe_base receives the review turn's head as a keyword. ... ok\ntest_probe_base_keyword_only_head_is_threaded (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_probe_base_keyword_only_head_is_threaded)\nA keyword-only probe_base receives the review turn's head. ... ok\ntest_review_turn_data_is_explicit_and_scoped_to_the_turn (tests.sofa.test_promoter_review_turn_state.PromoterReviewTurnStateTests.test_review_turn_data_is_explicit_and_scoped_to_the_turn)\nCriterion c1: explicit turn threading; defaults preserved; a second turn sees its own head/probes. ... adversarial-review.carry_discarded reason=no_entry key=9e3ba917454d4d07e156684533a1af29078a2846fc51da86ced85e983f2e8c50\nadversarial-review.carry_discarded reason=no_entry key=d57ca2ca8e2713a85aa24d990fb303070a57efef5fd337bac0db2a7a3a286889\nok\n\n----------------------------------------------------------------------\nRan 5 tests in 0.003s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
             }
           }
         },
-        "guard_repair_seen": [
-          "3501d4315758aa8f8a2399b1a9a79073b4a928f4e29ef252e8e9a89537dc3842"
-        ]
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "c1",
+              "evidence": "tests/sofa/test_promoter_review_turn_state.py::PromoterReviewTurnStateTests.test_review_turn_data_is_explicit_and_scoped_to_the_turn asserts two review turns use HEAD_TWO and pre-review file_followup yields head_revision '' and 'base probe: unprobed' per operator ruling; src/sofa/promote.py Promoter.review passes head to perspectives/scope_by_base and head+probes to record_observation/file_followup; Promoter._accepts checks VAR_KEYWORD or named POSITIONAL_OR_KEYWORD/KEYWORD_ONLY params and returns False on uninspectable callables; Promoter.scope_by_base calls probe_base(finding, base, head=head)."
+            }
+          ]
+        }
       },
       "step_carry": {
         "adversarial-review": {

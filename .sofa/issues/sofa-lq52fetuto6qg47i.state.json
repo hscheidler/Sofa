@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-lq52fetuto6qg47i",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "2cbc05037cd689557a55954f",
+    "expires": 1798037911.9047031
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:28:46Z",
+  "updated": "2026-12-23T14:00:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests; add property/unit tests where a changed ownership rule must hold identically for _explicit_owner, _owner_map, _fill_unowned and _validate_partition.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Path ownership is implemented by at least five routines with subtly different rules: _explicit_owner selects by max pattern specificity, _infer_test_owner heuristically matches id/stem, _owner_map applies both, _fill_unowned buckets residual files by parent, and _validate_partition re-walks test_paths/paths and raises on overlaps. In _explicit_owner the identical test_paths comprehension is written twice; the trailing block cannot see matches the first block did not, so its return matches[0] is dead and the comment above it is misleading. A change to ownership semantics (e.g., tie-breaking or test-tree mirroring) must be applied in multiple places and can drift silently."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 in /source. src/sofa/quality.py:_explicit_owner (lines 379-399) duplicates the test_paths comprehension: the first block matches `c.get(\"test_paths\")` under `if test:` and returns a max-specificity match if any; the trailing `if test:` block (lines 393-397) re-runs the identical comprehension and returns `matches[0]`, but can only be reached when the first test_paths search found nothing (paths search either returned or found nothing), so the trailing block is unreachable dead code; its comment \"A component path prefix may include its mirrored test tree.\" misdescribes what it does. src/sofa/quality.py:_validate_partition (lines 648-670) independently re-walks `test_paths` then `paths` with `_matches`; line 661 has a redundant `if _is_owned(path)` guard because `owned = [path for path in files if _is_owned(path)]` (line 649) already restricts `path`. src/sofa/quality.py:_infer_test_owner (415-436), _owner_map (438-447), _fill_unowned (677-715) each implement separate ownership rules: _infer_test_owner matches id substrings and test stems via repeated `_explicit_owner(p, [c])` calls; _owner_map calls explicit then inferred; _fill_unowned buckets residual paths by parent directory and mirrors tests into a synthetic component; _validate_partition rejects overlaps/unowned/empty components. So ownership semantics (matching, specificity, inference, overlap validation, residual bucketing) are spread across five routines with no shared abstraction. Existing test tests/sofa/test_quality.py:ComponentDiscoveryTests exercises `_owner_map` for source and mirrored tests through `discover_components`, but contains no direct tests for `_explicit_owner` dead branch, `_validate_partition`, `_infer_test_owner`, or `_fill_unowned` consistency. I attempted `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`; all 3 tests errored in make_repo at `subprocess.check_call([\"git\", \"-C\", ..., \"init\", \"-q\"])` because git init failed in the sandbox temp repo, so test-suite execution is an unverified check (environment failure, not a code failure). The item is a behavior-preserving internal consolidation (refactoring), not a behavior change, and the intent, location and expected outcome are complete enough to assess without a human question; no operator-owned scope choice is unresolved.",
+      "step_runs": [
+        "a2e2933c21854159b2f07b32f911df19"
+      ],
+      "last_step_run": "9f1b3013a2ff4b03a73739ca73477b62",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "3eff2581fe3fa25c05223a486717b0baade23f627fb9e638569c192bd2f53cf9"

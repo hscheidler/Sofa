@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-87333d036ad8d9f3659016573f4d7803",
-  "rev": 99,
+  "rev": 109,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c7d7c431460da70f11479842",
+    "expires": 1798037460.7025442
+  },
   "priority": 0,
   "labels": [
     "sofa:task-sofa-87333d036ad8d9f3659016573f4d7803",
     "sofa:deferred:validate-and-merge.adversarial-review:2",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T12:14:00Z",
+  "updated": "2026-12-23T13:53:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -63,14 +67,14 @@
         "tests/sofa/test_delivery_records.py",
         "tests/sofa/test_delivery_records_guards.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "96352526dad34e51bfbfba9320c377bb",
       "approval_required": false,
       "impl": {
         "base": "940b93eb29517f2d38ff005cef111939d37e2202",
         "branch": "sofa/task-sofa-87333d036ad8d9f3659016573f4d7803",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-87333d036ad8d9f3659016573f4d7803",
-        "head": "a1304242581144c673b766c99971b0dd57b20465",
+        "head": "ef28054498f87fa605bb771c9066ddad5ac89094",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -190,8 +194,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 2665,
-                "passed": 2665
+                "total": 2666,
+                "passed": 2666
               },
               "failures": [],
               "passed": true
@@ -234,7 +238,7 @@
           ],
           "passed": true
         },
-        "protection_head": "5dd77eebe15f9b6c53ed7ec57e8f5e36c128f712",
+        "protection_head": "ef28054498f87fa605bb771c9066ddad5ac89094",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -974,6 +978,7 @@
           "tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_delivery_accessor_rejects_unknown_nonempty_step",
           "tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_step_table_is_the_single_vocabulary_for_contracts_and_freeze",
           "tests.sofa.test_delivery_state_accessor_guards.DeliveryStepTableGuard.test_contract_and_freeze_share_every_step_with_its_process",
+          "tests.sofa.test_delivery_state_accessor_rename_guard.DeliveryStepRenameDispatchGuard.test_advance_dispatches_a_renamed_nonterminal_step",
           "tests.sofa.test_deploy.DeployOrderTests.test_run_fetches_merges_installs_and_reexecs_in_order",
           "tests.sofa.test_deploy.DeployOrderTests.test_serve_releases_the_instance_then_runs_the_deploy_once",
           "tests.sofa.test_deploy.DeployedRecordTests.test_a_failed_reexec_leaves_failed_with_the_target_kept",
@@ -2902,11 +2907,29 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "a1304242581144c673b766c99971b0dd57b20465",
-        "guards": [],
+        "test_inventory_revision": "ef28054498f87fa605bb771c9066ddad5ac89094",
+        "guards": [
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_delivery_state_accessor_rename_guard.py",
+            "case": "tests.sofa.test_delivery_state_accessor_rename_guard.DeliveryStepRenameDispatchGuard.test_advance_dispatches_a_renamed_nonterminal_step",
+            "wrong_change": "Delivery._advance dispatches on literal step-name comparisons instead of reading DELIVERY_STEPS[step].action (or reads successors from literals), so renaming a non-terminal DELIVERY_STEPS entry leaves _advance with no matching branch and it raises ValueError('unknown delivery step') or takes a stale branch instead of dispatching by table action and following the renamed successor.",
+            "evidence": "Existing c1 cases in tests/sofa/test_delivery_state_accessor_contract.py pin the table/contract/freeze vocabulary, typed DeliveryState fields, defaults, unknown-step refusal, accessor rename-follow, terminal-step _advance rename, and table-derived nxt assignments; tests/sofa/test_delivery_state_accessor_guards.py pins contract steps plus processes. Gap: the only _advance rename case renames the terminal 'closed' action, which returns early and never exercises the action-dispatch chain, so literal-name dispatch on non-terminal branches would pass. New case renames the action=='related' table entry and its successor, drives Delivery._advance through it, and asserts _advance's result plus Delivery.delivery_state(current_step/successor) follow the renamed table entries. At base 940b93eb delivery.py has no DELIVERY_STEPS, so _table() raises AssertionError and the case fails; at head a1304242 it passes."
+          }
+        ],
         "implement_head": "a1304242581144c673b766c99971b0dd57b20465",
-        "corrections": 2,
-        "guard_proofs": [],
+        "corrections": 3,
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_delivery_state_accessor_rename_guard.DeliveryStepRenameDispatchGuard.test_advance_dispatches_a_renamed_nonterminal_step",
+            "path": null,
+            "head": "ef28054498f87fa605bb771c9066ddad5ac89094",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 940b93eb2951"
+          }
+        ],
         "guard_rejections": [],
         "acknowledgement": {
           "noop": [
@@ -2925,17 +2948,17 @@
           }
         ],
         "guard_proof_carry": {
-          "head": "a1304242581144c673b766c99971b0dd57b20465",
-          "digest": "ae5bb2e68b28b1492bae646328c5b0f8390572c1e9e65acece329afe10126bfc",
+          "head": "ef28054498f87fa605bb771c9066ddad5ac89094",
+          "digest": "1d8bb2cbf00c5bc5c8b61af87b79efa6dcf63ea73089deea38e036f278e0c364",
           "proofs": [
             {
               "criterion": "c1",
-              "case": "tests.sofa.test_delivery_state_accessor_contract.DeliveryStateAccessorContract.test_accessor_follows_a_step_renamed_in_the_delivery_table",
+              "case": "tests.sofa.test_delivery_state_accessor_rename_guard.DeliveryStepRenameDispatchGuard.test_advance_dispatches_a_renamed_nonterminal_step",
               "path": null,
-              "head": "a1304242581144c673b766c99971b0dd57b20465",
+              "head": "ef28054498f87fa605bb771c9066ddad5ac89094",
               "proof": "pass",
               "method": "differential",
-              "detail": "the guard case failed with the implementation reverted to 5dd77eebe15f"
+              "detail": "the guard case failed with the implementation reverted to 940b93eb2951"
             }
           ]
         },
@@ -3733,12 +3756,12 @@
           }
         },
         "review_responses": {
-          "f74ec47fc2f74b479cddabc0e97ff5ff3c793d6d530f5a9e36b3c075380565ea": "Already fixed at head: Delivery._advance dispatches on DELIVERY_STEPS action (`action = spec.action if spec else \"\"`, then `elif action == \"related\":` etc.), not literal step names; table-rename dispatch test test_advance_dispatches_a_step_renamed_in_the_delivery_table passes at head a1304242.",
-          "efc1208cf268d68cf6518bac24d3ca2ae25602c42cfa95bf00e4d47888d49208": "Already fixed at head: DeliveryState fields are current_step and successor; no field named next_step, so metadata next_step meaning is not reused.",
-          "3f412d018ec0082b2a8753fb3ece2e8e9ff8822c610d3fc9110a3740953e45c4": "Already fixed at head: Delivery.state_of reads `(task.get(\"metadata\") or {}).get(\"sofa\") or {}` and `m.get(\"delivery\") or {}`; covered by test_delivery_accessor_defaults_when_delivery_record_is_absent.",
-          "20e0b72a55f5631afbc9b4b3a466182c597125535ef65f597dc5ae5286823cab": "Already fixed at head: state_of raises `ValueError(\"unknown delivery step: \" + str(step))` for an unknown nonempty step; covered by test_delivery_accessor_rejects_unknown_nonempty_step.",
-          "1ecb3ef683657ef88a36db3d1e9638791a35122bf539697c92888b5a9c063090": "Already fixed at head: comment is `# The verify-done successor comes from DELIVERY_STEPS and is verify-quality.`; no literal slice claim remains.",
-          "ea24a8aeaff2b18bbf52f4237873b2ce7b8d41fcd7cc06b176af3289087f3479": "Already fixed at head: same rewritten comment; guards in tests/sofa/test_delivery_records_guards.py slice by DELIVERY_STEPS action values via `_branch`."
+          "f74ec47fc2f74b479cddabc0e97ff5ff3c793d6d530f5a9e36b3c075380565ea": "Already at head: Delivery._advance dispatches on spec.action read from DELIVERY_STEPS and reads DELIVERY_STEPS[step].successor; tests/sofa/test_delivery_state_accessor_rename_guard.py drives a renamed nonterminal step through _advance.",
+          "efc1208cf268d68cf6518bac24d3ca2ae25602c42cfa95bf00e4d47888d49208": "Already at head: DeliveryState fields are current_step and successor; state_of maps metadata next_step to current_step and table successor to successor; docstring states the mapping.",
+          "3f412d018ec0082b2a8753fb3ece2e8e9ff8822c610d3fc9110a3740953e45c4": "Already at head: state_of reads (task.get('metadata') or {}).get('sofa') or {} and m.get('delivery') or {}; test_delivery_accessor_defaults_when_delivery_record_is_absent covers empty sofa.",
+          "20e0b72a55f5631afbc9b4b3a466182c597125535ef65f597dc5ae5286823cab": "Already at head: state_of raises ValueError for unknown nonempty step; test_delivery_accessor_rejects_unknown_nonempty_step covers it.",
+          "1ecb3ef683657ef88a36db3d1e9638791a35122bf539697c92888b5a9c063090": "Already at head: comment reads 'The verify-done successor comes from DELIVERY_STEPS and is verify-quality.'; removed literal is no longer claimed.",
+          "ea24a8aeaff2b18bbf52f4237873b2ce7b8d41fcd7cc06b176af3289087f3479": "Already at head: same rewritten comment; stale claim about slicing at literal nxt is gone."
         },
         "referee_rounds": 3,
         "referee_questions": [
@@ -3787,7 +3810,6 @@
             "at": "2026-12-23T11:12:10Z"
           }
         ],
-        "last_correction": "criterion c1 has no executed guard proof",
         "criteria_amendments": [
           {
             "round": 3,
@@ -3796,31 +3818,20 @@
             "at": "2026-12-23T11:12:10Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Loop is a malformed criterion binding, not a code defect. c1's check field is prose ('New/reworked tests: drive a delivery using only accessor calls ... mutation test renames a step ...'), so verify-done reports 'c1 not-run: no shell command to run: check is empty or prose'. All executed evidence at head a1304242581144c673b766c99971b0dd57b20465 is green: lint exit 0, types exit 0, unit-tests 2665/2665 exit 0, differential guard proof for tests/sofa/test_delivery_state_accessor_contract.py::DeliveryStateAccessorContract::test_accessor_follows_a_step_renamed_in_the_delivery_table is pass. The supplied diff already implements every review fix: src/sofa/delivery.py has StepSpec, DELIVERY_STEPS, DeliveryState(current_step, successor, ...), Delivery.state_of reading task.get('metadata').get('sofa') and m.get('delivery') or {}, ValueError for unknown nonempty step, action-based _advance dispatch with all nxt from DELIVERY_STEPS[step].successor, and the verify-done comment now states the successor comes from DELIVERY_STEPS. Only the criterion's check command is unexecutable.",
-          "instruction": "Resubmit the implement step with no production changes; the replacement c1 check runs the new accessor contract and guard test modules as a real shell command, so ensure `PYTHONPATH=src python -m unittest discover -s tests/sofa -t . -p 'test_delivery_state_accessor_*.py'` exits 0 at head and keep every existing assertion intact.",
-          "decision": "retry",
-          "paths": [
-            "tests/sofa/test_delivery_state_accessor_guards.py"
-          ]
-        },
         "criterion_records": {
-          "head": "a1304242581144c673b766c99971b0dd57b20465",
+          "head": "ef28054498f87fa605bb771c9066ddad5ac89094",
           "records": {
             "c1": {
               "id": "c1",
               "command": "PYTHONPATH=src python -m unittest discover -s tests/sofa -t . -p 'test_delivery_state_accessor_*.py'",
               "exit": 0,
-              "output": ".........\n----------------------------------------------------------------------\nRan 9 tests in 0.008s\n\nOK\n",
+              "output": "..........\n----------------------------------------------------------------------\nRan 10 tests in 0.010s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
             }
           }
-        },
-        "guard_repair_seen": [
-          "190b174ac29ea513e2b9f6784239b867982468510c3637f5022245e7c42eea68"
-        ]
+        }
       },
       "step_carry": {
         "adversarial-review": {

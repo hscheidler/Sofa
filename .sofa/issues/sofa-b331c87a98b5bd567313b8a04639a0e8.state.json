@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-b331c87a98b5bd567313b8a04639a0e8",
-  "rev": 11,
+  "rev": 14,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5195f091bb1ac15f38d9719c",
-    "expires": 1798034764.161137
+    "token": "df757ae1553bd1db707b7d9f",
+    "expires": 1798037586.3956907
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b331c87a98b5bd567313b8a04639a0e8",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-classify",
+    "sofa:deferred:operations-planning.classify:1"
   ],
-  "updated": "2026-12-23T13:08:24Z",
+  "updated": "2026-12-23T14:02:00Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -116,9 +117,11 @@
         "evidence": "Shared area: Promoter.review escalation path in src/sofa/promote.py. Task edits review_convergence reason text (grew from %d to %d) and implement.review_escalated log (promote.py:152), tests/sofa/test_promote.py:179 pins count text. Candidates rejected: sofa-d4a20354 adds persisted gate cause and report.py counts (different artifact/component, calls it closest but different); sofa-5ebc751f adds review-context finding-status counts and bytes on implement.review/context event (no severity, different event); sofa-b42b16f4 adds restatement counters on implement.review and PR report (different counters). No candidate edits same escalation reason/log fields.",
         "members": [],
         "run": "b66b2dbeea5646818cb886297b26692b"
-      }
+      },
+      "research_carry": "- `sed -n '120,220p' src/sofa/promote.py; echo ---; sed -n '150,200p' tests/sofa/test_promote.py; echo ---; sed -n '300,360p' src/sofa/implement.py` -> \n- `grep -rn \"review_escalated\\|review_convergence\\|grew from\" src tests | head -50; echo ---; git log --oneline -5` -> \n- `sed -n '120,220p' src/sofa/promote.py; echo ---; sed -n '150,200p' tests/sofa/test_promote.py; echo ---; sed -n '300,360p' src/sofa/implement.py` -> checks=(impl.get(\"last_check\") or {}).get(\"checks\"), previous_findings=(impl.get(\"adversarial_review\") or {}).get(\"findings\", {})) reports, last_run = {}, None for name in names: out, run = self.model_turn(task, REVIEW, dict(context, assigned_perspective=name), process=\"validate-and-merge\", perspective=name) self.finalize(run, out) reports[name], last_run = out, run decision, in_scope, out_of_scop\n- `grep -rn \"review_escalated\\|review_convergence\\|grew from\" src tests | head -50; echo ---; git log --oneline -5` -> src/sofa/promote.py:147: reason, survived = self.review_convergence(previous, open_findings) src/sofa/promote.py:152: self.log(\"implement.review_escalated\", issue=task[\"id\"], reason=reason, now=len(open_findings)) src/sofa/promote.py:164: def review_convergence(previous, open_findings, limit=2): src/sofa/promote.py:172: return \"the open findings grew from %d to %d\" % (len(prior), len(open_findings\n- `sed -n '1,120p' src/sofa/promote.py; echo ---; grep -n \"def log\\|review_escalated\\|self.log(\" src/sofa/promote.py | head -40; echo ---; grep -rn \"review_escalated\" tests src | head` -> \"\"\"Review a task's pull request and either merge it or send it back (Requirements \u00a71g). One worker per step, claimed from the pull-request queue: ``adversarial-review`` fans out one reviewer per perspective the task's risk selects (all on the independent verifier, each a metered turn), then ``merge`` re-runs the project checks, merges through the forge API, closes the work item \u2014 which unblocks th\n- `sed -n '1,60p' tests/sofa/test_promote.py; echo ---; sed -n '315,345p' tests/sofa/test_promote.py; echo ---; grep -rn \"severity\" src/sofa/promote.py | head -30` -> \"\"\"The validate-and-merge worker: perspective selection and the rework/merge/gate projection.\"\"\" import io import json import unittest from unittest.mock import patch from urllib.error import HTTPError from sofa.promote import FINDING_KEYS, Promoter, finding_status, merge_refusal_transient, refusal_body OP = dict(model=\"deepseek/deepseek-v4.1-flash-1017\", verifier_model=\"z-ai/glm-5.3-flash\", outpu\n- `sed -n '300,345p' src/sofa/promote.py; echo ---; grep -n \"def log\" -A 12 src/sofa/implement.py; echo ---; grep -n \"logged\\|log=\" tests/sofa/test_promote.py | head -30` -> change did not cause (`pre-existing-unrelated`) becomes a new work item, not a reason to hold this PR. The severities of the *open* in-scope findings and the verdicts then drive the route: critical / any blocked -> gate (a person) major / unknown / reject -> rework (fix, then review again) minor / trivial -> polish (fix, checks re-run, merge without a new review) nothing open -> accept (merge as i\n- `git log --oneline -8 -- src/sofa/promote.py; echo ---; grep -rn \"now=len(open_findings)\\|failures\\|log(\" tests/sofa/test_promote.py | head -20; echo ---; wc -l src/sofa/promote.py tests/sofa/test_promote.py` -> 8d9e5ad Accept an empty 200 from the forge merge API 7003974 Rework only for findings that still need work 62ffdcc Retry a busy forge merge instead of reworking the implementation 22251de Park clearly when a pull request could not be opened 58552e2 Clear the lint baseline: remove unused imports 41b4544 Collapse the native() shim into typed Tracker calls d8e90a7 Reorganize the repository around a s\n- `grep -n \"self.log = \" src/sofa/implement.py; grep -n \"def log\" -A 6 src/sofa/*.py | head -30; echo ---; grep -rn \"def review\\|review_escalated\\|session\" src/sofa/implement.py | grep -n \"log\" | head` -> 329: self.log = log or (lambda *a, **k: None) src/sofa/activity.py:27:def log_path(value, option): src/sofa/activity.py-28- if not value or not str(value).strip(): src/sofa/activity.py-29- raise ValueError(f\"{option}: specify a nonempty path\") src/sofa/activity.py-30- path = Path(os.path.abspath(Path(value).expanduser())) src/sofa/activity.py-31- if path.resolve() != path: src/sofa/activity.py-32-"
     }
   },
   "acceptance_criteria": "Test builds previous={decision:rework, open:{a: major}} and open={a: major, b: major, c: minor, d: trivial}; calls Promoter.review_convergence(previous, open). -> Reason escalates and states newcomer counts by severity, e.g. includes \"2 major\" and \"1 minor\"; not counts alone.\nTest captures the log sink (injected log at src/sofa/implement.py:329) during the rework review call with previous 1 major and open = same major + 1 major + 2 minor. -> Record implement.review_escalated carries newcomer counts by severity alongside reason and now.",
-  "master_sha256": "8385960dd123ddacab62890e7b5e9c158a5004e2349f774d3e58ab5577545111"
+  "master_sha256": "8385960dd123ddacab62890e7b5e9c158a5004e2349f774d3e58ab5577545111",
+  "notes": "Planning paused: Refused: provider did not return a single complete response; deferred 1; no retry charged"
 }
