@@ -1,0 +1,77 @@
+"""Boundary guards for the decision/native-gate pair audit.
+
+The full stale-pair repair and audit-field assertions are deferred to the implement
+step. This module pins the boundaries that must stay true before and after it:
+a conforming waiting human-gate pair is clean, and a disagreeing pair is still
+reported with the existing audit text.
+"""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from diwan import Ledger
+from sofa import recovery as recovery_module
+from sofa.candidate_checks import REF
+from sofa.decisions import open_decision
+from sofa.planning import persist
+from sofa.recovery import Recovery
+from sofa.storage import Store
+
+POLICY = {"owner": "operator", "gate_seconds": 3600}
+REVISION = "a" * 40
+DISAGREEMENT = "decision and native gate disagree"
+
+
+class DecisionPairAuditBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.store = Store(self.root)
+        self.ledger = Ledger.create(self.root / "ledger.db", 1, 2)
+        with self.ledger.transaction() as db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,"
+                "repo TEXT,state TEXT,evidence TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS corrections(item TEXT)")
+        (self.root / "origin.json").write_text(
+            json.dumps({"ref": REF, "base": REVISION}), encoding="utf-8")
+        worker = SimpleNamespace(ledger=self.ledger, store=self.store, state=self.root,
+                                  actor="sofa-delivery")
+        self.recovery = Recovery(worker, stall_seconds=5)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def waiting_waiter(self):
+        created = self.store.create(title="Gated task", issue_type="task",
+                                     metadata={"sofa": {}})
+        item = self.store.issue(created["id"])
+        open_decision(self.store, item, "run-1", "Approve?", POLICY,
+                       "internal-issues", "worktree")
+        item["metadata"]["sofa"]["next_step"] = "human-gate"
+        persist(self.store, item, add=["sofa:waiting"])
+        gate_id = self.store.issue(created["id"])["metadata"]["sofa"]["decision"]["id"]
+        return created["id"], gate_id
+
+    def inspect(self):
+        with patch.object(recovery_module, "git", return_value=REVISION):
+            return self.recovery.inspect()
+
+    def test_conforming_human_gate_pair_reports_no_issue(self):
+        waiter, _gate = self.waiting_waiter()
+
+        issues = self.inspect()
+
+        self.assertEqual(issues, [], f"conforming pair for {waiter} must stay clean")
+
+    def test_disagreeing_decision_pair_is_reported_with_existing_message(self):
+        waiter, gate = self.waiting_waiter()
+        self.store.resolve_gate(gate, "approved outside the decision protocol")
+
+        issues = self.inspect()
+
+        self.assertEqual(issues, [[waiter, DISAGREEMENT]])
