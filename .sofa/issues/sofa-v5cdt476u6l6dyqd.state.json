@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-v5cdt476u6l6dyqd",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "ca15b8fbafa18ce003ff5158",
+    "expires": 1798060724.2986712
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T11:01:09Z",
+  "updated": "2026-12-23T20:19:43Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "edf9c4c6fa56ceb3b7a730e698845b1d06ff83930eb11244285d3847ca915905"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,18 @@
         "command": "Unit test in tests/sofa/test_quality.py with a status record containing a mismatched process-start token (or mocked os.kill returning 0 for a recycled pid) and assert active_scan_status returns None; also test malformed status JSON vs dead pid produce distinct outcomes.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_pid_alive(pid) uses os.kill(pid, 0) alone. A stale scan-status record from a crashed scan becomes 'active' again if the OS recycles its PID. The API also returns False for non-POSIX and int subclasses, and treats PermissionError as alive while other OSError as dead; active_scan_status conflates unreadable JSON with no live scan. This is a TOCTOU/liveness false-positive and a misuse-prone interface."
-      }
+      },
+      "duplicate_sources": {
+        "sofa-iiyy53i5ygksuvuz": "Work class: refactoring\nQuality review: daily \u00b7 review-security-access-control \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:active_scan_status/_pid_alive\nObserved: Untrusted repo-writable state can forge an active scan using a foreign or recycled PID; concurrent scans overwrite a single status record without an ownership token.\nExpected: Scan-status records should be bound to a scan instance and verified before being reported live; foreign or permission-denied PIDs should fail closed, and concurrent writers should not silently clobber each other.\nEvidence: `active_scan_status` returns any dict loaded from `SCAN_STATUS_FILE` when `_pid_alive(value.get(\"pid\"))` is true, and `_pid_alive` contains `except PermissionError: return True`. On POSIX, `os.kill(1, 0)` raises `PermissionError` for an unprivileged user, so `{\"pid\": 1}` passes as an active scan. The existing test `QualityScanTests.test_active_scan_status_ignores_dead_process_records` only covers pid 99999999 and the test process pid.\nSuggested change: Write an owner token, process start time and user identity into the scan-status record under a lock; `active_scan_status` should verify the token and that the recorded process belongs to the scan, and treat `PermissionError`/unverifiable PIDs as not current.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Extend `tests/sofa/test_quality.py:QualityScanTests.test_active_scan_status_ignores_dead_process_records` with `{\"pid\": 1}` and assert `active_scan_status(repo) is None`; run `python -m unittest discover -s tests -p test_quality.py`.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nAn actor able to write `.sofa/quality/scan-status.json` in the scanned repository can make the quality scan appear active by recording any existing PID. `_pid_alive` treats `PermissionError` as alive, so a PID owned by another user (for example PID 1) is accepted. Because `scan_project` rewrites the record on progress ticks with no owner token or lock, a spoofed or stale record can mask real scan state or cause concurrent scans to overwrite each other.\nFinding key: quality-scan-status-pid-spoof"
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in checkout at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. In src/sofa/quality.py, `_pid_alive` (around line 182) rejects non-`int` types with `type(pid) is not int`, returns False when `os.name != \"posix\"`, and maps only `os.kill(pid, 0)` outcomes: `ProcessLookupError`->False, `PermissionError`->True, other `OSError`->False. `active_scan_status` (around line 197) loads `.sofa/quality/scan-status.json` via `_read_json`, returning None on `QualityError` or when `_pid_alive(value.get(\"pid\"))` is false; `scan_project` (around line 1466) writes only `{\"schema\",\"pid\",\"started_at\",\"updated_at\",\"revision\",\"message\"}` via `report`, and `finish_status` deletes only when the stored pid equals `os.getpid()`; no owner/start token or lock exists. Existing tests in tests/sofa/test_quality.py (`QualityScanTests.test_scan_writes_an_active_scan_status_for_status_reporting`, `test_active_scan_status_ignores_dead_process_records`, `test_controller_status_reports_an_active_command_line_quality_scan`) cover liveness only via pid 99999999 and `os.getpid()`; no test covers recycled/foreign pid, malformed JSON vs dead pid, or int subclass. I ran a Python probe against `sofa.quality`: `_pid_alive(Pid(os.getpid()))` with an int subclass returned False; a malformed status JSON and a dead pid both made `active_scan_status` return None (indistinguishable); a status file with `{\"pid\": 1}` returned `{'pid': 1}` as active (foreign PID accepted, since `PermissionError` is treated as alive or pid 1 is alive). These confirm the reporter's observations. Not verified: behavior on a real PID-recycling race and non-POSIX platforms; no test run of the full unittest suite (only the targeted probe). The item requires behavior change (identity-bound liveness, distinguishable dead/unknown, consistent invalid-pid rejection), so it is a `defect`, not a behavior-preserving `refactoring`.",
+      "step_runs": [
+        "3f167c6b1e54462ba9ffcf144a496d7d"
+      ],
+      "last_step_run": "ef3df452f0ea44db894485916c1e7c37",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "f6f454c0439a2da1e848040ef3167370ad21f6f60d92abe03da779eb049db966"

@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
-  "rev": 5,
+  "rev": 7,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a03046e698adcdae484cf041",
+    "expires": 1798059863.0621355
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-5ebc751f636f1403095f6eea2ac8b3bc",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:18Z",
+  "updated": "2026-12-23T20:05:34Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,7 +45,7 @@
         "value": "Next oversized review is attributable to findings, not only bytes."
       },
       "pool": "chufu",
-      "process_version": "fc461f6e46e0e08a8fe2d31c5d40934ffcf6a87a49ea55abbb62ad8aace735f1",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_promote.py",
@@ -57,14 +62,40 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "a6c865fbf1da4b53b825d5284aa679bb",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "2663395b5317b76a91c3c12429be1312af9d9c62",
         "entry_sha256": "d647bc48fdcb6edbe44d420228dc837eb9bac61b767a67bb1a027775608dcd4a"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Item asks persist finding-status counts in review record + new implement.review_context log event with context bytes. Closest candidates differ in mechanism and output:\n- sofa-ddb7373be6ef1b8f062a3222808f51ea: pre-turn Refused guard on context cap (src/sofa/promote.py review before perspective loop). Same bytes metric, no record fields, no log event, no status split. Rejected: guard, not metrics.\n- sofa-6754512798b4f1764a2e5087dd3b4edb: timeout-only log in src/sofa/implement.py model_turn, previous findings count. Rejected: failure path, different event.\n- sofa-b42b16f45c1957394ee2558f80f6b284: adds collapsed_restatements/already_addressed to implement.review and review report; its own note says implement.review already logs findings/open/follow_ups only; it does not add history/carried/bytes or a review_context event. Rejected: different counters, overlaps log site.\n- sofa-b331c87a98b5bd567313b8a04639a0e8: newcomer severity on implement.review_escalated. Rejected: different cause.\n- sofa-38e0b8d2dc374ea65e0a3e29e853d29f: implement.request input tokens. Rejected: different event.\nSource confirms implement.review logs keys only (src/sofa/promote.py Promoter.review: self.log(\"implement.review\", ..., findings=sorted(in_scope), open=sorted(open_findings), follow_ups=follow_ups)) and context built with previous_findings but no encoded bytes emitted. implement.request logs input_bound only (src/sofa/implement.py Worker.model_turn).",
+        "compared": [
+          "sofa-0a007266b295f12fd42dbfce601540d6",
+          "sofa-13d7112a327f919406b70531dba1f935",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-79f3ec05b4447de8789dcc762dbfff15",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-b331c87a98b5bd567313b8a04639a0e8",
+          "sofa-b42b16f45c1957394ee2558f80f6b284",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-ddb7373be6ef1b8f062a3222808f51ea",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "sofa-f01cc7fc3bf0086fce8c0b9fbe0c6730"
+        ]
+      },
+      "step_runs": [
+        "eaace9ad83ee440d9d7441104e515cf2"
+      ],
+      "last_step_run": "f98d1d8512f74453b71b74860f09b7a6"
     }
   },
   "acceptance_criteria": "Fixture impl.adversarial_review with 174 findings (125 addressed, 45 follow-up, 4 open); stub Promoter.model_turn to capture context; capture self.log events. -> implement.review_context fields: history=174, carried=<len(previous_findings)>, open=4, addressed=125, follow_up=45, bytes=len(json-encoded context).",

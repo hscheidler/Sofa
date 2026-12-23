@@ -1,21 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ygfqglkpshd2fla6",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "c2acba9b2b3fa327c8597376",
-    "expires": 1798058160.273814
+    "token": "244959d731c41e4718974e53",
+    "expires": 1798060134.6817405
   },
   "priority": 2,
   "labels": [
-    "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T19:37:09Z",
+  "updated": "2026-12-23T20:09:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -72,11 +70,12 @@
       "evidence": "Verified src/sofa/quality.py: `_load_or_discover_map` (line 734) is the single function handling (a) existing components.json load/normalize/validation, `_fill_unowned` residual backfill, `_write_json` and `_announce_components` early-return (lines 738-765); (b) memory-note grouping via `_memory_component_notes`; (c) structural discovery via `_structural_components`; (d) model grouping via `_request_model_components` (which calls `_validate_partition`) with `QualityError` fallback warning; (e) final `_fill_unowned`, `_write_json`, `_announce_components` (lines 768-788). Callers are `discover_components` (line 791-797) and `scan_project` (line 1490). Tests in tests/sofa/test_quality.py `ComponentDiscoveryTests` exercise structural map persistence, model grouping validation/persistence with second-call reuse (`len(calls) == 1`), and invalid-model fallback to structural. The request is purely internal structure/readability with unchanged behavior; no new capability or contract is requested by this item. The linked duplicate source (`discover-components-side-effect-leak`) asks for new public API (`load_component_map`, `refresh`), which is a separate concern not part of this item's stated expected outcome. The check command was not executed here (source inspection only); the cited test names exist and cover the split seams.",
       "step_runs": [
         "664e43693b1e4228823a696c76b77f74",
-        "1ef1eac98d8e43a98a0faf2fc5a874e2"
+        "1ef1eac98d8e43a98a0faf2fc5a874e2",
+        "ccb87024987c4f9f9c01f2265fed94f3"
       ],
-      "last_step_run": "dd5fbe1bda944cbab9e7d79bb48e8295",
+      "last_step_run": "88bddd6ed3dd498b8f8e0b88de4e9007",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "Searched dedupe pool (8 hits) plus _load_or_discover_map queries (8 hits); no item asks to split this function's load/discover/persist phases.\nClosest candidates rejected:\n- sofa-b3guhaq7vbb6em5v: concurrency/locking lost-update; same location, different root problem, different fix.\n- sofa-t2jtpudwahagd7mg: module-level split into submodules; broader scope, different fix.\n- sofa-jstqm42s6zbo6vry: structured model_call requests; different concern.\n- sofa-orc3fm6gezbjvvjy: ownership matcher unification in _explicit_owner/_validate_partition/_fill_unowned; different functions.\n- sofa-35usaxo75a7h6xtq: coverage dict contract in _scan_slices/_score_snapshot; different functions.\n- sofa-hawiyi5boo323rr7: docstring state inventory; different concern.\nsrc/sofa/quality.py: _load_or_discover_map (line 734) is one function loading existing map, backfill, memory/structural/model discovery, then _write_json + _announce_components on two branches. No candidate proposes same decomposition.",
@@ -121,7 +120,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "_load_or_discover_map handles existing-map validation, residual backfill, memory-note parsing, structural discovery, model grouping, warning accumulation, persistence and progress announcements. Any change to one phase requires editing the same long function."
         }
-      }
+      },
+      "assessment": {
+        "basis": "src/sofa/quality.py:_load_or_discover_map spans ~55 lines (734-788): lines 738-765 load/normalize components.json, validate ids, _fill_unowned, _write_json, _announce_components and early-return on QualityError; lines 768-788 do _memory_component_notes, _structural_components, optional _request_model_components with QualityError fallback warning, _fill_unowned, _write_json, _announce_components. Behavior is internal only; no public API, file format or caller-visible behavior changes. Existing tests in tests/sofa/test_quality.py ComponentDiscoveryTests cover structural map persistence, model grouping validation/persistence with second-call reuse, and invalid-model fallback. Severity matched indirect_criteria 'recurring extra work confined to one component with a known workaround' (minor); major criteria ('repeated defects or blocked changes traced to the same multi-caller component') not evidenced. Priority normal per refactoring class default and moderate value; alternative low/backlog rejected because the function is reached by two production callers and edits to any phase must touch the same function. No threshold statistic named this item: Heatmap context component score 31.74, coverage 0.3889, impact medium, effort m, confidence medium; no measured threshold fired. Runner value_threshold median_cost_usd 0.027569 (sample 1300) is below expected benefit of the refactor. Check command `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests` was not executed in this step (static inspection only).",
+        "change_risk": "low",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "runner observation: value_threshold basis ledger-median-completed-item, median_cost_usd=0.027569, median_requests=18.0, median_runs=7.0, sample_items=1300, window_seconds=2592000; item measurement: Heatmap component score 31.74 (provisional, coverage 0.3889), revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "Should _load_or_discover_map be split into load, discover and persist phases? Yes: severity minor, priority normal, cost band m, low change risk.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the single-file commit to src/sofa/quality.py; no persisted data, wire format or external consumers affected. Recovery evidence: purely internal helper extraction preserving return values and side effects; residual risk is behavior drift in warning ordering or early-return paths, covered by ComponentDiscoveryTests.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect maintenance value: one long function mixes load-existing, discover-new and persist/announce phases; splitting improves local reasoning and makes later edits cheaper without changing behavior. Development weight is moderate (called by discover_components at src/sofa/quality.py:791 and scan_project at src/sofa/quality.py:1450; single component, quality)."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Separate load-existing, discover-new and persist/announce phases with a short orchestration function.\",\"location\":\"src/sofa/quality.py:_load_or_discover_map\",\"observed\":\"Unrelated change drivers converge on one function and its control flow splits across fallback and persistence branches.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_load_or_discover_map handles existing-map validation, residual backfill, memory-note parsing, structural discovery, model grouping, warning accumulation, persistence and progress announcements. Any change to one phase requires editing the same long function.\",\"sensor\":\"`python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "`python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.",
+          "expected": "Separate load-existing, discover-new and persist/announce phases with a short orchestration function. (observed: Unrelated change drivers converge on one function and its control flow splits across fallback and persistence branches.)",
+          "artifact": "`python"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Break _load_or_discover_map into load, discover and persist phases",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component quality \u00b7 file level\nLocation: src/sofa/quality.py:_load_or_discover_map\nObserved: Unrelated change drivers converge on one function and its control flow splits across fallback and persistence branches.\nExpected: Separate load-existing, discover-new and persist/announce phases with a short orchestration function.\nEvidence: One function loads and normalizes existing components.json, backfills residual files with _fill_unowned, parses memory notes, performs structural discovery, prompts and validates model grouping (_request_model_components, _validate_partition), accumulates warnings, writes JSON and announces components, with several early-return/except paths.\nSuggested change: Extract `_load_existing_map` and `_discover_new_map`, then let _load_or_discover_map orchestrate loading-or-discovery and a single persistence/announcement step.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_load_or_discover_map handles existing-map validation, residual backfill, memory-note parsing, structural discovery, model grouping, warning accumulation, persistence and progress announcements. Any change to one phase requires editing the same long function.\nFinding key: quality-load-discover-map\n\nPinned intake evidence: {\"expected\":\"Separate load-existing, discover-new and persist/announce phases with a short orchestration function.\",\"location\":\"src/sofa/quality.py:_load_or_discover_map\",\"observed\":\"Unrelated change drivers converge on one function and its control flow splits across fallback and persistence branches.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"_load_or_discover_map handles existing-map validation, residual backfill, memory-note parsing, structural discovery, model grouping, warning accumulation, persistence and progress announcements. Any change to one phase requires editing the same long function.\",\"sensor\":\"`python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/quality.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-ac9f0e8c599394159efa9bb4f9c70b43"
+      ]
     }
   },
   "master_sha256": "c6d12d8c968d6aaed083ced6b61a2e779af7feaf3bf9aac514f0adbb0cf472ac"
