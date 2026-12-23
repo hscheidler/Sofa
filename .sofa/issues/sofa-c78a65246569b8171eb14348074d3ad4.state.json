@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-c78a65246569b8171eb14348074d3ad4",
-  "rev": 7,
+  "rev": 9,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d06859d7adf59916312a6b2d",
+    "expires": 1797990412.473721
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-c78a65246569b8171eb14348074d3ad4",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:20Z",
+  "updated": "2026-12-23T00:47:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,7 +45,7 @@
         "value": "Timeout record names pgid and kill scope; next leak visible in the report, not only in /proc."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_checks.py",
@@ -71,14 +76,40 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "a62982faa1654e90975895d283409c88",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "aecacf4eecded404b87c211b834deaee9106a613",
         "entry_sha256": "03f235fba5f2d82e7a1e74eb3fb197d3388d1cc7be9101bd656e06c5d8f1984c"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "None of the searched candidates is the same work. Source at revision aecacf4e: src/sofa/checks.py::_subprocess is plain subprocess.run(command, shell=True, timeout=timeout) with no start_new_session, and run() at src/sofa/checks.py:75-76 does `except subprocess.TimeoutExpired: exit_code, output = 124, \"timed out\"`; no killpg in checks.py. This item adds group spawn (start_new_session), killpg on timeout, and a `timeout` record object with pgid and group_killed. Closest candidates differ in fix and field: sofa-a40b5b19fffb2714cb8874825792ac9c adds a `survivors` list via /proc scan after kill (assumes kill exists; does not spawn a group or record pgid/group_killed); sofa-96eadf8595f27534704634dfd3fdedf4 bounds post-timeout drain and records a `drain` outcome with WARNING log (references PR #164 killpg as baseline, different field and mechanism); sofa-a9f6601bcd2add8b068f8e403e4db410 keeps child output on TimeoutExpired (reads exc.output, record `output` key; explicitly does not rewrite `_subprocess`). Searched pool open + 30-day closed (window_seconds 2592000): queries `killpg timeout pgid group_killed check record` and exact title, 8 matches each, no duplicate.",
+        "compared": [
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-2935b3db17d606cf8c3cdef0425a27ff",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-3ff7d70a898451192cf8f256f1a3c55e",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-65ef4d535d819fa0605b9cc463a40409",
+          "sofa-6754512798b4f1764a2e5087dd3b4edb",
+          "sofa-96eadf8595f27534704634dfd3fdedf4",
+          "sofa-a40b5b19fffb2714cb8874825792ac9c",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-ba78087b038ff9d18f42d60736aa36de",
+          "sofa-c6b4385d706eaf6dbd1aef265d398016",
+          "sofa-cbcda6311a2ce105edc86bf4a1de5f88",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b"
+        ]
+      },
+      "step_runs": [
+        "e3409bc3c0614a2a84a9d5f245e32b0c"
+      ],
+      "last_step_run": "2ffce3968e3949679c51c1bf488d9890"
     }
   },
   "acceptance_criteria": "tests/sofa/test_checks.py: run() with a forking compound command, timeout=1, real executor -> report['checks'][0]['timeout']['pgid'] equals the spawned group id and timeout['group_killed'] is True; exit stays 124\ntests/sofa/test_checks.py: run() with an injected executor raising subprocess.TimeoutExpired and no group handling -> record says group_killed False (no pgid), so a child-only kill is distinguishable from a group kill at exit 124\ntests/sofa/test_check_timeout_grandchildren.py::test_timeout_kills_forked_grandchildren -> no marker process survives after the timeout record is written",

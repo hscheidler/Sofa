@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-faf461a976935917f4fa712a965849c3",
+  "rev": 5,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "90bb3128dca0d79ef0bb1b26",
+    "expires": 1797990721.6277018
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-faf461a976935917f4fa712a965849c3",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-related-tasks"
+  ],
+  "updated": "2026-12-23T00:52:01Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "2293848cf3b14fea99bd909a0d949d6f",
+      "parent": "sofa-hkqxxfwutvpd6ehc",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Verified in /source at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. Five blob-read copies in src/sofa/delivery.py: line 165 source_bodies `body = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", entry[1]]).decode()`; line 282 commit_edits `data = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", blob]).decode()`; line 841 `context[\"sources\"] = {p: git(tree, \"cat-file\", \"blob\", blobs[p][1]) ...}`; line 878 `context[\"sources\"][path] = git(tree, \"cat-file\", \"blob\", blobs[path][1])` in protect-tests; line 948 `head_lines` `return len(git(tree, \"cat-file\", \"blob\", entry[1]).splitlines()) or 1`. Reporter wording corrected: git is src/sofa/candidate_checks.py:23 `git(directory, *args, data=None)` returning `subprocess.check_output([\"git\", \"-c\", \"core.hooksPath=/dev/null\", \"-c\", \"commit.gpgSign=false\", \"-C\", directory, *args], input=data).decode().rstrip(\"\\n\")`; so lines 841/878/948 return str, not bytes, but strip trailing newlines while lines 165/282 preserve them. Existing tests: tests/sofa/test_delivery_sources.py:51-52 assert `source_bodies(repo, head, [TOUCHED])[TOUCHED] == HEAD_BODY` where `HEAD_BODY = \"VALUE = 2\\n\"`, so reusing candidate_checks.git would break the trailing newline contract; line 77 pins the source text `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`. No test asserts Delivery._advance context[\"sources\"] values or head_lines output; grep of tests found only test_delivery_sources.py calling source_bodies. Sensor limit: grep 'cat-file' in src/sofa/delivery.py also matches unrelated line 1035 `git -C <tree> cat-file -e <prior>^{commit}` reachability check, so it cannot reduce to a single match unless that exception is documented. Threshold/measured pair: no numeric duplication threshold was supplied; measured five blob-read call sites in one 1087-line file over revision f80fa52. Readings: src/sofa/delivery.py lines 130-310 and 820-970, src/sofa/candidate_checks.py lines 15-30, tests/sofa/test_delivery_sources.py (77 lines). Rejected alternative: reuse candidate_checks.git for all sites; rejected because its `.rstrip(\"\\n\")` breaks source_bodies pinned test and changes packet text.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "null - runner value_threshold observation (median_cost_usd 0.048149, median_requests 21.0, median_runs 10.0, sample_items 950) is not a measurement of this item; no per-item measurement supplied",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: revert the single commit touching src/sofa/delivery.py; no data migration or restore. Affected consumers: Delivery._advance packet fields context[\"sources\"], context[\"base_sources\"], commit_edits edit-application, source_bodies callers, head_lines no-op acknowledgement. Affected data: none persisted; only in-memory review/implement prompt context. Recovery evidence: tests/sofa/test_delivery_sources.py pins source_bodies trailing-newline output and base_sources wiring; no stored state to recover. Residual effect: if helper normalizes trailing newlines for lines 841/878/948, model prompt source text changes by a trailing newline for those fields even after code revert only if prompts were persisted; no persistent data found in inspected code.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "Indirect development value, not customer value. Duplication is real but confined to one file and one internal operation; benefit is lower future maintenance cost and lower confusion cost, with no observed defect history. Severity trivial: isolated readability/mechanical cleanup in one file with no observed downstream effect, matching trivial.impact=indirect. Priority normal: refactoring class default, small low-risk change, but no current blocked workflow or measured repeated defect evidence that would justify high."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "grep -n 'cat-file' src/sofa/delivery.py should reduce to a single definition; python -m unittest tests.sofa.test_delivery_sources (files_at/source_bodies behaviour)",
+          "expected": "One helper such as `blob_text(tree, sha) -> str` used by all four sites, so byte/text handling is decided once. (observed: Four copies of one operation with divergent byte/text handling, none of which names what it is doing.)",
+          "artifact": "grep"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-hkqxxfwutvpd6ehc",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "related-tasks",
+      "released_by": "2293848cf3b14fea99bd909a0d949d6f",
+      "approval_required": false,
+      "impl": {
+        "base": "fb58e622f917f40c9fd0fbf693c8b6f7406d16e4",
+        "branch": "sofa/task-sofa-faf461a976935917f4fa712a965849c3",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-faf461a976935917f4fa712a965849c3",
+        "head": "fb58e622f917f40c9fd0fbf693c8b6f7406d16e4"
+      }
+    }
+  },
+  "acceptance_criteria": "grep -n 'cat-file' src/sofa/delivery.py should reduce to a single definition; python -m unittest tests.sofa.test_delivery_sources (files_at/source_bodies behaviour) -> One helper such as `blob_text(tree, sha) -> str` used by all four sites, so byte/text handling is decided once. (observed: Four copies of one operation with divergent byte/text handling, none of which names what it is doing.)",
+  "master_sha256": "7cbaeb118cdf369be7d72720d4253277a6f3aa830e4b535658085f143c12f612"
+}

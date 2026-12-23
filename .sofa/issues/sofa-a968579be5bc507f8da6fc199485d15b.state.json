@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-a968579be5bc507f8da6fc199485d15b",
-  "rev": 104,
-  "status": "open",
-  "assignee": null,
+  "rev": 109,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "21c501c4f9abdf1c23afebce",
-    "expires": 1797989487.0362535
+    "token": "bdffea942ff66795faddd581",
+    "expires": 1797990699.126058
   },
   "priority": 3,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:2",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T00:32:03Z",
+  "updated": "2026-12-23T00:51:39Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -87,7 +87,7 @@
         "config/process/process.sofa.yaml:339-341 build cmds",
         "src/ottoman/store.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "c359f81263b24d8c816fe8a84f8a5dbd",
       "approval_required": false,
       "impl": {
@@ -1784,7 +1784,44 @@
           "tests.sofa.test_worktree_restore_recovery.WorktreeRestoreRecovery.test_unrecorded_stale_tree_on_main_is_quarantined_and_rebuilt_at_task_head"
         ],
         "test_inventory_revision": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "c4-memory-get-still-raises",
+            "path": "tests/ottoman/test_store_new_case.py",
+            "case": "tests.ottoman.test_store_new_case.MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error",
+            "wrong_change": "Tracker.memory_get catches the corrupt-note IssueError and returns a silent miss/None instead of raising IssueError, or rewrites the corrupt note.",
+            "evidence": "Head inventory already contains the case; it writes 'no front matter here' to memory/broken-note.md, asserts IssueError from memory_get, and asserts the bytes are unchanged. Supplied head checks at f83e4fa: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` passed 1453/1453 exit 0. Existing clean-store test `tests.ottoman.test_store.TrackerTests.test_memory` is in the passing suite. No new case added; existing guard referenced.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "        front, text = _split_master(path.read_text(encoding=\"utf-8\"))\n        return {\"key\": key, \"text\": text, **front}",
+              "new": "        try:\n            front, text = _split_master(path.read_text(encoding=\"utf-8\"))\n        except IssueError:\n            return None\n        return {\"key\": key, \"text\": text, **front}"
+            }
+          },
+          {
+            "criterion": "g3-reconcile-contract",
+            "path": "tests/ottoman/test_store.py",
+            "case": "tests.ottoman.test_store.TrackerTests.test_reconcile_returns_a_list_of_strings",
+            "wrong_change": "Tracker.reconcile returns a non-list (for example a tuple) or raises on a clean store, breaking the documented list[str] return contract.",
+            "evidence": "Head inventory already contains the case; it creates one clean issue and asserts `isinstance(report, list)` and every row is `str`. Supplied head checks: full unit suite passed 1453/1453 exit 0; lint exit 0; types exit 0. No new case added; existing guard referenced.",
+            "mutation": {
+              "path": "src/ottoman/store.py",
+              "old": "                elif target not in keys:\n                    problems.append(f\"memory/{path.name} links missing target {target}\")\n        return problems",
+              "new": "                elif target not in keys:\n                    problems.append(f\"memory/{path.name} links missing target {target}\")\n        return tuple(problems)"
+            }
+          },
+          {
+            "criterion": "g4-build-no-new-diagnostic",
+            "path": "tests/sofa/test_process_check_commands_guard.py",
+            "case": "tests.sofa.test_process_check_commands_guard.ProcessCheckCommandsGuard.test_sofa_checks_pin_lint_types_and_full_unfiltered_suite",
+            "wrong_change": "config/process/process.sofa.yaml drops or weakens the lint, types, or full unfiltered unit-test command, letting a new ruff, mypy, or unittest diagnostic pass the gate.",
+            "evidence": "Supplied head checks at f83e4fa: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` passed 1453/1453 exit 0. Existing guard pins the lint/types/full-suite commands. Mutation proof: removing the lint command from project_checks.sofa.commands makes the pinned command guard fail.",
+            "mutation": {
+              "path": "config/process/process.sofa.yaml",
+              "old": "      - { name: lint, cmd: \"python -m ruff check .\", expect: exit-zero }\n      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }",
+              "new": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }"
+            }
+          }
+        ],
         "corrections": 2,
         "implement_head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
         "guard_proofs": [],
@@ -1794,20 +1831,17 @@
             {
               "id": "c4-memory-get-still-raises",
               "path": "tests/ottoman/test_store_new_case.py",
-              "excerpt": "        with self.assertRaises(IssueError):\n            self.tracker.memory_get(\"broken-note\")",
-              "symbol": "MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error"
+              "excerpt": "        with self.assertRaises(IssueError):\n            self.tracker.memory_get(\"broken-note\")"
             },
             {
               "id": "g3-reconcile-contract",
               "path": "tests/ottoman/test_store.py",
-              "excerpt": "    def test_reconcile_returns_a_list_of_strings(self):\n        self.tracker.create(title=\"t\")\n        report = self.tracker.reconcile()\n        self.assertIsInstance(report, list)\n        self.assertTrue(all(isinstance(row, str) for row in report))",
-              "symbol": "TrackerTests.test_reconcile_returns_a_list_of_strings"
+              "excerpt": "    def test_reconcile_returns_a_list_of_strings(self):\n        self.tracker.create(title=\"t\")\n        report = self.tracker.reconcile()\n        self.assertIsInstance(report, list)\n        self.assertTrue(all(isinstance(row, str) for row in report))"
             },
             {
               "id": "g4-build-no-new-diagnostic",
               "path": "config/process/process.sofa.yaml",
-              "excerpt": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
-              "symbol": "project_checks.sofa.commands"
+              "excerpt": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }\n      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
             }
           ]
         },
@@ -1815,20 +1849,17 @@
           {
             "id": "c4-memory-get-still-raises",
             "path": "tests/ottoman/test_store_new_case.py",
-            "excerpt": "        with self.assertRaises(IssueError):\n            self.tracker.memory_get(\"broken-note\")",
-            "symbol": "MemoryGetFailFastTests.test_memory_get_on_a_corrupt_note_still_raises_issue_error"
+            "excerpt": "        with self.assertRaises(IssueError):\n            self.tracker.memory_get(\"broken-note\")"
           },
           {
             "id": "g3-reconcile-contract",
             "path": "tests/ottoman/test_store.py",
-            "excerpt": "    def test_reconcile_returns_a_list_of_strings(self):\n        self.tracker.create(title=\"t\")\n        report = self.tracker.reconcile()\n        self.assertIsInstance(report, list)\n        self.assertTrue(all(isinstance(row, str) for row in report))",
-            "symbol": "TrackerTests.test_reconcile_returns_a_list_of_strings"
+            "excerpt": "    def test_reconcile_returns_a_list_of_strings(self):\n        self.tracker.create(title=\"t\")\n        report = self.tracker.reconcile()\n        self.assertIsInstance(report, list)\n        self.assertTrue(all(isinstance(row, str) for row in report))"
           },
           {
             "id": "g4-build-no-new-diagnostic",
             "path": "config/process/process.sofa.yaml",
-            "excerpt": "      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }",
-            "symbol": "project_checks.sofa.commands"
+            "excerpt": "      - { name: types, cmd: \"python -m mypy src/sofa src/ottoman src/diwan\", expect: exit-zero }\n      - { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
           }
         ],
         "guard_proof_carry": {
@@ -1959,7 +1990,6 @@
             "skipped": []
           }
         },
-        "last_correction": "criterion c4-memory-get-still-raises has no executed guard proof | criterion g3-reconcile-contract has no executed guard proof | criterion g4-build-no-new-diagnostic has no executed guard proof",
         "criteria_amendments": [
           {
             "round": 2,
@@ -1968,12 +1998,6 @@
             "at": "2026-12-23T00:27:44Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "Malformed criterion bindings, not a task-evidence failure: c4 and g3 check commands run `python -m unittest ...` without `PYTHONPATH=src`, so both fail with `ModuleNotFoundError: No module named 'ottoman'` at the `from ottoman import ...` lines; the runner's full command `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exits 0 at 1453/1453, the new case and reconcile case are in the inventory, and all guard mutation proofs pass. Evidence states the source already satisfies both criteria and no production change is required.",
-          "instruction": "Re-verify at head f83e4fa using the amended criterion commands with `PYTHONPATH=src`, keeping the diff test-only in tests/ottoman/test_store_new_case.py and leaving src/ottoman/store.py unchanged.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
           "head": "f83e4fa07d132a9aff14fbc77f0e2c65d6aedb14",
           "records": {

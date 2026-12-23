@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-f285a197cf57fa70659264e0782a5389",
-  "rev": 23,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 28,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "26fec44e1e20048b58c3b74a",
-    "expires": 1797989842.238178
+    "token": "7553874114d3f0ecfbb28931",
+    "expires": 1797990334.0053291
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-f285a197cf57fa70659264e0782a5389",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests",
-    "sofa:deferred:implement.protect-tests:2"
+    "sofa:deferred:implement.protect-tests:2",
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T00:37:22Z",
+  "updated": "2026-12-23T00:50:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +65,7 @@
         "tests/sofa/delivery_conformance.py",
         "tests/sofa/test_stopped_child_conformance_guard.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "c2d734af204c46dda306246fee6b956b",
       "approval_required": false,
       "impl": {
@@ -236,7 +236,7 @@
           ],
           "passed": true
         },
-        "protection_head": "0f3e45768aa6e4eb019c6de5a56588d90954e205",
+        "protection_head": "f973bc66bbc0a0d29525d9f89b240c82fce6c451",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2898,10 +2898,6 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
         "test_inventory_revision": "f973bc66bbc0a0d29525d9f89b240c82fce6c451",
-        "guard_repair_seen": [
-          "b4a43163dace3fc045e633aa1f35dac04b23a3351908707c44569186da7b2387",
-          "3a7f7111595abe2deda322b2e942cd7a495b266e2eef7886eff9ff508f6da766"
-        ],
         "guard_pending": "unit-tests: FAIL: test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped (tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped) | AssertionError: 90.00452442403184 not less than 75.0 : the parent must time out instead of waiting for the child's own alarm | FAIL: test_the_compiled_fi",
         "pending_guard_cases": [
           "test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped",
@@ -2912,20 +2908,29 @@
             "criterion": "c1",
             "path": "tests/sofa/test_stopped_child_conformance_guard.py",
             "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped",
-            "wrong_change": "Leaving the parent wait unbounded or without cleanup, so a child that never reaches stop_here blocks until its own alarm or exits and is not killed and reaped by the parent.",
-            "evidence": "New guard; base tests/sofa/delivery_conformance.py:stopped_child waits without a parent-side timeout, so a never-stopping child is not aborted under 75s and reaped. Guard requires stopped_child to raise within 75s and the child pid to be reaped."
+            "wrong_change": "stopped_child does not enforce the interruption boundary under a bounded parent-side wait: it yields before the child reaches stop_here() or drops the parent timeout, so a child that never reaches stop_here() can be handed back early or block the suite.",
+            "evidence": "Guard forks a child that never calls stop_here(); requires stopped_child to raise a non-AssertionError within 75s and leave the child pid reaped. Head has a 30s parent deadline plus SIGKILL/waitpid cleanup. Base has no parent timeout and waits for the child's 90s alarm, failing the 75s bound. Supplied mutation makes stopped_child yield immediately; guard fails fast.",
+            "mutation": {
+              "path": "tests/sofa/delivery_conformance.py",
+              "old": "    deadline = time.monotonic() + _STOP_TIMEOUT_SECONDS\n    try:\n        while True:\n            waited, status = os.waitpid(pid, os.WUNTRACED | os.WNOHANG)\n            if waited == pid:\n                break\n            if time.monotonic() >= deadline:\n                raise TimeoutError(\n                    f\"fixture child did not stop within {_STOP_TIMEOUT_SECONDS:.0f}s\"\n                )\n            time.sleep(0.01)\n        if not os.WIFSTOPPED(status):\n            raise RuntimeError(\n                \"fixture child missed interruption point: \" + str(status)\n            )\n        yield pid\n    finally:",
+              "new": "    try:\n        yield pid\n    finally:"
+            }
           },
           {
             "criterion": "c1",
             "path": "tests/sofa/test_stopped_child_conformance_guard.py",
             "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo",
-            "wrong_change": "Keeping the compiled fixture's host /proc/self/mountinfo and /merge- detection unconditional, so host mount layout decides the test outcome.",
-            "evidence": "New guard; base PROJECT['test/unit.cpp'] in tests/sofa/delivery_conformance.py contains the /proc/self/mountinfo /merge- scan with no explicit getenv gate. Guard fails base and accepts either removal or an explicit getenv gate."
+            "wrong_change": "The compiled fixture keeps host /proc/self/mountinfo /merge- detection unconditional, so host mount layout decides the test outcome instead of an explicit controlled fault-injection flag.",
+            "evidence": "Guard reads PROJECT['test/unit.cpp']; when /proc/self/mountinfo or /merge- appears it requires the explicit getenv gate. Head uses SOFA_UNIT_FAULT via std::getenv and no mountinfo scan. Base scans /proc/self/mountinfo for /merge- without getenv. Supplied mutation restores the unconditional mountinfo scan and removes getenv; guard fails.",
+            "mutation": {
+              "path": "tests/sofa/delivery_conformance.py",
+              "old": "    if (value() == 1 && std::getenv(\"SOFA_UNIT_FAULT\") != nullptr) ok = false;",
+              "new": "    std::ifstream mounts(\"/proc/self/mountinfo\");\n    for (std::string line; std::getline(mounts,line);)\n        if (line.find(\"/merge-\") != std::string::npos && value() == 1) ok = false;"
+            }
           }
         ],
         "implement_head": "f973bc66bbc0a0d29525d9f89b240c82fce6c451",
         "corrections": 1,
-        "last_correction": "guard proof failed: c1 (tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert | and 1 more line(s)",
         "scope_expansions": [
           {
             "path": "tests/sofa/test_stopped_child_conformance_guard.py",
@@ -2952,19 +2957,73 @@
           {
             "criterion": "c1",
             "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "tests/sofa/delivery_conformance.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f973bc66bbc0a0d29525d9f89b240c82fce6c451"
           },
           {
             "criterion": "c1",
             "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo",
-            "path": null,
-            "proof": "fail",
-            "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+            "path": "tests/sofa/delivery_conformance.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "f973bc66bbc0a0d29525d9f89b240c82fce6c451"
           }
         ],
-        "guard_rejections": []
+        "guard_rejections": [],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "tests/sofa/delivery_conformance.py",
+              "excerpt": "            waited, status = os.waitpid(pid, os.WUNTRACED | os.WNOHANG)\n            if waited == pid:\n                break\n            if time.monotonic() >= deadline:\n                raise TimeoutError(\n                    f\"fixture child did not stop within {_STOP_TIMEOUT_SECONDS:.0f}s\"\n                )\n            time.sleep(0.01)"
+            },
+            {
+              "id": "c1",
+              "path": "tests/sofa/delivery_conformance.py",
+              "excerpt": "    // Controlled fault injection: fail only when the runner sets this flag.\n    if (value() == 1 && std::getenv(\"SOFA_UNIT_FAULT\") != nullptr) ok = false;"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "tests/sofa/delivery_conformance.py",
+            "excerpt": "            waited, status = os.waitpid(pid, os.WUNTRACED | os.WNOHANG)\n            if waited == pid:\n                break\n            if time.monotonic() >= deadline:\n                raise TimeoutError(\n                    f\"fixture child did not stop within {_STOP_TIMEOUT_SECONDS:.0f}s\"\n                )\n            time.sleep(0.01)"
+          },
+          {
+            "id": "c1",
+            "path": "tests/sofa/delivery_conformance.py",
+            "excerpt": "    // Controlled fault injection: fail only when the runner sets this flag.\n    if (value() == 1 && std::getenv(\"SOFA_UNIT_FAULT\") != nullptr) ok = false;"
+          }
+        ],
+        "guard_proof_carry": {
+          "head": "f973bc66bbc0a0d29525d9f89b240c82fce6c451",
+          "digest": "d1487dd3e696017431136bec2621b0d6a007ab2ea4d285cf72ba0cdd7ba09298",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_a_never_stopping_child_times_out_within_a_bounded_time_and_is_reaped",
+              "path": "tests/sofa/delivery_conformance.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "f973bc66bbc0a0d29525d9f89b240c82fce6c451"
+            },
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_stopped_child_conformance_guard.StoppedChildConformanceGuard.test_the_compiled_fixture_does_not_depend_on_unconditional_proc_mountinfo",
+              "path": "tests/sofa/delivery_conformance.py",
+              "proof": "pass",
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "f973bc66bbc0a0d29525d9f89b240c82fce6c451"
+            }
+          ]
+        }
       }
     }
   },

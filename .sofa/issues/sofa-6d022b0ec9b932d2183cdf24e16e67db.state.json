@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-6d022b0ec9b932d2183cdf24e16e67db",
-  "rev": 44,
+  "rev": 50,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3c9ddcc42963c0f38ac2468f",
-    "expires": 1797989933.6222024
+    "token": "55c2ef308c9c6dc196540c82",
+    "expires": 1797990692.0635827
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-6d022b0ec9b932d2183cdf24e16e67db",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-23T00:38:53Z",
+  "updated": "2026-12-23T00:51:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,7 +66,7 @@
         "src/sofa/candidate_checks.py",
         "tests/sofa/test_delivery_accept_replay.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "6d5b7466305f4d19a1dcfa83c4579563",
       "approval_required": true,
       "decision": {
@@ -102,7 +102,7 @@
         "base": "3bd877bf3efe145e9454e7e6ce6e08f6078b1f04",
         "branch": "sofa/task-sofa-6d022b0ec9b932d2183cdf24e16e67db",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-6d022b0ec9b932d2183cdf24e16e67db",
-        "head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
+        "head": "605939c61bc2c069768a07380bafdf7643500211",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -223,8 +223,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 2657,
-                "passed": 2657
+                "total": 2658,
+                "passed": 2658
               },
               "failures": [],
               "passed": true
@@ -271,7 +271,7 @@
         "pending_guard_cases": [
           "test_identical_acceptance_replay_is_deterministic_and_keeps_one_record"
         ],
-        "protection_head": "a94d91b96f3f994437fcef0a20ad6ed4d35416a8",
+        "protection_head": "605939c61bc2c069768a07380bafdf7643500211",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -503,6 +503,7 @@
           "tests.sofa.test_candidate_checks.EvidenceParserTests.test_parser_selection_reads_formats_not_file_or_tool_names",
           "tests.sofa.test_candidate_checks.EvidenceParserTests.test_ruff_mypy_diagnostics_prevent_pass",
           "tests.sofa.test_candidate_checks.EvidenceParserTests.test_unittest_summary_parsed",
+          "tests.sofa.test_candidate_evidence_boundary.CandidateEvidenceBoundaryTests.test_typed_evidence_is_parsed_in_candidate_checks_and_consumed_by_delivery",
           "tests.sofa.test_carry.CompleteTests.test_complete_true_when_every_expected_part_present",
           "tests.sofa.test_carry.InputKeyTests.test_key_covers_every_input",
           "tests.sofa.test_carry.LoadTests.test_mismatched_key_discards_parts",
@@ -2931,8 +2932,21 @@
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_lesser_new_finding_does_not_escalate",
           "tests.sofa.test_worse_gate_ranking.WorseGateEscalationTests.test_strictly_worse_new_finding_escalates"
         ],
-        "test_inventory_revision": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
-        "guards": [],
+        "test_inventory_revision": "605939c61bc2c069768a07380bafdf7643500211",
+        "guards": [
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_candidate_evidence_boundary.py",
+            "case": "tests.sofa.test_candidate_evidence_boundary.CandidateEvidenceBoundaryTests.test_typed_evidence_is_parsed_in_candidate_checks_and_consumed_by_delivery",
+            "wrong_change": "candidate_checks never exposes the typed evidence boundary (no inventory_evidence/check_evidence/proof_evidence) and delivery keeps reading unit-inventory.xml, manifest.json and unit-tests.log by path; or delivery.inventory bypasses inventory_evidence.",
+            "evidence": "New case asserts candidate_checks.inventory_evidence(report).names/.cases, check_evidence(report).manifest, proof_evidence(report).proven/counts/probe_counts/location and negative probe-count rejection; asserts delivery.inventory delegates through patched delivery.inventory_evidence; asserts delivery.py source contains no unit-inventory.xml, manifest.json or unit-tests.log. At base candidate_checks lacks all three helpers, so hasattr assertion fails; at head supplied checks are green (2657/2657) and the symbols/behavior exist in src/sofa/candidate_checks.py and src/sofa/delivery.py.",
+            "mutation": {
+              "path": "src/sofa/delivery.py",
+              "old": "def inventory(report):\n    return inventory_evidence(report).names",
+              "new": "def inventory(report):\n    import xml.etree.ElementTree as ET\n    return {c.findtext(\"Name\") for c in ET.parse(Path(report[\"directory\"]) / \"unit-inventory.xml\").getroot()}"
+            }
+          }
+        ],
         "scope_expansions": [
           {
             "path": "src/sofa/candidate_checks.py",
@@ -2959,21 +2973,31 @@
         "implement_head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
         "corrections": 3,
         "guard_proof_carry": {
-          "head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
-          "digest": "139705db291c2e5a239661b51d75acc0541a89b087d2882044461773fec1eb15",
+          "head": "605939c61bc2c069768a07380bafdf7643500211",
+          "digest": "7532df8b9e79279acad7c09c41435fa7a8d7dd15b9905d651e9a6c92935ac352",
           "proofs": [
             {
               "criterion": "c1",
-              "case": "tests.sofa.test_delivery_accept_replay.AcceptReplayDeterminismTests.test_identical_acceptance_replay_is_deterministic_and_keeps_one_record",
+              "case": "tests.sofa.test_candidate_evidence_boundary.CandidateEvidenceBoundaryTests.test_typed_evidence_is_parsed_in_candidate_checks_and_consumed_by_delivery",
               "path": "src/sofa/delivery.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
               "method": "mutation",
-              "head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283"
+              "head": "605939c61bc2c069768a07380bafdf7643500211"
             }
           ]
         },
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_candidate_evidence_boundary.CandidateEvidenceBoundaryTests.test_typed_evidence_is_parsed_in_candidate_checks_and_consumed_by_delivery",
+            "path": "src/sofa/delivery.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "605939c61bc2c069768a07380bafdf7643500211"
+          }
+        ],
         "guard_rejections": [],
         "verification": {
           "integrity": "sensors-intact",
@@ -3014,7 +3038,7 @@
             {
               "id": "c1",
               "path": "src/sofa/delivery.py",
-              "excerpt": "return inventory_evidence(report).names"
+              "excerpt": "from .candidate_checks import (REF, check_evidence, checks_pass, clean, git, inventory_evidence,\n                               proof_evidence, run_checks, workspace)"
             }
           ]
         },
@@ -3022,10 +3046,9 @@
           {
             "id": "c1",
             "path": "src/sofa/delivery.py",
-            "excerpt": "return inventory_evidence(report).names"
+            "excerpt": "from .candidate_checks import (REF, check_evidence, checks_pass, clean, git, inventory_evidence,\n                               proof_evidence, run_checks, workspace)"
           }
         ],
-        "last_correction": "criterion c1 has no executed guard proof",
         "referee_rounds": 1,
         "referee_questions": [
           "correction_limit | implement | correction limit 4 reached: verify-done failed: c1 fail: c1 fail: executed record at head 698520e5 exit 1. grep at head: no artifact names in src/sofa/delivery.py; matches only in src/sofa/candidate_checks.py (lines 188, 220, 278, 286, 304). cause of nonzero exit: `python -m unittest tests.sofa.test_delivery` raises `modulenotfounderror: no module named 'sofa'` because check command omits pythonpath=src. substance present in diff: candidate_checks adds testinventory, checkevidence, proofevidence and inventory_evidence/check_evidence/proof_evidence; de"
@@ -3051,29 +3074,20 @@
             "at": "2026-12-23T00:34:11Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "c1 check string is missing PYTHONPATH=src. Evidence: verify-done reports `python -m unittest tests.sofa.test_delivery` exits 1 with `ModuleNotFoundError: No module named 'sofa'`, while full suite with PYTHONPATH=src passes 2657/2657. Implementation is complete: delivery.py grep has no artifact names; candidate_checks defines TestInventory, CheckEvidence, ProofEvidence, inventory_evidence/check_evidence/proof_evidence; guard proof pass at head 698520e5 for mutation `proof = digest(d)` -> `proof = digest(d) + uuid.uuid4().hex`.",
-          "instruction": "Amend c1's check to include PYTHONPATH=src (`grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery`) and rerun verify-done at head 698520e5 without changing sources.",
-          "decision": "retry",
-          "paths": []
-        },
         "criterion_records": {
-          "head": "698520e5e1ec6a0d1240626aa1806e1cc4dd9283",
+          "head": "605939c61bc2c069768a07380bafdf7643500211",
           "records": {
             "c1": {
               "id": "c1",
               "command": "grep -n 'unit-inventory.xml\\|manifest.json\\|unit-tests.log' src/sofa/delivery.py src/sofa/candidate_checks.py; PYTHONPATH=src python -m unittest tests.sofa.test_delivery",
               "exit": 0,
-              "output": "src/sofa/candidate_checks.py:188:                    inventory = out / \"unit-inventory.xml\"\nsrc/sofa/candidate_checks.py:220:                                 p.name not in (\"manifest.json\", \".active\", \"mountpoints.json\")}\nsrc/sofa/candidate_checks.py:278:    path = Path(report[\"directory\"]) / \"unit-inventory.xml\"\nsrc/sofa/candidate_checks.py:286:    path = Path(report[\"directory\"]) / \"manifest.json\"\nsrc/sofa/candidate_checks.py:304:                         str(Path(report[\"directory\"]) / \"unit-tests.log\"))\n.........................\n----------------------------------------------------------------------\nRan 25 tests in 0.075s\n\nOK\n",
+              "output": "src/sofa/candidate_checks.py:188:                    inventory = out / \"unit-inventory.xml\"\nsrc/sofa/candidate_checks.py:220:                                 p.name not in (\"manifest.json\", \".active\", \"mountpoints.json\")}\nsrc/sofa/candidate_checks.py:278:    path = Path(report[\"directory\"]) / \"unit-inventory.xml\"\nsrc/sofa/candidate_checks.py:286:    path = Path(report[\"directory\"]) / \"manifest.json\"\nsrc/sofa/candidate_checks.py:304:                         str(Path(report[\"directory\"]) / \"unit-tests.log\"))\n.........................\n----------------------------------------------------------------------\nRan 25 tests in 0.078s\n\nOK\n",
               "truncated": false,
               "status": "executed",
               "reason": ""
             }
           }
-        },
-        "guard_repair_seen": [
-          "a120f0dc6232d918735fbde44924d96e89db95d91b527ba875a00615c7a90ee7"
-        ]
+        }
       }
     }
   },

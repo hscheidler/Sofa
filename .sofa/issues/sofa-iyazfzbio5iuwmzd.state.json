@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-iyazfzbio5iuwmzd",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "67c9911ae8a334c464943412",
+    "expires": 1797990023.1594799
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-21T07:01:21Z",
+  "updated": "2026-12-23T00:43:57Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "A test that pauses the pool between Delivery.claim's capacity/paused read and ledger.admit (monkeypatched read) and asserts no run is admitted, plus a source guard asserting src/sofa/delivery.py contains no 'SELECT'/'CREATE TABLE'/'INSERT' over ledger tables (python -m unittest tests.sofa.test_delivery -v).",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Delivery creates and queries ledger tables directly (CREATE TABLE deliveries, SELECT paused FROM pool, SELECT 1 FROM runs WHERE state NOT IN (...), SELECT * FROM deliveries WHERE item=?) and then admits the run through ledger.admit as a separate step. The pause flag and the single-in-flight-run rule are therefore advisory: a human pausing the pool, or a second delivery claiming the same slot, between the read and the admit is not observed, and the admission proceeds. The same queries also drift from the ledger's own schema and invariants, so an authorization-relevant state (paused, run state) is read without the owner's transaction."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. src/sofa/delivery.py:543-545 Delivery.__init__ executes \"CREATE TABLE IF NOT EXISTS deliveries(...)\"; Delivery.claim (555-566) opens its own ledger.transaction and runs raw \"SELECT paused FROM pool\" and \"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\", then releases the transaction before _claim(); Delivery.model (607-610) queries runs directly and calls self.ledger.admit at 628; Delivery.accept (765-779) reads/inserts/updates deliveries directly and runs git(repo,\"update-ref\",REF,head,base) at 778; _advance (790-795) again reads \"SELECT paused FROM pool\" in a separate transaction. src/diwan/__init__.py Ledger.admit (214-269) does re-check \"SELECT * FROM pool\" paused inside its own BEGIN IMMEDIATE transaction, so the pause flag is re-asserted at admission, but admit only rejects an active run for the same item (\"item already has an active run\"), not any other active run; the single-in-flight Chufu rule lives only in Delivery.claim's non-atomic read. The ledger schema (pool, runs, requests, events) is owned by src/diwan/__init__.py; delivery also owns the deliveries table, while src/diwan/__init__.py:659 report() and src/sofa/recovery.py:261 read it. Evidence of existing tests: tests/sofa/test_delivery.py and tests/sofa/delivery_conformance.py cover claim/merge paths but no concurrency/pause-between-read-and-admit test and no source guard against raw SQL. Internal structure plus a race in the existing exclusivity/pause guard: refactoring (broken modularization with a behavior-preserving intent to move checks into the ledger); the to-be-fixed race is a concrete, reproducible defect inside that refactor, not a new capability. Scope is fully determinable from source, so assessed rather than clarification-needed.",
+      "step_runs": [
+        "d2611e2a0d0944418f704769c33400df"
+      ],
+      "last_step_run": "963e7b210027435f827514d525d6025e",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "535f2a451d761dd5224d729142054125b493bc960c591f1e3f005c73e9bc9bc7"
