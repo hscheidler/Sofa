@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "id": "sofa-atjhpydi72w6usqb",
+  "rev": 16,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-23T01:48:41Z",
+  "closed": {
+    "at": "2026-12-23T00:17:05Z",
+    "reason": "Duplicate of sofa-3gro5ww6rujdvrkk: - sofa-3gro5ww6rujdvrkk covers same file/cases: CandidateNeedBinding and ReceiptEqualityWidth.\n- Both root cause: Delivery.accept never executed; only inspect.getsource needles.\n- sofa-3gro5ww6rujdvrkk: 'Each refusal is executed at least once'; expects source needles may remain belt-and-braces.\n- This item adds docstring framing, same fix path: execute stale-head refusal and receipt equality.\n- Checked table: test_delivery_accept_receipts.py docstring claims 'pin the two promises'; class CandidateNeedBinding asserts source clause; ReceiptEqualityWidth counts source needle.\n- src/sofa/delivery.py Delivery.accept:740-751 contains clauses but no executed call in this test file.\n- Candidate sofa-rpkrv3gczixvi4h7 broader multi-file refactor; not chosen.\n- Candidate sofa-itl6cnlryskdc46b overlaps but broader verification refusals; not chosen."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "670127e4d2d5e3a43aab10cb694e9eff908223625bcd7e67f7821e408727daa2"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-documentation",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_accept_receipts.py:1 module docstring, CandidateNeedBinding, ReceiptEqualityWidth",
+        "finding_key": "accept-receipt-doc-vs-source-guard"
+      },
+      "quality_review": {
+        "perspective": "review-documentation",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_accept_receipts.py:1 module docstring, CandidateNeedBinding, ReceiptEqualityWidth",
+        "finding_key": "accept-receipt-doc-vs-source-guard",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The stated guarantee (refusal of stale evidence and width of the receipt equality) is not verified; only the current source formatting is, and a harmless rename or reformat of accept turns both cases red without a behaviour change.",
+        "expected": "The docstring states the actual observation (source-text presence at this revision), or the tests exercise Delivery.accept with a stale head and with widened receipt state and assert the refusal message, matching the sibling accept/records suites.",
+        "evidence": "Docstring: \"these guards pin the two promises that already hold at this revision and must survive it\" and \"Each needle is a promised fact of the change, not a snapshot of current output\". Implementation: def accept_text(): return re.sub(r\"\\s+\", \" \", inspect.getsource(Delivery.accept)); CandidateNeedBinding asserts 'd[\"verification\"][\"head\"] == head' and 'check_verification(d[\"verification\"], criteria(m[\"done_criteria\"])' in that text; ReceiptEqualityWidth asserts the normalised 'all(output.get(k) == v for k, v in json.loads(r[\"output\"]).items()), \"unbound verification receipt\")' occurs exactly once. No Delivery is constructed and accept is never invoked in the file.",
+        "sensor": "python -m unittest tests.sofa.test_delivery_accept_receipts -v; then rename a local in Delivery.accept without changing behaviour and observe both cases fail; conversely delete the head-equality clause and observe the case only fails at the string level.",
+        "suggested_change": "Add executed cases that build a Delivery and assert the stale-head refusal and receipt equality; keep source needles (if any) documented as compile-time reminders with the docstring saying so.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_accept_receipts.py",
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_accept_receipts.py:1 module docstring, CandidateNeedBinding, ReceiptEqualityWidth",
+        "expected": "The docstring states the actual observation (source-text presence at this revision), or the tests exercise Delivery.accept with a stale head and with widened receipt state and assert the refusal message, matching the sibling accept/records suites.",
+        "observed": "The stated guarantee (refusal of stale evidence and width of the receipt equality) is not verified; only the current source formatting is, and a harmless rename or reformat of accept turns both cases red without a behaviour change.",
+        "command": "python -m unittest tests.sofa.test_delivery_accept_receipts -v; then rename a local in Delivery.accept without changing behaviour and observe both cases fail; conversely delete the head-equality clause and observe the case only fails at the string level.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The test module docstring tells maintainers these guards pin two consumer-visible promises of Delivery.accept (stale stored verification still refused; receipt equality stays model-field-only) and must survive the change, and it explicitly says each needle \"is a promised fact of the change, not a snapshot of current output\". The cases, however, only run inspect.getsource(Delivery.accept) and match literal, whitespace-normalised source needles; Delivery.accept is never called, so neither the stale-head refusal nor the receipt comparison is observed. Either execute the behaviour (as the sibling records suites do) or narrow the docstring to what is actually verified, so the documentation does not overstate the guard."
+      },
+      "duplicate_sources": {
+        "sofa-ckd72ztighryn7qi": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_accept_receipts.py:CandidateNeedBinding, ReceiptEqualityWidth\nObserved: Only source text is asserted; stale-head refusal and receipt-equality behavior are not executed.\nExpected: Add executable cases: accept with verification.head != head expects Refused; accept with a matching head and expected receipt succeeds; a widened receipt comparison fails.\nEvidence: `def accept_text(): return re.sub(r\"\\s+\", \" \", inspect.getsource(Delivery.accept))`; tests call `assertIn('d[\"verification\"][\"head\"] == head', text)` and `assertEqual(accept_text().count(...), 1)`, with no call to Delivery.accept.\nSuggested change: Keep the source needles only as secondary sensors and add behavioral accept tests for stale-head refusal and receipt equality.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add Delivery.accept invocation tests with a stub ledger/store; assert Refused on stale head and success on matching head. Mutate the guard condition to a no-op while preserving the source needle and verify the new test fails.\nAffected paths: tests/sofa/test_delivery_accept_receipts.py, src/sofa/delivery.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe accept boundary guards only inspect Delivery.accept source and assert needles. They never call accept with a stale head or a matching head, so a behavioral regression can survive if the needle text remains somewhere. The file claims to pin stale-head refusal and receipt equality but exercises neither.\nFinding key: accept-receipt-source-only"
+      },
+      "disposition": "assessed",
+      "evidence": "- Verified tests/sofa/test_delivery_accept_receipts.py: module docstring says guards \"pin the two promises that already hold at this revision\" and \"Each needle is a promised fact of the change, not a snapshot of current output\".\n- File defines accept_text() = re.sub(r\"\\s+\", \" \", inspect.getsource(Delivery.accept)); CandidateNeedBinding asserts needles 'd[\"verification\"][\"head\"] == head', 'check_verification(d[\"verification\"], criteria(m[\"done_criteria\"])', and the refusal message string; ReceiptEqualityWidth counts the normalised 'all(output.get(k) == v for k, v in json.loads(r[\"output\"]).items()), \"unbound verification receipt\")' needle == 1.\n- Reporter's claim confirmed by me: no Delivery constructed, no accept call in that file (grep \"Delivery(\" in tests/sofa hits delivery_conformance.py, recovery_conformance.py, test_recovery.py, experiment_conformance.py \u2014 not this file).\n- src/sofa/delivery.py Delivery.accept does contain both cited clauses in its `need(...)` gate and the receipt loop, so behaviour exists; only the observation style differs.\n- Reporter overstates one point: docstring explicitly frames these as source pins with \"the mutation recorded beside the guard is an exact preimage of this revision\", i.e. intentional source needles, not a claim of execution. The gap is coverage, not false documentation.\n- Change is test/docstring structure only; no src/sofa behaviour change requested. Class refactoring.\n- Disposition assessed: intent clear, code facts verified by reading; no missing measurement blocks the route.\n- Unknown/unrun: did not run `python -m unittest tests.sofa.test_delivery_accept_receipts -v` nor the rename mutation; whether sibling suites already cover stale-head refusal end-to-end (tests/sofa/delivery_conformance.py has accepted_merges/accepted_candidates asserts around lines 137-269, not read fully) is unconfirmed.",
+      "step_runs": [
+        "48187e0f0eea467b87343b4640ab147e",
+        "6413fccc5bac46698311f72825993e40"
+      ],
+      "last_step_run": "bd98ed9002144672903543e652847e21",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "- sofa-3gro5ww6rujdvrkk covers same file/cases: CandidateNeedBinding and ReceiptEqualityWidth.\n- Both root cause: Delivery.accept never executed; only inspect.getsource needles.\n- sofa-3gro5ww6rujdvrkk: 'Each refusal is executed at least once'; expects source needles may remain belt-and-braces.\n- This item adds docstring framing, same fix path: execute stale-head refusal and receipt equality.\n- Checked table: test_delivery_accept_receipts.py docstring claims 'pin the two promises'; class CandidateNeedBinding asserts source clause; ReceiptEqualityWidth counts source needle.\n- src/sofa/delivery.py Delivery.accept:740-751 contains clauses but no executed call in this test file.\n- Candidate sofa-rpkrv3gczixvi4h7 broader multi-file refactor; not chosen.\n- Candidate sofa-itl6cnlryskdc46b overlaps but broader verification refusals; not chosen.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-3gro5ww6rujdvrkk",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-4fu6ih6wg4bghnjv",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-c2syapaalam3r53s",
+          "sofa-dechoawvomzpqwpj",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-itl6cnlryskdc46b",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-rf4omlr6enbovo6f",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-vdaga4dgxni4qpii"
+        ]
+      },
+      "duplicate_of": "sofa-rpkrv3gczixvi4h7"
+    }
+  },
+  "master_sha256": "e04532900e4ad2a88f7feeb982a5676307eae685c31a82673e12e968456aed70",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 2; no retry charged"
+}

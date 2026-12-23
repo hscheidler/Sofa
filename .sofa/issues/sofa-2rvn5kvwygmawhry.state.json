@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "id": "sofa-2rvn5kvwygmawhry",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T05:33:11Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d19d346d717c5562de741240570a7ccbf5034f3fb2e238c993d82d3597840432"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/provider_budget.py:remaining",
+        "finding_key": "provider-budget-unmetered-conflation"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/provider_budget.py:remaining",
+        "finding_key": "provider-budget-unmetered-conflation",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "`json.loads(b'[]')` raises AttributeError (list has no .get) which escapes the except clause, and `{\"data\": {\"budgets\": [{}]}}` returns remaining_usd=None, indistinguishable from a legitimately unmetered key.",
+        "expected": "Every unexpected payload shape is either a named Refused with context or an explicit 'budget unknown' value, never silently mapped to unmetered; a non-object JSON body is converted to Refused.",
+        "evidence": "`data = json.loads(response.read().decode(\"utf-8\")).get(\"data\") or {}` inside `except (OSError, ValueError)`; then `remaining_usd = budget.get(\"remaining_usd\", data.get(\"limit_remaining\"))` with no shape check, while the docstring states `remaining_usd` and `limit_usd` are None when the key sets no credit limit (unmetered).",
+        "sensor": "Add tests/sofa/test_provider_budget.py stubbing urlopen to return b'[]', b'{\"data\": null}', and b'{\"data\": {\"budgets\": [{}]}}' and assert Refused or explicit unknown state; run `python -m unittest tests.sofa.test_provider_budget`. Today the first raises AttributeError and the third returns remaining_usd=None.",
+        "suggested_change": "Validate that the decoded payload is a dict with a dict `data`; require at least one recognised budget field before treating None as unmetered; raise Refused naming the unexpected payload when shape checks fail, and widen the except clause (or raise a specific error) so non-object JSON cannot escape as AttributeError.",
+        "affected_paths": [
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/provider_budget.py:remaining",
+        "expected": "Every unexpected payload shape is either a named Refused with context or an explicit 'budget unknown' value, never silently mapped to unmetered; a non-object JSON body is converted to Refused.",
+        "observed": "`json.loads(b'[]')` raises AttributeError (list has no .get) which escapes the except clause, and `{\"data\": {\"budgets\": [{}]}}` returns remaining_usd=None, indistinguishable from a legitimately unmetered key.",
+        "command": "Add tests/sofa/test_provider_budget.py stubbing urlopen to return b'[]', b'{\"data\": null}', and b'{\"data\": {\"budgets\": [{}]}}' and assert Refused or explicit unknown state; run `python -m unittest tests.sofa.test_provider_budget`. Today the first raises AttributeError and the third returns remaining_usd=None.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "remaining() wraps only OSError/ValueError around the HTTP read. A successful 200 whose JSON is not an object raises an uncaught AttributeError from `json.loads(...).get('data')`, and a JSON object with missing or renamed budget fields falls through the `.get` chains to `remaining_usd: None`, which the docstring defines as 'the key sets no credit limit (unmetered)'. Both turn an upstream contract failure into either a bare non-Refused exception or a silent 'unlimited credit' reading, so budget enforcement can be skipped exactly when the OpenRouter payload shape drifts."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 (HEAD == revision). src/sofa/provider_budget.py remaining(): `data = json.loads(response.read().decode(\"utf-8\")).get(\"data\") or {}` inside `except (OSError, ValueError)` only; decoded payload shape is never checked, then `budgets[0]`/`budget.get(\"remaining_usd\", data.get(\"limit_remaining\"))` run without validation. Reproduced with urlopen stub: b'[]' -> AttributeError \"'list' object has no attribute 'get'\"; b'{\"data\": \"x\"}' and b'{\"data\": {\"budgets\": \"abc\"}}' -> AttributeError \"'str' object has no attribute 'get'\" (escapes Refused); b'{\"data\": null}' and b'{\"data\": {\"budgets\": [{}]}}' -> {'provider':'openrouter','remaining_usd':None,'limit_usd':None,'spend_usd':None}, identical to an unmetered key per docstring and tests/sofa/test_provider_budget.py test_an_unlimited_key_reports_none. Consumers src/sofa/controller.py provider_budget()/health `remaining_usd is None or remaining_usd > 0` treat None as not exhausted; src/sofa/report.py:621 skips display on None. Existing test suite `python -m unittest tests.sofa.test_provider_budget` passes (6 tests) because no malformed-payload case exists. Confirmed behavior diverges from the contract that unexpected payloads become Refused or explicit unknown. Not run: proposed hidden commit/PR authoring; only inspection and reproduction performed.",
+      "step_runs": [
+        "062832814bff46e39e78edefe5fcc6da"
+      ],
+      "last_step_run": "dc3def073de34f7db8c43c7f42111a9f",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "898246bc346755cfbeaa3f0c427f473a4cb321bc0441147e2c3b3ab582e8930a"
+}

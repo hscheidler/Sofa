@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-fwv7og3fcmuuny77",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:53:01Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "a1c8de00ab1c7a83bca044fb80159f1b85ce86b93e1647415cb706e80ee5e6f4"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "gateway-window-cost-reserialization"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "gateway-window-cost-reserialization",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Each round re-encodes every message to JSON to compute the bound, and each compaction pass re-encodes the whole conversation again after dropping a single blurb line; two divergent formulas are used instead of _window_size.",
+        "expected": "Per-message serialized byte sizes are computed once per message (cached by message identity) with a running total maintained as turns are appended and as compaction removes them, via a single estimator used by both sites, so per-round accounting is O(appended bytes) and a full compaction is O(conversation + dropped bytes).",
+        "evidence": "Inline window formulas in _completion: `sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64` and `sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64`; smell observation 'Outer while True contains nested timing ifs, a context-threshold if with an inner while True that branches on _drop_oldest_blurb_line and _shrink_latest_round'; tests/sofa/test_gateway_context.py docstring: 'the caller's messages including the work item stay byte-identical in every request'; payload sizes 'x' * 6000 and 'x' * 20000 in the same test module.",
+        "sensor": "Profile `python -m cProfile -s cumtime -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request` and grep for json.dumps/encode frames above the inference call; keep tests.sofa.test_gateway_context green (bound equality assertions in test_over_threshold_research_is_compacted_before_the_request and test_compaction_stops_at_the_window_threshold must still hold).",
+        "suggested_change": "Introduce one estimator (e.g. `_messages_bytes(messages)` or extend _window_size) that caches `len(json.dumps(m).encode())` per message object/id and returns the running total; maintain a total that is incremented as assistant/tool turns are appended and decremented as compaction removes bytes, and call that same function from both the pre-request guard and the compaction loop instead of the two inline sums.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion",
+        "expected": "Per-message serialized byte sizes are computed once per message (cached by message identity) with a running total maintained as turns are appended and as compaction removes them, via a single estimator used by both sites, so per-round accounting is O(appended bytes) and a full compaction is O(conversation + dropped bytes).",
+        "observed": "Each round re-encodes every message to JSON to compute the bound, and each compaction pass re-encodes the whole conversation again after dropping a single blurb line; two divergent formulas are used instead of _window_size.",
+        "command": "Profile `python -m cProfile -s cumtime -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request` and grep for json.dumps/encode frames above the inference call; keep tests.sofa.test_gateway_context green (bound equality assertions in test_over_threshold_research_is_compacted_before_the_request and test_compaction_stops_at_the_window_threshold must still hold).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The per-round size accounting in _completion serializes the whole conversation to measure it. The caller's own messages are byte-identical across every request in a run (that invariant is documented and guarded by tests/sofa/test_gateway_context.py), and the earlier assistant/tool turns only grow by append, so the invariant per-message byte sizes are being recomputed from scratch each round. Inside the compaction branch the same sum is evaluated inside a while loop that drops one blurb line per pass, which makes compaction quadratic in the number of dropped lines. Two different inline formulas are used (one content-only shortcut when source is None, one full json.dumps of each message), both bypassing _window_size, so a future fix to the estimator would not reach either call site. Cost scales with research rounds x total payload (the tests already exercise 'x' * 6000 and 'x' * 20000 payloads), and the JSON encoding work is pure Python CPU on the critical path before each inference call"
+      }
+    }
+  },
+  "master_sha256": "f61aaaf6795a53c76fffddfe6ca720c15d0e7f596f460b24605c90eef5d35a0c"
+}

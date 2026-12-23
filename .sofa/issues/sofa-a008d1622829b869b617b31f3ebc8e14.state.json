@@ -1,18 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-a008d1622829b869b617b31f3ebc8e14",
-  "rev": 35,
+  "rev": 81,
   "status": "open",
   "assignee": null,
-  "lease": null,
-  "priority": 3,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "cb24939fa0cc5aeda055f4f9",
+    "expires": 1798018811.42212
+  },
+  "priority": 0,
   "labels": [
     "sofa:task-sofa-a008d1622829b869b617b31f3ebc8e14",
     "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.protect-tests:2",
-    "sofa:next-protect-tests"
+    "sofa:next-verify-done"
   ],
-  "updated": "2026-12-20T04:49:32Z",
+  "updated": "2026-12-23T08:40:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -82,7 +85,7 @@
         "src/sofa/project.py:62-89",
         "tests/sofa/test_project_file.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "verify-done",
       "released_by": "feb6ab2d429446f18190c076f3a24fbb",
       "approval_required": true,
       "decision": {
@@ -118,7 +121,7 @@
         "base": "e2f6e40e086dde292b22c4f54c6497f5bda038b3",
         "branch": "sofa/task-sofa-a008d1622829b869b617b31f3ebc8e14",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a008d1622829b869b617b31f3ebc8e14",
-        "head": "36b96dc6d85add07050052d932718f23a19adf50",
+        "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
         "candidate_ids": [
           "sofa-016bb3905a642ac2948091b256127b1b",
           "sofa-0354d6a4a4ef693f293f8d673be1fb71",
@@ -258,8 +261,8 @@
               "exit": 0,
               "diagnostics": [],
               "counts": {
-                "total": 1147,
-                "passed": 1147
+                "total": 1149,
+                "passed": 1149
               },
               "failures": [],
               "passed": true
@@ -306,7 +309,7 @@
         "pending_guard_cases": [
           "test_the_padded_body_digest_is_written_once_with_no_corrective_update"
         ],
-        "protection_head": "36b96dc6d85add07050052d932718f23a19adf50",
+        "protection_head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
         "test_inventory": [
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_non_executable_venv_python_returns_none",
           "tests.install.test_gateway_probe_degrade.GatewayProbeOSErrorDegrades.test_vanished_interpreter_returns_none",
@@ -1011,6 +1014,8 @@
           "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
           "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding",
           "tests.sofa.test_project_config_pair_order.PairPreconditionOrderTest.test_ledger_without_binding_refuses_before_prompts",
+          "tests.sofa.test_project_file.FileIssueTests.test_a_corrective_update_is_never_taken_for_a_padded_body",
+          "tests.sofa.test_project_file.FileIssueTests.test_the_create_path_keeps_one_write_without_the_corrective_block",
           "tests.sofa.test_project_file.FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update",
           "tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
           "tests.sofa.test_project_file_title.FileTitleDispatchTests.test_empty_title_is_not_treated_as_a_missing_title",
@@ -1456,51 +1461,87 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "test_inventory_revision": "36b96dc6d85add07050052d932718f23a19adf50",
+        "test_inventory_revision": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
         "guards": [
           {
             "criterion": "C1",
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update",
-            "wrong_change": "create writes sha256 of the raw padded body instead of the stored stripped body; a crash after store.create then leaves persisted entry_sha256 != sha256(stored body)",
-            "evidence": "case files a padded body ('x' plus trailing spaces, tab, newline), reads the persisted record, asserts entry_sha256 == sha256(saved description 'x'); raw-input digest makes that assert fail at head",
+            "wrong_change": "create digests the raw padded body instead of the stored stripped body, so a crash after store.create leaves persisted entry_sha256 != sha256(stored body) and dispatch refuses the record",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
               "new": "return hashlib.sha256(body.encode()).hexdigest()"
-            }
+            },
+            "evidence": "case files padded body 'x  \\t\\n', reads persisted record, asserts entry_sha256 == sha256(saved description 'x'); under the mutation the persisted digest is of 'x  \\t\\n' and the assert fails at head. Proof passed last round"
           },
           {
             "criterion": "C2",
             "path": "tests/sofa/test_project_file.py",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
-            "wrong_change": "digest of the raw input instead of the stored stripped body",
-            "evidence": "existing green case files 'Body text with a trailing newline\\n'; stored form drops the newline, so a raw-input digest mismatches sha256(saved description) and the entry_sha256 assertEqual fails",
+            "wrong_change": "entry_sha256 digests the raw input instead of the stored stripped body",
             "mutation": {
               "path": "src/sofa/project.py",
               "old": "return hashlib.sha256(body.strip().encode()).hexdigest()",
               "new": "return hashlib.sha256(body.encode()).hexdigest()"
-            }
+            },
+            "evidence": "case files 'Body text with a trailing newline\\n'; store strips newline; under the mutation recorded digest mismatches sha256(saved description). Note: at base the corrective second write masks this, so the proof is the exact helper-revert mutation at head, not the differential. Proof passed last round"
+          },
+          {
+            "criterion": "C3",
+            "path": "tests/sofa/test_project_file.py",
+            "case": "tests.sofa.test_project_file.FileIssueTests.test_a_corrective_update_is_never_taken_for_a_padded_body",
+            "wrong_change": "the create path re-adds the stored-body read-back plus corrective store.update, so a padded body is written twice and metadata.sofa.source is corrected after the create",
+            "evidence": "new case poisons Store.update to raise 'corrective store.update taken'; on implementation reverted to base e2f6e40 the corrective store.update fires for 'x  \\t\\n' and the case fails; at head store.update is never called and the case passes. Differential proof, no mutation fast path"
+          },
+          {
+            "criterion": "C7",
+            "path": "tests/sofa/test_project_file.py",
+            "case": "tests.sofa.test_project_file.FileIssueTests.test_the_create_path_keeps_one_write_without_the_corrective_block",
+            "wrong_change": "file_issue's create path regains the stored-body read-back plus corrective store.update block, restoring the two-write shape the diff removed",
+            "evidence": "new case pins file_issue source via inspect.getsource: assertNotIn 'store.update(' and 'store.issue(saved[\"id\"])', assertIn 'store.create('; on reverted base both literals are present and the case fails, at head it passes. Differential proof. Residual: the 'no new dependency' clause of C7 has no executable sensor"
           }
         ],
         "implement_head": "36b96dc6d85add07050052d932718f23a19adf50",
         "guard_proof_carry": {
-          "head": "36b96dc6d85add07050052d932718f23a19adf50",
-          "digest": "7321d193344409eabc44ecce7680f83c3974a841e7ee6e94f13ba98c51a6e5aa",
+          "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
+          "digest": "a086251912d0da4b2d3dcf2ac668e56cc8411fcceaac954fbcecfdad2eff9c87",
           "proofs": [
             {
               "criterion": "C1",
               "case": "tests.sofa.test_project_file.FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update",
               "path": "src/sofa/project.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb"
             },
             {
               "criterion": "C2",
               "case": "tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
               "path": "src/sofa/project.py",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation"
+              "detail": "the guard case failed under the mutation",
+              "method": "mutation",
+              "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb"
+            },
+            {
+              "criterion": "C3",
+              "case": "tests.sofa.test_project_file.FileIssueTests.test_a_corrective_update_is_never_taken_for_a_padded_body",
+              "path": null,
+              "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to e2f6e40e086d"
+            },
+            {
+              "criterion": "C7",
+              "case": "tests.sofa.test_project_file.FileIssueTests.test_the_create_path_keeps_one_write_without_the_corrective_block",
+              "path": null,
+              "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to e2f6e40e086d"
             }
           ]
         },
@@ -1510,54 +1551,61 @@
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update",
             "path": "src/sofa/project.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb"
           },
           {
             "criterion": "C2",
             "case": "tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
             "path": "src/sofa/project.py",
             "proof": "pass",
-            "detail": "the guard case failed under the mutation"
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb"
+          },
+          {
+            "criterion": "C3",
+            "case": "tests.sofa.test_project_file.FileIssueTests.test_a_corrective_update_is_never_taken_for_a_padded_body",
+            "path": null,
+            "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to e2f6e40e086d"
+          },
+          {
+            "criterion": "C7",
+            "case": "tests.sofa.test_project_file.FileIssueTests.test_the_create_path_keeps_one_write_without_the_corrective_block",
+            "path": null,
+            "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to e2f6e40e086d"
           }
         ],
         "guard_rejections": [],
-        "corrections": 1,
+        "corrections": 2,
         "acknowledgement": {
           "noop": [
             {
               "id": "C1",
               "path": "tests/sofa/test_project_file.py",
-              "excerpt": "def test_the_padded_body_digest_is_written_once_with_no_corrective_update",
-              "line": 40,
-              "note": "Alarm crash-window oracle ported here: crash after store.create leaves correct digest, no corrective write"
+              "excerpt": "def test_the_padded_body_digest_is_written_once_with_no_corrective_update(self):"
             },
             {
               "id": "C2",
               "path": "tests/sofa/test_project_file.py",
-              "excerpt": "self.assertEqual(saved[\"description\"], \"Body text with a trailing newline\")   # the store strips it",
-              "line": 37
+              "excerpt": "def test_the_recorded_digest_is_of_the_stored_body(self):"
             },
             {
               "id": "C3",
               "path": "tests/sofa/test_project_file.py",
-              "excerpt": "self.assertEqual(updates, [])   # the digest is right from the first write"
+              "excerpt": "def refusing_update(*args, **kwargs):"
             },
             {
-              "id": "C3",
+              "id": "C7",
               "path": "tests/sofa/test_project_file.py",
-              "excerpt": "made = file_issue(repo, {}, \"Title\", \"x  \\t\\n\")"
-            },
-            {
-              "id": "C7",
-              "path": "src/sofa/project.py",
-              "excerpt": "return hashlib.sha256(body.strip().encode()).hexdigest()",
-              "note": "stored_digest helper present; single create path"
-            },
-            {
-              "id": "C7",
-              "path": "src/sofa/project.py",
-              "excerpt": "digest = stored_digest(description)",
-              "note": "digest computed once before store.create; read-back plus corrective store.update absent from file_issue"
+              "excerpt": "self.assertNotIn(\"store.update(\", source)"
             }
           ]
         },
@@ -1565,41 +1613,26 @@
           {
             "id": "C1",
             "path": "tests/sofa/test_project_file.py",
-            "excerpt": "def test_the_padded_body_digest_is_written_once_with_no_corrective_update",
-            "line": 40,
-            "note": "Alarm crash-window oracle ported here: crash after store.create leaves correct digest, no corrective write"
+            "excerpt": "def test_the_padded_body_digest_is_written_once_with_no_corrective_update(self):"
           },
           {
             "id": "C2",
             "path": "tests/sofa/test_project_file.py",
-            "excerpt": "self.assertEqual(saved[\"description\"], \"Body text with a trailing newline\")   # the store strips it",
-            "line": 37
+            "excerpt": "def test_the_recorded_digest_is_of_the_stored_body(self):"
           },
           {
             "id": "C3",
             "path": "tests/sofa/test_project_file.py",
-            "excerpt": "self.assertEqual(updates, [])   # the digest is right from the first write"
+            "excerpt": "def refusing_update(*args, **kwargs):"
           },
           {
-            "id": "C3",
+            "id": "C7",
             "path": "tests/sofa/test_project_file.py",
-            "excerpt": "made = file_issue(repo, {}, \"Title\", \"x  \\t\\n\")"
-          },
-          {
-            "id": "C7",
-            "path": "src/sofa/project.py",
-            "excerpt": "return hashlib.sha256(body.strip().encode()).hexdigest()",
-            "note": "stored_digest helper present; single create path"
-          },
-          {
-            "id": "C7",
-            "path": "src/sofa/project.py",
-            "excerpt": "digest = stored_digest(description)",
-            "note": "digest computed once before store.create; read-back plus corrective store.update absent from file_issue"
+            "excerpt": "self.assertNotIn(\"store.update(\", source)"
           }
         ],
         "criterion_records": {
-          "head": "36b96dc6d85add07050052d932718f23a19adf50",
+          "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
           "records": {
             "C1": {
               "id": "C1",
@@ -1627,14 +1660,467 @@
             }
           }
         },
-        "guard_repair_seen": [
-          "37612573fecba828180b96604a30752ec0dbbc6e9ada4af4a1c9e0006f160a9d"
-        ],
-        "last_correction": "criterion C3 has no executed guard proof | criterion C7 has no executed guard proof"
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "C1",
+              "verdict": "pass",
+              "evidence": "Ported oracle present: tests/sofa/test_project_file.py::FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update is in test_inventory; full suite exit 0 (1149/1149). It files padded 'x  \\t\\n', records Store.update calls, reads persisted record, asserts entry_sha256 == sha256('x'), and updates == []. Guard mutation proof pass (raw-body digest fails)."
+            },
+            {
+              "id": "C2",
+              "verdict": "pass",
+              "evidence": "Existing tests/sofa/test_project_file.py::FileIssueTests.test_the_recorded_digest_is_of_the_stored_body is unchanged and in test_inventory; full suite exit 0 (1149/1149). Guard mutation proof pass with stored_digest reverted to raw-body digest."
+            },
+            {
+              "id": "C3",
+              "verdict": "pass",
+              "evidence": "New tests/sofa/test_project_file.py::FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update records Store.update and asserts updates == []; test_a_corrective_update_is_never_taken_for_a_padded_body poisons Store.update to raise. Both in test_inventory; full suite exit 0 (1149/1149); differential guard proof against base e2f6e40 pass."
+            },
+            {
+              "id": "C7",
+              "verdict": "pass",
+              "evidence": "Diff adds stored_digest in src/sofa/project.py, computes digest before the single store.create, and removes store.issue read-back plus corrective store.update. test_the_create_path_keeps_one_write_without_the_corrective_block is in test_inventory; full suite exit 0 (1149/1149); differential proof pass. No new source dependency; only test import inspect added."
+            }
+          ],
+          "retrospective": {
+            "fit": "Right-sized: one helper, two files.",
+            "missing": "No shell; relied on supplied runner evidence.",
+            "wanted": "Supplied src/sofa/alarm.py source for promise check.",
+            "cost": "Mostly mapping criteria to guard proofs.",
+            "friction": "Citation hashes differed across inputs.",
+            "cheaper": "unsure",
+            "notes": "All four supplied criteria had executed suite and guard evidence despite not-run criterion_records."
+          },
+          "handover": {
+            "done": "Verified C1, C2, C3, C7 for task sofa-a008d1622829b869b617b31f3ebc8e14; integrity sensors-intact.",
+            "remains": "No supplied verdict missing; src/sofa/alarm.py create-path promise not read because source was not supplied.",
+            "next": "Use verdicts above; audit criterion_records and guard_proofs if deeper evidence needed.",
+            "decided": "Treated full-suite inventory plus guard proofs as executed evidence; criterion_records not-run came from prose-shaped checks.",
+            "invariants": "No existing test edited; file_issue signature and return dict unchanged; no new src dependency.",
+            "verified": "Candidate checks exit 0: lint, mypy, unittest 1149/1149. Guard proofs pass for C1/C2/C3/C7.",
+            "assumed": "src/sofa/alarm.py behavior not checked; it is not part of supplied diff."
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a008d1622829b869b617b31f3ebc8e14",
+            "notes": [
+              {
+                "kind": "range",
+                "criterion": "C2",
+                "path": "tests/sofa/test_project_file.py",
+                "range": "30-48",
+                "symbol": "FileIssueTests",
+                "line": 19,
+                "message": "tests/sofa/test_project_file.py:30-48 cites FileIssueTests, which head defines at line 19",
+                "head": "class FileIssueTests(unittest.TestCase):"
+              },
+              {
+                "kind": "range",
+                "criterion": "C3",
+                "path": "src/sofa/project.py",
+                "range": "86-88",
+                "symbol": "file_issue",
+                "line": 73,
+                "message": "src/sofa/project.py:86-88 cites file_issue, which head defines at line 73",
+                "head": "def file_issue(repo, env, title, description):"
+              },
+              {
+                "kind": "range",
+                "criterion": "C7",
+                "path": "src/sofa/project.py",
+                "range": "81-88",
+                "symbol": "project",
+                "line": 180,
+                "message": "src/sofa/project.py:81-88 cites project, which head defines at line 180",
+                "head": "project, ledger, state = dashboard_context(repo)"
+              }
+            ],
+            "checked": 3,
+            "skipped": [
+              {
+                "path": "tests/sofa/test_alarm_trusted_record_idiom.py",
+                "criterion": "C1",
+                "reason": "cited path absent at base revision: tests/sofa/test_alarm_trusted_record_idiom.py"
+              }
+            ]
+          }
+        },
+        "prediction": {
+          "probability": 0.94,
+          "checklist": {
+            "review-behavior": "PASS. src/sofa/project.py:stored_digest computes sha256(body.strip().encode()).hexdigest(), matching stated store normalization body.strip() at src/ottoman/store.py:56. src/sofa/project.py:file_issue computes digest before metadata and calls only store.create(...); stored-body read-back and corrective store.update removed. Return dict remains {'id','title','source','revision'}; signature unchanged. tests/sofa/test_project_file.py new tests use padded 'x  \\t\\n', assert persisted description 'x', digest == sha256(saved description), and no store.update. src/sofa/alarm.py not in supplied diff; alarm-side reuse unverified.",
+            "review-test-evidence": "PASS (static; no tests executed). C3 covered by test_the_padded_body_digest_is_written_once_with_no_corrective_update (recording Store.update; assert updates == []) and test_a_corrective_update_is_never_taken_for_a_padded_body (poisoned Store.update raises). Both read persisted record via Store.issue and assert metadata.sofa.source.entry_sha256. C2 existing test lines 16-48 untouched by diff. C1 crash-window property covered equivalently because no corrective write exists after store.create. Source-text test uses inspect.getsource, brittle but consistent with diff.",
+            "review-readability": "PASS with minor note. src/sofa/project.py:stored_digest is named and documented; metadata construction clearer. New tests duplicate setup; test_the_create_path_keeps_one_write_without_the_corrective_block asserts source text via inspect.getsource, which is brittle. Non-blocking.",
+            "review-error-handling": "PASS. No new external failure path. Removing read-back/corrective update removes an extra read and a second write. body.strip() keeps same str assumption as prior description.encode(); no regression for empty/whitespace body. Main residual risk: if store normalization ever differs from str.strip(), digest mismatch; task states store uses body.strip()."
+          },
+          "retrospective": {
+            "fit": "Right-sized. One helper, one create path, focused tests.",
+            "missing": "No shell/tool access. No runner-executed pytest output. src/sofa/alarm.py not supplied.",
+            "wanted": "Run pytest tests/sofa/test_project_file.py. Confirm src/sofa/alarm.py create path if present.",
+            "cost": "Static reading of supplied diff and criteria.",
+            "friction": "Line-number hints shifted; located by symbol and quoted content.",
+            "cheaper": "unsure",
+            "notes": "No blocking findings. Minor test brittleness noted."
+          },
+          "handover": {
+            "done": "Reviewed supplied diff for sofa-a008d1622829b869b617b31f3ebc8e14; mapped C1/C2/C3/C7 to evidence.",
+            "remains": "Run pytest tests/sofa/test_project_file.py. Check src/sofa/alarm.py presence and stored_digest use.",
+            "next": "Run pytest tests/sofa/test_project_file.py and inspect src/sofa/alarm.py if present.",
+            "decided": "Accepted static diff evidence because no shell tool was supplied. Treated recording/poisoning Store.update tests as crash-window oracle: no corrective write exists after store.create. Rejected assuming test execution without a run.",
+            "invariants": "tests/sofa/test_project_file.py:16-48 stay unchanged. file_issue signature and return keys unchanged. No new dependencies. Single store.create write.",
+            "verified": "Verified from diff: src/sofa/project.py:stored_digest uses body.strip().encode(); file_issue builds entry_sha256 before store.create; corrective store.update removed. No command executed.",
+            "assumed": "Assumed src/ottoman/store.py:56 persists body via Python str.strip(). Assumed existing test patch targets match new tests. Alarm path unknown."
+          }
+        },
+        "review": {
+          "base": "e2f6e40e086dde292b22c4f54c6497f5bda038b3",
+          "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
+          "stat": "src/sofa/project.py             | 21 ++++++++-----\n tests/sofa/test_project_file.py | 70 +++++++++++++++++++++++++++++++++++++++++\n 2 files changed, 83 insertions(+), 8 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 1149,
+                  "passed": 1149
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "C1",
+                "verdict": "pass",
+                "evidence": "Ported oracle present: tests/sofa/test_project_file.py::FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update is in test_inventory; full suite exit 0 (1149/1149). It files padded 'x  \\t\\n', records Store.update calls, reads persisted record, asserts entry_sha256 == sha256('x'), and updates == []. Guard mutation proof pass (raw-body digest fails)."
+              },
+              {
+                "id": "C2",
+                "verdict": "pass",
+                "evidence": "Existing tests/sofa/test_project_file.py::FileIssueTests.test_the_recorded_digest_is_of_the_stored_body is unchanged and in test_inventory; full suite exit 0 (1149/1149). Guard mutation proof pass with stored_digest reverted to raw-body digest."
+              },
+              {
+                "id": "C3",
+                "verdict": "pass",
+                "evidence": "New tests/sofa/test_project_file.py::FileIssueTests.test_the_padded_body_digest_is_written_once_with_no_corrective_update records Store.update and asserts updates == []; test_a_corrective_update_is_never_taken_for_a_padded_body poisons Store.update to raise. Both in test_inventory; full suite exit 0 (1149/1149); differential guard proof against base e2f6e40 pass."
+              },
+              {
+                "id": "C7",
+                "verdict": "pass",
+                "evidence": "Diff adds stored_digest in src/sofa/project.py, computes digest before the single store.create, and removes store.issue read-back plus corrective store.update. test_the_create_path_keeps_one_write_without_the_corrective_block is in test_inventory; full suite exit 0 (1149/1149); differential proof pass. No new source dependency; only test import inspect added."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized: one helper, two files.",
+              "missing": "No shell; relied on supplied runner evidence.",
+              "wanted": "Supplied src/sofa/alarm.py source for promise check.",
+              "cost": "Mostly mapping criteria to guard proofs.",
+              "friction": "Citation hashes differed across inputs.",
+              "cheaper": "unsure",
+              "notes": "All four supplied criteria had executed suite and guard evidence despite not-run criterion_records."
+            },
+            "handover": {
+              "done": "Verified C1, C2, C3, C7 for task sofa-a008d1622829b869b617b31f3ebc8e14; integrity sensors-intact.",
+              "remains": "No supplied verdict missing; src/sofa/alarm.py create-path promise not read because source was not supplied.",
+              "next": "Use verdicts above; audit criterion_records and guard_proofs if deeper evidence needed.",
+              "decided": "Treated full-suite inventory plus guard proofs as executed evidence; criterion_records not-run came from prose-shaped checks.",
+              "invariants": "No existing test edited; file_issue signature and return dict unchanged; no new src dependency.",
+              "verified": "Candidate checks exit 0: lint, mypy, unittest 1149/1149. Guard proofs pass for C1/C2/C3/C7.",
+              "assumed": "src/sofa/alarm.py behavior not checked; it is not part of supplied diff."
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a008d1622829b869b617b31f3ebc8e14",
+              "notes": [
+                {
+                  "kind": "range",
+                  "criterion": "C2",
+                  "path": "tests/sofa/test_project_file.py",
+                  "range": "30-48",
+                  "symbol": "FileIssueTests",
+                  "line": 19,
+                  "message": "tests/sofa/test_project_file.py:30-48 cites FileIssueTests, which head defines at line 19",
+                  "head": "class FileIssueTests(unittest.TestCase):"
+                },
+                {
+                  "kind": "range",
+                  "criterion": "C3",
+                  "path": "src/sofa/project.py",
+                  "range": "86-88",
+                  "symbol": "file_issue",
+                  "line": 73,
+                  "message": "src/sofa/project.py:86-88 cites file_issue, which head defines at line 73",
+                  "head": "def file_issue(repo, env, title, description):"
+                },
+                {
+                  "kind": "range",
+                  "criterion": "C7",
+                  "path": "src/sofa/project.py",
+                  "range": "81-88",
+                  "symbol": "project",
+                  "line": 180,
+                  "message": "src/sofa/project.py:81-88 cites project, which head defines at line 180",
+                  "head": "project, ledger, state = dashboard_context(repo)"
+                }
+              ],
+              "checked": 3,
+              "skipped": [
+                {
+                  "path": "tests/sofa/test_alarm_trusted_record_idiom.py",
+                  "criterion": "C1",
+                  "reason": "cited path absent at base revision: tests/sofa/test_alarm_trusted_record_idiom.py"
+                }
+              ]
+            }
+          },
+          "prediction": {
+            "probability": 0.94,
+            "checklist": {
+              "review-behavior": "PASS. src/sofa/project.py:stored_digest computes sha256(body.strip().encode()).hexdigest(), matching stated store normalization body.strip() at src/ottoman/store.py:56. src/sofa/project.py:file_issue computes digest before metadata and calls only store.create(...); stored-body read-back and corrective store.update removed. Return dict remains {'id','title','source','revision'}; signature unchanged. tests/sofa/test_project_file.py new tests use padded 'x  \\t\\n', assert persisted description 'x', digest == sha256(saved description), and no store.update. src/sofa/alarm.py not in supplied diff; alarm-side reuse unverified.",
+              "review-test-evidence": "PASS (static; no tests executed). C3 covered by test_the_padded_body_digest_is_written_once_with_no_corrective_update (recording Store.update; assert updates == []) and test_a_corrective_update_is_never_taken_for_a_padded_body (poisoned Store.update raises). Both read persisted record via Store.issue and assert metadata.sofa.source.entry_sha256. C2 existing test lines 16-48 untouched by diff. C1 crash-window property covered equivalently because no corrective write exists after store.create. Source-text test uses inspect.getsource, brittle but consistent with diff.",
+              "review-readability": "PASS with minor note. src/sofa/project.py:stored_digest is named and documented; metadata construction clearer. New tests duplicate setup; test_the_create_path_keeps_one_write_without_the_corrective_block asserts source text via inspect.getsource, which is brittle. Non-blocking.",
+              "review-error-handling": "PASS. No new external failure path. Removing read-back/corrective update removes an extra read and a second write. body.strip() keeps same str assumption as prior description.encode(); no regression for empty/whitespace body. Main residual risk: if store normalization ever differs from str.strip(), digest mismatch; task states store uses body.strip()."
+            },
+            "retrospective": {
+              "fit": "Right-sized. One helper, one create path, focused tests.",
+              "missing": "No shell/tool access. No runner-executed pytest output. src/sofa/alarm.py not supplied.",
+              "wanted": "Run pytest tests/sofa/test_project_file.py. Confirm src/sofa/alarm.py create path if present.",
+              "cost": "Static reading of supplied diff and criteria.",
+              "friction": "Line-number hints shifted; located by symbol and quoted content.",
+              "cheaper": "unsure",
+              "notes": "No blocking findings. Minor test brittleness noted."
+            },
+            "handover": {
+              "done": "Reviewed supplied diff for sofa-a008d1622829b869b617b31f3ebc8e14; mapped C1/C2/C3/C7 to evidence.",
+              "remains": "Run pytest tests/sofa/test_project_file.py. Check src/sofa/alarm.py presence and stored_digest use.",
+              "next": "Run pytest tests/sofa/test_project_file.py and inspect src/sofa/alarm.py if present.",
+              "decided": "Accepted static diff evidence because no shell tool was supplied. Treated recording/poisoning Store.update tests as crash-window oracle: no corrective write exists after store.create. Rejected assuming test execution without a run.",
+              "invariants": "tests/sofa/test_project_file.py:16-48 stay unchanged. file_issue signature and return keys unchanged. No new dependencies. Single store.create write.",
+              "verified": "Verified from diff: src/sofa/project.py:stored_digest uses body.strip().encode(); file_issue builds entry_sha256 before store.create; corrective store.update removed. No command executed.",
+              "assumed": "Assumed src/ottoman/store.py:56 persists body via Python str.strip(). Assumed existing test patch targets match new tests. Alarm path unknown."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_alarm_trusted_record_idiom.py::InterruptedAlarmCreateDigestTest::test_interrupted_create_leaves_digest_matching_stored_body (absent at HEAD 61d8ccfac; plan port to tests/sofa/test_project_file.py)",
+              "check": "test: crash after store.create, before corrective update; read persisted record; assert metadata.sofa.source.entry_sha256 == sha256(stored description)",
+              "expected": "stored record digest equals sha256 of stored (whitespace-stripped) body; no corrective second write needed",
+              "id": "C1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_project_file.py:30-48 (exists, green now)",
+              "check": "test: tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body",
+              "expected": "file_issue saves description 'Body text with a trailing newline' and entry_sha256 == sha256(stored description); passes before and after",
+              "id": "C2",
+              "kind": "executable"
+            },
+            {
+              "artifact": "new test in tests/sofa/test_project_file.py; instrument Store.update to record calls",
+              "check": "test: file_issue with padded body ('x  \\t\\n'); assert store.update never called on metadata.sofa.source and digest matches stored body from first write",
+              "expected": "one write, digest of stripped body; corrective update path at src/sofa/project.py:86-88 not taken",
+              "id": "C3",
+              "kind": "executable"
+            },
+            {
+              "artifact": "git diff --stat",
+              "check": "git diff: single create write, no read-back plus store.update in create path; no new dependency",
+              "expected": "diff removes src/sofa/project.py:81-88 read-back/corrective update; adds one normalization helper",
+              "id": "C7",
+              "kind": "checklist"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-a008d1622829b869b617b31f3ebc8e14",
+          "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
+          "base": "e2f6e40e086dde292b22c4f54c6497f5bda038b3",
+          "opened": true,
+          "number": 443,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/443"
+        },
+        "risk_audit": {
+          "classified_risk": "high",
+          "change_risk": "high",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "reviewers": 2,
+          "rationale": "Classified change_risk is high; actual risk confirmed high, no downgrade. Diff is code-only in two files: src/sofa/project.py adds public helper stored_digest(body) and src/sofa/project.py file_issue computes entry_sha256 before a single store.create. Persisted metadata value changes; on-disk format and schema do not. Public helper addition and persisted digest value keep this at high. Rollback is code revert with stored records unchanged, but the coordinated metadata-repair caveat was accepted by operator answer, so high stands, not low or medium. Actual risk is not extreme: no layer-boundary, dependency or b-tree format change; no irreversible effect because persisted records written by the new code carry the correct digest. Minimum sufficient perspectives are review-behavior (one-write digest, dedupe early return, unchanged return dict) and review-test-evidence (existing C2 test still pins steady state, new tests poison store.update for crash-window and C3, C7 source check). review-error-handling omitted: only a corrective branch is deleted, no new error path. review-state-resources omitted: write count decreases. review-data-durability, review-architecture, review-component-design omitted: no migration, format, layer or new dependency; operator approved rollback caveat. review-readability omitted: small documented helper. Two reviewers, within high cap of 3, one per selected perspective.",
+          "evidence": "Inspected supplied revision-bound diff base e2f6e40e086dde292b22c4f54c6497f5bda038b3 to head 13470b96a1528fdf574dba69150cc3c5bd73f6bb, touchpoints [src/sofa/project.py:62-89, tests/sofa/test_project_file.py], task assessment and criteria C1/C2/C3/C7. Confirmed src/sofa/project.py adds stored_digest with hashlib.sha256(body.strip().encode()).hexdigest() and file_issue sets digest = stored_digest(description) before store.create. Confirmed deleted block 'stored = store.issue(saved[\"id\"]).get(\"description\") or \"\"' plus corrective store.update are gone; return dict {'id','title','source','revision'} unchanged. Confirmed tests/sofa/test_project_file.py adds test_the_padded_body_digest_is_written_once_with_no_corrective_update (asserts updates == [] and digest of stored 'x'), test_a_corrective_update_is_never_taken_for_a_padded_body (store.update raises AssertionError), and test_the_create_path_keeps_one_write_without_the_corrective_block (inspect.getsource(file_issue) asserts no 'store.update(' or store.issue(saved[\"id\"]) and store.create present). Existing tests/sofa/test_project_file.py steady-state test untouched. Confirmed no new dependency: hashlib already used, inspect is stdlib. Confirmed assessment records C1 alarm test absent at HEAD 61d8ccfac and its oracle ported into tests/sofa/test_project_file.py per plan. Not inspected on disk: workspace read tools unavailable in this step; authority is supplied diff and assessment.",
+          "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb"
+        },
+        "criterion_staleness": {
+          "head": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-a008d1622829b869b617b31f3ebc8e14",
+          "notes": [
+            {
+              "kind": "range",
+              "criterion": "C2",
+              "path": "tests/sofa/test_project_file.py",
+              "range": "30-48",
+              "symbol": "FileIssueTests",
+              "line": 19,
+              "message": "tests/sofa/test_project_file.py:30-48 cites FileIssueTests, which head defines at line 19",
+              "head": "class FileIssueTests(unittest.TestCase):"
+            },
+            {
+              "kind": "range",
+              "criterion": "C3",
+              "path": "src/sofa/project.py",
+              "range": "86-88",
+              "symbol": "file_issue",
+              "line": 73,
+              "message": "src/sofa/project.py:86-88 cites file_issue, which head defines at line 73",
+              "head": "def file_issue(repo, env, title, description):"
+            },
+            {
+              "kind": "range",
+              "criterion": "C7",
+              "path": "src/sofa/project.py",
+              "range": "81-88",
+              "symbol": "project",
+              "line": 180,
+              "message": "src/sofa/project.py:81-88 cites project, which head defines at line 180",
+              "head": "project, ledger, state = dashboard_context(repo)"
+            }
+          ],
+          "checked": 3,
+          "skipped": [
+            {
+              "path": "tests/sofa/test_alarm_trusted_record_idiom.py",
+              "criterion": "C1",
+              "reason": "cited path absent at base revision: tests/sofa/test_alarm_trusted_record_idiom.py"
+            }
+          ]
+        },
+        "adversarial_review": {
+          "head": "13470b96a1528fdf574dba69150cc3c5bd73f6bb",
+          "base": "e2f6e40e086dde292b22c4f54c6497f5bda038b3",
+          "decision": "rework",
+          "reviewers": [
+            "review-behavior",
+            "review-test-evidence"
+          ],
+          "verdicts": {
+            "review-behavior": "LGTM",
+            "review-test-evidence": "reject"
+          },
+          "findings": {
+            "alarm-create-path-not-using-stored-digest": {
+              "attribution": "introduced",
+              "location": "src/sofa/alarm.py trusted-source create path (module present per tests/sofa/test_alarm.py)",
+              "scenario": "The alarm feature is present in the reviewed tree, but an alarm issue create is interrupted after the create write and before any post-create digest repair.",
+              "expected": "The alarm create path computes metadata.sofa.source.entry_sha256 with stored_digest(description) before its single store.create, and an executed guard proves no corrective store.update is needed.",
+              "observed": "The diff changes only src/sofa/project.py and tests/sofa/test_project_file.py. src/sofa/alarm.py is unchanged and therefore cannot call the newly added stored_digest helper. No guard proof or test exercises the alarm create path: guard_proofs cover only C1, C2, C3 and C7, although test_inventory includes tests.sofa.test_alarm.TrustedSourceHealingTest.test_re_raise_heals_a_torn_source_digest and tests.sofa.test_alarm.TrustedSourceTest.test_alarm_issue_is_trusted_internal_source.",
+              "evidence": "Task description conditional: 'If src/sofa/alarm.py is present on the task branch, its create path uses the same stored_digest'. The supplied diff omits src/sofa/alarm.py. The supplied test_inventory includes tests.sofa.test_alarm.*, proving the alarm feature is present. The supplied guard_proofs list only C1, C2, C3 and C7.",
+              "impact": "If an interrupted alarm create leaves metadata.sofa.source.entry_sha256 inconsistent with the stored body, dispatch can refuse the trusted record as 'claim or source changed', blocking the alarm item from being processed.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "not-applicable",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Update src/sofa/alarm.py's trusted-source create path to use stored_digest(description) before the single store.create, remove any post-create digest repair, and add a guard test with a padded body and a poisoned/recording Store.update proving that the persisted digest is correct from the first write and no corrective update is taken.",
+              "cause": "alarm-create-path-not-using-stored-digest",
+              "signature": "1e4d74e8c3e5e0d12d592b95bd529f96306d9e34452b0a8a5209f5ce922b9c32"
+            }
+          },
+          "open": {
+            "alarm-create-path-not-using-stored-digest": {
+              "attribution": "introduced",
+              "location": "src/sofa/alarm.py trusted-source create path (module present per tests/sofa/test_alarm.py)",
+              "scenario": "The alarm feature is present in the reviewed tree, but an alarm issue create is interrupted after the create write and before any post-create digest repair.",
+              "expected": "The alarm create path computes metadata.sofa.source.entry_sha256 with stored_digest(description) before its single store.create, and an executed guard proves no corrective store.update is needed.",
+              "observed": "The diff changes only src/sofa/project.py and tests/sofa/test_project_file.py. src/sofa/alarm.py is unchanged and therefore cannot call the newly added stored_digest helper. No guard proof or test exercises the alarm create path: guard_proofs cover only C1, C2, C3 and C7, although test_inventory includes tests.sofa.test_alarm.TrustedSourceHealingTest.test_re_raise_heals_a_torn_source_digest and tests.sofa.test_alarm.TrustedSourceTest.test_alarm_issue_is_trusted_internal_source.",
+              "evidence": "Task description conditional: 'If src/sofa/alarm.py is present on the task branch, its create path uses the same stored_digest'. The supplied diff omits src/sofa/alarm.py. The supplied test_inventory includes tests.sofa.test_alarm.*, proving the alarm feature is present. The supplied guard_proofs list only C1, C2, C3 and C7.",
+              "impact": "If an interrupted alarm create leaves metadata.sofa.source.entry_sha256 inconsistent with the stored body, dispatch can refuse the trusted record as 'claim or source changed', blocking the alarm item from being processed.",
+              "likelihood": "rare",
+              "evidence-strength": "static-reasoning",
+              "source-trust": "not-applicable",
+              "severity": "major",
+              "disposition": "assessed",
+              "status": "open",
+              "owner": "implementer",
+              "fix": "Update src/sofa/alarm.py's trusted-source create path to use stored_digest(description) before the single store.create, remove any post-create digest repair, and add a guard test with a padded body and a poisoned/recording Store.update proving that the persisted digest is correct from the first write and no corrective update is taken.",
+              "cause": "alarm-create-path-not-using-stored-digest",
+              "signature": "1e4d74e8c3e5e0d12d592b95bd529f96306d9e34452b0a8a5209f5ce922b9c32"
+            }
+          },
+          "out_of_scope": {},
+          "follow_ups": [],
+          "base_probes": {},
+          "survived": {}
+        },
+        "review_pending_key": "81a313fb1f58a41ceff77841b15e46f3e3e48fee80e69f86c5e9d6f918926d94",
+        "review_posted_key": "81a313fb1f58a41ceff77841b15e46f3e3e48fee80e69f86c5e9d6f918926d94",
+        "review_findings_to_address": {
+          "alarm-create-path-not-using-stored-digest": {
+            "attribution": "introduced",
+            "location": "src/sofa/alarm.py trusted-source create path (module present per tests/sofa/test_alarm.py)",
+            "scenario": "The alarm feature is present in the reviewed tree, but an alarm issue create is interrupted after the create write and before any post-create digest repair.",
+            "expected": "The alarm create path computes metadata.sofa.source.entry_sha256 with stored_digest(description) before its single store.create, and an executed guard proves no corrective store.update is needed.",
+            "observed": "The diff changes only src/sofa/project.py and tests/sofa/test_project_file.py. src/sofa/alarm.py is unchanged and therefore cannot call the newly added stored_digest helper. No guard proof or test exercises the alarm create path: guard_proofs cover only C1, C2, C3 and C7, although test_inventory includes tests.sofa.test_alarm.TrustedSourceHealingTest.test_re_raise_heals_a_torn_source_digest and tests.sofa.test_alarm.TrustedSourceTest.test_alarm_issue_is_trusted_internal_source.",
+            "evidence": "Task description conditional: 'If src/sofa/alarm.py is present on the task branch, its create path uses the same stored_digest'. The supplied diff omits src/sofa/alarm.py. The supplied test_inventory includes tests.sofa.test_alarm.*, proving the alarm feature is present. The supplied guard_proofs list only C1, C2, C3 and C7.",
+            "impact": "If an interrupted alarm create leaves metadata.sofa.source.entry_sha256 inconsistent with the stored body, dispatch can refuse the trusted record as 'claim or source changed', blocking the alarm item from being processed.",
+            "likelihood": "rare",
+            "evidence-strength": "static-reasoning",
+            "source-trust": "not-applicable",
+            "severity": "major",
+            "disposition": "assessed",
+            "status": "open",
+            "owner": "implementer",
+            "fix": "Update src/sofa/alarm.py's trusted-source create path to use stored_digest(description) before the single store.create, remove any post-create digest repair, and add a guard test with a padded body and a poisoned/recording Store.update proving that the persisted digest is correct from the first write and no corrective update is taken.",
+            "cause": "alarm-create-path-not-using-stored-digest",
+            "signature": "1e4d74e8c3e5e0d12d592b95bd529f96306d9e34452b0a8a5209f5ce922b9c32",
+            "head_location": "src/sofa/alarm.py trusted-source create path (module present per tests/sofa/test_alarm.py)",
+            "head_revision": "13470b96a1528fdf574dba69150cc3c5bd73f6bb"
+          }
+        },
+        "review_responses": {
+          "1e4d74e8c3e5e0d12d592b95bd529f96306d9e34452b0a8a5209f5ce922b9c32": "Cannot resolve here: src/sofa/alarm.py absent from supplied sources; exact-match edit impossible without content. Declared scope_expansion for src/sofa/alarm.py and tests/sofa/test_alarm.py."
+        }
+      },
+      "step_carry": {
+        "adversarial-review": {
+          "key": "81a313fb1f58a41ceff77841b15e46f3e3e48fee80e69f86c5e9d6f918926d94",
+          "parts": {
+            "review-behavior": "{\"verdict\": \"LGTM\", \"change_risk\": \"low\", \"evidence\": \"Perspective review-behavior. Base e2f6e40e086dde292b22c4f54c6497f5bda038b3, head 13470b96a1528fdf574dba69150cc3c5bd73f6bb. Diff touches only src/sofa/project.py and tests/sofa/test_project_file.py. In src/sofa/project.py, new `stored_digest(body)` returns `hashlib.sha256(body.strip().encode()).hexdigest()`, matching the store's documented persistence normalization (`body.strip()`, src/ottoman/store.py:56). `file_issue` computes `digest = stored_digest(description)` before the single `store.create(...)`, embeds it in `metadata.sofa.source.entry_sha256`, and the prior stored-body read-back (`store.issue(saved[\\\"id\\\"])`) plus corrective `store.update(...)` are removed. `file_issue` signature `(repo, env, title, description)` and normal return dict `{\\\"id\\\", \\\"title\\\", \\\"source\\\", \\\"revision\\\"}` are unchanged. Existing `tests/sofa/test_project_file.py::FileIssueTests::test_the_recorded_digest_is_of_the_stored_body` is untouched and green. New tests in `FileIssueTests`: `test_the_padded_body_digest_is_written_once_with_no_corrective_update` records `Store.update` calls while filing padded body `'x  \\\\t\\\\n'`, asserts persisted description is `'x'`, digest equals `sha256(saved description)`, and `updates == []`; `test_a_corrective_update_is_never_taken_for_a_padded_body` poisons `Store.update` to raise and passes; `test_the_create_path_keeps_one_write_without_the_corrective_block` pins the absence of `store.update(` and the old read-back while requiring `store.create(`. Scenarios checked: padded body, existing trailing-newline case, corrective-update path poisoned, single-write shape, signature and return shape. Runner-executed checks at head all passed: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 1149/1149 passed. Runner-supplied guard proofs all pass: raw-body-digest mutation fails the C1 and C2 cases, and differential revert to base e2f6e40 fails the C3 and C7 cases. Criteria C1, C2, C3 and C7 are verified. Stale criterion line ranges were resolved by symbol. Limitation: src/sofa/alarm.py was not part of the supplied diff, so the conditional alarm create-path promise was not independently inspected; no alarm/C5 criterion was supplied, and this does not affect the supplied scope. The no-new-dependency clause was inspected: only stdlib `inspect` was added in the test.\", \"findings\": [], \"retrospective\": {\"fit\": \"Right-sized: one helper plus one call-site change in src/sofa/project.py and three added tests in tests/sofa/test_project_file.py.\", \"missing\": \"No shell in this step, so I relied on the runner-executed lint, mypy, unittest and guard-proof results. src/sofa/alarm.py source was not supplied, so its conditional create-path promise could not be inspected.\", \"wanted\": \"Supplied src/sofa/alarm.py source, or an explicit statement that it is absent from the task branch, to settle the task description's conditional alarm requirement.\", \"cost\": \"Mostly mapping the four criteria to the diff, test inventory and supplied guard proofs; no retries were needed.\", \"friction\": \"Criterion citations contained stale line numbers (for example src/sofa/project.py:86-88 and tests/sofa/test_project_file.py:30-48), so the code had to be located by symbol and quoted content.\", \"cheaper\": \"unsure\", \"notes\": \"All supplied criteria C1, C2, C3 and C7 have executed suite coverage and passing guard proofs; no functional defect was found in the supplied diff.\"}, \"handover\": {\"done\": \"Reviewed task sofa-a008d1622829b869b617b31f3ebc8e14 at head 13470b96 against base e2f6e40 for perspective review-behavior. Verdict LGTM. Inspected src/sofa/project.py (`stored_digest`, `file_issue`) and tests/sofa/test_project_file.py (three added tests).\", \"remains\": \"No blocking work. Unreviewed optional area: src/sofa/alarm.py create path was not in the supplied diff, so the conditional alarm/C5 promise was not checked.\", \"next\": \"Proceed to merge; if the branch is expected to contain src/sofa/alarm.py, confirm its create path uses sofa.project.stored_digest.\", \"decided\": \"Returned LGTM with no findings because all four supplied criteria are verified by executed tests and guard proofs and no functional defect was found. Did not treat stale line ranges or the unsupplied alarm.py as blockers: the criteria resolve by symbol and no alarm criterion was supplied.\", \"invariants\": \"file_issue signature `(repo, env, title, description)` and normal return keys `{id, title, source, revision}`; single `store.create` write on the create path; existing tests/sofa/test_project_file.py:16-48 untouched; no new source dependency.\", \"verified\": \"Runner-executed checks at head: ruff exit 0, mypy exit 0, unittest 1149/1149 exit 0. Guard proofs pass for C1/C2 under the raw-body-digest mutation and for C3/C7 under differential revert to base e2f6e40.\", \"assumed\": \"The store persists bodies using exactly `str.strip()`, as stated in the task and evidenced by the passing padded-body tests; src/sofa/alarm.py create path was not inspected.\"}}",
+            "review-test-evidence": "{\"verdict\": \"reject\", \"change_risk\": \"low\", \"evidence\": \"Perspective: review-test-evidence. Reviewed src/sofa/project.py and tests/sofa/test_project_file.py at head 13470b96 against base e2f6e40e. Runner checks passed: lint exit 0, types exit 0, unit-tests exit 0 (1149/1149). Guard proofs: C1 and C2 pass under the raw-body-digest mutation; C3 and C7 pass under differential revert to e2f6e40e. C1/C2/C3/C7 are executed by tests.sofa.test_project_file.FileIssueTests: the new tests use a real Store, assert persisted metadata.sofa.source.entry_sha256 == sha256(saved description), record or poison Store.update, and assert the single-write shape. Material gap: test_inventory contains tests.sofa.test_alarm.*, so the alarm feature is present in the tree, but the diff leaves src/sofa/alarm.py untouched and guard_proofs contain no alarm create-path proof; the task's conditional requirement that alarm.py's create path use stored_digest is therefore unmet/unverified. Unreviewed: src/sofa/alarm.py source was not supplied, so the alarm path could not be inspected directly; the finding rests on the complete diff, the runner test inventory, and the absence of any alarm guard proof.\", \"findings\": [{\"id\": \"F1\", \"signature\": \"src/sofa/alarm.py|trusted-source-create|introduced|alarm-create-does-not-use-stored-digest\", \"cause\": \"alarm-create-path-not-using-stored-digest\", \"location\": \"src/sofa/alarm.py trusted-source create path (module present per tests/sofa/test_alarm.py)\", \"attribution\": \"introduced\", \"scenario\": \"The alarm feature is present in the reviewed tree, but an alarm issue create is interrupted after the create write and before any post-create digest repair.\", \"expected\": \"The alarm create path computes metadata.sofa.source.entry_sha256 with stored_digest(description) before its single store.create, and an executed guard proves no corrective store.update is needed.\", \"observed\": \"The diff changes only src/sofa/project.py and tests/sofa/test_project_file.py. src/sofa/alarm.py is unchanged and therefore cannot call the newly added stored_digest helper. No guard proof or test exercises the alarm create path: guard_proofs cover only C1, C2, C3 and C7, although test_inventory includes tests.sofa.test_alarm.TrustedSourceHealingTest.test_re_raise_heals_a_torn_source_digest and tests.sofa.test_alarm.TrustedSourceTest.test_alarm_issue_is_trusted_internal_source.\", \"evidence\": \"Task description conditional: 'If src/sofa/alarm.py is present on the task branch, its create path uses the same stored_digest'. The supplied diff omits src/sofa/alarm.py. The supplied test_inventory includes tests.sofa.test_alarm.*, proving the alarm feature is present. The supplied guard_proofs list only C1, C2, C3 and C7.\", \"impact\": \"If an interrupted alarm create leaves metadata.sofa.source.entry_sha256 inconsistent with the stored body, dispatch can refuse the trusted record as 'claim or source changed', blocking the alarm item from being processed.\", \"likelihood\": \"rare\", \"evidence-strength\": \"static-reasoning\", \"source-trust\": \"not-applicable\", \"severity\": \"major\", \"disposition\": \"assessed\", \"status\": \"open\", \"owner\": \"implementer\", \"fix\": \"Update src/sofa/alarm.py's trusted-source create path to use stored_digest(description) before the single store.create, remove any post-create digest repair, and add a guard test with a padded body and a poisoned/recording Store.update proving that the persisted digest is correct from the first write and no corrective update is taken.\"}], \"retrospective\": {\"fit\": \"Right-sized for one helper and one function, with one additional conditional cross-module check for alarm.py.\", \"missing\": \"src/sofa/alarm.py source and an alarm-create guard proof were not supplied.\", \"wanted\": \"Include src/sofa/alarm.py in the review inputs, or explicitly mark the alarm conditional out of scope, so the one-write digest guarantee can be checked directly.\", \"cost\": \"Most effort went to mapping the four criteria to the runner checks and guard proofs, then checking the conditional alarm promise against the test inventory and diff.\", \"friction\": \"The task description names a conditional requirement on src/sofa/alarm.py while the supplied diff and source packet omit alarm.py; the supplied line-number staleness notes are only hints.\", \"cheaper\": \"unsure\", \"notes\": \"No files were modified; this is a review-only step.\"}, \"handover\": {\"done\": \"Reviewed review-test-evidence for task sofa-a008d1622829b869b617b31f3ebc8e14. Confirmed C1, C2, C3 and C7 pass via runner checks and guard proofs, and identified one open major finding for the unaddressed alarm create path.\", \"remains\": \"Verify and fix the conditional src/sofa/alarm.py trusted-source create path. The source was not supplied to this review, but the test inventory places tests.sofa.test_alarm.* in the tree, while the diff leaves alarm.py untouched.\", \"next\": \"Open src/sofa/alarm.py's create path and either apply stored_digest(description) before the single store.create or prove with an executed guard that it already satisfies the one-write digest invariant; add an alarm-specific padded-body crash-window test.\", \"decided\": \"Core diff is accepted as correct for C1/C2/C3/C7, but the verdict is reject because the conditional alarm requirement is unmet/unverified and the alarm path is not covered by any guard proof. Rejected the alternative of returning LGTM from the four supplied criteria alone because the task explicitly makes alarm.py conditional behavior part of the change.\", \"invariants\": \"file_issue signature and return dict stay unchanged; no new src dependency; the existing test test_project_file.py::FileIssueTests.test_the_recorded_digest_is_of_the_stored_body stays green.\", \"verified\": \"Runner checks: lint exit 0, types exit 0, unit-tests exit 0 (1149/1149). Guard proofs: C1/C2 mutation pass; C3/C7 differential pass against e2f6e40e.\", \"assumed\": \"Assumed the test_inventory entries under tests.sofa.test_alarm.* establish that src/sofa/alarm.py is present on the task branch; alarm.py itself was not supplied for direct inspection.\"}}"
+          },
+          "complete": false
+        }
       }
     }
   },
   "acceptance_criteria": "test: crash after store.create, before corrective update; read persisted record; assert metadata.sofa.source.entry_sha256 == sha256(stored description) -> stored record digest equals sha256 of stored (whitespace-stripped) body; no corrective second write needed\ntest: tests.sofa.test_project_file.FileIssueTests.test_the_recorded_digest_is_of_the_stored_body -> file_issue saves description 'Body text with a trailing newline' and entry_sha256 == sha256(stored description); passes before and after\ntest: file_issue with padded body ('x  \\t\\n'); assert store.update never called on metadata.sofa.source and digest matches stored body from first write -> one write, digest of stripped body; corrective update path at src/sofa/project.py:86-88 not taken\ngit diff: single create write, no read-back plus store.update in create path; no new dependency -> diff removes src/sofa/project.py:81-88 read-back/corrective update; adds one normalization helper",
   "master_sha256": "811fb59b5f6e91fa7f7bd3da823dd6ba559f4b01547a980adf72652fc17518c3",
-  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged"
+  "notes": "Planning paused: model unavailable before inference: gateway rate-limited the request (HTTP 429); no inference; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was not one JSON object. Return the final result again as a single JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: each noop entry's optional line hint must be a positive integer. Return the whole answer again.; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done\nSofa step validate-and-merge.adversarial-review exited 1; attempt 3/3, held for inspection; cause: planning; last progress: near-done"
 }
