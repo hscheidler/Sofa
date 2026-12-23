@@ -1196,6 +1196,12 @@ def _prior_model_session(ledger, state, pin, run, index):
 
 @dataclass
 class DispatchRequest:
+    """Inputs one dispatch run needs, gathered before any phase runs.
+
+    ``validate(bundle)`` raises ValueError for an unpinned route, a bad output cap or a
+    non-zero-cost route without a cap, and Refused for a classifier slot that does not
+    match the owned issue and pinned route.
+    """
     # Inputs one dispatch run needs, gathered before any phase runs. Legacy callers still pass the old
     # keyword arguments; dispatch folds those into this request so the coordinator keeps a narrow signature.
     routes: tuple[dict[str, Any], ...] | list[dict[str, Any]] = ()
