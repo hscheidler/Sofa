@@ -33,6 +33,16 @@ code by path, symbol or quoted content, and judge whether the task's own evidenc
      to ask the operator to read code, run a command, check test coverage, or choose an internal design or cost
      variant: answer that yourself from the supplied evidence and return `allow_exception` or `retry`.
 
+   A `risk_approval` request is a release gate, not a loop failure: approve
+   (`allow_exception`) when the task's own rollback is readily reversible and
+   its evidence/tests cover the change; do not park just because the classifier
+   marked a small local change high. If the same test names fail on the base
+   and the task's diff does not touch those files, that is shared repository
+   breakage: park with that exact diagnosis instead of ordering another
+   correction loop. Do not route a mechanical guard-preimage, stale-count or
+   malformed-selector failure back for the same repair twice; give the one
+   concrete corrected command or binding in the retry/amendment.
+
 3. Return `root_cause` as a concise diagnosis with the evidence you saw, `allowed_paths` as an array of
    repo-relative files/directories/globs (empty unless granting an exception), and `instruction` as one
    actionable sentence for the resumed step or operator. When the failure is a malformed or unexecutable

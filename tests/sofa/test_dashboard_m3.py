@@ -1202,6 +1202,56 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("order=asc&amp;sort=title", sorted_html)
         self.assertIn('aria-sort="descending"', sorted_html)
 
+    def test_item_popup_payload_includes_details_links_history_and_comments(self):
+        rows = [{"id": "sofa-1", "title": "Detailed item", "status": "closed", "type": "task",
+                 "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+                 "waiting_count": 0, "execution_order": 0, "description": "A full description",
+                 "metadata": {"sofa": {"parent": "sofa-parent", "duplicate_of": "sofa-dup",
+                                       "operator_guidance": [{"text": "keep this"}]}},
+                 "notes": "first comment\nsecond comment", "history": [{"at": "t1", "event": "created"}],
+                 "links": [{"type": "blocks", "target": "sofa-dep"}], "guidance": []}]
+        server, thread = _start_server(_snapshot(items=rows))
+        try:
+            port = server.server_address[1]
+            status, headers, body = _request(port, "GET", "/api/item/sofa-1")
+            self.assertEqual(status, 200)
+            self.assertIn("application/json", headers.get("Content-Type", ""))
+            detail = json.loads(body)
+            self.assertEqual(detail["title"], "Detailed item")
+            self.assertEqual(detail["description"], "A full description")
+            self.assertEqual(detail["notes"], ["first comment", "second comment"])
+            self.assertEqual(detail["history"][0]["event"], "created")
+            self.assertEqual(detail["metadata"]["sofa"]["parent"], "sofa-parent")
+            self.assertEqual(detail["priority_label"], "2-normal")
+            self.assertEqual({link["type"] for link in detail["links"]},
+                             {"blocks", "parent-child", "duplicate"})
+        finally:
+            _stop_server(server, thread)
+
+    def test_priority_labels_are_consistent_and_numerically_sortable(self):
+        rows = [
+            {"id": "sofa-2", "title": "Normal work", "status": "in_progress", "type": "task",
+             "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+             "waiting_count": 0, "execution_order": 0},
+            {"id": "sofa-0", "title": "Urgent work", "status": "in_progress", "type": "task",
+             "priority": "0", "queue": "ready", "step": "implement", "waiting": False,
+             "waiting_count": 0, "execution_order": 1},
+            {"id": "sofa-1", "title": "High work", "status": "in_progress", "type": "task",
+             "priority": "1", "queue": "ready", "step": "implement", "waiting": False,
+             "waiting_count": 0, "execution_order": 2},
+        ]
+        snapshot = _snapshot(items=rows)
+        snapshot["metrics"] = {"priorities": {"2": 1, "0": 1, "1": 1}, "steps": {}}
+        html = dashboard._html(snapshot, "in-progress", csrf_token="tok").decode("utf-8")
+        chart = self._chart_json(html, "priority-chart")
+        self.assertEqual(chart["data"]["labels"], ["0-urgent", "1-high", "2-normal"])
+        self.assertIn('<td class="num">0-urgent</td>', html)
+        self.assertIn('<td class="num">1-high</td>', html)
+        self.assertIn('<td class="num">2-normal</td>', html)
+        self.assertIn('<option value="0">0-urgent</option>', html)
+        self.assertLess(html.index("Urgent work"), html.index("High work"))
+        self.assertLess(html.index("High work"), html.index("Normal work"))
+
     def test_inputs_step_is_actual_next_step_and_charts_are_one_week_series(self):
         issues = [{"id": "sofa-a", "title": "Queued", "status": "open", "type": "defect",
                    "priority": 2, "labels": ["sofa:q-ready", "sofa:step-pending"],
@@ -1239,7 +1289,12 @@ class FeedbackRoundTwoTests(unittest.TestCase):
         self.assertIn("sort=model", html)
         self.assertNotIn("sort=status", html)
         self.assertNotIn("sort=queue", html)
-        self.assertIn("Operator guidance &amp; retrospectives", html)
+        self.assertNotIn("Operator guidance &amp; retrospectives", html)
+        self.assertIn('data-item-id="sofa-1"', html)
+        self.assertIn('id="item-popup"', html)
+        self.assertIn("Previous-step comments", html)
+        self.assertIn("Update priority", html)
+        self.assertIn("Reopen", html)
 
     def test_in_progress_resolves_historical_model_aliases_to_upstream_models(self):
         base = {"status": "in_progress", "type": "task", "priority": "2", "queue": "ready",

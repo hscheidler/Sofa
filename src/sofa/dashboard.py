@@ -79,8 +79,8 @@ LIST_TABS: dict[str, dict[str, Any]] = {
 FILTER_KEYS = ("status", "queue", "step", "type", "priority")
 CONTROL_PATH = "/api/control"
 CONTROL_ACTIONS = ("start", "stop", "update", "restart-dashboard", "pause", "resume", "restart", "decide",
-                   "guidance", "retrospective", "create-issue", "set-budget", "set-pool-parallel-tasks",
-                   "set-gateway-optimizer")
+                   "guidance", "retrospective", "set-priority", "reopen", "create-issue", "set-budget",
+                   "set-pool-parallel-tasks", "set-gateway-optimizer")
 CONTROL_TOKEN_HEADER = "X-Sofa-Control-Token"
 
 
@@ -248,6 +248,88 @@ def _completed_hierarchy(issue: Any) -> str:
     if isinstance(sofa, Mapping) and sofa.get("source") and not sofa.get("parent"):
         return "issue"
     return "task"
+
+
+def _item_detail(issue: Any, by_id: Mapping[str, Any], *, repo: Path | str | None = None) -> dict[str, Any]:
+    """Full read-only detail for one item popup: metadata, timeline, links and operator notes."""
+    iid = str(_field(issue, "id", "") or "")
+    metadata = dict(_metadata(issue))
+    raw_sofa = metadata.get("sofa")
+    sofa: Mapping[str, Any] = raw_sofa if isinstance(raw_sofa, Mapping) else {}
+    labels = _labels(issue)
+    links = []
+    raw_links = _field(issue, "links")
+    if isinstance(raw_links, Sequence) and not isinstance(raw_links, (str, bytes)):
+        for edge in raw_links:
+            if not isinstance(edge, Mapping):
+                continue
+            target = str(edge.get("target") or "")
+            related = by_id.get(target)
+            links.append({
+                "type": str(edge.get("type") or ""),
+                "target": target,
+                "title": str(_field(related, "title", "") or "") if related is not None else "",
+                "status": str(_field(related, "status", "") or "") if related is not None else "",
+                "priority": "" if related is None or _field(related, "priority") is None
+                else str(_field(related, "priority")),
+            })
+    parent = str(sofa.get("parent") or metadata.get("parent") or "")
+    if parent and not any(link["target"] == parent and link["type"] in ("parent-child", "child-of")
+                          for link in links):
+        related = by_id.get(parent)
+        links.append({"type": "parent-child", "target": parent,
+                      "title": str(_field(related, "title", "") or "") if related is not None else "",
+                      "status": str(_field(related, "status", "") or "") if related is not None else "",
+                      "priority": "" if related is None or _field(related, "priority") is None
+                      else str(_field(related, "priority"))})
+    duplicate_of = sofa.get("duplicate_of")
+    if isinstance(duplicate_of, str) and duplicate_of and not any(
+            link["target"] == duplicate_of and link["type"] == "duplicate" for link in links):
+        related = by_id.get(duplicate_of)
+        links.append({"type": "duplicate", "target": duplicate_of,
+                      "title": str(_field(related, "title", "") or "") if related is not None else "",
+                      "status": str(_field(related, "status", "") or "") if related is not None else "",
+                      "priority": "" if related is None or _field(related, "priority") is None
+                      else str(_field(related, "priority"))})
+    notes = [line.strip() for line in str(_field(issue, "notes") or "").splitlines() if line.strip()]
+    history: list[dict[str, Any]] = []
+    if repo is not None and iid:
+        history_path = Path(repo) / ".sofa" / "history" / f"{iid}.jsonl"
+        try:
+            history = [json.loads(line) for line in history_path.read_text(encoding="utf-8").splitlines()
+                       if line.strip()]
+        except (OSError, ValueError):
+            history = []
+    raw_guidance = sofa.get("operator_guidance")
+    guidance = [dict(entry) for entry in raw_guidance if isinstance(entry, Mapping)] \
+        if isinstance(raw_guidance, list) else []
+    retrospective = sofa.get("operator_retrospective")
+    priority = _field(issue, "priority")
+    return {
+        "id": iid,
+        "title": str(_field(issue, "title", "") or ""),
+        "type": str(_field(issue, "type", "") or ""),
+        "status": str(_field(issue, "status", "") or ""),
+        "priority": "" if priority is None else str(priority),
+        "priority_label": dashboard_m3.priority_label(priority),
+        "assignee": str(_field(issue, "assignee") or ""),
+        "labels": list(labels),
+        "created_at": str(_field(issue, "created_at") or _field(issue, "created") or ""),
+        "updated_at": str(_field(issue, "updated") or ""),
+        "closed_at": str(_field(issue, "closed_at") or ""),
+        "close_reason": str(_field(issue, "close_reason") or ""),
+        "next_step": _display_step(labels, metadata),
+        "queue": _queue_of(labels) or "default",
+        "description": str(_field(issue, "description") or _field(issue, "body") or ""),
+        "metadata": metadata,
+        "notes": notes,
+        "history": history,
+        "links": links,
+        "parent": parent,
+        "duplicate_of": duplicate_of if isinstance(duplicate_of, str) else "",
+        "guidance": guidance,
+        "retrospective": dict(retrospective) if isinstance(retrospective, Mapping) else None,
+    }
 
 
 def _item_rows(issues: Sequence[Any], blocked: Mapping[str, int] | None = None,
@@ -865,6 +947,7 @@ def build(
         if name
     )
     items = _item_rows(issues, _blocked_counts(issues), _execution_ranks(issues))
+    issue_by_id = {str(_field(issue, "id", "") or ""): issue for issue in issues}
     titles = {row["id"]: row["title"] for row in items if row.get("id")}
     types = {row["id"]: row["type"] for row in items if row.get("id")}
     active_steps = _active_steps(status, repo)
@@ -915,6 +998,9 @@ def build(
         "logs": str(log_dir),
         "repo": str(repo) if repo is not None else "",
         "items": items,
+        "_detail_lookup": lambda item_id: (
+            _item_detail(issue_by_id[item_id], issue_by_id, repo=repo)
+            if item_id in issue_by_id else None),
         "decisions": _decision_rows(issues),
         "completed_rows": _completed_rows(issues),
         "completed_summary": _completed_summary(issues),
@@ -1121,6 +1207,8 @@ def _table_cell(field: str, value: Any) -> str:
     """One escaped table cell with numeric right-alignment and number/currency formatting."""
     if isinstance(value, Mapping):
         return f"<td>{_esc(_text(value))}</td>"
+    if field == "priority":
+        return f'<td class="num">{_esc(dashboard_m3.priority_label(value))}</td>'
     if _field_is_currency(field):
         return f'<td class="num">{_esc(_format_currency(value))}</td>'
     if _is_number(value):
@@ -1267,7 +1355,7 @@ def _filter_options(rows: Sequence[Any], keys: Sequence[str] | None = None) -> d
         values = {str(row.get(key) or "").strip() for row in rows if isinstance(row, Mapping)}
         values.discard("")
         if key == "priority":
-            options[key] = sorted(values, key=lambda value: (0, int(value)) if value.isdigit() else (1, value))
+            options[key] = sorted(values, key=lambda value: (dashboard_m3.priority_rank(value), value))
         else:
             options[key] = sorted(values)
     return options
@@ -1293,7 +1381,8 @@ def _render_filter_form(path: str, filters: Mapping[str, str], page_size: str,
         lines.append(f'<option value=""{" selected" if not current else ""}>All</option>')
         for value in values:
             selected = " selected" if value == current else ""
-            lines.append(f'<option value="{_esc(value)}"{selected}>{_esc(value)}</option>')
+            shown = dashboard_m3.priority_label(value) if key == "priority" else value
+            lines.append(f'<option value="{_esc(value)}"{selected}>{_esc(shown)}</option>')
         lines.append("</select></label>")
     for name, label, current, choices in extras:
         lines.append(f'<label>{_esc(label)} <select name="{_esc(name)}">')
@@ -1325,6 +1414,8 @@ def _sort_value(row: Mapping[str, Any], key: str) -> Any:
     if key == "waiting":
         return row.get("waiting_count", 0)
     raw = row.get(key, "")
+    if key == "priority":
+        return dashboard_m3.priority_rank(raw)
     if key in NUMERIC_SORT_KEYS:
         try:
             return int(raw)
@@ -1384,7 +1475,9 @@ def _render_items_table(rows: Sequence[Mapping[str, Any]], *, path: str = "",
             if name == "model" and not value:
                 value = "—"
             cells.append(_table_cell(name, value))
-        lines.append(f"<tr>{''.join(cells)}</tr>")
+        item_id = str(row.get("id") or "")
+        attr = f' class="item-row" data-item-id="{_esc(item_id)}" tabindex="0"' if item_id else ""
+        lines.append(f"<tr{attr}>{''.join(cells)}</tr>")
     lines.append("</tbody></table></div>")
     return lines
 
@@ -1393,38 +1486,49 @@ def _token_input(token: str) -> str:
     return f'<input type="hidden" name="token" value="{_esc(token)}">'
 
 
-def _render_item_controls(rows: Sequence[Mapping[str, Any]], token: str = "") -> list[str]:
-    """Guidance and retrospective forms for the items on an In Progress page."""
-    entries = [row for row in rows if isinstance(row, Mapping) and row.get("id")]
-    if not entries:
-        return []
-    lines = ['<section class="card item-controls">',
-             f"<h2>{_esc('Operator guidance & retrospectives')}</h2>",
-             '<div class="card-sub">These forms record steering guidance or an observer-retrospective request '
-             'for the next step boundary; a running turn is never interrupted.</div>']
-    for row in entries:
-        item_id = str(row.get("id") or "")
-        title = str(row.get("title") or "")
-        lines.append("<details>")
-        lines.append(f"<summary>{_esc(title)}</summary>")
-        lines.append(
-            '<form method="post" action="/api/control">'
-            f'<input type="hidden" name="action" value="guidance">{_token_input(token)}'
-            f'<input type="hidden" name="item" value="{_esc(item_id)}">'
-            '<label>Steering guidance <input name="reason" required></label>'
-            '<button type="submit" class="primary">Send guidance</button></form>'
-        )
-        lines.append(
-            '<form method="post" action="/api/control">'
-            f'<input type="hidden" name="action" value="retrospective">{_token_input(token)}'
-            f'<input type="hidden" name="item" value="{_esc(item_id)}">'
-            '<label>Retrospective request <input name="reason" required></label>'
-            '<label>Human retrospective <input name="human"></label>'
-            '<button type="submit">Request retrospective</button></form>'
-        )
-        lines.append("</details>")
-    lines.append("</section>")
-    return lines
+def _render_item_popup(token: str = "") -> list[str]:
+    """Empty dialog shell populated from /api/item/<id> when a table row is opened."""
+    options = "".join(
+        f'<option value="{_esc(key)}">{_esc(dashboard_m3.PRIORITY_LABELS[key])}</option>'
+        for key in sorted(dashboard_m3.PRIORITY_LABELS)
+    )
+    return [
+        '<dialog id="item-popup" class="item-popup" aria-labelledby="item-popup-title">',
+        '<div class="item-popup-head"><div><div class="card-sub" data-item-summary></div>'
+        '<h2 id="item-popup-title" data-item-title>Item details</h2></div>'
+        '<button type="button" class="item-popup-close" data-item-close aria-label="Close item details">×</button></div>',
+        '<div class="item-popup-body">',
+        '<div class="item-popup-grid" data-item-fields></div>',
+        '<section><h3>Description</h3><pre data-item-description></pre></section>',
+        '<section><h3>Previous-step comments</h3><ul data-item-notes></ul></section>',
+        '<section class="item-popup-guidance"><h3>Guidance and controls</h3>',
+        '<ul data-item-guidance></ul>',
+        '<form data-item-guidance-form method="post" action="/api/control">'
+        f'<input type="hidden" name="action" value="guidance">{_token_input(token)}'
+        '<input type="hidden" name="item" data-item-id-input>'
+        '<label>Comment or instruction for the next step boundary'
+        '<textarea name="text" rows="3" required placeholder="Add guidance for this item"></textarea></label>'
+        '<div class="item-popup-actions"><button type="submit" class="primary">Add guidance</button>'
+        '<button type="button" data-item-reopen>Reopen</button></div></form>',
+        '<form data-item-priority-form class="item-popup-inline" method="post" action="/api/control">'
+        f'<input type="hidden" name="action" value="set-priority">{_token_input(token)}'
+        '<input type="hidden" name="item" data-item-id-input>'
+        f'<label>Priority <select name="priority">{options}</select></label>'
+        '<button type="submit">Update priority</button></form>',
+        '<details class="item-popup-retro"><summary>Request retrospective</summary>'
+        '<form data-item-retro-form method="post" action="/api/control">'
+        f'<input type="hidden" name="action" value="retrospective">{_token_input(token)}'
+        '<input type="hidden" name="item" data-item-id-input>'
+        '<label>Retrospective request <input name="reason" required></label>'
+        '<label>Human retrospective <input name="human"></label>'
+        '<button type="submit">Request retrospective</button></form></details>',
+        '<span class="new-issue-status" data-item-status role="alert"></span>',
+        '</section>',
+        '<section><h3>Linked items</h3><ul data-item-links></ul></section>',
+        '<section><h3>History</h3><div data-item-history></div></section>',
+        '<section><h3>Metadata</h3><pre data-item-metadata></pre></section>',
+        '</div></dialog>',
+    ]
 
 
 def _decision_status_class(state: Any) -> str:
@@ -1611,8 +1715,13 @@ def _count_chart(chart_id: str, title: str, counts: Any, *, horizontal: bool = F
                  sub: str = "Current work-item counts.") -> dict[str, Any] | None:
     if not isinstance(counts, Mapping) or not counts:
         return None
-    entries = sorted(((str(k), v) for k, v in counts.items() if _is_number(v) and v),
-                     key=lambda pair: (-float(pair[1]), pair[0]))
+    if chart_id == "priority-chart":
+        entries = sorted(((dashboard_m3.priority_label(k), v) for k, v in counts.items()
+                          if _is_number(v) and v),
+                         key=lambda pair: (dashboard_m3.priority_rank(pair[0]), pair[0]))
+    else:
+        entries = sorted(((str(k), v) for k, v in counts.items() if _is_number(v) and v),
+                         key=lambda pair: (-float(pair[1]), pair[0]))
     if not entries:
         return None
     labels = [name for name, _value in entries]
@@ -1920,8 +2029,6 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
     pager_params = {**filter_params, "sort": sort, "order": order}
     lines.extend(_render_pager(path, page, pages, pager_params, page_size))
     lines.append("</section>")
-    if tab == "in-progress":
-        lines.extend(_render_item_controls(page_rows, token))
     return lines
 
 
@@ -2072,8 +2179,10 @@ def _render_completed_tab(snapshot: Mapping[str, Any], query: Mapping[str, Any],
             reason_cell = f'<span class="badge">{_esc(reason)}</span>'
             if raw:
                 reason_cell += f'<div class="card-sub">{_esc(raw)}</div>'
+            item_id = str(row.get("id") or "")
+            row_attr = f' class="item-row" data-item-id="{_esc(item_id)}" tabindex="0"' if item_id else ""
             lines.append(
-                "<tr>"
+                f"<tr{row_attr}>"
                 f"<td>{_esc(_text(row.get('title', '')))}</td>"
                 f"{_table_cell('priority', row.get('priority', ''))}"
                 f"<td>{_timestamp_tag(row.get('closed_at'))}</td>"
@@ -2684,7 +2793,33 @@ def _snapshot_for_api(snapshot: Mapping[str, Any]) -> Mapping[str, Any]:
     """Expose snapshot scalar sections without the full item list (items are paged via /api/items)."""
     if not isinstance(snapshot, Mapping):
         return {}
-    return {key: value for key, value in snapshot.items() if key != "items"}
+    return {key: value for key, value in snapshot.items()
+            if key != "items" and not str(key).startswith("_")}
+
+
+def _item_payload(snapshot: Mapping[str, Any], item_id: str) -> dict[str, Any] | None:
+    """Resolve one item's popup detail from a live snapshot or a static fixture row."""
+    lookup = snapshot.get("_detail_lookup") if isinstance(snapshot, Mapping) else None
+    if callable(lookup):
+        try:
+            detail = lookup(item_id)
+        except Exception:
+            detail = None
+        if isinstance(detail, Mapping):
+            return dict(detail)
+    details = snapshot.get("item_details") if isinstance(snapshot, Mapping) else None
+    if isinstance(details, Mapping) and isinstance(details.get(item_id), Mapping):
+        return dict(details[item_id])
+    rows = snapshot.get("items") if isinstance(snapshot, Mapping) else None
+    if isinstance(rows, Sequence) and not isinstance(rows, (str, bytes)):
+        index = {str(row.get("id") or ""): row for row in rows if isinstance(row, Mapping)}
+        row = index.get(item_id)
+        if row is not None:
+            detail = _item_detail(row, index)
+            if row.get("history") and not detail["history"]:
+                detail["history"] = list(row.get("history") or [])
+            return detail
+    return None
 
 
 def _items_payload(snapshot: Mapping[str, Any], query: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -2736,6 +2871,7 @@ def _html(snapshot: Mapping[str, Any], active: str = "status",
     lines.append("</main>")
     lines.extend(_render_sidebar(csrf_token))
     lines.append("</div>")
+    lines.extend(_render_item_popup(csrf_token))
     lines.append('<script src="/assets/chart.umd.min.js"></script>')
     lines.append('<script src="/assets/dashboard.js"></script>')
     lines.extend(["</body>", "</html>", ""])
@@ -2835,6 +2971,7 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         return (
             path in TAB_PATHS
             or path in ("/api/snapshot", "/api/items", "/api/agent/state", "/api/agent/events")
+            or path.startswith("/api/item/")
             or path.startswith(TRANSCRIPT_PREFIX)
         )
 
@@ -2900,6 +3037,15 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
             return
         if path == "/api/items":
             payload = json.dumps(_items_payload(snapshot, query), sort_keys=True, default=str)
+            self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
+            return
+        if path.startswith("/api/item/"):
+            item_id = unquote(path[len("/api/item/"):])
+            detail = _item_payload(snapshot, item_id) if item_id and "/" not in item_id else None
+            if detail is None:
+                self._json(404, {"ok": False, "error": "item not found"})
+                return
+            payload = json.dumps(detail, sort_keys=True, default=str)
             self._reply(200, "application/json; charset=utf-8", payload.encode("utf-8"))
             return
         found = (
@@ -3035,6 +3181,7 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         pool = ""
         parallel_tasks: Any = ""
         optimizer = ""
+        priority: Any = ""
         answer = ""
         issue_title = issue_description = ""
         if action == "decide":
@@ -3058,7 +3205,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
             gate, decision, answer = raw_gate.strip(), raw_decision.strip(), raw_answer.strip()
         else:
             if action not in ("start", "stop", "update", "restart-dashboard", "create-issue",
-                              "set-budget", "set-pool-parallel-tasks", "set-gateway-optimizer"):
+                              "set-budget", "set-pool-parallel-tasks", "set-gateway-optimizer",
+                              "set-priority", "reopen"):
                 if not isinstance(reason, str) or not reason.strip():
                     self._json(400, {"ok": False, "error": "missing reason"})
                     return
@@ -3088,12 +3236,18 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
             optimizer = raw_optimizer.strip()
         reason_text = reason.strip() if isinstance(reason, str) else ""
 
-        if action in ("guidance", "retrospective"):
+        if action in ("guidance", "retrospective", "set-priority", "reopen"):
             raw_item = payload.get("item")
             if not isinstance(raw_item, str) or not raw_item.strip():
                 self._json(400, {"ok": False, "error": "missing item"})
                 return
             item = raw_item.strip()
+        if action == "set-priority":
+            raw_priority = payload.get("priority")
+            if isinstance(raw_priority, bool) or raw_priority is None or not str(raw_priority).strip():
+                self._json(400, {"ok": False, "error": "missing priority"})
+                return
+            priority = raw_priority
         if action == "guidance":
             raw_text = payload.get("text")
             guidance_text = (raw_text.strip() if isinstance(raw_text, str) and raw_text.strip()
@@ -3125,6 +3279,10 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 state = control.decide(gate, decision, actor, answer)
             elif action == "guidance":
                 state = control.guidance(item, guidance_text, actor)
+            elif action == "set-priority":
+                state = control.set_priority(item, priority, actor)
+            elif action == "reopen":
+                state = control.reopen(item, reason_text, actor)
             elif action == "create-issue":
                 state = control.create_issue(issue_title, issue_description, actor)
             elif action == "set-budget":

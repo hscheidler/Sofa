@@ -433,10 +433,43 @@ def _item_ages(issues: list[Any]) -> dict[str, Any]:
             "max_age_days": round(max(ages), 1)}
 
 
+PRIORITY_LABELS = {
+    "0": "0-urgent",
+    "1": "1-high",
+    "2": "2-normal",
+    "3": "3-low",
+    "4": "4-backlog",
+}
+PRIORITY_RANKS = {int(key): label for key, label in PRIORITY_LABELS.items()}
+
+
+def priority_key(value: Any) -> str:
+    """The numeric prefix of a priority value or label, or the stripped raw value."""
+    raw = str(value or "").strip()
+    prefix = raw.split("-", 1)[0]
+    return prefix if prefix in PRIORITY_LABELS else raw
+
+
+def priority_label(value: Any) -> str:
+    """Canonical display label: ``0-urgent`` through ``4-backlog``; unknown stays literal."""
+    raw = str(value or "").strip()
+    key = priority_key(raw)
+    if key in PRIORITY_LABELS:
+        return PRIORITY_LABELS[key]
+    return raw or "unassigned"
+
+
+def priority_rank(value: Any) -> int:
+    """Numeric sort rank for a raw priority or display label; unknown values sort last."""
+    key = priority_key(value)
+    try:
+        return int(key)
+    except (TypeError, ValueError):
+        return 10**9
+
+
 def _priority_label(row: Mapping[str, Any]) -> str:
-    value = str(row.get("priority") or "").strip()
-    known = {"0": "urgent", "1": "high", "2": "normal", "3": "low", "4": "backlog"}
-    return known.get(value, value or "unset")
+    return priority_label(row.get("priority"))
 
 
 def _rate_equal(left: Any, right: Any) -> bool:
@@ -495,8 +528,14 @@ def build_extras(
     active_days = [day for day in series if day.get("runs") or day.get("cost_usd")]
     throughput = (sum(d.get("done", 0) for d in active_days) / max(1, len(active_days))
                   if active_days else 0.0)
+    ordered_priorities = {PRIORITY_RANKS[rank]: priorities.get(PRIORITY_RANKS[rank], 0)
+                          for rank in sorted(PRIORITY_RANKS)
+                          if priorities.get(PRIORITY_RANKS[rank])}
+    for label, count in sorted(priorities.items()):
+        if label not in ordered_priorities:
+            ordered_priorities[label] = count
     metrics = {
-        "priorities": dict(priorities),
+        "priorities": ordered_priorities,
         "types": dict(types),
         "statuses": dict(statuses),
         "queues": dict(queues),

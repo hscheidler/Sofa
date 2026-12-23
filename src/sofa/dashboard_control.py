@@ -272,3 +272,23 @@ class ControlSurface:
         writer = self._request_retrospective or decisions_module.request_operator_retrospective
         with self._store() as store:
             return writer(store, item, reason, human, actor)
+
+    def set_priority(self, item: str, priority: Any, actor: str = "operator") -> dict[str, Any]:
+        """Update one work item's fixed 0..4 priority from the item popup."""
+        raw = str(priority or "").strip().split("-", 1)[0]
+        if raw not in {"0", "1", "2", "3", "4"}:
+            raise ValueError("priority must be 0-urgent, 1-high, 2-normal, 3-low or 4-backlog")
+        with self._store() as store:
+            store.issue(item)
+            updated = store.update(item, priority=int(raw))
+        return {"id": item, "priority": int(raw), "state": str(updated.get("status") or "")}
+
+    def reopen(self, item: str, reason: str = "", actor: str = "operator") -> dict[str, Any]:
+        """Reopen a closed item, preserving its worktree and metadata for the next step."""
+        with self._store() as store:
+            current = store.issue(item)
+            if str(current.get("status") or "") != "closed":
+                raise Refused("item is not closed")
+            updated = store.reopen(item, actor)
+        return {"id": item, "state": str(updated.get("status") or "open"),
+                "reason": self._operator_text(reason, "reason") if reason else ""}

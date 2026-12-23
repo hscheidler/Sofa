@@ -415,15 +415,19 @@ for this slice. Enumeration filters are dropdown selections, never free-text box
   filter; only open items appear here), one-week daily intake line charts for queues and work
   types, filtered/paged input list sorted by the system's execution order (priority, started
   issue, age, attempts; sortable headers override), actual next step shown, and a snapshot of
-  input queues. The `waiting` column shows the count of open tasks blocked by that item (tasks
+  input queues. Priority values render consistently as `0-urgent`, `1-high`, `2-normal`,
+  `3-low`, `4-backlog` in charts, tables and filter options while sorting numerically by the
+  rank prefix. The `waiting` column shows the count of open tasks blocked by that item (tasks
   waiting for it to finish), not a boolean self-waiting flag. Inline item editing is deferred to
   its own audited write delegate.
 - **In Progress (shipped):** step/type/priority/model dropdown filters (no always-single status or
   queue filter), priority/step charts, filtered/paged in-progress list without status or queue
   columns, with the configured upstream model shown instead of historical gateway aliases (for
   example `subquadratic/subq-savant-1.5` and `deepseek/deepseek-v4.1-flash-1214`, never `strata`),
-  guidance and observer-retrospective controls per item
-  (renamed clearly, delivered at the next step boundary), and active-step visibility.
+  clickable table rows opening an item-detail popup with title, description, metadata, previous-step
+  comments, history, next step and linked items; the popup's guidance section adds operator
+  comments/instructions for the next step boundary, updates priority, reopens a closed item, and can
+  request an observer retrospective (delivered at the next step boundary), plus active-step visibility.
 - **Completed Work (shipped):** outcome summary matching `sofa report`'s closing-reason counts
   (`abandoned`, `done`, `duplicate`, `fixed-directly`, `not-a-defect`, `not-reproducible`, `other`,
   `superseded`) and recomputed for the selected hierarchy and time window; outcome chips are
