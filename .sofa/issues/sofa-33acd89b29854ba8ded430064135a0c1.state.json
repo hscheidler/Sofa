@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-33acd89b29854ba8ded430064135a0c1",
-  "rev": 20,
+  "rev": 22,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "095d8447184b97dc0722d460",
+    "expires": 1797998127.1995327
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-33acd89b29854ba8ded430064135a0c1",
     "sofa:q-ready-for-implementation",
-    "sofa:next-protect-tests"
+    "sofa:next-implement"
   ],
-  "updated": "2026-12-23T00:42:32Z",
+  "updated": "2026-12-23T02:59:23Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -81,7 +85,7 @@
         "tests/sofa/test_runner.py:1210 (settled-after-refusal reference)",
         "tests/diwan/test_ledger_max_output_units.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "implement",
       "released_by": "6374381ac4134cadb1fa72e15dfa2549",
       "approval_required": false,
       "impl": {
@@ -245,7 +249,7 @@
           ],
           "passed": true
         },
-        "protection_head": "82249f46333677fdb24c33287f0160b4fcb727cd",
+        "protection_head": "975f1eca7697e35e831fe27fc209cb7253111f80",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2746,17 +2750,40 @@
             "criterion": "C2",
             "path": "tests/diwan/test_ledger_max_output_units.py",
             "case": "tests.diwan.test_ledger_max_output_units.MaxOutputUnitsTests.test_settle_refuses_real_output_above_the_booked_maximum",
-            "wrong_change": "Ledger.settle drops the output operand from its mismatch condition, so a receipt whose output exceeds the booked maximum (257 over a booked 256) settles instead of refusing with 'unexpected identity or usage; output quarantined'",
-            "evidence": "m1 analysis at src/diwan/__init__.py settle mismatch: operand dropped leaves route-match false and input 10 > 10 false, so mismatch is false and the Refused is gone; the registered case's assertRaisesRegex then reds. Exact mutation preimage checked once against head source; runner executes the proof. Companion sensor: tests.sofa.test_gateway_context.GatewayContextContractTests.test_provider_usage_above_the_booked_maximum_is_refused_not_resettled",
+            "wrong_change": "Ledger.settle drops the output operand from its mismatch condition. A receipt with output 257 over booked 256 settles instead of refusing with 'unexpected identity or usage; output quarantined'.",
+            "evidence": "Case books input 10 and output 256, settles (10, 257), and asserts Refused matching 'unexpected identity or usage'. Supplied guard_proofs already passes at head 975f1eca under mutation. src/diwan/__init__.py Ledger.settle mismatch keeps both input and output operands.",
             "mutation": {
               "path": "src/diwan/__init__.py",
               "old": "input_tokens > q[\"max_input\"] or output_tokens > q[\"max_output\"])",
               "new": "input_tokens > q[\"max_input\"])"
             }
+          },
+          {
+            "criterion": "C4",
+            "path": "tests/diwan/test_ledger_max_output_units.py",
+            "case": "tests.diwan.test_ledger_max_output_units.MaxOutputUnitsTests.test_settle_input_above_the_booked_maximum_still_refuses",
+            "wrong_change": "Implementation edits src/diwan/__init__.py instead of leaving it byte-identical. Ledger.settle keeps only the output operand. A receipt with input 11 over booked 10 would settle.",
+            "evidence": "C4 requires only tests/diwan/test_ledger_max_output_units.py added. No production edit is made here. Case books (10, 256), settles (11, 256), and asserts Refused. Under the named mutation the mismatch is false and assertRaisesRegex fails.",
+            "mutation": {
+              "path": "src/diwan/__init__.py",
+              "old": "input_tokens > q[\"max_input\"] or output_tokens > q[\"max_output\"])",
+              "new": "output_tokens > q[\"max_output\"])"
+            }
+          },
+          {
+            "criterion": "C5",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "A production edit adds an unused import in src/diwan/__init__.py. Ruff F401 makes the C5 lint command exit nonzero.",
+            "evidence": "C5 requires lint, types and full unfiltered unit-tests to exit zero. Supplied revision checks report lint exit 0, types exit 0, unit-tests 2492/2492. The mutation adds an unused import, so the named repository ruff case fails. Mypy and full-suite baseline remain the supplied green checks.",
+            "mutation": {
+              "path": "src/diwan/__init__.py",
+              "old": "import argparse\nimport json\n",
+              "new": "import argparse\nimport os\nimport json\n"
+            }
           }
         ],
         "corrections": 1,
-        "last_correction": "criterion C4 has no executed guard proof | criterion C5 has no executed guard proof",
         "scope_expansions": [
           {
             "path": "tests/diwan/test_ledger_max_output_units.py",

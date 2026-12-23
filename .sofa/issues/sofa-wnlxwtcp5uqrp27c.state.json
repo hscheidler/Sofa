@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-wnlxwtcp5uqrp27c",
-  "rev": 4,
+  "rev": 6,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "02c980160817eb086424e1a6",
+    "expires": 1797999130.0916972
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T02:06:15Z",
+  "updated": "2026-12-23T03:13:17Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-lveg3732zoccubbv": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:daily_budget_reason / reset_in_reason\nObserved: A wording or format change silently makes `reset_in_reason` return None, even though the reset time was known when the deferral was created.\nExpected: The reset instant travels as a structured field or exception attribute; the reason string is display-only and never parsed for state.\nEvidence: `daily_budget_reason` formats the reset as `... resets %Y-%m-%dT%H:%M:%SZ`; `reset_in_reason` recovers it with `re.search(r'resets (\\d{4}-... )Z', reason)` plus `strptime`.\nSuggested change: Add a typed reset carrier (for example a small budget-refusal object or exception attribute) and have `daily_budget_reason` render from it without parsing prose back into time.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Unit test `reset_in_reason(daily_budget_reason(reset)) == reset`, then change the display phrase and assert the reset is still recoverable from the structured value.\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe reset instant is stored inside human-readable prose and recovered with a regex, so display wording is a load-bearing interface between budget writer and reader.\nFinding key: gateway-budget-reset-prose-parse"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected src/sofa/gateway.py at revision f80fa52: daily_budget_reason(reset) returns a prose string 'classification gateway refused request: HTTP 429; free daily budget exhausted; resets ' + strftime('%Y-%m-%dT%H:%M:%SZ'); reset_in_reason(reason) recovers it via re.search(r\"resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b\") + datetime.strptime. Consumers: src/sofa/project_planner.py:520-521 (daily_budget_reset -> raise NotDispatched(daily_budget_reason(reset))), src/sofa/controller.py:1308 defer_model (reset_in_reason), :1340 provider_fault (reset_in_reason), :1408-1413 enforce_daily_budgets (also formats a 'resets <ISO>Z' prose string consumed by reset_in_reason). Existing tests: tests/sofa/test_runner.py::test_daily_free_budget_429_is_recognized_and_zeroes_the_model_until_reset (reset_in_reason(daily_budget_reason(1796688000))==1796688000, malformed reason -> None) and test_controller_keeps_spent_models_out_of_rotation (prefixed text still parses). tests/sofa/test_gateway_local_json.py exists. Behavior is currently correct and the expected outcome is identical behavior with a typed carrier, so this is internal structure quality (refactoring), not an observed defect. Intent is clear and source is inspected; unit tests were not run in this step (inspect_source only). Note controller.py:1408 is an additional prose producer outside the item's listed affected path src/sofa/gateway.py.",
+      "step_runs": [
+        "f0705170f8c248c8ba4748ff1479a2e3"
+      ],
+      "last_step_run": "f4991d11f8974cf8913a6fbd299aa434",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "0e99fd9ab69c92c686629f500115afad0c96995fde7149b5d5d35b086da970ad",

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-3trbtq6sxldwlr3f",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "eab6fd2c204426f461abe671",
+    "expires": 1797999644.2621481
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:27:32Z",
+  "updated": "2026-12-23T03:22:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add a unit test monkeypatching MAX_INTERVAL and asserting the branch boundary follows it; run python -m unittest tests.sofa.test_gateway_optimizer plus the new interval test.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "interval() compares against bare 3600 while MAX_INTERVAL is already named as 3600. Changing MAX_INTERVAL would not change the branch threshold, silently separating the configured cadence from the boundary that selects it."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Item is a naming/clarity refactor of model-workflow code: src/sofa/provider_budget.py:interval uses bare thresholds `if left > 86400:` and `if left > 3600:` while module constants are `MAX_INTERVAL = 3600`, `MID_INTERVAL = 300`, `MIN_INTERVAL = 60` (src/sofa/provider_budget.py, module level, around lines 19-21). No observed wrong behavior: the docstring contract matches the code: \"a day or more left polls hourly, an hour or less every minute, in between every five minutes\"; `left > 86400` returns `MAX_INTERVAL`, `left > 3600` returns `MID_INTERVAL`, else `MIN_INTERVAL`. So this is internal structure/clarity only, hence `refactoring` rather than `defect`. Important correction to the reporter's proposal: `MAX_INTERVAL` is the returned polling cadence (3600 s = one hour), not the remaining-time threshold; coupling the `left > 3600` branch to `MAX_INTERVAL` as the item's sensor suggests would conflate two distinct quantities and change behavior if `MAX_INTERVAL` is tuned. The correct fix is separate named constants such as DAY_SECONDS = 86400 and HOUR_SECONDS = 3600 for the thresholds, preserving `MAX_INTERVAL`/`MID_INTERVAL`/`MIN_INTERVAL` as cadences. Existing tests at tests/sofa/test_provider_budget.py lines ~54-65 assert `interval(...)` returns `MAX_INTERVAL`, `MID_INTERVAL`, `MIN_INTERVAL` for ~55 h, ~14 h, and ~50 min remaining; the item cites `tests.sofa.test_gateway_optimizer`, but the relevant existing test module is tests/sofa/test_provider_budget.py. I read the source and tests; I did not run the test suite in this step.",
+      "step_runs": [
+        "91bc194de00b4864809566e054aeb9a5"
+      ],
+      "last_step_run": "e0de704bbcb145abbe9eb38d4294ae37",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "03d4562d32679702ecbdb4f454ddf0a03187fcd301cd7216820e4741aa5aa431"
