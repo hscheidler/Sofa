@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-txkiql4ft5ygkfox",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:34:35Z",
+  "updated": "2026-12-23T04:46:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +61,15 @@
         "command": "Run `python -m unittest tests.sofa.test_gateway_admin` plus the concurrency parity tests after centralizing the accessor; add a test that a parity checker reads one documented accessor and still joins all rows.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "installed_catalog injects the `upstream` join key into the row, litellm_params, and model_info, and build_config removes it from all three. Consumers must know which view the current parity checker or renderer reads, and the same catalog record has different shapes depending on which accessor is used."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in src/sofa/gateway_admin.py: installed_catalog() sets `upstream` in three places: `info.setdefault(\"upstream\", upstream)` on row['model_info'], `params.setdefault(\"upstream\", upstream)` on row['litellm_params'] (gateway_admin.py lines ~68, ~73), and `row.setdefault(\"upstream\", upstream)` (~74); with_upstream() (~123-137) already derives `upstream` for every route-bearing mapping via named_routes()/route_string()/upstream_of(). build_config() (~147-167) deepcopies each row and pops `upstream` from params, row, and model_info before emitting LiteLLM config. No consumer in src/sofa currently reads row['upstream'] (grep of src/sofa shows only gateway_admin itself and model_pools.py:196/215 reading registry-document keys, not catalog rows). Tests pin all three views: tests/sofa/test_gateway_admin.py::test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it (lines ~63-81) and ::test_catalog_upstream_join_values_match_the_route_suffix (~83-92); build_config shape pinned by test_price_floors_do_not_reach_build_config_and_stay_at_or_below_the_rates (`set(row) == {\"model_name\", \"litellm_params\", \"model_info\"}`). Reporter's claim confirmed: same catalog record has three writable copies and no single accessor; tests/sofa/test_concurrency_limit_single_source.py catalog_caps() only reads model_name and litellm_params, not upstream, so the parity-checker claim is not exercised by that test. `python -m unittest tests.sofa.test_gateway_admin` passed (15 tests, OK) on current checkout.",
+      "step_runs": [
+        "2c3901f039d141c6842ce0ab09d00d82"
+      ],
+      "last_step_run": "4c35585480cc46b48f48bb5826047afd",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "7234e0ee6eeee2f0b9b0f334ba56cd6ebd226e3e7177202f7785022a332dc6c5"

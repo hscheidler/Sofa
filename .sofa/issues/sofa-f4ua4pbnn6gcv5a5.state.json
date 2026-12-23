@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-f4ua4pbnn6gcv5a5",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:40:50Z",
+  "updated": "2026-12-23T05:12:02Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +60,15 @@
         "command": "Run the price-headroom tests with a parallel/random-order runner or insert a test that reads `project_config.gateway_rows` between the assignment and finally; direct assignment is observable. Replacing with `patch.object` removes the shared write.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Two tests assign and restore `project_config.gateway_rows` directly instead of using `mock.patch.object`. If tests are run in parallel or an interleaved test observes the module, the mutated global leaks; the finally block only protects sequential failures."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in tests/sofa/test_gateway_price_headroom.py: LedgerRateSourceTest.test_openrouter_rates_read_both_declared_cost_fields does `original = project_config.gateway_rows; project_config.gateway_rows = lambda: [row, local]` with restore in `finally`; CatalogBoundaryGuardTest.test_zero_price_classifier_rule_stays_intact does the same with `lambda: [free, priced, unpaid]`. src/sofa/project_config.py::gateway_rows is a plain module-level function, so direct assignment mutates module global state. Grep shows other component tests already use `mock.patch.object(project_config, \"gateway_rows\", ...)`: tests/sofa/test_project_config_route_caps.py:34, tests/sofa/test_project_config_pair_guard.py:333, tests/sofa/test_preflight.py:314. Assertions and payloads are unchanged by the suggested patch.object/context-manager replacement; only isolation mechanism changes, so no production or test behavior change. Not run: the suggested parallel/random-order check (no test execution in this step); whether a concurrent runner is actually used is unverified.",
+      "step_runs": [
+        "47784b4d92454d80b38eff22ead6ebdc"
+      ],
+      "last_step_run": "008386d201584d649face451fb23eda8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "cc892848bfe2b331eb4a8cb2715b89e9df207deb3acb6deb177f3eaac14772aa"

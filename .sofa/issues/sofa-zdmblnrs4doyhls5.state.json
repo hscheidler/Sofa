@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-zdmblnrs4doyhls5",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:49:14Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "d4506368817e883015f280aa57e7f4ed9defe3d683c57ef1cdd7bf78f0215f24"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-unverified-parsing"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality_scan.py:main",
+        "finding_key": "quality-scan-cli-unverified-parsing",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Mutually exclusive flags can be accepted ambiguously and invalid modes or extra arguments have unspecified tested behavior.",
+        "expected": "The CLI deterministically rejects conflicting flags, missing modes and unknown arguments, and tests pin exit codes and stderr messages for each valid and invalid invocation.",
+        "evidence": "`main` checks `if \"--scan\" in argv` before checking `if \"--review\" in argv`; the review mode is `argv[argv.index(\"--review\") + 1]`; extra arguments are not rejected. The listed tests exercise scan/report flows but not these parsing branches.",
+        "sensor": "Add tests calling `quality_scan.main` with `[\"--scan\", \"--review\", \"daily\"]`, `[\"--review\"]`, `[\"--review\", \"bogus\"]`, extra arguments and unset `SOFA_PROJECT_ROOT`; run `python -m unittest tests.sofa.test_quality`.",
+        "suggested_change": "Use argparse with mutually exclusive flags, validate the review mode and unknown arguments, and add unit tests for every valid and invalid invocation and exit code.",
+        "affected_paths": [
+          "src/sofa/quality_scan.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality_scan.py:main",
+        "expected": "The CLI deterministically rejects conflicting flags, missing modes and unknown arguments, and tests pin exit codes and stderr messages for each valid and invalid invocation.",
+        "observed": "Mutually exclusive flags can be accepted ambiguously and invalid modes or extra arguments have unspecified tested behavior.",
+        "command": "Add tests calling `quality_scan.main` with `[\"--scan\", \"--review\", \"daily\"]`, `[\"--review\"]`, `[\"--review\", \"bogus\"]`, extra arguments and unset `SOFA_PROJECT_ROOT`; run `python -m unittest tests.sofa.test_quality`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The scheduled quality entry point uses hand-rolled argument handling: `--scan` wins over `--review` regardless of order, `--review` takes the next token blindly, and unknown extra arguments are ignored when a known flag is present. There is no visible test coverage for ambiguous or invalid invocations, so the external CLI contract can regress unnoticed."
+      }
+    }
+  },
+  "master_sha256": "e27334c6455b89576c01d995d7132ed9a98cbeaf0a6f3959171000d0bd143104"
+}

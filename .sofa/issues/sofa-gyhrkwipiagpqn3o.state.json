@@ -1,15 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-gyhrkwipiagpqn3o",
-  "rev": 1,
+  "rev": 4,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:40:16Z",
+  "updated": "2026-12-23T05:07:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +21,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "4879765f9f49b8ec68e4e5af8e549b4bb70749978e5015dd83acc86e73b60ce6"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +61,15 @@
         "command": "Call `_completion` with the real `LiteLLM` or a fake whose `infer` signature matches `LiteLLM.infer` and a route/source that sets `options[\"timeout\"]`; currently the real client would raise `TypeError: infer() got an unexpected keyword argument 'timeout'`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "GatewayStub.infer accepts `**options`, so `_completion` tests exercise timeout/tools options without proving the real gateway client's interface supports them. The real `LiteLLM.infer` signature is `(request, route, messages, max_output)`, so a production call with `options` would raise TypeError while the stub-based tests stay green."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source. `src/sofa/gateway.py:150` defines `LiteLLM.infer(self, request, route, messages, max_output)` with no `**options`. `src/sofa/gateway.py:_completion` sets `options[\"timeout\"] = research_seconds if researching else remaining` (gateway.py:602) and `options[\"tools\"] = tools` when `researching` (gateway.py:606), then calls `gateway.infer(request, route, messages, output, **options)` (gateway.py:636). The real client therefore raises `TypeError: infer() got an unexpected keyword argument 'timeout'` whenever `_completion` reaches it with options set. `tests/sofa/test_gateway_context.py:71` `GatewayStub.infer(self, request, route, messages, max_output, **options)` swallows those kwargs, and the only other infer double at line 513 mirrors that permissive signature; grepping tests shows no `_completion` test using `LiteLLM`. The stub masks a real interface mismatch, so the contract (`gateway.infer` accepts the options `_completion` passes) is violated in production. The item's proposed alternatives (add `**options` to `LiteLLM.infer` or tighten the stub and add an integration test) are both legitimate fixes; choosing between them is an implementation detail, not an operator scope question, so the item is actionable now. Not run: no test executed in this read-only sandbox, only source inspection.",
+      "step_runs": [
+        "0dbcba8ba3654daeb4204e717e9b9f6b"
+      ],
+      "last_step_run": "a509e7ae93924591bd41a4f3633aa62e",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "0f9107033f97e19939c930a138ed93a9bac3bd04e85c01a3f13aa06c8d38a33a"

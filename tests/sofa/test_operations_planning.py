@@ -314,7 +314,7 @@ class OperationsPlanningProjectionTests(unittest.TestCase):
             validate_task(store, released)
             self.assertIn(task["id"], offers(store)["tasks"])
 
-    def test_high_risk_operations_task_waits_on_ready_queue_approval(self):
+    def test_high_risk_operations_task_routes_to_referee_risk_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = Store(Path(tmp))
             parent = _parent(store, "sofa-parent-h")
@@ -326,11 +326,17 @@ class OperationsPlanningProjectionTests(unittest.TestCase):
                      "criteria": [_criterion("c1")]})
             meta = released["metadata"]["sofa"]
             self.assertTrue(meta["approval_required"])
-            self.assertEqual(meta["next_step"], "human-gate")
-            self.assertIn("sofa:waiting", released["labels"])
-            self.assertNotIn("sofa:q-ready-for-implementation", released["labels"])
-            self.assertEqual(meta["decision"]["queue"], "ready-for-implementation")
-            self.assertEqual(meta["decision"]["resume"], "worktree")
+            self.assertEqual(meta["next_step"], "referee")
+            self.assertIn("sofa:q-ready-for-implementation", released["labels"])
+            self.assertIn("sofa:next-referee", released["labels"])
+            self.assertNotIn("sofa:waiting", released["labels"])
+            self.assertNotIn("decision", meta)
+            request = meta["impl"]["referee_request"]
+            self.assertEqual(request["kind"], "risk_approval")
+            self.assertEqual(request["resume"], "worktree")
+            self.assertIn("Approve high risk for", request["reason"])
+            self.assertIn("Rollback: revert commit", request["reason"])
+            self.assertEqual(meta["impl"]["referee_rounds"], 1)
             from sofa.decisions import offers
             self.assertNotIn(task["id"], offers(store)["tasks"])
 

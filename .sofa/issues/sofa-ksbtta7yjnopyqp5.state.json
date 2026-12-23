@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-ksbtta7yjnopyqp5",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T10:59:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "e09f9ded4969c5332a6bcec06b4a5cff54b9e0b6082bc62da4c8ee5dc2e9b75a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_quality_root/_atomic_write",
+        "finding_key": "quality-state-symlink-write"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "quality",
+        "level": "component",
+        "location": "src/sofa/quality.py:_quality_root/_atomic_write",
+        "finding_key": "quality-state-symlink-write",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "A symlinked `.sofa/quality` parent redirects `mkstemp` and `os.replace` to the symlink target directory.",
+        "expected": "Quality state directories and files should be verified to resolve inside the scanned repository, reject symlinked state paths, and use no-follow/openat-style operations where supported.",
+        "evidence": "`_quality_root(repo)` returns `Path(repo) / \".sofa\" / QUALITY_DIR`; `_atomic_write` calls `path.parent.mkdir(parents=True, exist_ok=True)`, creates a temp file with `tempfile.mkstemp(..., dir=str(path.parent))`, and then `os.replace(tmp, path)`. There is no realpath or symlink check before writing.",
+        "sensor": "Add a test that creates `.sofa/quality` as a symlink to an external temporary directory, invokes a state-writing quality operation, and asserts no file is created outside the repo; run `python -m unittest discover -s tests -p test_quality.py`.",
+        "suggested_change": "Resolve and validate the quality state root is a real directory within `repo` before writing, reject symlinked `.sofa`/`quality` components, and use a safe atomic-write helper that does not follow untrusted symlinks.",
+        "affected_paths": [
+          "src/sofa/quality.py",
+          "tests/sofa/test_quality.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/quality.py:_quality_root/_atomic_write",
+        "expected": "Quality state directories and files should be verified to resolve inside the scanned repository, reject symlinked state paths, and use no-follow/openat-style operations where supported.",
+        "observed": "A symlinked `.sofa/quality` parent redirects `mkstemp` and `os.replace` to the symlink target directory.",
+        "command": "Add a test that creates `.sofa/quality` as a symlink to an external temporary directory, invokes a state-writing quality operation, and asserts no file is created outside the repo; run `python -m unittest discover -s tests -p test_quality.py`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Quality state is written under `<repo>/.sofa/quality` using path operations that follow symlinked parent directories. If the scanned repository can introduce a symlink for `.sofa` or `.sofa/quality`, scan output and status files can be created or replaced outside the repository."
+      }
+    }
+  },
+  "master_sha256": "d69fe17e3fdf09520327f5b8190f39d33ae0db33cd69fd22c40e15dc6a0b6f67"
+}

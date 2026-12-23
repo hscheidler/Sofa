@@ -646,9 +646,17 @@ def main():
                     return dashboard_module.build(store, ledger, logs, project_view, repo=repo)
 
             control = control_module.ControlSurface(repo, env, ledger)
-            agent = agent_module.DashboardAgent(control=control, repo=repo).start()
+            agent = agent_module.DashboardAgent(control=control, repo=repo,
+                                                ledger_path=ledger).start()
+
+            def restart_dashboard():
+                argv = list(getattr(sys, "orig_argv", [sys.executable, *sys.argv]))
+                os.execv(sys.executable, [sys.executable, *argv[1:]])
+
             try:
                 with dashboard_runtime.claim(repo, args.port) as state_file:
+                    from .provider_budget import refresh as refresh_provider_budget
+                    refresh_provider_budget(repo)
                     dashboard_module.serve(
                         dashboard_module.SnapshotProvider(
                             snapshot_provider,
@@ -659,6 +667,7 @@ def main():
                         control=control,
                         agent=agent,
                         state_path=state_file,
+                        restart=restart_dashboard,
                     )
             finally:
                 agent.stop()

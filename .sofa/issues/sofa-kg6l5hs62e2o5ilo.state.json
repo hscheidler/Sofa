@@ -1,21 +1,17 @@
 {
   "schema": 1,
   "id": "sofa-kg6l5hs62e2o5ilo",
-  "rev": 6,
+  "rev": 11,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "a14b5578511f559955153ba6",
-    "expires": 1797989144.4662423
-  },
-  "priority": 2,
+  "lease": null,
+  "priority": 3,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-23T00:26:37Z",
+  "updated": "2026-12-23T02:25:30Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,14 +63,80 @@
         "scenario": "The optimistic-resume lookup for a delivery turn filters `runs` by a JSON path with no expression index, so each metered model turn scans a table that grows by one row per turn, and the class creates its `deliveries` table on every construction. Workload: one admission per model step per task round; ledger rows accumulate for the project's whole history. Store `delivery_key` in a real column (or add an index on `json_extract(pin,'$.delivery_key')`), move `CREATE TABLE` into the ledger's schema/`Ledger.create` path, and run the lookup outside the admission write transaction."
       },
       "research_carry": "- `cd /source && sed -n '1,200p' src/sofa/delivery.py` -> \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from collections.abc import Mapping from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace from\n- `cd /source && grep -n \"json_extract\\|CREATE TABLE\\|class Delivery\\|def model\\|def claim\\|def accept\\|deliveries\" src/sofa/delivery.py | head -80` -> 529:class Delivery: 544: db.execute(\"CREATE TABLE IF NOT EXISTS deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,\" 553: def claim(self): 596: def model(self, step, task, context, *, perspective=None, reviewer=0): 608: old = db.execute(\"SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? \" 610: prior = db.execute(\"SELECT id,error_class FROM runs WHERE json_extract(pin,'$.deliv\n- `cd /source && sed -n '520,800p' src/sofa/delivery.py` -> from .promote import finding_status findings = {} for key, items in occurrences.items(): open_items = [f for f in items if finding_status(f) == \"open\"] pool = open_items or items findings[key] = max(pool, key=lambda f: sev_rank(f[\"severity\"])) return (\"blocked\" if blocked else \"reject\" if findings else \"LGTM\"), findings class Delivery: \"\"\"Trusted coordinator API. Never expose this object, Git refs\n- `cd /source && grep -n \"CREATE TABLE\\|def create\\|def admit\\|delivery_key\\|pin\\|class Ledger\\|def runs\\|def __init__\" src/diwan/__init__.py | head -120; wc -l src/diwan/__init__.py; ls tests/sofa/test_delivery_pin_actor.py 2>/dev/null && grep -n \"_DB\\|class _DB\\|execute\" tests/sofa/test_delivery_pin_actor.py | head -40` -> 51:def classifier_pin(pin): 52: routes = pin.get(\"routes\", []) 53: if not (pin.get(\"classifier_slot\") and pin.get(\"claim_actor\") == PROJECT_ACTOR and 54: pin.get(\"process\") == \"internal-intake\" and pin.get(\"step\") == \"separate-defects\" and 55: len(routes) == 1 and pin[\"classifier_slot\"] == routes[0][\"model\"] and zero_rate(routes[0])): 62:def project_flat_rate_pin(pin): 64: local route, a fully met\n- `cd /source && sed -n '40,180p' src/diwan/__init__.py && sed -n '650,690p' src/diwan/__init__.py` -> INDEPENDENT = {\"define-done\", \"protect-tests\", \"verify-done\", \"verify-quality\", \"adversarial-review\"} PROJECT_ACTOR = \"sofa-project-controller\" MODEL_UNAVAILABLE = \"model unavailable before inference: \" def zero_rate(route): return route[\"input_usd_per_token\"] == route[\"output_usd_per_token\"] == 0 def classifier_pin(pin): routes = pin.get(\"routes\", []) if not (pin.get(\"classifier_slot\") and pin.ge\n- `cd /source && cat tests/sofa/test_delivery_pin_actor.py && grep -rn \"delivery_key\\|run_by_delivery_key\\|deliveries\" src/ tests/ | head -80` -> \"\"\"C8 sensor: the delivery admission carries a project claim without touching the pin digest. The delivery run pin (src/sofa/delivery.py, Delivery.model) feeds digest(pin) into delivery_key, and the replay lookup matches publishing/done runs on that key, so claim_actor must stay out of the digest input. The admitted candidate must carry claim_actor=PROJECT_ACTOR so diwan.project_flat_rate_pin admi",
-      "disposition": "assessed",
+      "disposition": "not-worth-it",
       "evidence": "Confirmed in /source at revision f80fa52. src/sofa/delivery.py `Delivery.model` runs two unindexed JSON-path queries: `SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? AND state IN ('publishing','done')` and the same for failed/cancelled (lines ~608-611). src/diwan/__init__.py defines no index on that path: `Ledger.create` (`src/diwan/__init__.py:84-106`) creates `runs` with `pin TEXT` and only `*CONCURRENCY_INDEXES`, and `CONCURRENCY_INDEXES` (lines 77-78) contains `active_model ON runs(json_extract(pin,'$.classifier_slot'))` \u2014 proving an expression index is feasible and that `delivery_key` simply lacks one. `Delivery.__init__` (src/sofa/delivery.py:544) executes `CREATE TABLE IF NOT EXISTS deliveries(...)` inside `ledger.transaction()` on every construction, and `Ledger.__init__` itself already performs `CREATE TABLE IF NOT EXISTS holds` plus migrations (src/diwan/__init__.py:121-135), so no ledger-owned migration path creates or owns the `deliveries` table. That the ledger reads `deliveries` directly is shown by src/diwan/__init__.py:659-660 (`SELECT item,base,head FROM deliveries WHERE state='accepted'` guarded by a `sqlite_master` check), confirming the table created by `Delivery` is a cross-module contract. The proposed fix matches existing patterns (`run_by_delivery_key()` on `Ledger`, a `delivery_key` column/index populated at `Ledger.admit`, schema owned by `Ledger`). Not verified: actual EXPLAIN QUERY PLAN timing on 5k rows and the exact `accept` query text (only the `deliveries` schema, where `item` is PRIMARY KEY, was inspected). The sensor tests described (EXPLAIN QUERY PLAN index search; `_DB` recorder in tests/sofa/test_delivery_pin_actor.py asserting no `CREATE TABLE`) would confirm both claims; I did not run them.",
       "step_runs": [
-        "9a2563229ad642d0b1ae053b8a569a59"
+        "9a2563229ad642d0b1ae053b8a569a59",
+        "373eb95d732943a289bc172e0afd5e7f",
+        "4a30f49fd16f4da597da1c9eb929fbb2"
       ],
-      "last_step_run": "7838382f1449454998df92c2dc8331fe",
+      "last_step_run": "402edd3d8f774fe39b46bc850dcd7c51",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "next_step": "low-value-candidates",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same root problem. Item = performance: unindexed `runs` lookup by JSON path plus per-instance DDL. Checked closest candidates: `sofa-qkknji6lah4vxph3` (move delivery SQL and ref updates behind owner interface) overlaps only `Delivery.__init__` `CREATE TABLE deliveries` and raw `SELECT` calls; its fix (ensure_delivery_table/delivery_row/pool_paused/active_run_exists) adds no `delivery_key` column or index, so replay lookup stays a scan. `sofa-iyazfzbio5iuwmzd` covers non-atomic pause/in-flight checks, different fix. `sofa-j3n3kiqv6ji7kcwx` and `sofa-4hrtfc3qvvpcuri6` concern `delivery_key` versioning and pin construction, not index/scan cost. `sofa-eqefqhu7wnbfg27r` covers concurrent claim admission, not lookup cost. Confirmed in /source at f80fa52: `src/sofa/delivery.py` `Delivery.__init__` runs `CREATE TABLE IF NOT EXISTS deliveries(...)` inside `ledger.transaction()`; `Delivery.model` runs `SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=?` and same for prior; `src/diwan/__init__.py` `CONCURRENCY_INDEXES` indexes only `item` and `json_extract(pin,'$.classifier_slot')`; `Ledger.create`/`Ledger.__init__` never create `deliveries`. Missing checks: no EXPLAIN QUERY PLAN run on 5k rows, no `_DB` construction test executed.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-1fba02b999ed6b9629119fb9304afc4a",
+          "sofa-2anmvpmxlwralm43",
+          "sofa-4fu6ih6wg4bghnjv",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-62a4wmnu46lbpkt7",
+          "sofa-6764k5xc62aquuti",
+          "sofa-74077b5e1a158143d6e1684fee2aeb04",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-b6xwfwfvwrzsy6vt",
+          "sofa-b7c2dbea645cf22a14badfdcb83d7792",
+          "sofa-cbomak2jsqnegu2z",
+          "sofa-ds4pffaghqs23d3h",
+          "sofa-ecoucr4vma7avl7l",
+          "sofa-efkncu4mpyydgyxe",
+          "sofa-eqefqhu7wnbfg27r",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-f32bbcfdb2dd3da6adbe8f670aadca65",
+          "sofa-fbb4c514e9fb18f6332e26f523eac2c0",
+          "sofa-i6ntdkxz6ixbzd2h",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-j3n3kiqv6ji7kcwx",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-nexezlhdk75wqi7f",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-wrtn4bvemhq7qhqx",
+          "sofa-zgtxf6ehhft772zt"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery.model",
+          "sensor": "Test with a fake ledger DB seeded with 5k runs asserting `EXPLAIN QUERY PLAN` for the replay lookup reports an index search, and a construction test that records `db.execute` calls (extend tests/sofa/test_delivery_pin_actor.py's `_DB` recorder) asserting no `CREATE TABLE` is issued by `Delivery(...)`.",
+          "expected": "Replay lookup is a point lookup on an indexed column; schema creation happens once in the ledger's own migration; delivery reads run state and pool state only through ledger methods, so no DDL or unindexed scan occurs on the hot admission path.",
+          "observed": "The replay match cannot use an index, so its cost is linear in the number of admitted runs (i.e. total metered turns) on every step; DDL and ad-hoc SELECTs run through the delivery instance rather than the ledger API, so construction performs a write statement that serialises against concurrent claimers.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "The optimistic-resume lookup for a delivery turn filters `runs` by a JSON path with no expression index, so each metered model turn scans a table that grows by one row per turn, and the class creates its `deliveries` table on every construction. Workload: one admission per model step per task round; ledger rows accumulate for the project's whole history. Store `delivery_key` in a real column (or add an index on `json_extract(pin,'$.delivery_key')`), move `CREATE TABLE` into the ledger's schema/`Ledger.create` path, and run the lookup outside the admission write transaction."
+        }
+      },
+      "assessment": {
+        "basis": "- Measurement (confirmed by check): src/sofa/delivery.py:608-611 runs `SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? AND state IN ('publishing','done')` plus the failed/cancelled prior query inside `with self.ledger.transaction()` (src/diwan/__init__.py:187-195: BEGIN IMMEDIATE). SQLite 3.46.1 EXPLAIN QUERY PLAN on a 5000-row runs table: `SCAN runs`; with `CREATE INDEX ... ON runs(json_extract(pin,'$.delivery_key'))`: `SEARCH runs USING INDEX idx_dk (<expr>=?)`. Timing in-memory: 5000 rows = 0.78-0.80 ms per lookup unindexed vs 0.0025 ms indexed; 50000 rows = 8.0 ms per lookup unindexed vs 0.0002 s / 20 lookups (0.01 ms) indexed.\n- Scale/workload: ledger grows one runs row per admitted run; runner value_threshold basis ledger-median-completed-item has median 10 runs and 20 requests per completed item over 973 items. Even at ~10000 runs, two scans per Delivery.model cost ~3 ms; far below model-turn latency and far below the 30 s SQLite timeout (src/diwan/__init__.py:178).\n- DDL finding is real but marginal: src/sofa/delivery.py:543-545 runs `CREATE TABLE IF NOT EXISTS deliveries(...)` inside `ledger.transaction()` (BEGIN IMMEDIATE) on every Delivery construction; Delivery is constructed once per chufu command at src/sofa/chufu.py:231. Ledger.__init__ (src/diwan/__init__.py:120-138) already performs `CREATE TABLE IF NOT EXISTS holds`, three tolerated `ALTER TABLE runs ADD COLUMN` statements, and all CONCURRENCY_INDEXES on every open, so moving the deliveries DDL does not remove a write transaction from construction; it only gives the table one owner. `report()` at src/diwan/__init__.py:658-660 already reads `deliveries`, confirming the cross-module contract.\n- Index feasibility: `CONCURRENCY_INDEXES` at src/diwan/__init__.py:75-78 already creates an expression index on `json_extract(pin,'$.classifier_slot')`, so adding `runs(json_extract(pin,'$.delivery_key'))` follows an established migration pattern. Existing consumers of the same JSON path: src/diwan/__init__.py:674 and src/sofa/experiment.py:258.\n- Scope chosen: expression index only, plus moving `deliveries` DDL into Ledger. Rejected adding a `delivery_key` column because it changes runs row layout and `SELECT * FROM runs` output in report() (src/diwan/__init__.py:668) and needs backfill; rejected duplicating the broader raw-SQL-interface work because open item sofa-qkknji6lah4vxph3 already covers moving delivery SQL and ref updates behind the ledger owner interface.\n- Affected code has tests: tests/sofa/test_delivery_pin_actor.py (`_RecordingLedger`, `_DB` recorder at lines 37-56) exercises Delivery.model only via Delivery.__new__; tests/sofa/test_delivery.py (25 tests), tests/sofa/delivery_conformance.py (4 tests) cover delivery behavior, but no test pins index usage or that Delivery.__init__ issues no DDL. The proposed sensor tests do not exist yet.\n- Cost band: 4+ touchpoints across two components (src/sofa/delivery.py Delivery.__init__/model, src/diwan/__init__.py CONCURRENCY_INDEXES/Ledger.create/Ledger.__init__, tests/sofa/test_delivery_pin_actor.py plus likely new index test, and possibly Ledger method). Rejected m (the item's own 'Effort: m') because the cost-band boundary puts cross-component changes and API-compatible signature additions at l.\n- Priority and measured-value: there is a measured linear scan and a redundant write transaction, so backlog's 'no measurement' clause does not apply; priority low matches limited impact on one component with a local workaround (ignore it / index). Disposition not-worth-it because expected benefit (milliseconds per model turn and one extra DDL per chufu process) is far below the measured runner value_threshold overhead floor (median 10 runs / 20 requests / $0.046 per completed item) for an l-sized change with schema migration, cross-component review and human gate.\n- Risk: high, not medium, because the change touches two components, modifies the persistent ledger schema via migration, changes ownership of the deliveries table, and has no existing test pinning the new behavior. Rejected extreme because the additive expression index follows the existing active_model pattern in CONCURRENCY_INDEXES and leaves run row layout and data untouched; rollback is code revert (the extra index is harmless to old code) or `DROP INDEX` with no data loss. Rejected low/medium because of the persistent schema migration and missing protective tests.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "always",
+        "performance_only": true,
+        "priority": "low",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "none",
+        "scope_changes_cost": true,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Indirect maintenance value low: every Delivery.model call scans runs and holds a write transaction, but measured cost is sub-millisecond to low-millisecond at realistic ledger size, and the DDL claim is marginal because Ledger.__init__ already issues DDL on every open."
+      }
     }
   },
   "master_sha256": "d86a9bd0ca83ec72d258a6e0a688c346ae3b10a07edea6b756c2e3c8ca811a10",

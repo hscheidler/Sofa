@@ -30,6 +30,7 @@ import os
 import queue
 import secrets
 import sqlite3
+import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
@@ -77,8 +78,9 @@ LIST_TABS: dict[str, dict[str, Any]] = {
 }
 FILTER_KEYS = ("status", "queue", "step", "type", "priority")
 CONTROL_PATH = "/api/control"
-CONTROL_ACTIONS = ("start", "stop", "update", "pause", "resume", "restart", "decide",
-                   "guidance", "retrospective", "set-budget", "set-gateway-optimizer")
+CONTROL_ACTIONS = ("start", "stop", "update", "restart-dashboard", "pause", "resume", "restart", "decide",
+                   "guidance", "retrospective", "create-issue", "set-budget", "set-pool-parallel-tasks",
+                   "set-gateway-optimizer")
 CONTROL_TOKEN_HEADER = "X-Sofa-Control-Token"
 
 
@@ -866,12 +868,14 @@ def build(
     titles = {row["id"]: row["title"] for row in items if row.get("id")}
     types = {row["id"]: row["type"] for row in items if row.get("id")}
     active_steps = _active_steps(status, repo)
+    active_catalog = dashboard_m3._gateway_catalog()
     active_models = {}
     for entry in active_steps:
         issue_id = str(entry.get("issue") or "")
         entry["title"] = titles.get(issue_id, issue_id)
         entry["type"] = types.get(issue_id, "")
         if entry.get("model"):
+            entry["model"] = dashboard_m3.display_model(entry.get("model"), active_catalog)
             active_models[issue_id] = str(entry.get("model"))
     for row in items:
         if row.get("id") in active_models:
@@ -1873,6 +1877,9 @@ def _render_list_tab(snapshot: Mapping[str, Any], tab: str, query: Mapping[str, 
     if tab == "in-progress":
         rows = [dict(row) for row in rows
                 if isinstance(row, Mapping) and str(row.get("status") or "") == "in_progress"]
+        catalog = dashboard_m3._gateway_catalog()
+        for row in rows:
+            row["model"] = dashboard_m3.display_model(row.get("model"), catalog)
         filter_keys = ("step", "type", "priority", "model")
         matched, filters, waiting = _filter_rows(rows, query, None, filter_keys)
     elif tab == "inputs":
@@ -2259,6 +2266,7 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
                  '<th class="num">remaining time</th><th>state</th></tr></thead><tbody>')
     for name in provider_names:
         local_unlimited = provider_kinds.get(name) == "local"
+        budget_read = name == budget_provider and bool(provider_budget)
         if name == budget_provider and not local_unlimited:
             limit = provider_budget.get("limit_usd")
             spend = provider_budget.get("spend_usd")
@@ -2280,10 +2288,12 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
             remaining_time = (float(remaining) / burn_value
                               if isinstance(remaining, (int, float)) and not isinstance(remaining, bool)
                               and burn_value > 0 else None)
-            limit_cell = _format_currency(limit) if _is_number(limit) else "—"
+            limit_cell = (_format_currency(limit) if _is_number(limit)
+                          else ("no limit" if budget_read else "—"))
             spend_cell = _format_currency(spend) if _is_number(spend) else "—"
             remaining_cell = (_format_currency(remaining) if _is_number(remaining)
-                              else ("not read yet" if name == budget_provider else "—"))
+                              else ("unlimited" if budget_read
+                                    else ("not read yet" if name == budget_provider else "—")))
             remaining_time_cell = _format_remaining_time(remaining_time)
             state_cell = "—"
         lines.append(
@@ -2338,7 +2348,11 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
     if pools:
         lines.append('<div class="table-scroll"><table><thead><tr><th>pool</th><th>used by</th>'
                      '<th>provider</th><th>configured model</th><th class="num">input $/1M</th>'
-                     '<th class="num">output $/1M</th><th>members</th></tr></thead><tbody>')
+                     '<th class="num">output $/1M</th>'
+                     '<th class="num" title="Maximum parallel requests based on provider limits">'
+                     'max Task</th>'
+                     '<th class="num" title="Configured parallel tasks in Sofa">Task</th>'
+                     '<th>members</th></tr></thead><tbody>')
         for row in pools:
             raw_members = row.get("members")
             members = (list(raw_members) if isinstance(raw_members, Sequence)
@@ -2346,6 +2360,37 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
             members_text = ", ".join(str(member) for member in members if isinstance(member, str))
             pool_name = str(row.get("pool") or "")
             model_name = str(row.get("display_model") or row.get("upstream") or row.get("model") or "")
+            maximum = row.get("max_parallel_requests")
+            maximum_int = maximum if isinstance(maximum, int) and not isinstance(maximum, bool) and maximum > 0 else 0
+            maximum_text = str(maximum_int) if maximum_int else "—"
+            tasks = row.get("parallel_tasks")
+            tasks_int = tasks if isinstance(tasks, int) and not isinstance(tasks, bool) and tasks > 0 else 0
+            tasks_text = str(tasks_int) if tasks_int else "—"
+            editable = bool(row.get("parallel_tasks_editable")) and tasks_text != "—" and maximum_text != "—"
+            if editable:
+                max_attr = maximum_int
+                value_attr = str(tasks_int)
+                tasks_cell = (
+                    f'<button type="button" class="pool-display" data-pool-display '
+                    f'aria-label="Edit parallel tasks for {_esc(pool_name)}" title="Edit parallel tasks">'
+                    f'<span class="budget-edit-icon" aria-hidden="true">✎</span>'
+                    f'<span class="pool-display-value">{_esc(value_attr)}</span></button>'
+                    f'<form class="pool-editor-form" data-pool-form method="post" action="/api/control" hidden>'
+                    f'<input type="hidden" name="action" value="set-pool-parallel-tasks">'
+                    f'<input type="hidden" name="pool" value="{_esc(pool_name)}">{_token_input(token)}'
+                    f'<label class="pool-editor">'
+                    f'<input class="pool-input" type="number" name="parallel_tasks" min="1" '
+                    f'max="{max_attr}" step="1" value="{_esc(value_attr)}" inputmode="numeric" '
+                    f'aria-label="Parallel tasks for {_esc(pool_name)}" required>'
+                    f'<button type="button" class="pool-cancel" data-pool-cancel '
+                    f'aria-label="Cancel parallel tasks edit" title="Cancel">✕</button>'
+                    f'<button type="submit" class="pool-ok" data-pool-ok '
+                    f'aria-label="Save parallel tasks for {_esc(pool_name)}" title="Save">✓</button>'
+                    f'</label><span class="pool-error" data-pool-error role="alert"></span></form>'
+                )
+            else:
+                tasks_cell = (f'<span class="pool-fixed" title="Fixed for this pool">'
+                              f'{_esc(tasks_text)}</span>')
             lines.append(
                 f"<tr><td>{_esc(pool_name)}</td>"
                 f"<td>{_esc(MODEL_POOL_ROLES.get(pool_name, ''))}</td>"
@@ -2353,6 +2398,9 @@ def _render_settings_tab(snapshot: Mapping[str, Any], token: str = "") -> list[s
                 f"<td class=\"path\">{_esc(model_name)}</td>"
                 f"<td class=\"num\">{_esc(_format_rate(row.get('input_usd_per_million')))}</td>"
                 f"<td class=\"num\">{_esc(_format_rate(row.get('output_usd_per_million')))}</td>"
+                f"<td class=\"num\">{_esc(maximum_text)}</td>"
+                f"<td class=\"num pool-cell\" data-pool-cell data-pool-name=\"{_esc(pool_name)}\" "
+                f"data-pool-value=\"{_esc(tasks_text)}\">{tasks_cell}</td>"
                 f"<td>{_esc(members_text)}</td></tr>"
             )
         lines.append("</tbody></table></div>")
@@ -2402,12 +2450,13 @@ def _render_controller_controls(snapshot: Mapping[str, Any], token: str = "") ->
 def _render_update_control(token: str = "") -> list[str]:
     return [
         '<form class="control controller-form" method="post" action="/api/control">',
-        '<input type="hidden" name="action" value="update">',
         _token_input(token),
         '<label><span class="field-label">Reason <span class="muted">(optional)</span></span>'
         ' <input name="reason"></label>',
         '<div class="control-buttons">'
-        '<button type="submit" class="primary">Update</button></div>',
+        '<button type="submit" class="primary" name="action" value="update">Update</button>'
+        '<button type="submit" class="ghost" name="action" value="restart-dashboard">'
+        'Restart dashboard</button></div>',
         "</form>",
     ]
 
@@ -2559,13 +2608,13 @@ def _render_status_page(snapshot: Mapping[str, Any], token: str,
                  '<div class="card-sub">Lifecycle actions for the local controller. Reason is optional.'
                  '</div></div></div><div class="controller-layout">')
     lines.append('<div class="sub-card"><div class="card-head"><div><h3>Start / Stop</h3>'
-                 '<div class="card-sub">Start launches a stopped controller; Stop drains it gracefully.'
-                 '</div></div></div><div class="controls">')
+                 '<div class="card-sub">Start launches a stopped controller; Stop drains it gracefully; '
+                 'this dashboard stays running.</div></div></div><div class="controls">')
     lines.extend(_render_controller_controls(snapshot, token))
     lines.append("</div></div>")
     lines.append('<div class="sub-card"><div class="card-head"><div><h3>Update</h3>'
-                 '<div class="card-sub">Drains the controller, deploys the latest build, then starts it.'
-                 '</div></div></div><div class="controls">')
+                 '<div class="card-sub">Drains the controller, deploys the latest build, restarts this '
+                 'dashboard, then starts the controller.</div></div></div><div class="controls">')
     lines.extend(_render_update_control(token))
     lines.append("</div></div></div></section>")
     lines.extend(_render_charts(_charts_for_tab(snapshot, "status")))
@@ -2588,10 +2637,46 @@ def _render_agent_panel() -> list[str]:
         '<div id="agent-messages" class="agent-messages">'
         '<div class="agent-empty">Ask about the current page, findings, budgets or next steps. '
         'Sofa Assistant has full project access; control proposals need your confirmation.</div></div>',
+        '<div id="agent-working" class="agent-working" role="status" aria-live="polite" hidden>'
+        '<span class="spinner" aria-hidden="true"></span>'
+        '<span>Working on your prompt…</span></div>',
         '<form id="agent-form" class="agent-form">'
-        '<textarea id="agent-input" rows="2" placeholder="Ask Sofa Assistant…"></textarea>'
-        '<button type="submit" class="primary">Send</button></form>',
+        '<textarea id="agent-input" rows="2" placeholder="Ask Sofa Assistant…" '
+        'aria-describedby="agent-working"></textarea>'
+        '<button id="agent-send" type="submit" class="primary agent-send">Send</button></form>',
         "</aside>",
+    ]
+
+
+def _render_new_issue_card(token: str = "") -> list[str]:
+    return [
+        '<section id="new-issue-card" class="card new-issue-card" aria-labelledby="new-issue-title">',
+        '<div class="card-head"><div><h2 id="new-issue-title">New issue</h2>'
+        '<div class="card-sub">File a trusted internal issue for intake. Duplicate wording attaches to the '
+        'existing issue.</div></div></div>',
+        '<form id="new-issue-form" class="new-issue-form" data-new-issue-form '
+        'method="post" action="/api/control">',
+        _token_input(token),
+        '<input type="hidden" name="action" value="create-issue">',
+        '<label><span class="field-label">Title</span>'
+        '<input id="new-issue-title-input" name="title" maxlength="255" required '
+        'autocomplete="off" placeholder="Short issue title"></label>',
+        '<label><span class="field-label">Description</span>'
+        '<textarea id="new-issue-description" name="description" rows="4" required '
+        'placeholder="What needs to change, and why?"></textarea></label>',
+        '<div class="new-issue-actions">'
+        '<span class="new-issue-status" data-new-issue-status role="status" aria-live="polite"></span>'
+        '<button id="new-issue-send" type="submit" class="primary">Create issue</button></div>',
+        "</form></section>",
+    ]
+
+
+def _render_sidebar(token: str = "") -> list[str]:
+    return [
+        '<div class="sidebar-column">',
+        *_render_agent_panel(),
+        *_render_new_issue_card(token),
+        "</div>",
     ]
 
 
@@ -2649,7 +2734,7 @@ def _html(snapshot: Mapping[str, Any], active: str = "status",
     elif active == "settings":
         lines.extend(_render_settings_tab(snapshot, csrf_token))
     lines.append("</main>")
-    lines.extend(_render_agent_panel())
+    lines.extend(_render_sidebar(csrf_token))
     lines.append("</div>")
     lines.append('<script src="/assets/chart.umd.min.js"></script>')
     lines.append('<script src="/assets/dashboard.js"></script>')
@@ -2771,7 +2856,7 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 self._reply(404, "text/plain; charset=utf-8", NOT_FOUND)
                 return
             content_type = ASSET_FILES.get(asset.name, "application/octet-stream")
-            self._reply(200, content_type, content)
+            self._reply(200, content_type, content, headers={"Cache-Control": "no-store"})
             return
         if path == "/api/agent/events":
             agent = server.agent
@@ -2947,8 +3032,11 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
         actor_raw = payload.get("actor")
         actor = actor_raw.strip() if isinstance(actor_raw, str) and actor_raw.strip() else "operator"
         gate = decision = item = guidance_text = human = ""
+        pool = ""
+        parallel_tasks: Any = ""
         optimizer = ""
         answer = ""
+        issue_title = issue_description = ""
         if action == "decide":
             # Local console without users/auth: omit actor and the delegate resolves the gate owner.
             actor = actor_raw.strip() if isinstance(actor_raw, str) and actor_raw.strip() else ""
@@ -2969,10 +3057,29 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 raw_answer = reason
             gate, decision, answer = raw_gate.strip(), raw_decision.strip(), raw_answer.strip()
         else:
-            if action not in ("start", "stop", "update", "set-budget", "set-gateway-optimizer"):
+            if action not in ("start", "stop", "update", "restart-dashboard", "create-issue",
+                              "set-budget", "set-pool-parallel-tasks", "set-gateway-optimizer"):
                 if not isinstance(reason, str) or not reason.strip():
                     self._json(400, {"ok": False, "error": "missing reason"})
                     return
+        if action == "create-issue":
+            raw_title, raw_description = payload.get("title"), payload.get("description")
+            if not isinstance(raw_title, str) or not raw_title.strip():
+                self._json(400, {"ok": False, "error": "missing title"})
+                return
+            if not isinstance(raw_description, str) or not raw_description.strip():
+                self._json(400, {"ok": False, "error": "missing description"})
+                return
+            issue_title, issue_description = raw_title.strip(), raw_description.strip()
+        if action == "set-pool-parallel-tasks":
+            raw_pool, raw_tasks = payload.get("pool"), payload.get("parallel_tasks")
+            if not isinstance(raw_pool, str) or not raw_pool.strip():
+                self._json(400, {"ok": False, "error": "missing pool"})
+                return
+            if not isinstance(raw_tasks, (str, int)) or isinstance(raw_tasks, bool):
+                self._json(400, {"ok": False, "error": "missing parallel_tasks"})
+                return
+            pool, parallel_tasks = raw_pool.strip(), raw_tasks
         if action == "set-gateway-optimizer":
             raw_optimizer = payload.get("gateway_optimizer")
             if not isinstance(raw_optimizer, str) or not raw_optimizer.strip():
@@ -3006,6 +3113,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 state = control.stop(reason_text)
             elif action == "update":
                 state = control.update(reason_text)
+            elif action == "restart-dashboard":
+                state = {"state": "restarting"}
             elif action == "pause":
                 state = control.pause(reason_text)
             elif action == "resume":
@@ -3016,8 +3125,12 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                 state = control.decide(gate, decision, actor, answer)
             elif action == "guidance":
                 state = control.guidance(item, guidance_text, actor)
+            elif action == "create-issue":
+                state = control.create_issue(issue_title, issue_description, actor)
             elif action == "set-budget":
                 state = control.set_budget(payload.get("budget"), actor)
+            elif action == "set-pool-parallel-tasks":
+                state = control.set_pool_parallel_tasks(pool, parallel_tasks, actor)
             elif action == "set-gateway-optimizer":
                 state = control.set_gateway_optimizer(optimizer, actor)
             else:
@@ -3033,6 +3146,8 @@ class _DashboardHandler(http_server.BaseHTTPRequestHandler):
                         headers={"Location": self._redirect_target()})
         else:
             self._json(200, {"ok": True, "action": action, "state": state})
+        if action in ("update", "restart-dashboard") and hasattr(server, "request_restart"):
+            server.request_restart()
 
     def _handle_agent(self, path: str) -> None:
         server = cast(_DashboardServer, self.server)
@@ -3159,13 +3274,34 @@ class _DashboardServer(http_server.ThreadingHTTPServer):
         control: Any = None,
         agent: Any = None,
         csrf_token: str | None = None,
+        restart: Callable[[], None] | None = None,
     ) -> None:
         self.snapshot = snapshot
         self.state_dir = state_dir
         self.control = control
         self.agent = agent
         self.csrf_token = csrf_token or secrets.token_urlsafe(32)
+        self.restart_callback = restart
+        self._restarting = False
+        self._restart_lock = threading.Lock()
         super().__init__(address, _DashboardHandler)
+
+    def request_restart(self) -> bool:
+        """Stop serving after the reply flushes so serve() can re-exec this dashboard."""
+        if self.restart_callback is None:
+            return False
+        with self._restart_lock:
+            if self._restarting:
+                return True
+            self._restarting = True
+
+        def stop_soon() -> None:
+            timer = threading.Timer(0.4, self.shutdown)
+            timer.daemon = True
+            timer.start()
+
+        stop_soon()
+        return True
 
     def server_close(self) -> None:
         agent = getattr(self, "agent", None)
@@ -3184,6 +3320,7 @@ def make_server(
     control: Any = None,
     agent: Any = None,
     csrf_token: str | None = None,
+    restart: Callable[[], None] | None = None,
 ) -> _DashboardServer:
     """Bind the dashboard to a free loopback port; return the idle server.
 
@@ -3197,7 +3334,7 @@ def make_server(
     address, and a caller cannot widen that.
     """
     return _DashboardServer(("127.0.0.1",0), snapshot, state_dir, control=control,
-                            agent=agent, csrf_token=csrf_token)
+                            agent=agent, csrf_token=csrf_token, restart=restart)
 
 
 def serve(
@@ -3209,6 +3346,7 @@ def serve(
     agent: Any = None,
     csrf_token: str | None = None,
     state_path: Path | str | None = None,
+    restart: Callable[[], None] | None = None,
 ) -> None:
     """Print the dashboard URL and serve until Ctrl-C.
 
@@ -3220,16 +3358,17 @@ def serve(
     the serving process records its pid/port/url there for ``sofa status`` and
     removes it on clean exit.
     """
-    extra = control is not None or agent is not None or csrf_token is not None
+    extra = control is not None or agent is not None or csrf_token is not None or restart is not None
     if port == 0:
         server = (
-            make_server(snapshot, state_dir, control=control, agent=agent, csrf_token=csrf_token)
+            make_server(snapshot, state_dir, control=control, agent=agent, csrf_token=csrf_token,
+                        restart=restart)
             if extra else make_server(snapshot, state_dir)
         )
     else:
         server = (
             _DashboardServer(("127.0.0.1", port), snapshot, state_dir,
-                             control=control, agent=agent, csrf_token=csrf_token)
+                             control=control, agent=agent, csrf_token=csrf_token, restart=restart)
             if extra else _DashboardServer(("127.0.0.1", port), snapshot, state_dir)
         )
     address = server.server_address
@@ -3248,3 +3387,5 @@ def serve(
         server.server_close()
         if runtime is not None and state_path is not None:
             runtime.record_stop(state_path, os.getpid())
+    if restart is not None and getattr(server, "_restarting", False):
+        restart()
