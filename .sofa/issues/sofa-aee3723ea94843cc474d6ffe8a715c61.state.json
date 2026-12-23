@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-aee3723ea94843cc474d6ffe8a715c61",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "efedcaed1e0c38bd3dab0107",
+    "expires": 1798000003.5865045
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-aee3723ea94843cc474d6ffe8a715c61",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:19Z",
+  "updated": "2026-12-23T03:28:50Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -39,7 +44,7 @@
         "value": "A source-inspection gate is visible in the store and the report instead of only in its free-text question."
       },
       "pool": "chufu",
-      "process_version": "a3eb4d03c32e8e0f417cfff2e521b3265265856be2f1f082f5274929ed0178d0",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_decisions.py (new cases)",
@@ -68,14 +73,40 @@
         "tests/sofa/test_decisions.py",
         "tests/sofa/test_report.py"
       ],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "8c7ba1bf5fef4372b007e86738d50206",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "b3cda375f23275beb2450f05008e44f0ff2690ce",
         "entry_sha256": "1c7630c67168e9442a5372552023a49f585a0e83e4bbc0f60ae5fa7ae604bcd2"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Search_issues ran 3 queries (pool = open + closed within 30d): 'question_kind cited source-inspection human gate metadata', 'open_decision gate metadata count report human gates', 'question_kind source-inspection cited paths gate metadata report count'; 8, 8, 8 hits. Candidates checked: (1) sofa-d4a20354 'Record and count human gates by escalation cause' \u2014 same component (planning.py/decisions.py, report.py:285) and same additive-metadata+report-count shape, but classifies why a gate fired (growth-minor/survived/review-gate from promote.py:152-158) and stores cause; this item classifies the free-text question itself (path:line regex at decisions.py:27-30) and stores question_kind + cited; neither done-criteria set satisfies the other, so not one fix. Rejected: same component/shape, different signal. (2) sofa-08c4b0ef 'Count human gates per classifier step' \u2014 stores step opener and counts per step; orthogonal key, not question text. Rejected. (3) sofa-9e7ac83e 'Report human-gate count over live questions' \u2014 fixes sofa:waiting counting accuracy; this item adds a new count over gate metadata. Related at report.py:285 render/field only; neither resolves the other. Rejected. (4) sofa-e5bbed 'Answer ref-existence gate questions with checker' \u2014 removes a class of gates; does not classify or report them. Rejected. (5) sofa-1f4c684 'Name item revision and checkout revision in classification gate' \u2014 enriches question text with provenance, no kind/cited fields or count. Rejected. (6) sofa-5ea3a104 / sofa-3eba9514 \u2014 decision lifecycle close/repair; no question classification. Rejected. Source check: decisions.py open_decision writes keys id,run,owner,question,deadline,state,queue,resume,answer,actor,at only; no question_kind/cited anywhere in src/sofa or tests/sofa (grep hit only 'source-inspection' in runner.py:452 and implement.py:159 citation logic, unrelated). Report build counts human_gate over sofa:waiting only; no per-kind count. Existing item's own done criteria c1-kind/c2-report-count unclaimed otherwise.",
+        "compared": [
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-3eba9514107a469c7a367435bcaf6714",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-5ea3a104eef23956604fcd98f3543e18",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "sofa-e5bbed172728136af27c3d7e7e00b26c",
+          "sofa-e7908585e7239ef1ab51cbc942399e17"
+        ]
+      },
+      "step_runs": [
+        "66f6ad8e39134cd1b81fb85ed265b569"
+      ],
+      "last_step_run": "2397cb71f60e43d1b971b8b423e296ec"
     }
   },
   "acceptance_criteria": "Unit test opens a gate through open_decision (decisions.py:17) with question 'Open src/sofa/implement.py:756-775 and count entries'; asserts gate metadata sofa.decision.question_kind == 'source-inspection' and 'src/sofa/implement.py' in sofa.decision.cited; second case with 'Does this follow-up belong to the current pull request scope?' asserts question_kind == 'scope' and cited empty. -> Every gate records machine-readable question_kind and cited paths; code-inspection questions are distinguishable from scope questions.\nReport test builds two gates tagged source-inspection and one tagged scope, calls the report builder, asserts the internal block counts source-inspection gates == 2 and the rendered report contains the count line. -> Report shows source-inspection gate count per period without reading gate text.",

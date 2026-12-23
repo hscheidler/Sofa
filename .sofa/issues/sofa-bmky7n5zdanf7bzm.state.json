@@ -1,15 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-bmky7n5zdanf7bzm",
-  "rev": 3,
+  "rev": 5,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3ca0d3a3526eb9812ccf76d7",
+    "expires": 1798000217.1174686
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1"
   ],
-  "updated": "2026-12-23T01:59:52Z",
+  "updated": "2026-12-23T03:31:45Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -67,5 +72,5 @@
     }
   },
   "master_sha256": "8a0c274e8d4574495c30a85c09933267ec2b90285eeb8900e2070c86c5ad4fb1",
-  "notes": "Re-observed by quality daily review (review-api-consumer-fit) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion -> LiteLLM.infer\nObserved: The consumer-visible bridge contract and the production LiteLLM contract disagree. A real research call that supplies tools or a timeout would raise TypeError or cannot honor those options, while the stub-based tests stay green.\nExpected: One documented injected-client protocol is implemented by both LiteLLM and test doubles: either LiteLLM.infer accepts and honors timeout/tools, or _completion stops sending unsupported keyword options.\nEvidence: _completion populates options[\"timeout\"] and options[\"tools\"] for research/timeout turns; LiteLLM.infer is declared as `def infer(self, request, route, messages, max_output)`. tests/sofa/test_gateway_context.py:GatewayStub.infer declares `(self, request, route, messages, max_output, **options)`, which hides the mismatch.\nSuggested change: Define a small GatewayClient protocol with `infer(request, route, messages, max_output, *, timeout=None, tools=None)` and implement it in LiteLLM; update the test stub to satisfy the same signature.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a contract test that runs _completion with source/tools through a real LiteLLM whose local_json is mocked, and assert the payload carries tools/timeout without TypeError. Also make GatewayStub inherit or mirror LiteLLM.infer's exact signature.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py, tests/sofa/test_gateway_optimizer.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_completion builds an options mapping and calls gateway.infer(..., **options), but the only production implementation in the same module, LiteLLM.infer, accepts no keyword options beyond its required parameters. The tests' GatewayStub accepts **options, so the suite validates an interface production does not implement.\nFinding key: gateway-infer-options-contract"
+  "notes": "Re-observed by quality daily review (review-api-consumer-fit) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-consumer-fit \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion -> LiteLLM.infer\nObserved: The consumer-visible bridge contract and the production LiteLLM contract disagree. A real research call that supplies tools or a timeout would raise TypeError or cannot honor those options, while the stub-based tests stay green.\nExpected: One documented injected-client protocol is implemented by both LiteLLM and test doubles: either LiteLLM.infer accepts and honors timeout/tools, or _completion stops sending unsupported keyword options.\nEvidence: _completion populates options[\"timeout\"] and options[\"tools\"] for research/timeout turns; LiteLLM.infer is declared as `def infer(self, request, route, messages, max_output)`. tests/sofa/test_gateway_context.py:GatewayStub.infer declares `(self, request, route, messages, max_output, **options)`, which hides the mismatch.\nSuggested change: Define a small GatewayClient protocol with `infer(request, route, messages, max_output, *, timeout=None, tools=None)` and implement it in LiteLLM; update the test stub to satisfy the same signature.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: Add a contract test that runs _completion with source/tools through a real LiteLLM whose local_json is mocked, and assert the payload carries tools/timeout without TypeError. Also make GatewayStub inherit or mirror LiteLLM.infer's exact signature.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py, tests/sofa/test_gateway_optimizer.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_completion builds an options mapping and calls gateway.infer(..., **options), but the only production implementation in the same module, LiteLLM.infer, accepts no keyword options beyond its required parameters. The tests' GatewayStub accepts **options, so the suite validates an interface production does not implement.\nFinding key: gateway-infer-options-contract\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

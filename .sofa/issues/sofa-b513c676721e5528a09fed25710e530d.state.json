@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-b513c676721e5528a09fed25710e530d",
-  "rev": 23,
+  "rev": 27,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "4e7a1cb4c40c2b7f328ee362",
-    "expires": 1797999794.2977517
+    "token": "ef8c93628af41d840a5ceed5",
+    "expires": 1798000090.6706722
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-b513c676721e5528a09fed25710e530d",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-verify-done"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T03:23:14Z",
+  "updated": "2026-12-23T03:28:10Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -62,16 +62,17 @@
         ]
       ],
       "touchpoints": [
-        "src/sofa/delivery.py"
+        "src/sofa/delivery.py",
+        "tests/sofa/test_delivery_records.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "check-build",
       "released_by": "7b20f6f60536404590942d3c57866671",
       "approval_required": false,
       "impl": {
         "base": "949879c6fe487eb88d08118716b15f2e7e486cf0",
         "branch": "sofa/task-sofa-b513c676721e5528a09fed25710e530d",
         "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-b513c676721e5528a09fed25710e530d",
-        "head": "e5d8fe36faa95a7eb3286b7dd795a0f9d07598b7",
+        "head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
         "candidate_ids": [
           "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
           "sofa-0255da12876c80ad05666a3fc59e5b30",
@@ -242,7 +243,15 @@
           ],
           "passed": true
         },
-        "scope_expansions": [],
+        "scope_expansions": [
+          {
+            "path": "tests/sofa/test_delivery_records.py",
+            "reason": "c1 requires an executed assertion on accept's refusal text; protected acceptance test is left untouched and a new case is added to the existing test module",
+            "step": "implement",
+            "head": "e5d8fe36faa95a7eb3286b7dd795a0f9d07598b7",
+            "at": "2026-12-23T03:26:11Z"
+          }
+        ],
         "guard_failure": "unit-tests: ERROR: test_a_contradicted_pass_refusal_names_the_criterion_and_exit (tests.sofa.test_delivery_contradicted_cause_guard.ContradictedPassCauseGuard.test_a_contradicted_pass_refusal_names_the_criterion_and_exit) | KeyError: 'head' | FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_",
         "protection_head": "949879c6fe487eb88d08118716b15f2e7e486cf0",
         "test_inventory": [
@@ -2927,7 +2936,7 @@
             }
           }
         ],
-        "implement_head": "e5d8fe36faa95a7eb3286b7dd795a0f9d07598b7",
+        "implement_head": "335c8f6f9e3e2a6df5ab3555b6fccfb59dc14110",
         "criterion_records": {
           "head": "e5d8fe36faa95a7eb3286b7dd795a0f9d07598b7",
           "records": {
@@ -2973,27 +2982,27 @@
           "criteria": [
             {
               "id": "c1",
-              "verdict": "unverifiable",
-              "evidence": "criterion_records.c1 is not-run: reason 'no shell command to run: check is empty or prose, a human must confirm it'; no exit recorded. Project checks at head: lint exit 0, types exit 0, unit-tests exit 0 (2665/2665). Guard mutation proof for tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_is_refused_at_accept passed, but that test only asserts 'missing independent verification' in the refusal and never asserts the criterion id or contradiction/exit. The diff in src/sofa/delivery.py Delivery.accept computes why = criterion_failures(...) and appends it when verified is false and why != 'no criterion verdict', so the code appears to produce 'missing independent verification...: c1 pass contradicted by its executed record: ... exit ...'; however no executed check asserts the composed refusal message. Exact fix to make pass: add and execute a test that feeds Delivery.accept a stored verify-done reply with a pass verdict and an executed nonzero-exit record and asserts the refusal message names the criterion id and the contradiction/nonzero exit, or give c1 an executable check command; then the runner must record c1 executed with exit 0."
+              "verdict": "fail",
+              "evidence": "src/sofa/delivery.py Delivery.accept now computes `verified = check_verification(...)` and `why = criterion_failures(...)`, then appends `\": \" + why` to the refusal; criterion_failures emits `\"%s pass contradicted by its executed record: status %s, exit %s, %s\"`, so the runtime text can name the criterion id and contradiction. But no executed check verifies that required message: criterion_records.c1 is `not-run` with reason `no shell command to run: check is empty or prose, a human must confirm it`. The supplied guard `tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_is_refused_at_accept` only asserts `self.assertIn(\"missing independent verification\", str(caught.exception))`; it does not assert the criterion id or contradiction. Its mutation proof only removes contradicted-record detection from check_verification, proving refusal presence, not the new message. Full suite is green (2665/2665, exit 0) but does not exercise the required assertion. Exact change to pass: add a collected test in tests/sofa/test_delivery_records.py that drives Delivery.accept with a stored verify-done `pass` verdict for `c8` and an executed nonzero-exit record, then asserts the refusal text contains `c8`, `pass contradicted by its executed record`, and `exit 1`; bind c1's check to that runnable test."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one source file changed; no test files changed. Ambiguity from prose-only criterion.",
-            "missing": "Executed c1 record; executed assertion that Delivery.accept refusal message names criterion id and contradiction.",
-            "wanted": "Bind c1 to an executable test; assert message contains criterion id and nonzero exit/contradiction.",
-            "cost": "Read supplied diff, tests, guard proof; traced Delivery.accept and criterion_failures message composition.",
-            "friction": "Criterion check is prose; runner marked c1 not-run. Guard assertion is weaker than criterion.",
-            "cheaper": "unsure",
-            "notes": "Full suite is green and guard proof passes, but the specific refusal-message cause is not executed/asserted."
+            "fit": "right-sized; one diff and one criterion",
+            "missing": "Executed check for c1; runner marked criterion not-run because its check is prose, and no test asserts the requested refusal text",
+            "wanted": "A runnable regression test in the inputs that feeds accept a contradicted pass and asserts criterion id plus contradiction in the refusal message",
+            "cost": "reading src/sofa/delivery.py Delivery.accept diff, tests/sofa/test_delivery_records.py AcceptBehaviour, and criterion_records.c1",
+            "friction": "criterion check is prose so runner produced no executed record; existing guard asserts only the generic refusal prefix, requiring manual comparison against the requested message",
+            "cheaper": "yes",
+            "notes": "No shell or tool calls; verdict based on supplied diff, sources, inventory and runner-executed checks"
           },
           "handover": {
-            "done": "Read diff: only src/sofa/delivery.py changed. Delivery.accept now calls check_verification, computes criterion_failures, and appends cause text when verified is false and why != 'no criterion verdict'. Integrity checked: no test file edited. Project checks all exit 0.",
-            "remains": "Need executed evidence for c1: a test that calls Delivery.accept with a pass verdict and executed nonzero-exit criterion record and asserts the refusal message names the criterion and contradiction. Current c1 record is not-run.",
-            "next": "Add a new test (without editing protected acceptance tests) that feeds Delivery.accept the contradicted pass scenario and asserts the raised message contains the criterion id and the nonzero exit/contradiction, then run PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.",
-            "decided": "Verdict unverifiable, not pass: criterion_records.c1 is not-run and the guard test does not assert the message cause. Rejected pass because the specific message behavior lacks an executed assertion; rejected fail because the supplied diff appears to implement it.",
-            "invariants": "Do not edit existing acceptance tests. Keep scope to src/sofa/delivery.py unless a new test file is allowed. Keep the full unfiltered unit-test command.",
-            "verified": "Baseline and head checks: lint exit 0, types exit 0, unit-tests exit 0 (2665/2665). Guard mutation proof for c1 passed for tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_is_refused_at_accept.",
-            "assumed": "Assumed the supplied guard test source is the current test text; assumed no hidden test asserts the criterion id/exit suffix in Delivery.accept's refusal message."
+            "done": "Verified delivery candidate sofa-b513c676721e5528a09fed25710e530d at head e5d8fe36faa95a7eb3286b7dd795a0f9d07598b7. Integrity is sensors-intact: implement diff touches only src/sofa/delivery.py. c1 scored fail because no executed test asserts the refusal names the criterion and contradiction; criterion_records.c1 is not-run.",
+            "remains": "Add the missing regression assertion for c1 in tests/sofa/test_delivery_records.py, then rerun ruff, mypy and the full unfiltered unittest suite.",
+            "next": "Open tests/sofa/test_delivery_records.py AcceptBehaviour._accept and add a test that calls `_accept(1)` and asserts the raised exception text contains `c8`, `pass contradicted by its executed record`, and `exit 1`.",
+            "decided": "c1 is fail, not unverifiable or pass: the missing evidence is a test assertion that an implementation step can add; the existing guard proves only that accept refuses a contradicted record, not that its message names the criterion and exit. Rejected pass because the criterion explicitly requires the assertion and no executed check provides it.",
+            "invariants": "Do not edit existing acceptance tests; add a new collected case. Preserve Delivery.accept's existing refusal prefix and refusal behavior. Keep ruff, mypy and the full unfiltered unittest suite green.",
+            "verified": "Supplied checks at this candidate: lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 2665/2665 passed. Supplied guard proof for c1 reports mutation proof pass, with the guard case `tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_is_refused_at_accept` failing under the mutation. Supplied criterion record c1 is `not-run`.",
+            "assumed": "The appended criterion_failures text reaches Delivery.accept's raised message as read in src/sofa/delivery.py; this was not executed by a test in the supplied evidence."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-b513c676721e5528a09fed25710e530d",
@@ -3019,13 +3028,8 @@
             "at": "2026-12-23T03:20:02Z"
           }
         ],
-        "corrections": 2,
-        "referee_directive": {
-          "root_cause": "c1 is unexecutable as bound: check is prose and criterion_records.c1 is not-run ('no shell command to run'); guard test tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_is_refused_at_accept asserts only 'missing independent verification', never 'c1' or the nonzero exit. src/sofa/delivery.py Delivery.accept computes why = criterion_failures(d['verification'], records.get('records')) and appends it only when verified is false and why != 'no criterion verdict', but no executed check confirms the composed refusal message. Lint/types/unit-tests pass (2665/2665), so this is missing evidence, not a build failure.",
-          "instruction": "Add a new test (do not edit protected acceptance tests) that feeds Delivery.accept a stored verify-done reply whose c1 verdict is 'pass' and whose executed criterion record has a nonzero exit, assert the raised refusal message contains 'c1' and the nonzero exit/contradiction, run PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py', then re-run verify-done so c1 is recorded executed with exit 0.",
-          "decision": "retry",
-          "paths": []
-        }
+        "corrections": 3,
+        "last_correction": "verify-done failed: c1 fail: src/sofa/delivery.py Delivery.accept now computes `verified = check_verification(...)` and `why = criterion_failures(...)`, then appends `\": \" + why` to the refusal; criterion_failures emits `\"%s pass contradicted by its executed record: status %s, exit %s, %s\"`, so the runtime text can name the criterion id and contradiction. But no executed check verifies that required message: criterion_records.c1 is `not-run` with reason `no shell command to run: check is empty or prose, a human must confirm"
       }
     }
   },

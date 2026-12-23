@@ -1,23 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-cfc85c10e11cd6d8abc0e232a95e072b",
-  "rev": 56,
+  "rev": 62,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6fc7bf635d7200d16b16dac3",
-    "expires": 1797999714.1169915
+    "token": "eb8c86f58c27504c6a726762",
+    "expires": 1798000273.2528272
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-cfc85c10e11cd6d8abc0e232a95e072b",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
     "sofa:deferred:implement.referee:1",
-    "sofa:next-review-prepare"
+    "sofa:q-pull-request",
+    "sofa:next-adversarial-review",
+    "sofa:retry:validate-and-merge.adversarial-review:1"
   ],
-  "updated": "2026-12-23T03:23:33Z",
+  "updated": "2026-12-23T03:31:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,7 +66,7 @@
       "touchpoints": [
         "src/sofa/delivery.py"
       ],
-      "next_step": "review-prepare",
+      "next_step": "adversarial-review",
       "released_by": "666b6d21092a4eddb592f33ba868129e",
       "approval_required": false,
       "impl": {
@@ -3082,11 +3083,143 @@
             "verified": "Static diff reading only; no command was run in this step.",
             "assumed": "src/sofa/delivery.py already imports Mapping (the diff does not show an import change), and the new guard test files are included by the project's normal test discovery."
           }
+        },
+        "review": {
+          "base": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
+          "head": "100ca848fac4f1745e8fdc548b3df001ad2188ab",
+          "stat": "src/sofa/delivery.py                               | 76 +++++++++++--------\n tests/sofa/test_delivery_verify_parser_guard.py    | 85 ++++++++++++++++++++++\n .../test_delivery_verify_single_parse_guard.py     | 42 +++++++++++\n 3 files changed, 174 insertions(+), 29 deletions(-)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2667,
+                  "passed": 2667
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c1",
+                "verdict": "pass",
+                "evidence": "src/sofa/delivery.py:parse_verification returns (integrity, rows) with whitespace-collapsed evidence and contradicted flag. check_verification, criterion_failures, verification_unverifiable all call parse_verification. Executed record c1: command 'PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery', exit 0, Ran 59 tests OK. Guard proof differential pass: tests.sofa.test_delivery_verify_single_parse_guard.VerifyReplySingleParseGuard.test_each_consumer_reads_the_one_parse_of_the_reply fails with src/sofa/delivery.py reverted. Head checks: lint exit 0, types exit 0, unit-tests 2667/2667 exit 0; baseline 2665/2665 exit 0, no new diagnostics."
+              }
+            ],
+            "retrospective": {
+              "fit": "Right-sized. One source file, two new test files, one criterion.",
+              "missing": "No missing tools. All checks supplied by runner.",
+              "wanted": "Nothing beyond supplied runner evidence.",
+              "cost": "Effort was reading src/sofa/delivery.py diff and matching each verdict to criterion_records.",
+              "friction": "None. Diff and checks were complete.",
+              "cheaper": "yes",
+              "notes": "Guard proof and executed record agree; no test edits to existing tests."
+            },
+            "handover": {
+              "done": "Verified task sofa-cfc85c10e11cd6d8abc0e232a95e072b at head 100ca848fac4f1745e8fdc548b3df001ad2188ab for criterion c1.",
+              "remains": "Downstream review/merge steps only. No rework needed from this verification.",
+              "next": "Proceed to the next pipeline step (verify-quality / review) for head 100ca848fac4f1745e8fdc548b3df001ad2188ab.",
+              "decided": "c1 marked pass. Rejected unverifiable because executed record c1 exited 0 and guard proof differential was pass. Rejected sensors-touched because both test files are new files, no existing acceptance test edited or deleted.",
+              "invariants": "parse_verification in src/sofa/delivery.py remains the single reply parser consumed by check_verification, criterion_failures and verification_unverifiable. Existing acceptance tests stay unedited.",
+              "verified": "Runner checks: lint 'python -m ruff check .' exit 0; types 'python -m mypy src/sofa src/ottoman src/diwan' exit 0; unit-tests 'PYTHONPATH=src python -m unittest discover -s tests -t . -p test_*.py' 2667/2667 exit 0; baseline 2665/2665 exit 0. Criterion record c1 exit 0, 59 tests OK. Guard proof differential pass at base 67bcb63c49d8.",
+              "assumed": "Behavior preservation beyond suite coverage assumed from reading the diff: check_verification, criterion_failures and verification_unverifiable keep their signatures and existing test suite passes."
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-cfc85c10e11cd6d8abc0e232a95e072b",
+              "notes": [],
+              "checked": 1,
+              "skipped": []
+            }
+          },
+          "prediction": {
+            "probability": 0.88,
+            "checklist": {
+              "review-behavior": "Pass. src/sofa/delivery.py:parse_verification returns (integrity, rows) and centralizes row reading, whitespace-collapsed evidence, and the executed/nonzero-exit contradiction rule. check_verification, criterion_failures, and verification_unverifiable all consume it. check_verification still validates sequence/length/id against `seq(output.get(\"criteria\"), ...)`, preserving the gate checks.",
+              "review-test-evidence": "Strong test additions but not executed here. tests/sofa/test_delivery_verify_parser_guard.py covers pass, fail, unverifiable, touched/out-of-scope integrity, contradicted pass, and zero exit across all three consumers. tests/sofa/test_delivery_verify_single_parse_guard.py patches `delivery.parse_verification` and asserts all three consumers call it. The criterion command was not run in this step and no runner result was supplied.",
+              "review-readability": "Pass. One parser and one docstring now name the row semantics in `src/sofa/delivery.py:parse_verification`; the three consumers no longer maintain separate interpretations of `output['criteria']` and `output['integrity']`.",
+              "review-error-handling": "Pass with minor note. Non-dict criterion rows are skipped in the parser and rejected by check_verification's length check; non-Mapping records normalize to `{}`. One ordering change: check_verification calls parse_verification before `seq(output.get(\"criteria\"), ...)`, so a non-iterable `criteria` value would raise TypeError before the clean `need` message. Not evidenced as a normal reply shape."
+            },
+            "retrospective": {
+              "fit": "Right-sized: one parser extraction in src/sofa/delivery.py plus two focused guard test files.",
+              "missing": "Workspace access to run the criterion command and inspect full src/sofa/delivery.py imports.",
+              "wanted": "Runner-executed output for PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery.",
+              "cost": "Most effort went to tracing the three consumers and checking behavior preservation against the diff.",
+              "friction": "The criterion command does not include the two newly added guard test files, so test discoverability had to be reasoned separately.",
+              "cheaper": "unsure",
+              "notes": "No files were modified; review used the supplied diff only."
+            },
+            "handover": {
+              "done": "Reviewed src/sofa/delivery.py:parse_verification, check_verification, criterion_failures, verification_unverifiable and the new tests in tests/sofa/test_delivery_verify_parser_guard.py and tests/sofa/test_delivery_verify_single_parse_guard.py.",
+              "remains": "Run the criterion command in a workspace, then optionally confirm full-suite discovery of the new guard tests.",
+              "next": "Run PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery and inspect src/sofa/delivery.py imports for Mapping.",
+              "decided": "Accepted the refactor because all three consumers now share one parse. Did not treat test-file splitting as a blocking issue because behavior is covered and files follow test naming. Rejected reporting the malformed non-iterable `criteria` ordering change as a blocking finding because no evidence shows such a reply reaches this path and the normal contract is preserved.",
+              "invariants": "Keep parse_verification returning `(integrity, rows)`; preserve `rec.get(\"status\") == \"executed\" and rec.get(\"exit\") not in (0, None)`; preserve existing failure strings such as `no criterion verdict` and `test integrity is ...`.",
+              "verified": "Static diff reading only; no command was run in this step.",
+              "assumed": "src/sofa/delivery.py already imports Mapping (the diff does not show an import change), and the new guard test files are included by the project's normal test discovery."
+            }
+          },
+          "criteria": [
+            {
+              "id": "c1",
+              "kind": "executable",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery",
+              "expected": "A single parse of the reply into (integrity, criterion rows) that the gate, the failure lister and the unverifiable check all consume. (observed: The same reply structure is decoded three times with separately maintained rules.)",
+              "artifact": "python"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-cfc85c10e11cd6d8abc0e232a95e072b",
+          "head": "100ca848fac4f1745e8fdc548b3df001ad2188ab",
+          "base": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
+          "opened": true,
+          "number": 459,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/459"
+        },
+        "risk_audit": {
+          "classified_risk": "medium",
+          "change_risk": "medium",
+          "raised": false,
+          "perspectives": [
+            "review-behavior",
+            "review-test-evidence",
+            "review-error-handling"
+          ],
+          "reviewers": 2,
+          "rationale": "Keep classified medium. Change stays in one component. One source file plus two new test files. Adds internal helper parse_verification. Existing signatures and return shapes preserved: check_verification(output, defined, records=None), criterion_failures(output, records=None), verification_unverifiable(output). No wire format, migration, on-disk format, auth, data-loss or concurrency change. Rollback is git revert. No persisted data changes. review-behavior needed for semantic equivalence of gate, failure lister and unverifiable check. review-test-evidence needed for new guard tests and existing contract tests. review-error-handling needed for malformed criteria rows, non-Mapping records and evidence normalization. Two reviewers fit medium cap.",
+          "evidence": "Inspected revision-bound diff in src/sofa/delivery.py. New symbol parse_verification(output, records=None). Consumers changed: check_verification, criterion_failures, verification_unverifiable. check_verification now also enforces len(rows) == len(listed) after parse. parse_verification skips non-dict criterion rows and non-Mapping record values. criterion_failures reads row[\"evidence\"], row[\"record\"], row[\"contradicted\"]. verification_unverifiable calls parse_verification(output) without records. Existing public call signatures unchanged. New tests: tests/sofa/test_delivery_verify_parser_guard.py and tests/sofa/test_delivery_verify_single_parse_guard.py. Test guard mocks delivery.parse_verification and asserts three consumers call it. Criterion test command: PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery. Assessment lists prior contract coverage in test_delivery_records.py, test_delivery_records_guards.py, test_delivery.py. No public API contract, migration or persistent format touched. No tests executed in this audit; only supplied diff and assessment inspected.",
+          "head": "100ca848fac4f1745e8fdc548b3df001ad2188ab"
         }
       }
     }
   },
   "acceptance_criteria": "python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery (criterion/records/unverifiable contracts) -> A single parse of the reply into (integrity, criterion rows) that the gate, the failure lister and the unverifiable check all consume. (observed: The same reply structure is decoded three times with separately maintained rules.)",
   "master_sha256": "fea127a9a74cdededc0bf60148340128ab64e8ca7e818fef4db721fd2c550dd9",
-  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged"
+  "notes": "Planning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged\nSofa step validate-and-merge.adversarial-review exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

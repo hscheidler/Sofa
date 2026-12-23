@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-nlzjo4qqrp7yrhet",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0891182c5eaaf6b161adbd57",
+    "expires": 1797999995.4304447
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:30:09Z",
+  "updated": "2026-12-23T03:27:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "Add a round-trip test for `daily_budget_reason` -> `reset_in_reason` and a test that changing human-readable prose around the reset does not lose the reset. Static check: `grep -n 'resets \\\\d\\|daily_budget_reason\\|reset_in_reason' src/sofa/gateway.py`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`daily_budget_reason()` encodes the reset instant into a human-readable deferral string, and `reset_in_reason()` recovers it with a regex over that prose. This is the durable format consumed after the reason is stored by the ledger; any wording, timezone or truncation change silently loses the reset time."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in checkout at src/sofa/gateway.py:66-76: daily_budget_reason(reset) returns a fixed prose string ending with datetime...strftime(\"%Y-%m-%dT%H:%M:%SZ\"); reset_in_reason(reason) recovers the epoch only via re.search(r\"resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b\", reason or \"\") and datetime.strptime(m[1], \"%Y-%m-%dT%H:%M:%S\"). git grep confirms only two producers/consumers: src/sofa/project_planner.py:521 wraps daily_budget_reason(reset) in NotDispatched; src/sofa/controller.py:1308 and 1340 call reset_in_reason(reason). src/sofa/controller.py:1412 explicitly relies on the prose suffix: comment says the \"resets <ISO>Z\" clause stays intact for reset_in_reason so the reset window survives, i.e. code already re-writes/prefixes prose around the timestamp. Existing tests at tests/sofa/test_runner.py:1295-1310 cover round-trip equality and None for a plain reason, and tests/sofa/test_runner.py:1554-1585 cover a prefixed stored reason; there is no test that the reset survives arbitrary prose edits, translation or truncation, nor any structured reset field/version in the persisted value. The observed behavior matches the contract as written (prose parsing works for current strings), and the requested change is an internal durable-format hardening with no behavior change for valid inputs, so it is refactoring rather than defect. Not run: tests were only read, not executed. No repository evidence points to an open product-scope decision, so clarification-needed is rejected; evidence needed for the code facts is present in source, so evidence-needed is rejected.",
+      "step_runs": [
+        "30efe5cccfc24b79a3aac5693623fb60"
+      ],
+      "last_step_run": "8eb216b4562746ec92a8613b4febfcb7",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "bc95cb4e9fe97f015e631a55aaedbccee5c223d7326abbc76a63aa906753013d"

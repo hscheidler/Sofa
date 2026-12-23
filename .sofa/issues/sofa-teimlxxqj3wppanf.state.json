@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-teimlxxqj3wppanf",
-  "rev": 2,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "8d5226a397f89c10c3008765",
@@ -11,9 +11,11 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T03:23:21Z",
+  "updated": "2026-12-23T03:24:24Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -23,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "49746c4a40e42be6b06f737cf868020f81fe908bb8a30349fd1b2e85cb6c1747"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -63,7 +65,15 @@
         "command": "Add a test that monkeypatches `os.replace` to inspect the temp file mode before replacement and asserts 0o600 for the binding; add a test that raises after write and asserts no permissive binding file remains. Static check: `grep -n 'chmod\\|os.replace\\|\\.new' src/sofa/gateway_admin.py src/sofa/provider_budget.py`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The gateway binding file carries the master key and is written by `save_binding`/`write_config`, while `provider_budget.remember` implements a third atomic-write recipe. The recorded implementation applies `chmod(0o600)` only after `os.replace`, leaving a window where the secret file has the process umask; write_config does not chmod at all, and temp naming differs between writers."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified at /source revision. (1) src/sofa/gateway_admin.py:save_binding creates tmp `path.with_name('.' + path.name + '.new')`, `write_text`, `os.replace(tmp, path)`, then `os.chmod(path, 0o600)` \u2014 post-replace permission window; temp created with process umask (e.g. 0o644). (2) src/sofa/gateway_admin.py:write_config uses same temp naming and `os.replace(tmp, path)` with no chmod, no fsync. (3) src/sofa/provider_budget.py:remember uses `path.with_name(path.name + '.new')` + write_text + os.replace, no mode/fsync. (4) No fsync/fsync-directory in any of the three paths. (5) src/sofa/project_config.py:267 already documents the exact rule: `os.replace` carries temp file's mode, so chmod after it leaves a permissive window \u2014 project's own contract; save_binding violates it. (6) Existing test tests/sofa/test_gateway_admin.py:test_binding_round_trips_under_the_machine_home checks final mode 0o600 only after save_binding returns; test_write_config_is_idempotent_and_refuses_drift checks content idempotence only; no test inspects temp mode before replace or crash safety. Not run: tests themselves (static inspection only); no check executed for actual umask behaviour. Creator's suggested fix (shared durable atomic-write utility) is one implementation choice; the observable contract violation is the permission window plus lack of durability fsync.",
+      "step_runs": [
+        "3195a4dbf238432ca572a9f988a5d565"
+      ],
+      "last_step_run": "65af5adb86f9402aa0c8d4dc885bab67",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "920aed81b0cd8afcee107a0229583bf26ad3418fb345cafc5c4e5596cb661e13"

@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-1f6c8151e37514c2d7494ac4686144da",
-  "rev": 53,
-  "status": "open",
-  "assignee": null,
+  "rev": 58,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "3c31e47071fcbcaf925db544",
-    "expires": 1797999721.4986885
+    "token": "2adc2779b8056959be827374",
+    "expires": 1798000281.4964101
   },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-1f6c8151e37514c2d7494ac4686144da",
-    "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.implement:1",
-    "sofa:next-verify-quality"
+    "sofa:next-risk-audit",
+    "sofa:q-pull-request"
   ],
-  "updated": "2026-12-23T03:22:52Z",
+  "updated": "2026-12-23T03:31:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -81,7 +81,7 @@
         "src/sofa/planning.py:59-60",
         "config/skills/process/define-done/SKILL.md"
       ],
-      "next_step": "verify-quality",
+      "next_step": "risk-audit",
       "released_by": "061d1e787caf4a348a3cd4544f90f4de",
       "approval_required": false,
       "impl": {
@@ -2932,6 +2932,174 @@
             "checked": 6,
             "skipped": []
           }
+        },
+        "prediction": {
+          "probability": 0.94,
+          "checklist": {
+            "review-behavior": "Pass: diff is behavior-neutral at runtime; adds a YAML comment in config/skills/process/define-done/SKILL.md documenting that a revision pin is recorded but not yet enforced by run_criteria. No production logic changed.",
+            "review-test-evidence": "Pass: tests/sofa/test_process_guidance_guards.py adds guards for both SKILL.md caveat clauses, the define-done CONTRACTS caveat text, and valid YAML front matter with the caveat as exactly one comment line. Existing guard assertions are not edited.",
+            "review-readability": "Pass: the SKILL.md comment names the pinning test and explains the caveat; new test names and docstrings state the protected behavior. The added comment is long but explicit and valid YAML.",
+            "review-error-handling": "Pass / not applicable: no runtime error-handling path is changed. The front-matter test uses yaml.safe_load and fails clearly on invalid front matter; no new external I/O or network behavior is introduced."
+          },
+          "retrospective": {
+            "fit": "Right-sized: two changed files, additive guard tests plus one guidance comment.",
+            "missing": "The full tests/sofa/test_process_guidance_guards.py module header and src/sofa/planning.py CONTRACTS value were not supplied, so ROOT availability, existing imports and exact CONTRACTS text could not be checked directly.",
+            "wanted": "Either excerpts showing the existing guard test module header and planning.CONTRACTS['define-done'], or execution of the c4/c5 commands in the workspace.",
+            "cost": "Most effort went to static reasoning over the diff and checking whether the YAML comment and test assertions are internally consistent.",
+            "friction": "The review skill describes a full findings/verdict workflow, while this step contract requires only probability and checklist.",
+            "cheaper": "yes",
+            "notes": "No commands were run because no execution tool was available in this step; the verdict is based on static evidence in the supplied diff and task metadata."
+          },
+          "handover": {
+            "done": "Reviewed base 82249f46333677fdb24c33287f0160b4fcb727cd against head 9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4 for task sofa-1f6c8151e37514c2d7494ac4686144da. No files modified. Static review found no evidenced defect in the added guard tests or SKILL.md caveat comment.",
+            "remains": "Execute the c4 and c5 commands in the actual workspace to confirm the added tests pass and the full suite remains green: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning; python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.",
+            "next": "Run the c4 unittest command above, then the c5 ruff/mypy/full-suite command.",
+            "decided": "Treated the change as likely acceptable because it only adds regression guards and a valid YAML caveat comment; rejected the alternative of flagging a defect because no failure is evidenced in the supplied diff. Did not report the missing runtime execution as a code defect because no execution tool was available in this step.",
+            "invariants": "Do not edit existing guard assertions. Keep config/skills/process/define-done/SKILL.md front matter valid YAML with the caveat as a comment, not skill metadata. Keep tests deterministic and dependent only on repository text and sofa.planning.CONTRACTS.",
+            "verified": "Static verification only: diff adds test_define_done_caveat_sentences_stay_pinned, test_define_done_contract_carries_the_revision_pin_caveat and test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment; SKILL.md caveat contains both asserted substrings. No commands were run.",
+            "assumed": "Assumed tests/sofa/test_process_guidance_guards.py defines ROOT and self._norm as used by existing tests, PyYAML is available in the test environment, and src/sofa/planning.py CONTRACTS['define-done'] already contains the three asserted caveat phrases."
+          }
+        },
+        "review": {
+          "base": "82249f46333677fdb24c33287f0160b4fcb727cd",
+          "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+          "stat": "config/skills/process/define-done/SKILL.md |  1 +\n tests/sofa/test_process_guidance_guards.py | 31 ++++++++++++++++++++++++++++++\n 2 files changed, 32 insertions(+)",
+          "checks": {
+            "checks": [
+              {
+                "name": "lint",
+                "command": "python -m ruff check .",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "types",
+                "command": "python -m mypy src/sofa src/ottoman src/diwan",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": null,
+                "failures": [],
+                "passed": true
+              },
+              {
+                "name": "unit-tests",
+                "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+                "exit": 0,
+                "diagnostics": [],
+                "counts": {
+                  "total": 2495,
+                  "passed": 2495
+                },
+                "failures": [],
+                "passed": true
+              }
+            ],
+            "passed": true
+          },
+          "verification": {
+            "integrity": "sensors-intact",
+            "criteria": [
+              {
+                "id": "c4-guards-stay-green",
+                "verdict": "pass",
+                "evidence": "Task sofa-1f6c8151e37514c2d7494ac4686144da. Executed: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning -> exit 0, 'Ran 64 tests ... OK'. Guard proofs passed for test_define_done_caveat_sentences_stay_pinned and test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment (differential against reverted 82249f463336). Staleness note: tests/sofa/test_planning.py:141 cited key, head has key at line 169."
+              },
+              {
+                "id": "c5-build-no-new-diagnostic",
+                "verdict": "pass",
+                "evidence": "Executed: python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0. Ruff 'All checks passed!'; mypy 'Success: no issues found in 64 source files'; runner counts 2495/2495 passed, no failures. Baseline exit 0, 2492/2492 passed. Output truncated but exit 0 recorded."
+              }
+            ],
+            "retrospective": {
+              "fit": "Small step; two criteria, one diff.",
+              "missing": "Independent pre-change sensor state beyond supplied diff and guard proofs.",
+              "wanted": "Machine-readable protection-commit test diff to confirm no existing guard assertions changed.",
+              "cost": "Reading large supplied source and test inputs; aligning executed criterion records.",
+              "friction": "Very large runner inputs; evidence buried in truncated suite output.",
+              "cheaper": "unsure",
+              "notes": "No shell; all check outcomes come from runner-executed records."
+            },
+            "handover": {
+              "done": "Verified task sofa-1f6c8151e37514c2d7494ac4686144da; c4-guards-stay-green pass; c5-build-no-new-diagnostic pass.",
+              "remains": "No verification work remains; proceed to review and merge.",
+              "next": "Review the accepted change and merge; no implementer action required.",
+              "decided": "Both criteria pass on executed records: guard suite exit 0; lint, types and full unfiltered suite exit 0. No existing acceptance test edited or deleted; tests/sofa/test_process_guidance_guards.py only gained cases.",
+              "invariants": "Keep config/skills/process/define-done/SKILL.md caveat sentence; keep protected guard assertions unweakened; keep configured check commands unchanged.",
+              "verified": "Runner executed c4 command: exit 0, 64 tests OK. Runner executed c5 command: exit 0; ruff clean, mypy no issues, unittest 2495/2495 passed. Baseline: exit 0, 2492/2492 passed.",
+              "assumed": "No new mypy diagnostic beyond recorded notes; runner records both baseline and head checks as passed. Could not independently rerun commands in this step."
+            },
+            "criterion_staleness": {
+              "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-1f6c8151e37514c2d7494ac4686144da",
+              "notes": [
+                {
+                  "kind": "range",
+                  "criterion": "c4-guards-stay-green",
+                  "path": "tests/sofa/test_planning.py",
+                  "range": "141",
+                  "symbol": "key",
+                  "line": 169,
+                  "message": "tests/sofa/test_planning.py:141 cites key, which head defines at line 169",
+                  "head": "key, note = store.memory_put.call_args.args"
+                }
+              ],
+              "checked": 6,
+              "skipped": []
+            }
+          },
+          "prediction": {
+            "probability": 0.94,
+            "checklist": {
+              "review-behavior": "Pass: diff is behavior-neutral at runtime; adds a YAML comment in config/skills/process/define-done/SKILL.md documenting that a revision pin is recorded but not yet enforced by run_criteria. No production logic changed.",
+              "review-test-evidence": "Pass: tests/sofa/test_process_guidance_guards.py adds guards for both SKILL.md caveat clauses, the define-done CONTRACTS caveat text, and valid YAML front matter with the caveat as exactly one comment line. Existing guard assertions are not edited.",
+              "review-readability": "Pass: the SKILL.md comment names the pinning test and explains the caveat; new test names and docstrings state the protected behavior. The added comment is long but explicit and valid YAML.",
+              "review-error-handling": "Pass / not applicable: no runtime error-handling path is changed. The front-matter test uses yaml.safe_load and fails clearly on invalid front matter; no new external I/O or network behavior is introduced."
+            },
+            "retrospective": {
+              "fit": "Right-sized: two changed files, additive guard tests plus one guidance comment.",
+              "missing": "The full tests/sofa/test_process_guidance_guards.py module header and src/sofa/planning.py CONTRACTS value were not supplied, so ROOT availability, existing imports and exact CONTRACTS text could not be checked directly.",
+              "wanted": "Either excerpts showing the existing guard test module header and planning.CONTRACTS['define-done'], or execution of the c4/c5 commands in the workspace.",
+              "cost": "Most effort went to static reasoning over the diff and checking whether the YAML comment and test assertions are internally consistent.",
+              "friction": "The review skill describes a full findings/verdict workflow, while this step contract requires only probability and checklist.",
+              "cheaper": "yes",
+              "notes": "No commands were run because no execution tool was available in this step; the verdict is based on static evidence in the supplied diff and task metadata."
+            },
+            "handover": {
+              "done": "Reviewed base 82249f46333677fdb24c33287f0160b4fcb727cd against head 9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4 for task sofa-1f6c8151e37514c2d7494ac4686144da. No files modified. Static review found no evidenced defect in the added guard tests or SKILL.md caveat comment.",
+              "remains": "Execute the c4 and c5 commands in the actual workspace to confirm the added tests pass and the full suite remains green: PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning; python -m ruff check .; python -m mypy src/sofa src/ottoman src/diwan; PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'.",
+              "next": "Run the c4 unittest command above, then the c5 ruff/mypy/full-suite command.",
+              "decided": "Treated the change as likely acceptable because it only adds regression guards and a valid YAML caveat comment; rejected the alternative of flagging a defect because no failure is evidenced in the supplied diff. Did not report the missing runtime execution as a code defect because no execution tool was available in this step.",
+              "invariants": "Do not edit existing guard assertions. Keep config/skills/process/define-done/SKILL.md front matter valid YAML with the caveat as a comment, not skill metadata. Keep tests deterministic and dependent only on repository text and sofa.planning.CONTRACTS.",
+              "verified": "Static verification only: diff adds test_define_done_caveat_sentences_stay_pinned, test_define_done_contract_carries_the_revision_pin_caveat and test_define_done_front_matter_stays_valid_with_the_caveat_as_a_comment; SKILL.md caveat contains both asserted substrings. No commands were run.",
+              "assumed": "Assumed tests/sofa/test_process_guidance_guards.py defines ROOT and self._norm as used by existing tests, PyYAML is available in the test environment, and src/sofa/planning.py CONTRACTS['define-done'] already contains the three asserted caveat phrases."
+            }
+          },
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_criterion_checks.py:1-30; tests/sofa/test_timeout_partial_output.py:48; tests/sofa/test_process_guidance_guards.py:16-27; tests/sofa/test_planning.py:141",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_criterion_checks tests.sofa.test_timeout_partial_output tests.sofa.test_process_guidance_guards tests.sofa.test_planning",
+              "expected": "exit 0: seven-key maybe-absent record shape, define-done guidance pins and planning criteria behaviour all still green",
+              "id": "c4-guards-stay-green",
+              "kind": "executable"
+            },
+            {
+              "artifact": "pyproject.toml:8-33; config/process/process.sofa.yaml:339-341",
+              "check": "python -m ruff check . && python -m mypy src/sofa src/ottoman src/diwan && PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "expected": "exit 0 on all three, no new ruff (E4,E9,F) or mypy diagnostic, full unfiltered suite passes",
+              "id": "c5-build-no-new-diagnostic",
+              "kind": "executable"
+            }
+          ]
+        },
+        "pull_request": {
+          "branch": "sofa/task-sofa-1f6c8151e37514c2d7494ac4686144da",
+          "head": "9b7cb1e53e97eb4bab2fd8bd1966830cec20aeb4",
+          "base": "82249f46333677fdb24c33287f0160b4fcb727cd",
+          "opened": true,
+          "number": 460,
+          "url": "https://codeberg.org/hscheidler/Sofa/pulls/460"
         }
       }
     }
