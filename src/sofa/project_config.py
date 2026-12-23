@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import tempfile
+import yaml
 from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
@@ -28,8 +29,9 @@ WORKFLOWS = SHARED / "config" / "workflows"
 MODELS = SHARED / "config" / "models"
 CHUFU = "shared:chufu-intake.json"
 SOFA = "shared:sofa-native.json"
+SPEC = "shared:spec-driven.json"
 # `sofa init` choices that bind a workflow: choice -> (shared workflow reference, process profile name).
-WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa")}
+WORKFLOW_CHOICES = {"chufu": (CHUFU, "mvp"), "sofa": (SOFA, "sofa"), "spec": (SPEC, "spec")}
 # The Sofa-native default binding: a hosted implementer and an independent verifier behind the operator's
 # gateway, and the local flat-rate model for the high-volume classification steps.
 DEFAULT_IMPLEMENTER = "deepseek/deepseek-v4.1-flash-1017"
@@ -73,6 +75,89 @@ def gateway_rows():
     return load_yaml(local_file(SHARED/"config"/"gateway", "strata.yaml").read_text())["model_list"]
 
 
+def gateway_catalog():
+    """Alias to (billing provider, input rate, output rate, upstream model) from the catalog.
+
+    The catalog is keyed by gateway alias; callers display the upstream model, never the alias or
+    the transport provider name such as strata.
+    """
+    try:
+        rows = gateway_rows()
+    except Exception:
+        return {}
+    catalog = {}
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        name = row.get("model_name")
+        params = row.get("litellm_params")
+        if isinstance(name, str) and isinstance(params, dict):
+            try:
+                provider = model_entry(row)[0]
+            except Exception:
+                provider = None
+            route = params.get("model")
+            upstream = str(route).split("/", 1)[1] if isinstance(route, str) and "/" in route else (
+                str(route) if isinstance(route, str) else "")
+            catalog[name] = (provider, params.get("input_cost_per_token"),
+                             params.get("output_cost_per_token"), upstream)
+    return catalog
+
+
+def model_history(model=None):
+    """Historical ``(provider, upstream, input_rate, output_rate)`` rows by ledger model id.
+
+    A stable ledger id can route to different upstream models over time. The registry records
+    those previous bindings so provider-spend readers can attribute older settled requests to the
+    model that actually served them instead of calling the shared id a model or a provider.
+    Malformed or unreadable entries are ignored so a broken optional block cannot fail a report.
+    """
+    try:
+        doc = registry_document()
+    except REGISTRY_READ_ERRORS:
+        return {}
+    raw = doc.get("model_history") if isinstance(doc, dict) else None
+    table: dict[str, list[dict[str, object]]] = {}
+    if not isinstance(raw, dict):
+        return table
+    for alias, entries in raw.items():
+        if not isinstance(alias, str) or not alias or not isinstance(entries, list):
+            continue
+        rows: list[dict[str, object]] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            provider = entry.get("provider")
+            upstream = entry.get("upstream")
+            if not isinstance(provider, str) or not provider or not isinstance(upstream, str) or not upstream:
+                continue
+            row: dict[str, object] = {"provider": provider, "upstream": upstream}
+            for key in ("input_rate", "output_rate"):
+                value = entry.get(key)
+                row[key] = float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+            rows.append(row)
+        if rows:
+            table[alias] = rows
+    return table.get(model, []) if model is not None else table
+
+
+def display_model(model, catalog=None):
+    """Return the upstream model name for a controller/ledger model alias.
+
+    Historical aliases (``strata``, ``z-ai/glm-5.3-flash``,
+    ``deepseek/deepseek-v4.1-flash-1017``) are routing ids, not current
+    model names. The gateway catalog maps each to its configured upstream model;
+    an unknown model is left unchanged so a retired route still renders literally.
+    """
+    raw = str(model or "")
+    if not raw:
+        return ""
+    info = (catalog if catalog is not None else gateway_catalog()).get(raw)
+    if isinstance(info, (tuple, list)) and len(info) > 3 and info[3]:
+        return str(info[3])
+    return raw
+
+
 def route_parallel_caps():
     """{alias: cap} from the installed catalog's `litellm_params.max_parallel_requests`.
 
@@ -106,8 +191,12 @@ def route_parallel_caps():
         # unwrapped returns {} like every other unusable catalog state, so the caller's
         # caps.get(alias, 1) fallback still admits one turn instead of failing the tick.
         for row in rows:
+            # LiteLLM's catalog names the alias at the row top level; older fixtures put it inside
+            # litellm_params, so accept that spelling as a fallback but never ignore the real one.
+            alias = row.get("model_name") if isinstance(row, dict) else None
             params = row.get("litellm_params") if isinstance(row, dict) else None
-            alias = params.get("model_name") if isinstance(params, dict) else None
+            if not isinstance(alias, str) or not alias:
+                alias = params.get("model_name") if isinstance(params, dict) else None
             if not isinstance(alias, str) or not alias:
                 continue
             # The floor lives in one per-row clause, so a bad cap floors that alias alone and leaves
@@ -128,38 +217,91 @@ def route_parallel_caps():
     return caps
 
 
-def openrouter_rates():
-    """{alias: (input_usd_per_token, output_usd_per_token)} for the installed OpenRouter deployments."""
-    rates = {}
+def model_entry(row: object) -> tuple[str, str]:
+    """The registry entry's (provider, kind): its own fields, else the route prefix.
+
+    A model entry declares the provider that bills it and whether it is served locally.
+    `litellm_params.model` is the gateway route, not the billing party (an `openai/…` route is the
+    local `strata` engine, an `openrouter/…` route the OpenRouter broker), so the prefix is only the
+    fallback a catalog written before the entries carried those fields still needs: reading the
+    prefix first is what mislabels a second hosted provider as OpenRouter.
+    """
+    provider = row.get("provider") if isinstance(row, dict) else None
+    kind = row.get("kind") if isinstance(row, dict) else None
+    params = row.get("litellm_params") if isinstance(row, dict) else None
+    model = params.get("model") if isinstance(params, dict) else None
+    prefix = model.partition("/")[0] if isinstance(model, str) else ""
+    if not (isinstance(provider, str) and provider):
+        provider = {"openai": "strata", "openrouter": "openrouter"}.get(prefix, prefix)
+    if not (isinstance(kind, str) and kind):
+        kind = "local" if provider == "strata" else "hosted"
+    return provider, kind
+
+
+def openrouter_rates() -> dict[str, tuple[float, float]]:
+    """{alias: (input_usd_per_token, output_usd_per_token)} for the priced OpenRouter entries.
+
+    Keyed by the registry alias, so a caller reserving a route reads the rate the entry declares.
+    The map stays OpenRouter-only on purpose: `sofa init` refuses an implementer or verifier that is
+    not in it (project_config.py:initialize_config), so the name is the contract every caller relies
+    on and a priced entry on another provider is left out. Who bills the entry comes from
+    `model_entry`, not from the route prefix, so a differently named route still counts.
+    """
+    rates: dict[str, tuple[float, float]] = {}
     for row in gateway_rows():
         params = row["litellm_params"]
-        if params["model"].startswith("openrouter/"):
-            rates[row["model_name"]] = (float(params.get("input_cost_per_token", 0)),
-                                        float(params.get("output_cost_per_token", 0)))
+        if model_entry(row)[0] != "openrouter":
+            continue
+        if "input_cost_per_token" not in params and "output_cost_per_token" not in params:
+            continue
+        rates[row["model_name"]] = (float(params.get("input_cost_per_token", 0)),
+                                    float(params.get("output_cost_per_token", 0)))
     return rates
 
 
-def gateway_providers():
+def gateway_providers() -> dict[str, list[str]]:
     """{provider: [model, ...]} from the installed catalog.
 
-    LiteLLM's `model_name` is an alias; the real provider and model are its `litellm_params.model`.
-    The local route (`openai/…`) is the `strata` provider, an `openrouter/…` route the `openrouter` one.
+    The provider is the entry's own (`model_entry`), so two entries sharing a route prefix but
+    billed by different parties stay apart. The name is the last segment of `litellm_params.model`:
+    `beta` for a single-segment route (`vertex/beta`), and `alpha` for a namespaced route
+    (`openrouter/lab/alpha`), where the vendor namespace is stripped with the broker prefix.
     """
-    providers = {}
+    routed: dict[str, list[tuple[str, str, str]]] = {}
     for row in gateway_rows():
-        prefix, _, model = row["litellm_params"]["model"].partition("/")
-        if prefix in ("openai", "openrouter"):
-            providers.setdefault("strata" if prefix == "openai" else "openrouter", []).append(model)
+        model = row["litellm_params"]["model"]
+        alias = row.get("model_name")
+        # The catalog's own alias is carried beside the route, so a name later found to repeat has a
+        # spelling the catalog already declares; nothing is invented out of the route string.
+        routed.setdefault(model_entry(row)[0], []).append(
+            (model.rsplit("/", 1)[-1], model, alias if isinstance(alias, str) and alias else model))
+    providers: dict[str, list[str]] = {}
+    for provider, entries in routed.items():
+        leaves = [leaf for leaf, _, _ in entries]
+        # Two aliases can route to the same leaf (`openrouter/lab/alpha`, `openrouter/z-ai/alpha`, or a
+        # namespaced `vertex/beta` beside a single-segment `beta`); the leaf alone would collapse them
+        # into one indistinguishable entry. The whole provider's names are decided after every row is
+        # read, so a colliding alias keeps its routed path regardless of which row came first, and the
+        # two billable routes stay tellable apart.
+        collided = {leaf for leaf in leaves if leaves.count(leaf) > 1}
+        names = [model if leaf in collided else leaf for leaf, model, _ in entries]
+        # Two distinct aliases can also route to one model (a second deployment of the same upstream
+        # model). The routed name then repeats and cannot tell them apart, so every occurrence of it is
+        # renamed to its catalog alias together: decided per provider, never per arriving row, so the
+        # answer cannot depend on which row came first (an order-dependent arm collapsed them).
+        repeated = {name for name in names if names.count(name) > 1}
+        providers[provider] = [alias if name in repeated else name
+                               for name, (_, _, alias) in zip(names, entries)]
     return providers
 
 
-def local_models():
-    """Catalog aliases served by the local Strata engine (an `openai/` route), a JSON-grammar server.
+def local_models() -> set[str]:
+    """Catalog aliases whose registry entry says they are served locally.
 
-    The gateway's /v1/models reports `owned_by: openai` for every alias regardless of the real provider
-    (BerriAI/litellm#5275), so the local route is identified from the catalog, which is authoritative.
+    The gateway's /v1/models reports `owned_by: openai` for every alias regardless of the real
+    provider (BerriAI/litellm#5275), so the kind comes from the catalog, which is authoritative.
     """
-    return {row["model_name"] for row in gateway_rows() if row["litellm_params"]["model"].startswith("openai/")}
+    return {row["model_name"] for row in gateway_rows() if model_entry(row)[1] == "local"}
 
 
 def _preferred(inventory, wanted, exclude=None):
@@ -286,9 +428,11 @@ def commit_settings(cfg):
 def selection(repo):
     path = local_file(repo/".sofa", "project.json")
     cfg = read_json(path)
-    if not isinstance(cfg, dict) or set(cfg) - {"store"} != {"workflow", "skills", "models"}:
+    if not isinstance(cfg, dict) or set(cfg) - {"store", "gateway_optimizer"} != {"workflow", "skills", "models"}:
         raise ValueError(f"expected workflow, skills and models in {path}")
     commit_settings(cfg)
+    from . import gateway_optimizer
+    gateway_optimizer.configured(cfg)
     if cfg["workflow"] is None:
         raise ValueError(f"no project workflow configured: {path}")
     ref = cfg["workflow"]
@@ -422,30 +566,195 @@ def service_health(base, *, headers=None, timeout=10):
     return {"ok": True, "endpoint": endpoint}
 
 
+POOL_NAMES = ("implementation", "verification", "classification", "decision")
+MODELS_FILE = "config/models/models.yaml"
+# One name for the registry read/shape error family: every reader below degrades on the same
+# failures, so a site that widened or narrowed its own tuple would change one fallback silently.
+# The YAML parser's own exception class is not in this tuple: registry_document translates a parser
+# failure into this family at its single read site. Every reader then degrades on one closed tuple
+# instead of each guessing whether a malformed document escapes it.
+REGISTRY_READ_ERRORS = (OSError, ValueError, KeyError, TypeError)
+
+
+def registry_document():
+    """The model-pool registry document, read through the installed share path.
+
+    A malformed document is raised as ValueError, so no caller can miss it: a hand-edited or
+    wrong-shaped models.yaml takes the same degrade path as a missing one, not a bare traceback out
+    of container start or init.
+    """
+    # The import stays local like gateway_rows': profile is loaded lazily, so importing
+    # project_config never pulls the profile module in at import time.
+    from .profile import load_yaml
+    try:
+        return load_yaml(local_file(MODELS, "models.yaml").read_bytes())
+    except REGISTRY_READ_ERRORS:
+        raise
+    except yaml.YAMLError as exc:
+        # The parser's own class is caught by name here, at the one read site: a hand-edited
+        # models.yaml is translated so every reader below degrades on the closed
+        # REGISTRY_READ_ERRORS tuple, while an unrelated defect in the loader still raises instead
+        # of being relabelled as a bad registry file. tests/sofa/test_mypy_config_guard.py pins one
+        # bare `import yaml` in chufu/preflight/profile, not this import; a removed import here is
+        # caught by the pinned ruff F821 rule instead.
+        raise ValueError(f"{MODELS_FILE} is not readable YAML: {exc}") from exc
+
+
+def registry_aliases() -> set[str]:
+    """Registered model aliases, falling back to the gateway catalog when the registry is absent."""
+    try:
+        doc = registry_document()
+    except REGISTRY_READ_ERRORS:
+        try:
+            return {row["model_name"] for row in gateway_rows()}
+        except REGISTRY_READ_ERRORS:
+            return set()
+    models = doc.get("models") if isinstance(doc, dict) else None
+    if not isinstance(models, dict):
+        return set()
+    return {name for name in models if isinstance(name, str)}
+
+
+def registry_rates() -> dict[str, tuple[float, float]]:
+    """Rates from registry entries, with the gateway catalog only as a fallback."""
+    rates: dict[str, tuple[float, float]] = {}
+    try:
+        doc = registry_document()
+    except REGISTRY_READ_ERRORS:
+        doc = {}
+    models = doc.get("models") if isinstance(doc, dict) else None
+    if isinstance(models, dict):
+        for alias, entry in models.items():
+            if not isinstance(alias, str) or not isinstance(entry, dict):
+                continue
+            input_rate = entry.get("input_rate")
+            output_rate = entry.get("output_rate")
+            if input_rate is None or output_rate is None:
+                continue
+            try:
+                rates[alias] = (float(input_rate), float(output_rate))
+            except (TypeError, ValueError):
+                continue
+    try:
+        fallback = openrouter_rates()
+    except REGISTRY_READ_ERRORS:
+        fallback = {}
+    for alias, pair in fallback.items():
+        rates.setdefault(alias, pair)
+    return rates
+
+
+def registry_degraded() -> bool:
+    """True when the registry file itself could not be read, so an alias set is a fallback.
+
+    `registry_aliases` answers with the gateway catalog when the registry read fails, and that set
+    cannot tell a retired alias from an unreadable registry. A refusal that blames retirement must
+    know which of the two happened, so this asks the same read once more instead of guessing from a
+    set that already lost the distinction.
+    """
+    try:
+        registry_document()
+    except REGISTRY_READ_ERRORS:
+        return True
+    return False
+
+
+def bound_models(binding):
+    """The implementer, verifier and classifier aliases a binding's pools name, else None.
+
+    `pools` is the binding's contract, so a reader derives the alias from its role instead of a mirrored
+    model/verifier_model/classifier_model key a pool retarget would leave stale. A missing or malformed
+    pool yields None, which the caller reports as unbound rather than guessing an alias. The first member
+    of a role's list is the active alias; later members are fallbacks no reader consumes yet, so a
+    multi-member pool resolves to members[0] by this rule and not by accident of list order.
+    """
+    pools = binding.get("pools") if isinstance(binding, dict) else None
+    pools = pools if isinstance(pools, dict) else {}
+
+    def first(role):
+        members = pools.get(role)
+        return members[0] if isinstance(members, list) and members and isinstance(members[0], str) else None
+
+    return {"model": first("implementation"), "verifier_model": first("verification"),
+            "classifier_model": first("classification")}
+
+
+def _pools_block(value: dict[str, object]) -> dict[str, list[str]] | None:
+    """The optional `pools` block, or None when the file declares no block at all.
+
+    A pool is one of the four roles the workflow fills from the catalog, so every pool lists distinct
+    registered aliases. A name outside `POOL_NAMES` is a typo in the file an operator edits, not a new
+    role, so it is refused by name instead of being carried along unnoticed. The None return keeps an
+    absent block apart from a declared-but-empty one, and the caller branches on that, not on
+    truthiness: an operator who scaffolds `pools: {}` is told the block is empty instead of being sent
+    to the legacy providers.openrouter rule for a block that lists no pool at all.
+    """
+    pools = value.get("pools")
+    if pools is None:
+        return None
+    if not isinstance(pools, dict):
+        raise ValueError(f"expected named model pools in {MODELS_FILE}")
+    if not pools:
+        raise ValueError(f"a declared pools block must list at least one pool in {MODELS_FILE}")
+    unknown = sorted(set(pools) - set(POOL_NAMES))
+    if unknown:
+        raise ValueError(f"unknown model pool {unknown[0]} in {MODELS_FILE}: expected " + ", ".join(POOL_NAMES))
+    for name, members in pools.items():
+        if isinstance(members, list) and not members:
+            # One refusal, two readers: it opens with the text C10 binds
+            # (config/models/models.yaml: pools.<name> is empty) and keeps the pool-rule sentence
+            # tests/sofa/test_preflight.py already asserts for a members value that is not a nonempty list.
+            raise ValueError(f"{MODELS_FILE}: pools.{name} is empty: model pool {name} must be distinct "
+                             f"registered gateway aliases in {MODELS_FILE}")
+    registered = {row["model_name"] for row in gateway_rows()}
+    checked: dict[str, list[str]] = {}
+    for name, members in pools.items():
+        if (not isinstance(name, str) or not isinstance(members, list) or not members
+                or not all(isinstance(m, str) and m in registered for m in members)
+                or len(members) != len(set(members))):
+            raise ValueError(f"model pool {name} must be distinct registered gateway aliases in {MODELS_FILE}")
+        checked[name] = list(members)
+    return checked
+
+
 def project_models(repo, value):
     if isinstance(value, str):
         folder = MODELS if value.startswith("shared:") else repo/".sofa"
         value = read_json(local_file(folder, value.removeprefix("shared:")))
     if (not isinstance(value, dict) or not isinstance(value.get("planner"), str)
-            or set(value) - {"planner", "verifier", "providers", "classifiers", "daily_requests", "escalation"}):
-        raise ValueError("expected a planner and optional verifier, providers, classifiers, daily_requests and "
-                         "escalation in project models")
+            or set(value) - {"planner", "verifier", "providers", "pools", "classifiers", "daily_requests",
+                             "escalation"}):
+        raise ValueError("expected a planner and optional verifier, providers, pools, classifiers, "
+                         "daily_requests and escalation in project models")
+    pools = _pools_block(value)
     providers = value.get("providers", {})
-    if not isinstance(providers, dict) or set(providers) - {"openrouter"}:
-        raise ValueError("expected registered provider openrouter in project models")
-    if "openrouter" in providers:
-        aliases = {r["model_name"] for r in gateway_rows()
-                   if r["litellm_params"]["model"].startswith("openrouter/")}
-        selected = providers["openrouter"]
-        if (not isinstance(selected, list) or not selected or not all(isinstance(m, str) and m in aliases for m in selected)
+    if not isinstance(providers, dict):
+        raise ValueError("expected provider alias lists in project models")
+    # The registry decides what a provider may name: any provider the installed catalog serves, not
+    # only OpenRouter, so a project on a second hosted or local provider is expressible.
+    registered = {row["model_name"] for row in gateway_rows()}
+    for name, selected in providers.items():
+        if (not isinstance(selected, list) or not selected
+                or not all(isinstance(m, str) and m in registered for m in selected)
                 or len(selected) != len(set(selected))):
-            raise ValueError("openrouter models must be distinct aliases from the installed gateway catalog")
-        if (verifier := value.get("verifier")) is not None and (
-                not isinstance(verifier, str) or verifier not in selected or verifier == value["planner"]):
+            raise ValueError(f"{name} models must be distinct aliases from the installed gateway catalog")
+    verifier = value.get("verifier")
+    # A present-but-null verifier is a half-finished edit, not an absent key: without this refusal the
+    # project runs planner-only while the file signals an independent verifier, so the file is named.
+    if verifier is None and "verifier" in value:
+        raise ValueError(f"a declared verifier must name a registered model alias in {MODELS_FILE}")
+    if verifier is not None:
+        if not isinstance(verifier, str) or verifier == value["planner"]:
+            raise ValueError("the verifier must be a registered model alias distinct from the planner")
+        if pools is not None:
+            if verifier not in pools.get("verification", []):
+                raise ValueError(f"the verifier must be a member of pools.verification in {MODELS_FILE}")
+            if verifier in pools.get("implementation", []):
+                raise ValueError("the verifier may not be an implementation model: the implementer and the "
+                                 "verifier must differ")
+        elif verifier not in providers.get("openrouter", []):
             raise ValueError("the verifier must be a registered OpenRouter alias in providers.openrouter, "
                              "distinct from the planner")
-    elif "verifier" in value:
-        raise ValueError("a verifier requires registered providers.openrouter aliases")
     escalation = value.get("escalation", [])
     if (not isinstance(escalation, list) or not all(isinstance(alias, str) for alias in escalation)
             or len(escalation) != len(set(escalation))):
@@ -465,7 +774,7 @@ def project_models(repo, value):
     return value
 
 
-def classifier_deployments(models):
+def classifier_deployments(models: dict) -> dict[str, str]:
     """Additional classification slots must be registered, price-pinned gateway deployments."""
     names = models.get("classifiers", [])
     if not isinstance(names, list) or not all(isinstance(n, str) for n in names) or len(set(names)) != len(names):
@@ -473,8 +782,13 @@ def classifier_deployments(models):
     if not names:
         return {}
     rows = gateway_rows()
+    # The entry's own provider decides who bills the slot (`model_entry`), not the route prefix: an
+    # `openrouter/…` route whose entry names another provider is not an OpenRouter deployment, and a
+    # zero-price deployment reached through a differently named route is one. Matching the route string
+    # against the alias (`"openrouter/"+model_name`) read the prefix instead of the registry and silently
+    # dropped any deployment whose upstream model is namespaced.
     allowed = {r["model_name"]: r["model_info"]["id"] for r in rows
-               if r["litellm_params"]["model"] == "openrouter/"+r["model_name"] and r["model_name"].endswith(":free")
+               if model_entry(r)[0] == "openrouter" and r["model_name"].endswith(":free")
                and r["litellm_params"].get("extra_body", {}).get("provider") ==
                {"allow_fallbacks": False, "max_price": {"prompt": 0, "completion": 0}}}
     if any(n not in models.get("providers", {}).get("openrouter", []) or n not in allowed
@@ -546,6 +860,89 @@ def _refuse_ledger_without_binding(db):
     raise ValueError(f"ledger exists but operator binding is missing; delete {db} and rerun sofa init")
 
 
+def _refuse_stale_binding(binding, binding_path):
+    """Refuse a binding whose pools name aliases the registry no longer lists.
+
+    The refusal names the stored file, not only a rerun: init re-reads that same binding, so a bare
+    `rerun sofa init` re-fires the same refusal and the reachable way out is deleting or correcting
+    the file the message names, exactly as the ledger refusal names its ledger.
+    """
+    pools = binding.get("pools") if isinstance(binding, dict) else None
+    if not isinstance(pools, dict) or not pools:
+        return
+    registered = registry_aliases()
+    # A single-model (local static) binding has no independent verifier: its pools name aliases the
+    # model server advertised, which the gateway registry does not describe. Mirror the write-side
+    # non-strict rule (see _refuse_unregistered_member) so an accepted local binding is not refused
+    # on its own rerun. An empty registry still fails closed: nothing there can vouch for the member.
+    local = pools.get("verification") is None
+    stale = []
+    for role in POOL_NAMES:
+        members = pools.get(role)
+        if members is None:
+            continue
+        if not isinstance(members, list):
+            stale.append(f"{role}: not a member list")
+            continue
+        for member in members:
+            if not isinstance(member, str):
+                stale.append(f"{role}: not an alias")
+            elif member not in registered and not (local and registered):
+                stale.append(f"{role}: {member}")
+    if stale and not registered:
+        # The fail-closed empty set cannot tell a retired alias from an unreadable registry: name the
+        # registry repair instead of telling the operator their valid binding was retired.
+        raise ValueError("model registry could not be read; no alias can be checked: "
+                         + ", ".join(stale) + f"; restore {MODELS_FILE} and rerun sofa init")
+    if stale and registry_degraded():
+        # The alias set came from the catalog fallback, so a member's absence is a read failure, not
+        # a retirement: name the registry repair, never send the operator off to delete a valid
+        # binding (and, via the next refusal's message, its paired ledger). The executed case for
+        # this leg is CatalogFallbackDegradedStaleCheck in
+        # tests/sofa/test_project_config_pair_guard.py: the registry read degrades, the catalog
+        # stays readable without the stored member, and the refusal must name the read failure
+        # with no delete instruction.
+        raise ValueError(f"{MODELS_FILE} could not be read, so pool membership cannot be checked: "
+                         + ", ".join(stale) + f"; restore {MODELS_FILE} and rerun sofa init")
+    if stale:
+        raise ValueError("operator binding names model pool members the registry does not list: "
+                         + ", ".join(stale) + f"; if {MODELS_FILE} is missing or unreadable, restore it; "
+                         f"otherwise delete {binding_path} and rerun sofa init")
+
+
+def _refuse_unregistered_member(role, member, registered, *, strict=True):
+    """Refuse a pool member the registry the rerun stale check reads does not list.
+
+    One refusal family for every selection site and for the pre-write backstop: the gateway only
+    advertises, so an alias it lists but the installed registry omits would be accepted here and
+    then refused by the rerun's stale check, which is the loop this closes (c10).
+
+    `strict=False` is the static-local-model branch's rule. That branch answers from a model
+    server's own /models inventory, which the gateway registry does not describe, so membership
+    there cannot be read as staleness: only a registry that yields no aliases at all is refused,
+    because nothing in it can vouch for the member and the rerun's stale check would then have no
+    authority to compare against (fail-closed). Refusing every member such a registry omits instead
+    breaks a workflow whose models are registered in the local server, not the gateway registry
+    (tests/sofa/test_spec_workflow.py::SpecInitBindingTests.test_init_binds_spec).
+
+    A degraded read is named as one, never as a file that does not list the alias: an empty or
+    catalog-fallback set cannot tell a retired alias from an unreadable registry, and a reader told
+    to choose another alias would retry forever instead of repairing the registry.
+    """
+    if member in registered or (not strict and registered):
+        return
+    detail = f"pools.{role}: {member}"
+    if not registered:
+        if registry_degraded():
+            raise ValueError(f"{MODELS_FILE} could not be read; no alias can be checked: {detail}; "
+                             f"restore {MODELS_FILE} and rerun sofa init")
+    elif registry_degraded():
+        raise ValueError(f"{MODELS_FILE} could not be read, so pool membership cannot be checked: {detail}; "
+                         f"restore {MODELS_FILE} and rerun sofa init")
+    raise ValueError(f"{MODELS_FILE} does not list {member} for pools.{role}; "
+                     "choose a registered alias and rerun sofa init")
+
+
 def initialize_config(repo, choice=None):
     folder = repo/".sofa"
     if folder.is_symlink():
@@ -572,11 +969,11 @@ def initialize_config(repo, choice=None):
     default = "chufu" if repo == Path("/workspaces/b-tree") else "none"
     if choice is None:
         import sys
-        choice = prompt("Project workflow (sofa to run Sofa on its own backlog, chufu for local "
-                        "intake/planning, none to configure later)", default
-                        ) if sys.stdin.isatty() else default
+        choice = prompt("Project workflow (sofa = Lights-out Software Factory, spec = "
+                        "Specification driven development, chufu for local intake/planning, "
+                        "none to configure later)", default) if sys.stdin.isatty() else default
     if choice not in ("none", *WORKFLOW_CHOICES):
-        raise ValueError("workflow must be sofa, chufu or none")
+        raise ValueError("workflow must be sofa, spec, chufu or none")
     if choice == "none":
         write_json(path, dict(workflow=None, skills={}, models={}))
         return path
@@ -587,6 +984,12 @@ def initialize_config(repo, choice=None):
     from .profile import load_profile
     load_profile(name=profile_name)
     local_file(WORKFLOWS, workflow_ref.removeprefix("shared:"))
+    operator_file = private/"operator.json"
+    previous = read_json(local_file(private, operator_file.name)) if operator_file.exists() else {}
+    # The stale check reads only the stored binding and the registry, so it fires before the first
+    # prompt: the operator does not answer the whole interview for a binding the rerun cannot carry
+    # (the ledger refusal above is hoisted for the same reason).
+    _refuse_stale_binding(previous, operator_file)
     declaration = project_models(repo, existing["models"]) if existing and existing.get("models") else {}
     binding = {}
     if choice == "sofa":
@@ -600,21 +1003,33 @@ def initialize_config(repo, choice=None):
             raise ValueError(f"{gateway}/models returned an empty inventory; start the gateway and rerun init")
         for i, name in enumerate(inventory, 1):
             print(f"  {i}. {name}")
-        rates = openrouter_rates()
+        rates = registry_rates()
+        # Checked as each alias is answered, against the same registry the rerun stale check reads:
+        # an alias the gateway advertises but the registry omits is refused at its own prompt instead
+        # of after the whole interview, and an accepted selection never becomes a refused binding.
+        registered = registry_aliases()
         implementer = _chosen(inventory, prompt("Implementer model (plans and implementation)",
                                                 _preferred(inventory, DEFAULT_IMPLEMENTER)))
+        _refuse_unregistered_member("implementation", implementer, registered)
         verifier = _chosen(inventory, prompt("Verifier model (independent; must differ from the implementer)",
                                              _preferred(inventory, DEFAULT_VERIFIER, exclude=implementer)))
+        _refuse_unregistered_member("verification", verifier, registered)
         if verifier == implementer:
             raise ValueError("the verifier must differ from the implementer")
         classifier = _chosen(inventory, prompt("Local classifier model (flat-rate; classification steps only)",
                                                _preferred(inventory, DEFAULT_CLASSIFIER)))
+        _refuse_unregistered_member("classification", classifier, registered)
         if implementer not in rates or verifier not in rates:
             raise ValueError("implementer and verifier must be registered OpenRouter aliases from the installed "
                              "gateway catalog")
         declaration = {**declaration, "planner": implementer, "verifier": verifier,
                        "providers": {**declaration.get("providers", {}), "openrouter": [implementer, verifier]}}
-        binding = dict(base=gateway, model=implementer, verifier_model=verifier, classifier_model=classifier,
+        pools = {"implementation": [implementer], "verification": [verifier],
+                 "classification": [classifier], "decision": [implementer, verifier]}
+        # `pools` is the binding's contract and the only record of which alias fills which role: the old
+        # model/verifier_model/classifier_model mirror is not written, so a pool retarget cannot leave a
+        # stale alias beside it (c10). A reader derives the alias through `bound_models` instead.
+        binding = dict(base=gateway, pools=pools,
                        output=DEFAULT_OUTPUT_TOKENS, verifier_output=DEFAULT_VERIFIER_OUTPUT_TOKENS,
                        input_usd_per_token=rates[implementer][0], output_usd_per_token=rates[implementer][1],
                        verifier_input_usd_per_token=rates[verifier][0],
@@ -624,6 +1039,7 @@ def initialize_config(repo, choice=None):
                        # that refuses the parameter degrades to an unconstrained request (StaticModel.infer), so
                        # enabling it cannot turn into a new failure on a provider without structured outputs.
                        json_mode=True)
+        base, model = gateway, implementer
         if bearer:
             binding["gateway_headers"] = bearer
         announced = (f"{implementer} (implementer) and {verifier} (verifier) at {gateway}, and classifications "
@@ -639,15 +1055,39 @@ def initialize_config(repo, choice=None):
         if not number.isdecimal() or not 1 <= int(number) <= len(models):
             raise ValueError("choose a model number from the advertised inventory")
         model = models[int(number)-1]
+        # The local static model server is this branch's inventory authority, so membership is
+        # judged once below by the non-strict backstop instead of against the gateway registry here.
         declaration = {**declaration, "planner": model}
-        binding = dict(base=base, model=model, output=DEFAULT_OUTPUT_TOKENS)
+        # A single-model deployment has no independent verifier, so `verification` is null and
+        # bound_models reports it unbound instead of naming the implementer twice.
+        pools = {"implementation": [model], "verification": None,
+                 "classification": [model], "decision": [model]}
+        binding = dict(base=base, pools=pools, output=DEFAULT_OUTPUT_TOKENS)
         announced = f"{model} at {base}"
+    # Pool membership has one authority: the registry the rerun stale check reads. Refusing an alias
+    # the gateway advertises but the registry omits here keeps an accepted selection from becoming a
+    # refused binding on the next `sofa init` (c10-stale-binding-refused).
+    registered = registry_aliases()
+    # Strict for the hosted branch, whose pools name gateway aliases the rerun stale check reads;
+    # non-strict for the local static branch, whose aliases come from the model server's own
+    # inventory (see _refuse_unregistered_member). Both keep the refusal before any write.
+    for role in POOL_NAMES:
+        members = pools.get(role)
+        if members is None:
+            continue
+        for member in members:
+            _refuse_unregistered_member(role, member, registered, strict=choice == "sofa")
     project_models(repo, declaration)
-    base, model = binding["base"], binding["model"]
     owner = prompt("Human decision owner", getpass.getuser())
     timing = read_json(local_file(MODELS, "planner-timing.json")).get(model, {})
-    previous = read_json(local_file(private, "operator.json")) if (private/"operator.json").exists() else {}
-    carried = previous if (previous.get("base"), previous.get("model")) == (base, model) else {}
+    previous_model = bound_models(previous)["model"]
+    if previous_model is None and isinstance(previous, dict) and isinstance(previous.get("model"), str):
+        # A binding written before pools carried the implementer alias in `model`. That value is the alias
+        # its own release recorded, not a stale mirror beside pools, so a matching rerun still pre-fills
+        # the stored timeout and limits instead of dropping them. The file init writes carries no alias
+        # key, so the pools contract is unchanged.
+        previous_model = previous["model"]
+    carried = previous if (previous.get("base"), previous_model) == (base, model) else {}
     if carried:
         timing = {**timing, **carried}
     timeout = int(prompt("Step timeout in seconds", timing.get("timeout", 300)))
@@ -697,6 +1137,8 @@ def initialize_config(repo, choice=None):
         _refuse_ledger_without_binding(db)
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
+    if isinstance(existing, dict) and "gateway_optimizer" in existing:
+        cfg["gateway_optimizer"] = existing["gateway_optimizer"]
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
                                              final_answer_reserve_seconds=reserve, **limits, **binding, **pool))
     write_json(path, cfg)

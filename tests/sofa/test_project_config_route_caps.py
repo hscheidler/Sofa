@@ -18,8 +18,8 @@ from sofa import project_config
 
 
 def _row(alias, cap=None):
-    "One catalog model_list row for `alias`, advertising `cap` when given."
-    params = {"model": "openrouter/" + alias, "model_name": alias}
+    "One catalog model_list row for `alias`, advertising `cap` when given, in LiteLLM's real shape."
+    params = {"model": "openrouter/" + alias}
     if cap is not None:
         params["max_parallel_requests"] = cap
     return {"model_name": alias, "litellm_params": params}
