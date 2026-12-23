@@ -1,23 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-cfbc7e288700b94ec15132c132279843",
-  "rev": 110,
+  "rev": 134,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "dab758066379b3cbe5198d00",
-    "expires": 1797848191.9550936
-  },
+  "lease": null,
   "priority": 3,
   "labels": [
     "sofa:task-sofa-cfbc7e288700b94ec15132c132279843",
-    "sofa:deferred:implement.protect-tests:1",
     "sofa:q-ready-for-implementation",
-    "sofa:deferred:implement.implement:2",
-    "sofa:next-check-build"
+    "sofa:deferred:implement.implement:3",
+    "sofa:next-protect-tests",
+    "sofa:deferred:implement.protect-tests:3"
   ],
-  "updated": "2026-12-21T09:19:51Z",
+  "updated": "2026-12-23T03:58:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -134,7 +130,7 @@
         "tests/sofa/test_operator_json_directory_binding.py (repair filed sensor)",
         "tests/sofa/test_project_config_pair_guard.py (new directory case)"
       ],
-      "next_step": "check-build",
+      "next_step": "protect-tests",
       "released_by": "7c0f8822bc004762ae6f6a8809b2a489",
       "approval_required": false,
       "impl": {
@@ -1415,9 +1411,195 @@
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_nonempty_args_keep_the_git_argv_and_rc_refusal_format",
           "tests.sofa.test_worker_git_guard.WorkerGitGuardTests.test_zero_arg_git_refuses_without_spawning_a_subprocess"
         ],
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "c0",
+            "path": "tests/sofa/test_operator_json_directory_binding.py",
+            "case": "tests.sofa.test_operator_json_directory_binding.OperatorJsonDirectoryIsNotABinding.test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory",
+            "wrong_change": "The binding predicate treats a directory named operator.json as a valid binding, so initialize_config does not raise the reviewed ledger-without-binding ValueError.",
+            "evidence": "Head unittest discovery passed 1044/1044. Supplied differential proof passed: case fails at base where existence checks accept the directory and the previous-binding read rejects it with the wrong refusal. Case asserts ValueError, refusal text, str(db), not OSError, unchanged ledger bytes, directory preserved, project.json absent."
+          },
+          {
+            "criterion": "c1",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_directory_operator_json_is_not_a_binding",
+            "wrong_change": "The hoisted ledger-without-binding refusal uses exists() instead of is_file(), so a directory named operator.json passes the check and the interview runs before refusal.",
+            "evidence": "Head case green. Supplied mutation proof passed: changing the hoisted predicate to binding_file.exists() makes prompts occur, failing assertEqual([], self.seen_prompts).",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    if db.exists() and not binding_file.is_file():",
+              "new": "    if db.exists() and not binding_file.exists():"
+            }
+          },
+          {
+            "criterion": "c3",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses",
+            "wrong_change": "The binding-without-ledger refusal loses its reviewed exact text 'operator binding exists but ledger is missing; restore it before running'.",
+            "evidence": "Head case green with exact message pin. Supplied mutation proof passed: shortening the message makes the equality assertion fail.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "            raise ValueError(\"operator binding exists but ledger is missing; restore it before running\")",
+              "new": "            raise ValueError(\"operator binding exists but ledger is missing\")"
+            }
+          },
+          {
+            "criterion": "c4",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding",
+            "wrong_change": "The shared ledger-without-binding refusal no longer names the missing operator binding, breaking the reviewed refusal text.",
+            "evidence": "Head case green. Supplied mutation proof passed: changing the shared _refuse_ledger_without_binding message makes the text assertion fail.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    raise ValueError(f\"ledger exists but operator binding is missing; delete {db} and rerun sofa init\")",
+              "new": "    raise ValueError(f\"ledger exists but binding is missing; delete {db} and rerun sofa init\")"
+            }
+          },
+          {
+            "criterion": "c5",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned",
+            "wrong_change": "The previous-binding read tests for a directory instead of a file, so a real operator.json file stops supplying carried timeout/soft/hard defaults 77/10.0/99.0.",
+            "evidence": "Head case green with carried defaults 77, 10.0, 99.0. Supplied mutation proof passed: changing is_file() to is_dir() loses the carried defaults and fails assertions.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "    previous = read_json(local_file(private, \"operator.json\")) if binding_file.is_file() else {}",
+              "new": "    previous = read_json(local_file(private, \"operator.json\")) if binding_file.is_dir() else {}"
+            }
+          },
+          {
+            "criterion": "c6",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
+            "wrong_change": "Fresh init calls Ledger.create with the hard and soft limits swapped instead of the answered soft=25.0, hard=50.0 pair.",
+            "evidence": "Head case green and asserts Ledger.create(self.db, SOFT, HARD). Supplied mutation proof passed: swapping soft/hard fails create.assert_called_once_with.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "        Ledger.create(db, soft, hard)",
+              "new": "        Ledger.create(db, hard, soft)"
+            }
+          },
+          {
+            "criterion": "c7",
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_reuse_path_does_not_treat_a_directory_as_a_binding",
+            "wrong_change": "The reuse branch tests existence instead of is_file, so a directory named operator.json is accepted as a binding and project.json is returned early without refusal.",
+            "evidence": "Head case green. Supplied mutation proof passed: changing the reuse predicate to binding_file.exists() makes the reuse branch return early, so assertRaises(ValueError) fails.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "        if \"planner\" not in read_json(source) or binding_file.is_file():",
+              "new": "        if \"planner\" not in read_json(source) or binding_file.exists():"
+            }
+          },
+          {
+            "criterion": "c8",
+            "path": "tests/sofa/test_lint_rule_set_guard.py",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "wrong_change": "An unused import is introduced, so the repository no longer passes the pinned ruff check.",
+            "evidence": "Head ruff check exit 0. Supplied mutation proof passed: adding an unused import makes the pinned ruff repository check fail.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "import getpass",
+              "new": "import getpass\nimport unused_guard_import"
+            }
+          },
+          {
+            "criterion": "c8",
+            "path": "tests/sofa/test_mypy_config_guard.py",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "wrong_change": "A type-incompatible annotated assignment is introduced, so the repository no longer passes the pinned mypy check.",
+            "evidence": "Head mypy exit 0. Supplied mutation proof passed: adding an int-annotated string makes the pinned mypy repository check fail.",
+            "mutation": {
+              "path": "src/sofa/project_config.py",
+              "old": "import getpass",
+              "new": "import getpass\nBROKEN_GUARD: int = \"not an int\""
+            }
+          }
+        ],
         "implement_head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8",
-        "guard_proofs": [],
+        "guard_proofs": [
+          {
+            "criterion": "c0",
+            "case": "tests.sofa.test_operator_json_directory_binding.OperatorJsonDirectoryIsNotABinding.test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory",
+            "path": null,
+            "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8",
+            "proof": "pass",
+            "method": "differential",
+            "detail": "the guard case failed with the implementation reverted to 53069474ad1c"
+          },
+          {
+            "criterion": "c1",
+            "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_directory_operator_json_is_not_a_binding",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
+          },
+          {
+            "criterion": "c3",
+            "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
+          },
+          {
+            "criterion": "c4",
+            "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_refuses_ledger_without_operator_binding",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
+          },
+          {
+            "criterion": "c5",
+            "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
+          },
+          {
+            "criterion": "c6",
+            "case": "tests.sofa.test_project_config_pair_guard.InitializeConfigLedgerBindingPairTest.test_fresh_init_creates_ledger_sized_from_the_answered_pair",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
+          },
+          {
+            "criterion": "c7",
+            "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_reuse_path_does_not_treat_a_directory_as_a_binding",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
+          },
+          {
+            "criterion": "c8",
+            "case": "tests.sofa.test_lint_rule_set_guard.TestPinnedLintRuleSet.test_the_repository_passes_the_pinned_ruff_check",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
+          },
+          {
+            "criterion": "c8",
+            "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
+            "path": "src/sofa/project_config.py",
+            "proof": "pass",
+            "detail": "the guard case failed under the mutation",
+            "method": "mutation",
+            "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
+          }
+        ],
         "corrections": 2,
         "referee_rounds": 2,
         "referee_history": [
@@ -1446,19 +1628,19 @@
         "test_inventory_revision": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8",
         "guard_proof_carry": {
           "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8",
-          "digest": "b297d5507475fb30e7ddac37535b225f4d6e2f7919c9930434f273061a82ca89",
+          "digest": "b9ec3e813890ccef9529c9c7ecdac2adb24af826c7b9ba8efb89d7f0284643c7",
           "proofs": [
             {
               "criterion": "c0",
               "case": "tests.sofa.test_operator_json_directory_binding.OperatorJsonDirectoryIsNotABinding.test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory",
-              "path": "src/sofa/project_config.py",
+              "path": null,
+              "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8",
               "proof": "pass",
-              "detail": "the guard case failed under the mutation",
-              "method": "mutation",
-              "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to 53069474ad1c"
             },
             {
-              "criterion": "c1,kind-executable",
+              "criterion": "c1",
               "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_directory_operator_json_is_not_a_binding",
               "path": "src/sofa/project_config.py",
               "proof": "pass",
@@ -1521,8 +1703,8 @@
               "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8"
             },
             {
-              "criterion": "c9",
-              "case": "tests.sofa.test_project_config_pair_guard.GuardTests.test_both_present_init_completes",
+              "criterion": "c8",
+              "case": "tests.sofa.test_mypy_config_guard.MypyConfigGuard.test_the_repository_passes_the_pinned_mypy_check",
               "path": "src/sofa/project_config.py",
               "proof": "pass",
               "detail": "the guard case failed under the mutation",
@@ -1533,56 +1715,46 @@
         },
         "guard_rejections": [],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "c0",
-              "path": "tests/sofa/test_operator_json_directory_binding.py",
-              "excerpt": "project_config.initialize_config(self.repo, \"chufu\")"
+              "evidence": "tests/sofa/test_operator_json_directory_binding.py OperatorJsonDirectoryIsNotABinding calls project_config.initialize_config(self.repo, \"chufu\"); asserts refusal text and db bytes."
             },
             {
-              "id": "c1,kind-executable",
-              "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "def test_directory_operator_json_is_not_a_binding(self):"
+              "id": "c1",
+              "evidence": "tests/sofa/test_project_config_pair_guard.py GuardTests.test_directory_operator_json_is_not_a_binding creates ledger and operator dir, asserts ValueError with refusal text and db path."
             },
             {
               "id": "c2",
-              "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "self.assertEqual(self.db.read_bytes(), before)"
+              "evidence": "tests/sofa/test_project_config_pair_guard.py GuardTests.test_directory_operator_json_is_not_a_binding asserts db bytes unchanged, operator is_dir, project.json absent."
             },
             {
               "id": "c3",
-              "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "\"operator binding exists but ledger is missing; restore it before running\")"
+              "evidence": "tests/sofa/test_project_config_pair_guard.py test_ledger_missing_with_binding_refuses asserts exact text operator binding exists but ledger is missing; restore it before running."
             },
             {
               "id": "c4",
-              "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "def test_refuses_ledger_without_operator_binding(self):"
+              "evidence": "tests/sofa/test_project_config_pair_guard.py test_refuses_ledger_without_operator_binding asserts ledger exists but operator binding is missing and db bytes unchanged."
             },
             {
               "id": "c5",
-              "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "self.assertEqual(defaults[\"Step timeout in seconds\"], 77)"
+              "evidence": "tests/sofa/test_project_config_pair_guard.py test_existing_refusal_text_and_carried_pair_are_pinned asserts carried 77/10.0/99.0 defaults; src/sofa/project_config.py previous read uses binding_file.is_file() so real file read."
             },
             {
               "id": "c6",
-              "path": "tests/sofa/test_project_config_pair_guard.py",
-              "excerpt": "def test_fresh_init_creates_ledger_sized_from_the_answered_pair(self):"
+              "evidence": "tests/sofa/test_project_config_pair_guard.py test_fresh_init_creates_ledger_sized_from_the_answered_pair asserts Ledger.create called with self.db, SOFT, HARD and operator.json file written."
             },
             {
               "id": "c7",
-              "path": "src/sofa/project_config.py",
-              "excerpt": "if \"planner\" not in read_json(source) or binding_file.is_file():"
+              "evidence": "src/sofa/project_config.py initialize_config reuse branch: if \"planner\" not in read_json(source) or binding_file.is_file(): return path."
             },
             {
               "id": "c8",
-              "path": "pyproject.toml",
-              "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+              "evidence": "pyproject.toml [tool.ruff.lint] select = [\"E4\", \"E9\", \"F\"]; [tool.mypy] files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]."
             },
             {
               "id": "c9",
-              "path": "src/sofa/project_config.py",
-              "excerpt": "def _refuse_ledger_without_binding(db):"
+              "evidence": "tests/sofa/test_project_config_pair_guard.py and tests/sofa/test_operator_json_directory_binding.py present for full unittest discover; existing suite unaffected by helper-only change."
             }
           ]
         },
@@ -1593,7 +1765,7 @@
             "excerpt": "project_config.initialize_config(self.repo, \"chufu\")"
           },
           {
-            "id": "c1,kind-executable",
+            "id": "c1",
             "path": "tests/sofa/test_project_config_pair_guard.py",
             "excerpt": "def test_directory_operator_json_is_not_a_binding(self):"
           },
@@ -1620,7 +1792,7 @@
           {
             "id": "c6",
             "path": "tests/sofa/test_project_config_pair_guard.py",
-            "excerpt": "def test_fresh_init_creates_ledger_sized_from_the_answered_pair(self):"
+            "excerpt": "create.assert_called_once_with(self.db, SOFT, HARD)"
           },
           {
             "id": "c7",
@@ -1630,12 +1802,12 @@
           {
             "id": "c8",
             "path": "pyproject.toml",
-            "excerpt": "select = [\"E4\", \"E9\", \"F\"]"
+            "excerpt": "select = [\"E4\", \"E9\", \"F\"]\n\n[tool.mypy]\n# Keep this header bare (no trailing comment, no indentation): the regression\n# guards in tests/test_mypy_config_guard.py locate tables by header line, and a\n# decorated header would hide this table from their checks.\npython_version = \"3.10\"\nfiles = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]"
           },
           {
             "id": "c9",
-            "path": "src/sofa/project_config.py",
-            "excerpt": "def _refuse_ledger_without_binding(db):"
+            "path": "tests/sofa/test_project_config_pair_guard.py",
+            "excerpt": "class GuardTests(InitializeConfigLedgerBindingPairTest):"
           }
         ],
         "guard_repair_seen": [
@@ -1644,7 +1816,10 @@
           "c78b34bbc2469384c0fb4f12f07f306ecd7dda6a64b09df09def627b5e85931a",
           "ba432eecc649a4b45b196441d0c7ea68ab2977eb2ee5cbb78730694e8c8881dd",
           "f330d45a823be6ce25bd9a402eac57aea2e1d32f2e329c9f1852f42324b85268",
-          "8c444c206bb211604c5a6a25cdb73c0c615860aae776fb388e4e22eed43b7920"
+          "8c444c206bb211604c5a6a25cdb73c0c615860aae776fb388e4e22eed43b7920",
+          "a03fa264649e87fefd11f6f4bee96ba197492e9c4324c023c39e1e0bc898cd34",
+          "7fea83e7a26b6a35e7ca6893040bf8af6dcf9eb91b2cc6d96b8f564dd820ace7",
+          "3f675b18afe8abeaa4e3602275ede2cb735e8bb2308b003a2d735ffc1c16ceaf"
         ],
         "referee_questions": [
           "guard_repair_stalled | protect-tests | criterion c2 has no executed guard proof"
@@ -1657,12 +1832,86 @@
             "at": "2026-12-21T09:16:31Z"
           }
         ],
-        "referee_directive": {
-          "root_cause": "No code defect. No scope gap. Stall: criterion c2 has no executed guard proof. Criteria c1 id malformed: 'c1,kind-executable'. Kind string pasted into id. Proof runner recorded the case proof under that malformed id only. c2 binds the same case: tests/sofa/test_project_config_pair_guard.py GuardTests.test_directory_operator_json_is_not_a_binding. Its assertions all present in the diff: assertEqual(self.db.read_bytes(), before); assertTrue(self.operator.is_dir()); assertFalse(self.project_json.exists()). So c2 provable by the same mutation run; only proof recording and criterion mapping failed. Checks green: lint exit 0, mypy exit 0, unit-tests 1044/1044. Round 1 retry already fixed stale preimages; helper `_operator_binding` present at head a3a7d881; c0 sensor repaired per its own text.",
-          "instruction": "Re-run the guard proof step so GuardTests.test_directory_operator_json_is_not_a_binding in tests/sofa/test_project_config_pair_guard.py is executed under its existing mutation preimage and recorded for criterion c2 as well as c1, with c1 now recorded under the corrected id 'c1'.",
-          "decision": "retry",
-          "paths": []
-        }
+        "criterion_records": {
+          "head": "a3a7d881e717e3d4c613cf6aa3eed0646bc7cda8",
+          "records": {
+            "c0": {
+              "id": "c0",
+              "command": "Original reproduction sensor, as filed: tests/sofa/test_operator_json_directory_binding.py::OperatorJsonDirectoryIsNotABinding::test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c1": {
+              "id": "c1",
+              "command": "New unittest case test_directory_operator_json_is_not_a_binding: Ledger.create(self.db, SOFT, HARD); (self.private/'operator.json').mkdir(); assertRaises ValueError around self._run(); message contains 'ledger exists but operator binding is missing' and str(self.db); assert not IsADirectoryError",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c2": {
+              "id": "c2",
+              "command": "Run unittest tests.sofa.test_project_config_pair_guard.GuardTests.test_directory_operator_json_is_not_a_binding (same case as c1) and verify its no-write assertions: assertEqual(self.db.read_bytes(), before), assertTrue(self.operator.is_dir()), assertFalse(self.project_json.exists())",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c3": {
+              "id": "c3",
+              "command": "Run unittest test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses and InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c4": {
+              "id": "c4",
+              "command": "Run unittest for ledger-present, no binding at all",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c5": {
+              "id": "c5",
+              "command": "Run unittest asserting carried defaults 77 / 10.0 / 99.0 from a real operator.json file",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c6": {
+              "id": "c6",
+              "command": "Run unittest: fresh init writes operator.json as a file, Ledger.create(db, 25.0, 50.0)",
+              "output": "",
+              "truncated": false,
+              "status": "not-run",
+              "reason": "no shell command to run: check is empty or prose, a human must confirm it"
+            },
+            "c8": {
+              "id": "c8",
+              "command": "python -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan",
+              "exit": 0,
+              "output": "All checks passed!\nsrc/sofa/failure.py:153: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/profile.py:266: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/report.py:268: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:235: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:236: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/planning.py:272: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/runner.py:508: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/decisions.py:25: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/delivery.py:117: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:842: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:850: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nsrc/sofa/implement.py:854: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]\nSuccess: no issues found in 51 source files\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            },
+            "c9": {
+              "id": "c9",
+              "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+              "exit": 0,
+              "output": "  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n  1. test-model\nOn launch, send issue text and evidence from committed source/tests and Git history to test-model at http://127.0.0.1:9/v1 for intake and planning only. Classification shell commands run offline on a read-only snapshot with the history reachable from the issue's revision. No paid routes, code edits or automatic merges.\n..............................................................................implement.carry_discarded reason=no_entry key=k-new\n....................................................................................................................................................../usr/lib/python3.13/gettext.py:506: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e18f88b0>\n  nelangs.append(nelang)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.................../usr/lib/python3.13/unittest/mock.py:2247: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e14c07c0>\n  def __init__(self, name, parent):\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n....................................................................................................................................................................................................{\"time\":\"2026-12-23T02:57:20.656498+00:00\",\"event\":\"controller.started\",\"pid\":925,\"workflow_version\":\"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a\"}\n{\"time\":\"2026-12-23T02:57:20.659369+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-379c46b6/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T02:57:20.659765+00:00\",\"event\":\"store.settings_failed\",\"error\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-379c46b6/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T02:57:20.660190+00:00\",\"event\":\"budget.unavailable\",\"error\":\"no gateway binding at /fast/sofa-guard-state-jcjr5myh/sofa/gateway/binding.json; run sofa gateway up --endpoint URL --env-file PATH once\"}\n{\"time\":\"2026-12-23T02:57:20.660299+00:00\",\"event\":\"queue.idle\",\"reason\":\"no eligible issue\"}\n{\"time\":\"2026-12-23T02:57:20.807959+00:00\",\"event\":\"trigger.status_unavailable\",\"reason\":\"missing or linked configuration resource: /fast/sofa-guard-ctrl-379c46b6/repo/.sofa/project.json\"}\n{\"time\":\"2026-12-23T02:57:20.808013+00:00\",\"event\":\"controller.draining\",\"mode\":\"shutdown\",\"active\":null,\"active_steps\":[]}\n{\"time\":\"2026-12-23T02:57:21.008557+00:00\",\"event\":\"controller.stopped\",\"pid\":925,\"error\":null}\n................................................................................{\"time\":\"2026-12-23T02:57:21.383218+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpgeeubuwe/step-def.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"only\"}}\n.{\"time\":\"2026-12-23T02:57:21.383567+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-1\",\"trace\":\"/fast/tmpyd6of2rc/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"one\",\"notes\":\"first\"}}\n{\"time\":\"2026-12-23T02:57:21.383776+00:00\",\"event\":\"step.retrospective\",\"issue\":\"sofa-x\",\"step\":\"adversarial-review\",\"run\":\"run-2\",\"trace\":\"/fast/tmpyd6of2rc/step-abc.retro.jsonl\",\"retrospective\":{\"fit\":\"two\",\"notes\":\"second\"}}\n................................................................................................................................................................................................................................................................................................................................./home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_research_search_filters.py:77: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c1c8b0>\n  pool = [row(f\"match-{i:03d}\", \"Flush WAL durability\", \"durable \" * 900)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n......................................................../usr/lib/python3.13/socket.py:324: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c1fc40>\n  raw = SocketIO(self, rawmode)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/socket.py:324: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c1fa60>\n  raw = SocketIO(self, rawmode)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/socket.py:324: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c1fe20>\n  raw = SocketIO(self, rawmode)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/socket.py:324: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c1f790>\n  raw = SocketIO(self, rawmode)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/socket.py:324: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c1f5b0>\n  raw = SocketIO(self, rawmode)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n/usr/lib/python3.13/socket.py:324: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c18a90>\n  raw = SocketIO(self, rawmode)\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n...................<frozen posixpath>:82: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c1f6a0>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen posixpath>:82: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c1fb50>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n<frozen posixpath>:82: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c18a90>\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.............../home/vscode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:289: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x75d6e0c18400>\n  or self.index-key.index > 1024:\nResourceWarning: Enable tracemalloc to get the object allocation traceback\n.........................................................................../home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_dashboard_sensor_retarget_guard.py:22: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"store\\.(create|update|close)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_dashboard_sensor_retarget_guard.py:23: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|sqlite3\\.connect\\((?![^)]*mode=ro)\"',\n/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-cfbc7e288700b94ec15132c132279843/tests/sofa/test_dashboard_sensor_retarget_guard.py:24: SyntaxWarning: invalid escape sequence '\\.'\n  'r\"|\\.write_text\\(|\\.write_bytes\\(\"',\n..................................\n----------------------------------------------------------------------\nRan 1044 tests in 24.427s\n\nOK\n",
+              "truncated": false,
+              "status": "executed",
+              "reason": ""
+            }
+          }
+        },
+        "last_correction": "criterion c2 has no executed guard proof | criterion c9 has no executed guard proof"
       },
       "remediation": {
         "actions": [
@@ -1674,5 +1923,5 @@
   },
   "acceptance_criteria": "Original reproduction sensor, as filed: tests/sofa/test_operator_json_directory_binding.py::OperatorJsonDirectoryIsNotABinding::test_init_refuses_ledger_without_binding_when_operator_json_is_a_directory -> RED before fix, by the binding path: init raises IsADirectoryError at src/sofa/project_config.py:528 instead of the ledger-without-binding refusal. The sensor as written cannot reach green: it calls the missing attribute `init` (function is `initialize_config` at :434) and asserts the refusal fires before any prompt, but the ledger block at :569,:574 runs after the interview, so prompt-abort fires first. Repair sensor to call `initialize_config(repo, \"chufu\")` and drop the pre-prompt assertion; prompt-ordering belongs to sofa-k5f3cecz7tnmlgzh.\nNew unittest case test_directory_operator_json_is_not_a_binding: Ledger.create(self.db, SOFT, HARD); (self.private/'operator.json').mkdir(); assertRaises ValueError around self._run(); message contains 'ledger exists but operator binding is missing' and str(self.db); assert not IsADirectoryError -> RED now (IsADirectoryError at src/sofa/project_config.py:528), GREEN after fix\nSame new case asserts ledger bytes unchanged (read_bytes before/after), operator.json still a directory, project.json absent -> GREEN after fix; ledger byte-identical to pinned bytes\nRun unittest test_project_config_pair_guard.GuardTests.test_ledger_missing_with_binding_refuses and InitializeConfigLedgerBindingPairTest.test_existing_refusal_text_and_carried_pair_are_pinned -> GREEN before and after: exact text 'operator binding exists but ledger is missing; restore it before running'\nRun unittest for ledger-present, no binding at all -> GREEN before and after: refunds message, db bytes unchanged, no project.json\nRun unittest asserting carried defaults 77 / 10.0 / 99.0 from a real operator.json file -> GREEN: a real file still supplies carried timing and limits (helper must not make :528 ignore files)\nRun unittest: fresh init writes operator.json as a file, Ledger.create(db, 25.0, 50.0) -> GREEN before and after\ngrep/static read that the reuse path keeps its is_file() binding test (same shared helper if introduced) -> Reuse path with project.json containing planner plus real operator.json returns path without interview; behaviour unchanged\npython -m ruff check . ; python -m mypy src/sofa src/ottoman src/diwan -> Exit 0, no new diagnostic (ruff select E4,E9,F; mypy files src/sofa,src/ottoman,src/diwan)\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> All green on candidate revision; no failure outside a deliberately red pre-implementation sensor",
   "master_sha256": "eaa8aa3799a0aefd9563423061d6b27421117190e25b551a58a2c2608dc20740",
-  "notes": "Planning paused: Refused: Your last reply is missing these required keys: evidence. Return the whole final result again as one JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: no-op acknowledgement is missing done criteria: c1,kind-executable. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: noop names an unknown done criterion: c1. Return the whole answer again.; deferred 2; no retry charged"
+  "notes": "Planning paused: Refused: Your last reply is missing these required keys: evidence. Return the whole final result again as one JSON object with exactly these keys and types: verdict: ?; guards: ?; evidence: ?; edits: ?.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: no-op acknowledgement is missing done criteria: c1,kind-executable. Return the whole answer again.; deferred 1; no retry charged\nPlanning paused: Refused: Your last reply was rejected: noop names an unknown done criterion: c1. Return the whole answer again.; deferred 2; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 2; no retry charged\nPlanning paused: Refused: Your last reply was rejected: the proposed edit preimage for tests/sofa/test_project_config_pair_guard.py is missing; copy the supplied source lines exactly. Return the whole answer again.; deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 3; no retry charged"
 }

@@ -1,17 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-ba78087b038ff9d18f42d60736aa36de",
-  "rev": 6,
+  "rev": 18,
   "status": "open",
   "assignee": null,
   "lease": null,
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-ba78087b038ff9d18f42d60736aa36de",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:deferred:operations-planning.dedupe:1",
+    "sofa:step-pending",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-21T05:52:19Z",
+  "updated": "2026-12-23T03:32:59Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -21,25 +23,26 @@
       "base": "9aa84a45174baee83112af85ca928945d578cfe6",
       "work_class": "operations",
       "assessment": {
-        "basis": "criterion text check only at src/sofa/planning.py:291-296; reproduction.diagnostic_gaps gap 1; item evidence: stale path zero grep hits; existing verifier unverifiable rule at config/skills/process/verify-done/SKILL.md step 5 does not test the pointer",
-        "change_risk": "low",
-        "cost_band": "s",
+        "basis": "WORK CLASS: operations. This item comes from reproduction.diagnostic_gaps gap 1 and its product is factory diagnostics: a write-time check on write-time planning output, not a product feature. SEVERITY: impact=indirect (operations item; no direct customer workflow). Likelihood=once: the one recorded instance is the dead C1 pointer in PR #101 to tests/sofa/test_dashboard_sensor_consistency.py. Severity=minor matches the vocabulary's 'missing diagnostic' and 'real defect with a workaround, rare occurrence, localized blast radius' (verification.could_not_verify already reports it; the pointer is repairable by hand). RISK: medium. Mechanism spans criteria() and both checked_output callers in one component (src/sofa/planning.py): define-done calls criteria() at the branch testing sensor presence; plan-tasks calls plan(..., criteria(m['done_criteria'])). It also needs the revision/tree, available from delivery.files_at at src/sofa/delivery.py:81. Existing planning tests cover criteria/checked_output, but a run with artifact 'tests/sofa/test_absent_module.py' was accepted unchanged by checked_output(define-done). No public API changes; internal behavior correction with several files. Reversal is readily-reversible by reverting the commit; no stored data or external consumer changes. COST: m. Four expected files: src/sofa/planning.py, tests/sofa/test_planning.py, tests/sofa/planning_conformance.py, tests/sofa/project_planner_conformance.py. The item's expected tests/sofa/test_define_done_surface.py does not exist at this revision. Conformance fixtures use non-file artifact strings 'sensor:decode' (executable, also test_ref) and 'fixture artifact' (checklist), so those fixtures need extending or updating, but no API change. PRIORITY: low. Benefit is narrow and rare (one observed dead pointer), workaround exists via verify-done's unverifiable report, and cost is moderate. Rejected normal: operations default normal, but the gap is not frequent or blocking and does not shorten a routine diagnosis. PERFORMANCE_ONLY: false; no performance claim. MEASUREMENT: null. SCOPE_CHANGES_COST: false.",
+        "change_risk": "medium",
+        "cost_band": "m",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "once",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "revert the commit; no stored data, no API",
+        "rollback": "Revert the commit that adds the artifact resolution check in src/sofa/planning.py; no stored data, no API, no migration.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "a dead criterion pointer is refused where it is written, not re-derived by the next verifier"
+        "value": "A criterion whose artifact names no file is refused where it is written, instead of failing later verification with unverifiable bound checks.",
+        "measurement": "null"
       },
       "pool": "chufu",
-      "process_version": "7155448ec181201a5238ead41c0d7ebdd69a07443177da4200289a661970784f",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/sofa/test_planning.py",
@@ -54,6 +57,20 @@
           "expected": "projection accepts the criteria and the pointer resolves",
           "id": "A2-real-pointer-accepted",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_define_done_surface.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_prose_with_embedded_command_is_refused -v",
+          "expected": "exit 0; Refused raised; message names criterion C2 and quotes the offered check string 'rg -n ... README.md and assert ordering visitor topics first'",
+          "id": "96f2575d-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_define_done_surface.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_command_shaped_check_is_accepted -v",
+          "expected": "exit 0; a check shaped like 'PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards -v' is still accepted, no new diagnostic in the run",
+          "id": "96f2575d-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -64,18 +81,106 @@
       ],
       "touchpoints": [
         "src/sofa/planning.py",
-        "tests/sofa/test_planning.py"
+        "tests/sofa/test_planning.py",
+        "tests/sofa/test_define_done_surface.py"
       ],
-      "next_step": "dedupe",
+      "next_step": "define-done",
       "released_by": "d1e2ca8f09bb496caf6954719385b797",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "9aa84a45174baee83112af85ca928945d578cfe6",
         "entry_sha256": "6d6122092ad9bb115ba4f9082a41d630555b7812d4d658ba95d891cc5f5ae243"
-      }
+      },
+      "research_carry": "- `sed -n '250,330p' src/sofa/planning.py; echo '---'; sed -n '430,510p' src/sofa/planning.py; echo '---'; grep -n \"files_at\\|artifact\" src/sofa/planning.py | head -60` -> a[field] = enum_key(a.get(field), ranks[field]) need(a[field] in ranks[field], \"invalid classification: \" + field) for field in (\"value\", \"basis\"): # The model naturally writes the value and its evidence as a list of strings; flatten it like the other # free-text fields instead of refusing the classification on its shape. A genuinely missing field is # still refused. a[field] = structured_text(a.g\n- `search_issues` -> \n- `search_issues` -> \n- `search_issues` -> \n- `sed -n '520,575p' src/sofa/delivery.py; echo '---'; grep -R \"def files_at\\|files_at(\" -n src/sofa | head -20; echo '---'; sed -n '45,70p' src/sofa/planning.py; echo '---'; sed -n '390,415p' src/sofa/planning.py` -> raise Refused(\"check incomplete; inspect before retrying the same round: \" + result[\"directory\"]) return result if step == \"related-tasks\": out = invoke(step) need(set(seq(out[\"related\"], \"related\", empty=True)) <= {v[0] for v in m[\"required_links\"]}, \"invented relationship\") d[\"related\"] = dict(items=out[\"related\"], evidence=text(out[\"evidence\"], \"related evidence\")) nxt = \"protect-tests\" elif st\n- `search_issues` -> \n- `search_issues` -> \n- `sed -n '75,90p' src/sofa/delivery.py; grep -n \"def checked_output\\|elif step == \\\"define-done\\\"\\|elif step == \\\"plan-tasks\\\"\" src/sofa/planning.py` -> b[\"routes\"] = [local] + [{**local, \"model\": text(m, \"local model\"), \"version\": m} for m in local_models if m != local[\"model\"]] bundles[step] = b return bundles def files_at(tree, revision): result = {} for entry in git(tree, \"ls-tree\", \"-rz\", revision).split(\"\\0\"): if entry: info, path = entry.split(\"\\t\", 1) mode, _, blob = info.split() result[path] = [mode, blob] return result 322:def checked_ou",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searches run: search_issues(query='artifact pointer names no file in tree missing artifact path criterion') -> 8 matches, truncated=false; search_issues(query='criterion artifact path exists files_at revision define-done plan-tasks') -> 8, truncated=false. Candidates checked and rejected: 1) sofa-32c830a32c142df95622032cd18e0f28 checks criterion artifacts late at protect-tests in src/sofa/delivery.py, not at write time in planning.py; different fix point, item explicitly rejects late verifier re-search. 2) sofa-35aea6f07eec33c6aeda18af96f2575d refuses prose executable check text in src/sofa/planning.py criteria(); shape guard on check string, does not resolve artifact existence. 3) sofa-722c4e1bae787bbb99160468cbe21b51 asserts finding location exists at promote.py using git cat-file; different component and input (finding.location vs criterion.artifact). 4) sofa-1ae982b495813e598aea348bbf54d256 names requested-but-uncarried packet paths at delivery/implement; packet reading, not write-time pointer binding. 5) sofa-2875d4f5b9d07ccf08914e0e706b0c9d guards pin/ctx tree key in checked_output; not artifact path resolution. Source check: src/sofa/planning.py criteria() loops `for k in (\"check\", \"expected\", \"artifact\"): text(c.get(k), k)`; checked_output define-done branch calls criteria(...) and checks only sensor presence; plan-tasks branch calls `plan(output.get(\"tasks\"), criteria(m[\"done_criteria\"]))`; files_at exists at src/sofa/delivery.py:81. No candidate asks write-time artifact existence check in define-done and plan-tasks child criteria.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-1fb375b0f5286619230597768c192e48",
+          "sofa-2875d4f5b9d07ccf08914e0e706b0c9d",
+          "sofa-3248090646a3f75606ab53b071a6534d",
+          "sofa-32c830a32c142df95622032cd18e0f28",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-5da9a0210dff4adecad4ef77410e523e",
+          "sofa-722c4e1bae787bbb99160468cbe21b51",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-b518843ce354a222454f15417d85226d",
+          "sofa-c2703080d6fbeb5710f17c6160a9a95f",
+          "sofa-c78a65246569b8171eb14348074d3ad4",
+          "sofa-efc928ad5c6b37bae7201e568d3b54f2",
+          "sofa-fe9c663a9aa2c3c63ff05ac24704464a"
+        ]
+      },
+      "step_runs": [
+        "b7c7d733b12941adb2dde64a9915a49a",
+        "853da7df0548434982628751f0dd0973",
+        "d46eba71daad4c4e815ef2e29ec59930"
+      ],
+      "last_step_run": "094261d149854769a08331c19ea32349",
+      "grouped_tasks": [
+        {
+          "id": "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "title": "Make define-done refuse an executable criterion whose check is prose, naming the criterion id and check string",
+          "description": "- Gap: define-done accepts prose check under kind executable.\n- Location: src/sofa/planning.py `criteria()` (validates id/kind/text only) and checked_output define-done branch after `requires_executable_surface`.\n- Mechanism: earliest checkable point \u2014 write-time shape guard, reuse sofa.checks._is_shell_command.\n- Reject an executable criterion whose check fails _is_shell_command, phrasing the refusal like the existing requires_executable_surface refusal.\n- Refusal text carries criterion id (e.g. C2) and the offending check string, so the author sees the cause without opening the issue.\n- Keep checklist criteria accepted unchanged.\n- Cost: one predicate call per criterion at define-done; no runtime cost in the check or b-tree path.\n- Guards: add cases to tests/sofa/test_define_done_surface.py; existing accepted-command case must stay green.",
+          "parent": "sofa-q5eq5yiezxlnvsik",
+          "touchpoints": [
+            "src/sofa/planning.py",
+            "tests/sofa/test_define_done_surface.py"
+          ],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_define_done_surface.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_prose_with_embedded_command_is_refused -v",
+              "expected": "exit 0; Refused raised; message names criterion C2 and quotes the offered check string 'rg -n ... README.md and assert ordering visitor topics first'",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_define_done_surface.py",
+              "check": "PYTHONPATH=src python -m unittest tests.sofa.test_define_done_surface.DefineDoneProseGuardTests.test_command_shaped_check_is_accepted -v",
+              "expected": "exit 0; a check shaped like 'PYTHONPATH=src python -m unittest tests.sofa.test_readme_visitor_guards -v' is still accepted, no new diagnostic in the run",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/planning.py `criteria()` checks only id/kind/text; `requires_executable_surface` applies only when design has add_parser; src/sofa/checks.py `_is_shell_command` docstring 'never on a guess' and `run_criteria` reason 'no shell command to run'. Packet reproduction record gap 1. Prior items sofa-taacsu5w444lndkw show same symptom class.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Delete the shape check in `criteria()`; prior acceptance restored, no stored state changes",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "prose executable criteria stop passing define-done silently; next occurrence rejected at authoring with the criterion id and string"
+          },
+          "base": "25f26daef81af82c30c8fe9705c319c52ab5d272"
+        }
+      ],
+      "grouping": {
+        "evidence": "Both tasks add write-time criterion shape guards in src/sofa/planning.py criteria() and its define-done/plan-tasks callers. sofa-35aea6f07eec33c6aeda18af96f2575d rejects prose check on executable kind; current task rejects artifact pointer absent from files_at(rev). One criteria() validation covers both; same component and test surface. Excluded sofa-2875d4f5b9d07ccf08914e0e706b0c9d (generic pin/ctx key refusal, separate concern) and sofa-32c830a32c142df95622032cd18e0f28 (late protect-tests check in src/sofa/delivery.py, rejected fix point).",
+        "members": [
+          "sofa-35aea6f07eec33c6aeda18af96f2575d"
+        ],
+        "run": "db05556ffa154efd9b71fad5bc445f39"
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "unittest case builds a define-done output whose criterion artifact is 'tests/sofa/test_absent_module.py' on a revision lacking that file, then calls the define-done projection -> projection raises Refused naming the criterion id and the missing artifact path\nsame projection with artifact 'tests/sofa/test_delivery.py' on a revision containing that file -> projection accepts the criteria and the pointer resolves",
-  "master_sha256": "76b5bca8bbbbc4793120ea39968944da26565fa25c78226e2544c66b2f912887"
+  "master_sha256": "5854f97912ee36e0dfa28b7c295a46953632473015748493eb07dddf10dbedbe",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }

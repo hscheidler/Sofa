@@ -1,23 +1,20 @@
 {
   "schema": 1,
   "id": "sofa-irn2ddkvlxfqopn6",
-  "rev": 7,
-  "status": "open",
+  "rev": 12,
+  "status": "closed",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "d3e69b4cc70a15a7ce317953",
-    "expires": 1797848937.491136
-  },
+  "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe",
     "sofa:deferred:internal-intake.dedupe:1"
   ],
-  "updated": "2026-12-21T09:30:40Z",
-  "closed": null,
+  "updated": "2026-12-22T23:13:27Z",
+  "closed": {
+    "at": "2026-12-22T23:13:27Z",
+    "reason": "Duplicate of sofa-hkqxxfwutvpd6ehc: Original sofa-hkqxxfwutvpd6ehc targets same four sites: src/sofa/delivery.py source_bodies (subprocess.check_output ... cat-file blob ... .decode()), commit_edits (same, line 282), Delivery._advance context[\"sources\"] comprehension (git(tree, \"cat-file\", \"blob\", ...)) and head_lines closure (git(tree, \"cat-file\", \"blob\", ...)). Same suggested fix: one blob_text helper routed through all four. Same component delivery, same revision f80fa52. One helper fixes both items.\nReporter's bytes-vs-str claim refuted: src/sofa/delivery.py imports git from .candidate_checks; src/sofa/candidate_checks.py git() returns .decode().rstrip(\"\\n\") \u2014 decoded str, no bytes split. Real residual: git() strips trailing newline, source_bodies/commit_edits do not.\nsource_bodies already has limit=SOURCE_CHAR_LIMIT and docstring on skip rules (src/sofa/delivery.py:151).\nTest gap confirmed: tests/sofa/test_delivery_sources.py only asserts source_bodies equality and pins packet call-site text; no isinstance check.\nNot run: python -m unittest tests.sofa.test_delivery_sources.\nRejected: sofa-rf4omlr6enbovo6f (base_sources content test), sofa-dechoawvomzpqwpj (head-side sensor), sofa-rpkrv3gczixvi4h7 (source-text tests) \u2014 test coverage only, not blob-reader refactor. sofa-nddd7s33732lpfc7 \u2014 batching/memoization, different fix. sofa-phvjmx43d6wvt5j3 \u2014 UnicodeDecodeError skip rule, separate."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -70,14 +67,34 @@
       "disposition": "assessed",
       "evidence": "Verified at /source rev f80fa52. Blob reads exist at four sites: src/sofa/delivery.py `source_bodies` (subprocess.check_output([...\"cat-file\",\"blob\",entry[1]]).decode()) and `commit_edits` `if path in current:` (same, .decode()); Delivery._advance `context[\"sources\"]` comprehension and the `head_lines` closure inside _advance use `git(tree, \"cat-file\", \"blob\", ...)`. Reporter's key claim refuted: `git` is imported from .candidate_checks (src/sofa/delivery.py:15) and src/sofa/candidate_checks.py `git()` returns `subprocess.check_output(...).decode().rstrip(\"\\n\")` \u2014 decoded str, not bytes. No bytes-vs-str split exists. Real duplication and real inconsistency stand: git() strips trailing newlines, source_bodies/commit_edits do not, so sources and base_sources can differ for the same file. tests/sofa/test_delivery_sources.py asserts only source_bodies equality plus `inspect.getsource(Delivery._advance)` pinning `context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)`; no isinstance/None type assertion, confirming reporter's test-gap point. Not run: python -m unittest tests.sofa.test_delivery_sources.",
       "step_runs": [
-        "7c5ec54a360442c088580cbde9990139"
+        "7c5ec54a360442c088580cbde9990139",
+        "6fbd00a58b3c4a3f8ba88a22d9fe4c09"
       ],
-      "last_step_run": "2fe1dd3f43974b359e92db74156412a0",
-      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
-      "next_step": "dedupe",
-      "research_carry": "- `cd /source && grep -n \"cat-file\\|def source_bodies\\|def commit_edits\\|def _advance\\|head_lines\\|base_sources\\|context\\[.sources.\\]\" src/sofa/delivery.py | head -60; echo ---; sed -n '90,140p' src/sofa/delivery.py` -> 151:def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT): 165: body = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", entry[1]]).decode() 263:def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()): 282: data = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", blob]).decode() 787: def _advance(self, iid, open_review): 841: context[\"sou\n- `search_issues` -> "
+      "last_step_run": "3620b9b9282c4dacb9d0e6a8cf30cfe8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "research_carry": "- `cd /source && grep -n \"cat-file\\|def source_bodies\\|def commit_edits\\|def _advance\\|head_lines\\|base_sources\\|context\\[.sources.\\]\" src/sofa/delivery.py | head -60; echo ---; sed -n '90,140p' src/sofa/delivery.py` -> 151:def source_bodies(tree, revision, paths, *, limit=SOURCE_CHAR_LIMIT): 165: body = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", entry[1]]).decode() 263:def commit_edits(tree, head, edits, scope, *, guards=False, expanded=()): 282: data = subprocess.check_output([\"git\", \"-C\", tree, \"cat-file\", \"blob\", blob]).decode() 787: def _advance(self, iid, open_review): 841: context[\"sou\n- `search_issues` -> ",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Original sofa-hkqxxfwutvpd6ehc targets same four sites: src/sofa/delivery.py source_bodies (subprocess.check_output ... cat-file blob ... .decode()), commit_edits (same, line 282), Delivery._advance context[\"sources\"] comprehension (git(tree, \"cat-file\", \"blob\", ...)) and head_lines closure (git(tree, \"cat-file\", \"blob\", ...)). Same suggested fix: one blob_text helper routed through all four. Same component delivery, same revision f80fa52. One helper fixes both items.\nReporter's bytes-vs-str claim refuted: src/sofa/delivery.py imports git from .candidate_checks; src/sofa/candidate_checks.py git() returns .decode().rstrip(\"\\n\") \u2014 decoded str, no bytes split. Real residual: git() strips trailing newline, source_bodies/commit_edits do not.\nsource_bodies already has limit=SOURCE_CHAR_LIMIT and docstring on skip rules (src/sofa/delivery.py:151).\nTest gap confirmed: tests/sofa/test_delivery_sources.py only asserts source_bodies equality and pins packet call-site text; no isinstance check.\nNot run: python -m unittest tests.sofa.test_delivery_sources.\nRejected: sofa-rf4omlr6enbovo6f (base_sources content test), sofa-dechoawvomzpqwpj (head-side sensor), sofa-rpkrv3gczixvi4h7 (source-text tests) \u2014 test coverage only, not blob-reader refactor. sofa-nddd7s33732lpfc7 \u2014 batching/memoization, different fix. sofa-phvjmx43d6wvt5j3 \u2014 UnicodeDecodeError skip rule, separate.",
+        "compared": [
+          "sofa-1ae982b495813e598aea348bbf54d256",
+          "sofa-6biru6o3nu7pluro",
+          "sofa-dechoawvomzpqwpj",
+          "sofa-hkqxxfwutvpd6ehc",
+          "sofa-nar4kawcwipppmue",
+          "sofa-nddd7s33732lpfc7",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-rf4omlr6enbovo6f",
+          "sofa-rfxyvlcsb6upreha",
+          "sofa-rlgsumslhxtx5iuz",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-wm2zgsqcbjkvye3j"
+        ]
+      },
+      "duplicate_of": "sofa-hkqxxfwutvpd6ehc"
     }
   },
-  "master_sha256": "acf75fdaea44bd46fc3a465fd1b5858c8f0cb79376a5c873b284d2e523a4bbb9",
+  "master_sha256": "515fb75cfa910c1b3c2faa5f85dafa80ecaa3fddf2906ced781605bd2224b65b",
   "notes": "Planning paused: Refused: run not admitted or project paused; deferred 1; no retry charged"
 }

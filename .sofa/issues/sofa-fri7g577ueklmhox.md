@@ -11,6 +11,8 @@ external_ref: sofa:quality-review:28ab54816f6c08aa2974bb01a96a27fe
 links:
 - type: blocks
   target: sofa-mtj4zut5m7wr3mbg
+- type: duplicates
+  target: sofa-nxk6pittrpc3scpe
 attachments: []
 ---
 
