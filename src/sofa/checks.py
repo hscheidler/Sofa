@@ -187,12 +187,13 @@ def _read_bounded(stream, grace):
 
 
 def _buffered(p):
-    """What communicate() already read from the captured pipes before it raised TimeoutExpired.
+    """Fallback pre-timeout output when a Popen's TimeoutExpired carries none of it.
 
-    On POSIX communicate() raises TimeoutExpired without the output it buffered for itself (only
-    subprocess.run reattaches that buffer, and only on Windows), so a check that wrote before the timeout
-    would otherwise be reported as a silent one. The buffer lives on a private attribute; it is read through
-    getattr and any non-dict shape - a test double models none of it - means nothing was buffered.
+    POSIX communicate() populates the TimeoutExpired it raises with the output read so far; _absorb prefers
+    that copy and falls back to this buffer only when `.output` is empty. The buffer lives on a private
+    attribute, so it is read through getattr and any non-dict shape means nothing was buffered. Bytes are
+    joined per stream before decoding: decoding chunk by chunk turned a multibyte character split across two
+    reads into replacement characters.
     """
     if not getattr(p, "_communication_started", False):
         return ""
@@ -201,18 +202,29 @@ def _buffered(p):
         return ""
     parts = []
     for stream in _streams(p):
+        raw = bytearray()
         for chunk in buffered.get(stream, ()):
-            parts.append(_first_out(chunk))
-    return "".join(parts)
+            if isinstance(chunk, bytes):
+                raw.extend(chunk)
+            elif isinstance(chunk, str):
+                raw.extend(chunk.encode("utf-8", "replace"))
+            else:
+                raw.extend(_first_out(chunk).encode("utf-8", "replace"))
+        parts.append(raw.decode("utf-8", "replace"))
+    return _clean("".join(parts))
 
 
-def _absorb(exc, result):
-    # Join drain output into the TimeoutExpired run() reads; otherwise the killed group's evidence is lost.
-    # A real timeout carries bytes in `.output` even in text mode, so normalise through _partial() and store
-    # text. stderr is merged into stdout here (stderr=STDOUT), so clearing it cannot drop evidence.
-    text = _first_out(result)
-    if text:
-        exc.output, exc.stderr = _partial(exc) + text, None
+def _absorb(exc, buffered, drained):
+    """Keep the pre-timeout output once, then the drained tail, in the TimeoutExpired run() reads.
+
+    POSIX communicate() already puts its pre-timeout output in `.output` (bytes even in text mode), so
+    prepending `_buffered(p)` as well doubled every line; the buffer is used only when `.output` is empty.
+    stderr is merged into stdout here (stderr=STDOUT), so clearing it cannot drop evidence.
+    """
+    base = _partial(exc) or buffered
+    tail = _first_out(drained)
+    if base or tail:
+        exc.output, exc.stderr = _clean(base + tail), None
 
 
 def _reap(p):
@@ -245,9 +257,10 @@ def _subprocess(tree, command, timeout):
             drained = _partial(drain)   # a double that re-raises still contributes what it captured
         except Exception:
             drained = ""
-        # Keep both halves: what communicate() buffered before the timeout and what the drain read after the
-        # kill. Losing the first half reports a silent check that did write before it was killed.
-        _absorb(exc, _buffered(p) + drained)
+        # Keep both halves: what communicate() already read before the timeout (or the buffer fallback when
+        # the exception carries none) and what the drain read after the kill. Losing the first half reports a
+        # silent check that did write before it was killed; prepending both halves doubled every line.
+        _absorb(exc, _buffered(p), drained)
         _reap(p)
         _close_streams(p)
         raise
