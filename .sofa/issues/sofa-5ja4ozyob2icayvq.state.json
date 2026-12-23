@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-5ja4ozyob2icayvq",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0a18d73931bf7153bdf92b60",
+    "expires": 1798034638.7583215
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:53:16Z",
+  "updated": "2026-12-23T13:04:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "52c6f11ef18e69a67802711505a4ea1cae8245c5a23a1a30ad4b4070c96fcd3d"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Add unit tests calling `quality_scan.main([...])` with conflicting and extra arguments and asserting return code 2 plus no scan/review invocation; the existing CLI tests in tests/sofa/test_quality.py cover only single-mode invocations.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The subprocess entry point is documented as mutually exclusive `--scan | --review project|daily`, but main() uses membership checks and positional scanning instead of validating the whole argv. `--scan` silently wins when `--review` is also present, and unknown or extra tokens are ignored. A malformed scheduled command can therefore run the wrong scan mode instead of failing visibly."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/quality_scan.py:main checks `if \"--scan\" in argv:` before `if \"--review\" in argv:`; `mode = argv[index + 1] if index + 1 < len(argv) else \"\"`; no check rejects extra tokens or both flags. `main(['--review','daily','--scan'])` runs scan_project, `main(['--scan','unexpected'])` runs scan, `main(['--review','project','extra'])` runs project review; exit 2 only with no valid mode (lines 43/48). Docstring lines 3-6 document mutually exclusive modes. tests/sofa/test_quality.py has no direct quality_scan.main CLI tests (only controller status checks at lines 464-514). Observed behavior differs from expected contract, so defect, not pure refactoring.",
+      "step_runs": [
+        "4f387d4df061480e8c44cc4429dd4fed"
+      ],
+      "last_step_run": "b2450a9599854b3297bc20998630981a",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c3edcda33a6dbbdb0a2c7401c34fcb7ca354b3489c7d6e3c712648d4ad85269f",
