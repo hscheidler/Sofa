@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
-  "rev": 13,
+  "rev": 17,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "923c4f216488c7bdd492913a",
-    "expires": 1798046760.2506707
+    "token": "82123b86a17e5e4a835262b4",
+    "expires": 1798050641.595055
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-classify"
+    "sofa:next-classify",
+    "sofa:retry:operations-planning.classify:1"
   ],
-  "updated": "2026-12-23T16:27:23Z",
+  "updated": "2026-12-23T17:33:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -182,9 +183,11 @@
           "sofa-aef01ca09f79768c78096fe5810c5966"
         ],
         "run": "19fd7ff6bc9e48d5ac66644ac9ec1e9c"
-      }
+      },
+      "research_carry": "- `sed -n '580,680p' src/sofa/implement.py; echo ---; grep -rn \"args\\[0\\]\\|def git(\" src/sofa/implement.py; echo ---; grep -rn \"\\.git(\" src/sofa/ | head -40; echo ---; grep -rn \"Refused\" src/diwan/__init__.py` -> except Refused as exc: # The request was sent but never reconciled: the ledger paused and retained the reservation. # Record that here, but let the caller re-raise the original failure (a timeout, a malformed # reply) so the step reports and classifies the real cause \u2014 \"timed out\" is a transient signal, # while \"unreconciled provider request\" was graded fatal and held the item. self.log(\"implement\n- `git log --oneline -3; grep -rn \"git(\" tests/sofa/test_implement.py | head -30; echo ---; sed -n '1,60p' src/sofa/candidate_checks.py` -> b0ad433 A deferral never holds the item: the provider is at fault, not the item f09bf8b Do not hold an item for a provider-availability deferral d1e9e79 Recognize a routing 404 as a pre-inference refusal on the delivery model too --- \"\"\"Revision-bound Chufu checks. Run inside the Linux devcontainer, never in the developer checkout.\"\"\" import hashlib import json import os import re import shlex imp\n- `grep -rn \"Worker\\|git(\" tests/sofa/test_implement.py | head -40; echo ---; grep -rn \"no command given\\|def git\" tests/ sofa 2>/dev/null | head` -> 6:from sofa.implement import (ORDER, QUEUE, Worker, apply_edits, budget_note, dedupe_guards, edit_in_scope, 31: return Worker(\".\", \".\", store or FakeStore(), None, OP, {}, {}, {}, \"stamp\", \"step.jsonl\", None) 157: w = Worker(\".\", \".\", FakeStore(), led, OP, {}, {}, {}, \"stamp\", \"x\", None) 174: w = Worker(\".\", \".\", FakeStore(), led, OP, {}, {}, {}, \"stamp\", \"x\", None) --- tests/sofa/test_runner.py:4\n- `PYTHONPATH=src python -c \"\nimport tempfile, subprocess\nfrom sofa.implement import Worker\nfrom diwan import Refused\nw = Worker.__new__(Worker)\ntry:\n    w.git(tempfile.mkdtemp())\nexcept Refused as e:\n    print('Refused', e)\nexcept Exception as e:\n    print(type(e).__name__, e)\n\" ; echo ---; git log -1 --format=%H; grep -rn \"Refused\" src/sofa/implement.py | head -20` -> IndexError tuple index out of range --- b0ad433f87247d434b7e4504c301ad21f92669f5 24:from diwan import Ledger, PROJECT_ACTOR as ACTOR, Refused, encode 489: except Refused as exc: 490: # Refused before a reservation existed: the pool is paused (a transient unreconciled request, a 497: raise Refused(\"no budget for implementation step \" + step) 551: raise Refused(problem) 580: except Refused as exc: 6\n- `sed -n '20,40p;560,590p' tests/sofa/test_implement.py; echo ---; sed -n '1,40p' src/sofa/implement.py | head -5; grep -n \"class Worker\" -A 25 src/sofa/implement.py | head -35` -> def update(self, item, *, add=(), remove=(), guard=None, set=None, metadata=None, priority=None): self.calls.append({\"item\": item, \"add\": sorted(add), \"remove\": sorted(remove), \"set\": set or {}}) return {\"id\": item} def close(self, item, reason=None): self.calls.append({\"op\": \"close\", \"item\": item, \"reason\": reason}) return {\"id\": item, \"status\": \"closed\"} def worker(store=None): return Worker(\".\"\n- `grep -n \"Refused\\|exited\\|rev-parse.*no-such\\|ensure_worktree\" tests/sofa/test_implement.py | head -20; echo ---; sed -n '565,600p' tests/sofa/test_implement.py` -> 9:from diwan import Refused 43: with self.assertRaises(Refused): 60: with self.assertRaises(Refused): # old appears twice 62: with self.assertRaises(Refused): # old empty over an existing file 64: with self.assertRaises(Refused): # a secret in the new text 66: with self.assertRaises(Refused): # a repeated path 77: with self.assertRaises(Refused): # still refused when the token is absent 84: with s"
     }
   },
   "acceptance_criteria": "Test declares a Worker (repo/state in a temp dir, FakeStore) and calls `Worker.git(tempdir)` with zero command args inside `assertRaises(Refused)`; it also patches `sofa.implement.subprocess.run` and asserts the mock was never called. -> `Refused` is raised, `IndexError` is not, and no git subprocess is spawned.\nSame zero-arg call; assert the `Refused` message contains the cwd string and the words \"no command\", and does not contain \"tuple index\". -> Refusal text names the cwd and states git received no command, so a caller's `except Refused` report stays actionable.\nCall `Worker.git(tempdir, \"rev-parse\", \"no-such-ref\")` in a temp dir and `assertRaisesRegex(Refused, \"git\")`; assert the message still carries the exit code and a stderr excerpt. -> Non-zero exit with arguments keeps its existing `Refused` shape and message facts.",
-  "master_sha256": "c2ed2144dbb2cd379abb4f2cb33009142f1b66f2e4ce121840423a061f94c0f6"
+  "master_sha256": "c2ed2144dbb2cd379abb4f2cb33009142f1b66f2e4ce121840423a061f94c0f6",
+  "notes": "Sofa step operations-planning.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

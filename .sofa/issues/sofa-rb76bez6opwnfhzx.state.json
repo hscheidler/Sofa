@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-rb76bez6opwnfhzx",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "087c84c4be804cc0bac849f7",
+    "expires": 1798050163.503446
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:43:48Z",
+  "updated": "2026-12-23T17:25:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "f11a4137e2cca628e3e68fdb4cc632884871062b5c7077d4c85bbc402871f501"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Status test writing malformed JSON or a live unrelated PID should assert `unknown`/`corrupt`/`stale`, not None or active; run under mocked non-POSIX and assert documented result.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The status API reduces all failure modes to None and relies on PID-only liveness. Corrupt/unreadable status files look like no scan, non-POSIX hosts always look inactive, and PID reuse can make a stale record look active."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Request is an API-fidelity change to `src/sofa/quality.py` (`_pid_alive`, `active_scan_status`): return an explicit absent/active/corrupt/stale/unsupported outcome, add an owner/start-time token, and document platform behavior. Current source verified at /source: `_pid_alive` (src/sofa/quality.py:182) returns False for non-int, non-positive or non-POSIX pids and otherwise only does `os.kill(pid, 0)`; `active_scan_status` (src/sofa/quality.py:197) returns None when the file is missing, when `_read_json` raises `QualityError`, or when the pid is not alive, and returns the record dict otherwise. `scan_project` (src/sofa/quality.py:1449) writes only `schema`, `pid`, `started_at`, `updated_at`, `revision`, `message` \u2014 no start-time/owner token beyond pid. Consumers `src/sofa/controller.py:1070-1073` (`status_report`) and `src/sofa/controller.py:1200-1213` (`Worker.status`) embed the dict under `quality_scan` only when truthy. Design contract `docs/design/process-definition.md:965-968` says a running quality scan is reported under `quality_scan` with pid, revision, message, update time. Verified behavior by running the module: malformed JSON -> `None`; absent file -> `None`; file `{\"pid\": 1, \"message\": \"unrelated live pid\"}` -> `{'pid': 1, 'message': 'unrelated live pid'}` (reported active for an unrelated live PID). Existing tests `tests/sofa/test_quality.py:155-181` and `:447` assert only `None`/active on pid liveness and do not cover corrupt JSON, non-POSIX, or PID reuse. Missing check: non-POSIX mocking was not executed, though the `os.name != \"posix\"` branch is explicit in `_pid_alive`. The main deliverable (distinct outcome type, liveness token, documented platform behavior) is a new capability/signature change beyond the current contract, not merely fixing a crash, so classified enhancement; the false-active-on-reused-PID behavior is the defect motivation.",
+      "step_runs": [
+        "1e20c48e306f428692380d95c6bfe5e4"
+      ],
+      "last_step_run": "92846158ae394305a158ca92cb3c7d9e",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "b2b6d8a1f2b49f2733da2763ccaad30bb48c2278046efe1d9a1c53cd7bf4e253"

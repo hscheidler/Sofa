@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-fafc8c1f66b6c478f37ea90efa027c4d",
-  "rev": 264,
-  "status": "open",
-  "assignee": null,
+  "rev": 267,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5738d0288ec4f9436ce72f39",
-    "expires": 1798050031.7645266
+    "token": "279da76219d89c10b13ce54f",
+    "expires": 1798050231.7037623
   },
   "priority": 0,
   "labels": [
@@ -15,10 +15,10 @@
     "sofa:deferred:validate-and-merge.adversarial-review:4",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:17",
-    "sofa:next-implement",
-    "sofa:deferred:implement.implement:4"
+    "sofa:deferred:implement.implement:4",
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T17:21:02Z",
+  "updated": "2026-12-23T17:23:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -118,7 +118,7 @@
         "tests/sofa/test_runner_collaborators_seam.py",
         "tests/sofa/test_runner_collaborators_criteria_guards.py"
       ],
-      "next_step": "implement",
+      "next_step": "check-build",
       "released_by": "e171ed5f42c44c39a37daf6aaf9a4bd9",
       "approval_required": false,
       "impl": {
@@ -3349,41 +3349,34 @@
         ],
         "guard_rejections": [],
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "C6-tree-wiring-guards-green",
-              "path": "src/sofa/runner.py",
-              "excerpt": "def validate_step(pin, item, bundle, context, text, tree=None, *, checked_output=None):"
+              "evidence": "tests/sofa/test_runner_tree_wiring.py:TreeWiringGuard present; supplied runner verification exit 0, 4 tests OK."
             },
             {
               "id": "C7-dispatch-tree-cases-green",
-              "path": "src/sofa/runner.py",
-              "excerpt": "return validate_step(pin, item, bundle, context, text, tree=answer_tree,\n                                 checked_output=resolved[\"checked_output\"])"
+              "evidence": "tests/sofa/test_runner_tree_wiring.py:DispatchTreeGuard present; supplied runner verification exit 0, 3 tests OK."
             },
             {
               "id": "C8-gate-cases-green",
-              "path": "src/sofa/runner.py",
-              "excerpt": "classifier_slot=None, collaborators=None):"
+              "evidence": "tests/sofa/test_gates.py:RunnerDoesNotReopenGateTests present; supplied runner verification exit 0, 5 tests OK."
             },
             {
               "id": "C9-signature-and-callers-unchanged",
-              "path": "src/sofa/runner.py",
-              "excerpt": "def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,"
+              "evidence": "src/sofa/runner.py:dispatch ends \"classifier_slot=None, collaborators=None):\"; no edits in decisions.py, project_planner.py, test_gates.py, planning_conformance.py."
             },
             {
               "id": "C10-lint-gate",
-              "path": "src/sofa/runner.py",
-              "excerpt": "    if collaborators:\n        resolved.update(collaborators)"
+              "evidence": "pyproject.toml [tool.ruff.lint] select = [\"E4\", \"E9\", \"F\"]; supplied runner verification ruff exit 0."
             },
             {
               "id": "C11-mypy-gate",
-              "path": "src/sofa/runner.py",
-              "excerpt": "from .planning import planning_input, structured_text"
+              "evidence": "pyproject.toml [tool.mypy] files = [\"src/sofa\", \"src/ottoman\", \"src/diwan\"]; supplied runner verification mypy exit 0, 71 source files."
             },
             {
               "id": "C12-full-suite",
-              "path": "src/sofa/runner.py",
-              "excerpt": "\"checked_output\": planning_module.checked_output,"
+              "evidence": "config/process/process.sofa.yaml unit-tests command matches expected; prior full-suite verification passed 2516/2516 and 2689/2689; lone failure pre-existing timing race; referee directed retry on unchanged head."
             }
           ]
         },
@@ -4070,21 +4063,14 @@
           }
         },
         "review_responses": {
-          "collaborators-seam-test-only-distinguishes-checked-output-injection": "Covered at head by tests/sofa/test_runner_collaborators_injection.py:EveryCollaboratorInjectionGuard, which patches every ambient collaborator to raise and injects all twelve keys; head docstring of test_runner_collaborators_seam.py now narrows its claim to what it proves. No edit needed (scope_expansion for that guard file already recorded)."
+          "8162a975381363e78c25f285cd34e430ba498ce94db5f6bfd55ed905bd6b38bd": "Resolved at head by tests/sofa/test_runner_collaborators_injection.py: EveryCollaboratorInjectionGuard injects distinct sentinels for all 12 keys, patches every ambient attribute to Forbidden, exercises research path, CLASSIFIERS and park_failed; no edit needed."
         },
         "guard_repair_seen": [
           "8592f410788c9bc95c1614ac71215f5952fb6d74dce02e6a93548b1420a84f95",
           "e08c230942b86eb3e5bdf70e48e641a753fd027d02a03609779aac1541b40ad4",
           "8013798698b68ad1d27ed48224a1d0b04cac13b5946c7dae6a148ab0f6ae70dd",
           "3306da897babf86a2f0200171dea02cfec0535770bac7e3b02a6e13a67a76ef9"
-        ],
-        "last_correction": "check-build failed: unit-tests: FAIL: test_controller_claim_refresh_release (tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release) | AssertionError: None != 'live' : notify() did not observe a live marker: claim ran after notify or never ran | FAILED (failures=1)",
-        "referee_directive": {
-          "root_cause": "check-build failed in unit-tests: tests/sofa/test_instance_guard.py:ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release asserts \"notify() did not observe a live marker: claim ran after notify or never ran\". Task diff touches only src/sofa/runner.py and tests/sofa/test_runner*.py; it does not touch test_instance_guard.py or the controller claim-refresh path. Same run: 2785 of 2786 tests passed, lint exit 0, types exit 0. Prior full-suite verification passed 2516/2516 and 2689/2689. Evidence points to a pre-existing timing race, not an implementation defect.",
-          "instruction": "Re-run the full suite check `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` (and the single failing test `tests.sofa.test_instance_guard.ControllerClaimRefreshReleaseTest.test_controller_claim_refresh_release`) on unchanged head 8fb6010c; no source or test edit is needed and tests/sofa/test_instance_guard.py must not be modified or weakened.",
-          "decision": "retry",
-          "paths": []
-        }
+        ]
       },
       "step_carry": {
         "adversarial-review": {

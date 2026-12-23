@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-6orqbenoq6mkk7ju",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "85d3895ab5e0d7d539567cf9",
+    "expires": 1798050525.2789242
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:45:46Z",
+  "updated": "2026-12-23T17:32:11Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "grep -n \"SCORING_VERSION\\|scoring\\|Scoring basis changed\" src/sofa/quality.py tests/sofa/test_quality_html.py; python -m unittest tests.sofa.test_quality_html.RenderHtmlTests.test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The snapshot carries a scoring version and family weights, and the HTML renderer explicitly detects and warns on incompatible scoring bases, but the module never documents what constitutes the scoring basis, when `SCORING_VERSION` must be bumped, or what consumers should do with incompatible snapshots. A weight or normalization change can silently break trend comparisons."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Documentation-only gap. Reporter cites src/sofa/quality.py:SCORING_VERSION (line 119, `SCORING_VERSION = 1`) with no versioning or compatibility rule in module docstring. Verified by grep: no docs/design, .sofa/memory, src or tests text mentions SCORING_VERSION, scoring basis, family_weights or confidence_weights beyond src/sofa/quality.py:119 and 1256-1259. Reporting is stale on test/implementation names: at revision f80fa52, `tests/sofa/test_quality_html.py`, `RenderHtmlTests`, and `test_incompatible_scoring_keeps_presence_changes_but_warns_about_numeric_deltas` do not exist; `find src -name '*html*'` finds no renderer; `python -m unittest tests.sofa.test_quality_html.RenderHtmlTests...` fails with `ModuleNotFoundError: No module named 'tests.sofa.test_quality_html'`. Actual behavior: snapshot serializes `\"scoring\": {\"version\": SCORING_VERSION, \"family_weights\": FAMILY_WEIGHTS, \"confidence_weights\": CONFIDENCE_WEIGHTS}` (quality.py:1256-1259); `_compatible(previous, current)` (quality.py:1294-1296) requires full equality of the `scoring` dict; `_delta_section` (quality.py:1299-1314) emits `\"Scoring basis changed since the previous snapshot, so numeric deltas are not comparable.\"` after listing new/removed components and returns before numeric deltas; `_trend_section` (quality.py:1351-1354) filters history to `_compatible(snap, current)` and requires `TREND_MIN_POINTS = 3`. Ran in-process probe: same scoring -> True; changed version -> False; changed architecture weight -> False; missing scoring -> False. Thus both version bumps and weight tweaks (family or confidence) suppress deltas and trends. Remains unknown: whether a `SCORING_VERSION` bump is intended to ever be needed when weights are part of the equality check, or whether normalization changes (`relative_score`, composite averaging) are expected to bump it \u2014 this is a contract statement the documentation task must settle, not a route blocker. No behavior changes requested, so refactoring is the correct class; docs/design are the normative home for a compatibility contract per the documentation note, with the module docstring as a reasonable pointer.",
+      "step_runs": [
+        "e2b4589d66494c48b64529153515eb9a"
+      ],
+      "last_step_run": "0830e5338c5b4dca86aea78f01ca8175",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "add626d6f5f90af6eb4bf0ba04ed02e797d96f27f96fce16ff510720e1a3ae8a"

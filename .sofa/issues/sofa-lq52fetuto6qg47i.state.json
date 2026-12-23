@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-lq52fetuto6qg47i",
-  "rev": 4,
-  "status": "open",
+  "rev": 8,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T14:58:50Z",
-  "closed": null,
+  "updated": "2026-12-23T17:24:38Z",
+  "closed": {
+    "at": "2026-12-23T17:24:38Z",
+    "reason": "Duplicate of sofa-orc3fm6gezbjvvjy: src/sofa/quality.py:_explicit_owner (lines 379-399) repeats the identical comprehension `matches = [c for c in components if any(_matches(pattern, path) for pattern in c.get(\"test_paths\") or [])]` at lines 382-383 and 394-395; trailing block only runs when first test_paths search returned nothing and paths search returned nothing, so `return matches[0]` at 397 is dead. Comment `# A component path prefix may include its mirrored test tree.` sits above that dead block. src/sofa/quality.py:_validate_partition (lines 648-670) re-walks `test_paths` then `paths` with `_matches` and line 661 has redundant `if _is_owned(path)` inside loop over `owned`. Candidate sofa-orc3fm6gezbjvvjy describes same root problem, same component (quality), same file (src/sofa/quality.py), same routines (_explicit_owner, _validate_partition, _owner_map, _fill_unowned), same duplicate test_paths comprehension, same unreachable trailing block, same stale comment, and same expected outcome (one shared ownership matcher, dead branch removed). One fix resolves both. Candidate sofa-kyz5mgtitzh2sqf5 is narrower (comment only) but subclass of same issue; sofa-orc3fm6gezbjvvjy is the closest original."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -64,12 +65,36 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52 in /source. src/sofa/quality.py:_explicit_owner (lines 379-399) duplicates the test_paths comprehension: the first block matches `c.get(\"test_paths\")` under `if test:` and returns a max-specificity match if any; the trailing `if test:` block (lines 393-397) re-runs the identical comprehension and returns `matches[0]`, but can only be reached when the first test_paths search found nothing (paths search either returned or found nothing), so the trailing block is unreachable dead code; its comment \"A component path prefix may include its mirrored test tree.\" misdescribes what it does. src/sofa/quality.py:_validate_partition (lines 648-670) independently re-walks `test_paths` then `paths` with `_matches`; line 661 has a redundant `if _is_owned(path)` guard because `owned = [path for path in files if _is_owned(path)]` (line 649) already restricts `path`. src/sofa/quality.py:_infer_test_owner (415-436), _owner_map (438-447), _fill_unowned (677-715) each implement separate ownership rules: _infer_test_owner matches id substrings and test stems via repeated `_explicit_owner(p, [c])` calls; _owner_map calls explicit then inferred; _fill_unowned buckets residual paths by parent directory and mirrors tests into a synthetic component; _validate_partition rejects overlaps/unowned/empty components. So ownership semantics (matching, specificity, inference, overlap validation, residual bucketing) are spread across five routines with no shared abstraction. Existing test tests/sofa/test_quality.py:ComponentDiscoveryTests exercises `_owner_map` for source and mirrored tests through `discover_components`, but contains no direct tests for `_explicit_owner` dead branch, `_validate_partition`, `_infer_test_owner`, or `_fill_unowned` consistency. I attempted `python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests`; all 3 tests errored in make_repo at `subprocess.check_call([\"git\", \"-C\", ..., \"init\", \"-q\"])` because git init failed in the sandbox temp repo, so test-suite execution is an unverified check (environment failure, not a code failure). The item is a behavior-preserving internal consolidation (refactoring), not a behavior change, and the intent, location and expected outcome are complete enough to assess without a human question; no operator-owned scope choice is unresolved.",
       "step_runs": [
-        "a2e2933c21854159b2f07b32f911df19"
+        "a2e2933c21854159b2f07b32f911df19",
+        "3c5ae7b642cf407683ee1acb28acf812"
       ],
-      "last_step_run": "9f1b3013a2ff4b03a73739ca73477b62",
+      "last_step_run": "60e20f2aaf8f49aaa253cd2ba7776922",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "src/sofa/quality.py:_explicit_owner (lines 379-399) repeats the identical comprehension `matches = [c for c in components if any(_matches(pattern, path) for pattern in c.get(\"test_paths\") or [])]` at lines 382-383 and 394-395; trailing block only runs when first test_paths search returned nothing and paths search returned nothing, so `return matches[0]` at 397 is dead. Comment `# A component path prefix may include its mirrored test tree.` sits above that dead block. src/sofa/quality.py:_validate_partition (lines 648-670) re-walks `test_paths` then `paths` with `_matches` and line 661 has redundant `if _is_owned(path)` inside loop over `owned`. Candidate sofa-orc3fm6gezbjvvjy describes same root problem, same component (quality), same file (src/sofa/quality.py), same routines (_explicit_owner, _validate_partition, _owner_map, _fill_unowned), same duplicate test_paths comprehension, same unreachable trailing block, same stale comment, and same expected outcome (one shared ownership matcher, dead branch removed). One fix resolves both. Candidate sofa-kyz5mgtitzh2sqf5 is narrower (comment only) but subclass of same issue; sofa-orc3fm6gezbjvvjy is the closest original.",
+        "compared": [
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-6vn7nlaagjjqy54v",
+          "sofa-98f74abf87ddc99232214c0a6f9b0305",
+          "sofa-aabwnsxf7hogcq62",
+          "sofa-kyz5mgtitzh2sqf5",
+          "sofa-lhv6iksb66blolkh",
+          "sofa-nmix7bzxpkzzfb4y",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-orc3fm6gezbjvvjy",
+          "sofa-oszn66nm3qj6ofzi",
+          "sofa-qxczhli3oii6hjzl",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-ygfqglkpshd2fla6",
+          "sofa-yryvonmol3xwikif",
+          "sofa-yvns7sapbpjzy435"
+        ]
+      },
+      "duplicate_of": "sofa-orc3fm6gezbjvvjy"
     }
   },
-  "master_sha256": "3eff2581fe3fa25c05223a486717b0baade23f627fb9e638569c192bd2f53cf9"
+  "master_sha256": "604086ba261435ea8e82ae97537b08058e01ab03bfdaad99cec2157c3508c5d6"
 }

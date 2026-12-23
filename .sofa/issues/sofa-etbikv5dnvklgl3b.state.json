@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-etbikv5dnvklgl3b",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "e2e3e07ca4c836bfc1318986",
+    "expires": 1798050357.7754602
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:45:02Z",
+  "updated": "2026-12-23T17:27:51Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,7 +64,15 @@
         "command": "grep -n \"never files work items\\|run_project_review\\|run_daily_review\" src/sofa/quality.py src/sofa/quality_scan.py; python -m unittest tests.sofa.test_quality.ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The module docstring describes only the monthly smell scan and explicitly states that it never files work items, but the same module exposes the project and daily review flows that file refactoring issues and define scheduler wiring. Maintainers and reviewers relying on the overview will misunderstand the module's side effects and boundaries."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Observed in /source at HEAD f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (same revision as item). src/sofa/quality.py:1-12 module docstring says \"Monthly smell scan, per-component quality scores and the human-readable heatmap report\" and \"It never files work items; the heatmap JSON is the artifact that later review scans read.\" That overview omits review code in the same module: PROJECT_REVIEW_PERSPECTIVES and AREA_REVIEW_LEVELS (src/sofa/quality.py:44-77), scheduler entries code-quality-heatmap/cross-cutting-review-scan/quality-review-scan in QUALITY_PROCESS_ENTRY_STEPS, QUALITY_PROCESS_MODES and QUALITY_PROCESS_SCHEDULES (src/sofa/quality.py:78-91), and create_run_items (src/sofa/quality.py:1555) creating run items for all three schedules. Review flows file work items: run_project_review (src/sofa/quality.py:2107) and run_daily_review (src/sofa/quality.py:2153) both call _open_review_store and persist issue metadata via _open_review_store/_review_issue_body/store.create (src/sofa/quality.py:1895-2053); run_daily_review docstring states progress is persisted in .sofa/quality/review-state.json. Consumer src/sofa/quality_scan.py:1-8 documents \"--scan monthly smell scan -> heatmap snapshot and report\", \"--review project ... -> refactoring issues\", \"--review daily ... -> refactoring issues\", and imports run_daily_review/run_project_review (src/sofa/quality_scan.py:19, 39-41). Test exists: tests/sofa/test_quality.py:305 ReviewHookupTests.test_project_review_files_fast_track_refactoring_issues_and_dedupes asserts filed issue labels [\"sofa:q-internal-issues\"], work_class \"refactoring\", origin kind \"quality-review\" (tests/sofa/test_quality.py:315-328). Not verified: I did not execute the unittest command; only read the test. The requested change is accuracy/clarity of the module overview preserving behavior, so refactoring per the model-executed documentation rule.",
+      "step_runs": [
+        "1174825198804c08b9f48a6ed1da70ea"
+      ],
+      "last_step_run": "2238d8b542e9423a890378ea9083b198",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c6c0c177e7241fbd3062acb70a366055d6db196c1664d1d15faf8b2057bd95d9"

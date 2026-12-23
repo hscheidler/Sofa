@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-fc582b0f166cd24a869f927c0b3b486b",
-  "rev": 8,
+  "rev": 10,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "0d4fc7f09be6914c445c02fd",
+    "expires": 1798050535.555455
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-fc582b0f166cd24a869f927c0b3b486b",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:21Z",
+  "updated": "2026-12-23T17:30:32Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -39,7 +44,7 @@
         "value": "Next escaped spawn failure names argv and class; no traceback-only diagnosis."
       },
       "pool": "chufu",
-      "process_version": "d82357fd58412dbeb895ba172b4f649b8bc0b3fc99b7d9a5181c2769140865ad",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "src/sofa/implement.py:662-669",
@@ -77,14 +82,41 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "f7f1259bfc544347b6cb15557c6c429a",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "47b7be85febfd833987d08b8c78b624a884f093e",
         "entry_sha256": "665ed5c3fc0b36e093e22c3fded38cc8b970d1d83b2c3e0f637b75074045a0ac"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Worker.git at src/sofa/implement.py:662 calls subprocess.run with no try/except; only empty-argv (line 663) and rc!=0 (line 666) raise Refused. The task's own hand-off says PR #262 head a048f725 catches only (OSError, subprocess.SubprocessError), so ValueError('embedded null byte') escapes. Candidate sofa-aef01ca09f79768c78096fe5810c5966 (closed, grouped into sofa-f1b3f24a...) targets escaping OSError/ENOENT and hung git (no timeout), not the NUL-argv ValueError; its fix catches OSError/SubprocessError only, so it does not resolve this item. Candidate sofa-f1b3f24a (open) targets zero-arg IndexError, a separate argv-validation path, not NUL rejection or spawn exception wrapping; its fix does not catch ValueError. No other candidate covers NUL argv rejection or generic subprocess exception normalization.",
+        "compared": [
+          "sofa-208320e968f1e8ac100043be7f70b276",
+          "sofa-381c8b415ec2ac55cebf2f1578323d37",
+          "sofa-44058ccc22b640c0f9e726bca0ef9223",
+          "sofa-4873ce25c0308bb7d3b09e946218e029",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-6b0b0da2d1dd0bf1c42561c57a59e52b",
+          "sofa-83d3bfedf2194c212c72ab3c8d8fc84e",
+          "sofa-aef01ca09f79768c78096fe5810c5966",
+          "sofa-d7649f3e7c4738e0a2f761e44a133b47",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-e25327ee78db37ef63f50e5b7f10422f",
+          "sofa-e8e9e2dbdfb18cebadd2237bb5e543d6",
+          "sofa-e9a2aaec0c90a21562b8ac02f84c22f2",
+          "sofa-f1b3f24a98e3c7d6b677b85ca7785d90",
+          "sofa-f966d386ad3c4d17e894dff8f2377e90",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2"
+        ]
+      },
+      "step_runs": [
+        "cb8e7422ad11460eabef755fef36f0fb"
+      ],
+      "last_step_run": "62c14d6b366c42fc8b7ca8535c35d0a0"
     }
   },
   "acceptance_criteria": "tests/sofa/test_worker_git_null_byte.py: patch sofa.implement.subprocess.run side_effect=ValueError('embedded null byte'); call Worker.git('/repo','status','msg\\0x') -> Refused raised; str names 'status' and 'embedded null byte'; no ValueError escapes\ntable over ValueError, FileNotFoundError, PermissionError, subprocess.TimeoutExpired, RuntimeError with subprocess.run patched -> each raises Refused naming args[0] and the exception class; one guard table, not one case per class\nmock sofa.implement.subprocess.run; Worker.git('/repo','commit','-m','a\\0b') -> Refused naming the NUL-bearing arg; run.assert_not_called()\npython -m unittest tests.sofa.test_worker_git_guard tests.sofa.test_worker_git_null_byte -> both green; zero-arg and rc!=0 refusal text unchanged",

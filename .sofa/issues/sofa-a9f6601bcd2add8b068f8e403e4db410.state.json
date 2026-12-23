@@ -1,24 +1,24 @@
 {
   "schema": 1,
   "id": "sofa-a9f6601bcd2add8b068f8e403e4db410",
-  "rev": 18,
+  "rev": 20,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "dbd3f1af062028036ef70a4c",
-    "expires": 1798049887.697023
+    "token": "7d8b788ed623f0bc3ef8a594",
+    "expires": 1798050172.2480206
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-a9f6601bcd2add8b068f8e403e4db410",
     "sofa:q-operations",
     "sofa:step-pending",
     "sofa:deferred:operations-planning.group-operations:1",
-    "sofa:next-classify",
-    "sofa:deferred:operations-planning.classify:1"
+    "sofa:deferred:operations-planning.classify:1",
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T17:19:40Z",
+  "updated": "2026-12-23T17:24:44Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -28,7 +28,7 @@
       "base": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/checks.py:63-66 capture; :75-76 handler drops payload; :87-88 record has no output key. Bisect evidence: exc.output holds partial bytes measured on Python 3.13.5 POSIX. tests/sofa/test_checks.py:95-101 pins exit 124 only. Operator decision sofa-v4iojxrv64ar7rkp binds partial-output semantics.",
+        "basis": "Work class operations: product is the factory's own check diagnostics, per task and severity vocab (operations). Confirmed in src/sofa/checks.py run(): TimeoutExpired handler sets exit_code, output = 124, 'timed out' and discards the exception payload; record dict carries name, command, exit, diagnostics, counts, failures, passed but no output. Confirmed tests/sofa/test_checks.py test_a_timeout_is_not_a_pass raises TimeoutExpired without payload and pins exit 124 and passed False. Runner reproduction observed record output '' with exit 124 and status assertions passing, failing only the output assertion. Severity minor: missing diagnostic on the rare timeout path; workaround exists (re-run with off-system capture); blast radius localized to the timed-out record. Impact indirect per operations task rule. Likelihood rare: fires only when a check times out. Priority low over normal: narrow gap on a rare secondary path with a documented workaround; over backlog: filed defect, clear beneficiary, cost s and low risk. Mechanism attribution: item metadata states bisect measured partial bytes on exc.output (Python 3.13.5 POSIX); _subprocess rewrite rejected per item's attribution note. exc.output byte presence was not re-run in this step.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -36,14 +36,15 @@
         "impact": "indirect",
         "likelihood": "rare",
         "performance_only": false,
-        "priority": "normal",
-        "question": "",
+        "priority": "low",
+        "question": "...?",
         "reversibility": "readily-reversible",
-        "rollback": "Revert the patch; record returns to empty output on timeout. No stored data or format changes.",
+        "rollback": ": [",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Timed-out check records become diagnosable: reader sees the bytes the check wrote before the kill."
+        "value": "Timed-out check records become diagnosable: a reader sees the bytes the check wrote before the kill instead of empty output.",
+        "measurement": ":null},"
       },
       "pool": "chufu",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
@@ -87,7 +88,7 @@
         "src/sofa/checks.py",
         "tests/sofa/test_checks.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "109a203a536e4efbaf961ac30faab04a",
       "approval_required": false,
       "source": {
@@ -124,15 +125,17 @@
       },
       "step_runs": [
         "e95747af27ac4b0db0352599bb2c9ee0",
-        "3077b0a270ae4641be9e8bb9ce9cdeb1"
+        "3077b0a270ae4641be9e8bb9ce9cdeb1",
+        "0fe0a5bd80234c52b3ce116e14b309f7"
       ],
-      "last_step_run": "2679741a984b411387cf584aac8f8d30",
+      "last_step_run": "ca9ac568dc71471babb496b10cdbd8df",
       "research_carry": "- `sed -n '1,130p' src/sofa/checks.py; echo ---; grep -n \"timeout\\|TimeoutExpired\\|output\" src/sofa/checks.py | head -80` -> \"\"\"Revision-bound project checks: run the profile's `project_checks.<project>.commands` in a candidate worktree and judge the result \u2014 the evidence the local merge metric needs. Chufu's Catch2 path stays in candidate_checks; this runs any project's declared commands (for Sofa: ruff, mypy, the unittest suite) and reads their output. It never executes a command from a work item or a model. \"\"\" impor\n- `sed -n '1,140p' tests/sofa/test_checks.py; echo ---; ls tests/sofa | grep -i timeout` -> \"\"\"The profile-driven check runner: output parsing and pass/fail judgement.\"\"\" import unittest from sofa.checks import counts, diagnostics, failures, run COMMANDS = [{\"name\": \"lint\", \"cmd\": \"ruff check .\", \"expect\": \"exit-zero\"}, {\"name\": \"types\", \"cmd\": \"mypy sofa\", \"expect\": \"exit-zero\"}, {\"name\": \"unit-tests\", \"cmd\": \"python -m unittest\", \"expect\": \"full-unfiltered-suite-passed\"}] def fake(outp\n- `ls tests/sofa/test_timeout_partial_output.py tests/sofa/test_check_timeout_grandchildren.py 2>&1; git grep -n \"TimeoutExpired\" -- src tests | head -30` -> ls: cannot access 'tests/sofa/test_timeout_partial_output.py': No such file or directory ls: cannot access 'tests/sofa/test_check_timeout_grandchildren.py': No such file or directory src/sofa/checks.py:75: except subprocess.TimeoutExpired: src/sofa/opencode.py:83: raise subprocess.TimeoutExpired(\"opencode\", timeout) src/sofa/research.py:263: except subprocess.TimeoutExpired: tests/sofa/opencode_co",
       "grouping": {
         "evidence": "src/sofa/checks.py run() TimeoutExpired handler (line 75) drops exception payload; only current task edits that handler plus test_checks.py timeout test. Closest candidates differ: sofa-c78a65246569b8171eb14348074d3ad4 edits _subprocess spawn/kill and records timeout {pgid, group_killed}; sofa-5302ce481191346d67609225d34305b5 and sofa-2b4f8d78555f148a0e388a5e770042c4 judge _FailedTest placeholders; sofa-1a384dd38d4282114ef1fa6405aeccdf builds payload parity in implement.py. No candidate edits the timeout record's output field or its handler path, so smallest complete group is empty.",
         "members": [],
         "run": "2679741a984b411387cf584aac8f8d30"
-      }
+      },
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Test runs `run()` with `execute` raising `subprocess.TimeoutExpired(cmd, timeout, output=b'probe-wrote-before-hang\\n')` (text-mode variant with str output too). -> Record for that check has exit 124, passed false, and its output text contains 'probe-wrote-before-hang'.\nTest raises `TimeoutExpired` with output=None (current tests/sofa/test_checks.py:95-101 uses no payload) and a timeout with empty output. -> No crash; output key present as empty string; exit 124; passed false.\nEnd-to-end: real `_subprocess` runs a shell command that echoes 'probe-wrote-before-hang' then sleeps past a short timeout. -> Report record exit 124 and output contains 'probe-wrote-before-hang' (ANSI-stripped).\nMutation: revert handler to `exit_code, output = 124, \"timed out\"` and rerun C1/C3. -> New cases fail on the output assertion; exit-124 assertion still passes.",

@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-jdvzbrnvu6lqkqih",
-  "rev": 13,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 17,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "ba58802834ca7eed0a753906",
-    "expires": 1798050054.6567168
+    "token": "ef0b0a0439ca6250999253e4",
+    "expires": 1798050342.1302495
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
     "sofa:q-internal-enhancements",
-    "sofa:next-classify"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T17:20:54Z",
+  "updated": "2026-12-23T17:27:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -33,11 +33,12 @@
         "072c370a578b4430a1e4f1ac72254563",
         "3901d31fd8984236930181bb1189860e",
         "7f97600ac0234eeb8b7d7a136a86b3ca",
-        "4e34c4695d944434bf4d24a033c60c99"
+        "4e34c4695d944434bf4d24a033c60c99",
+        "19e8a73333de48bfb239b531f3c2d43c"
       ],
-      "last_step_run": "dc172a7f5f3b452bb4a573ea1bf00829",
+      "last_step_run": "ed8fd59e03a54a30b273a9ed196a6789",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify",
+      "next_step": "define-done",
       "dedupe": {
         "decision": "unique",
         "evidence": "No candidate same work. sofa-opzbazxh3uwrhlks (closed) asks scheduling monthly defect/change-density heatmaps plus daily review skill sweeps; it is a scheduler workflow, different component and fix. sofa-jtubtq6x6ehzbiqj only shows .sofa/quality/report.html in Completed Work tab; display-only. sofa-8783f59ad4d343466fc83564f89d002f and sibling daily scans are generated scan work. _score_snapshot (src/sofa/quality.py) scores only smell observations; _git runs rev-parse/ls-tree; no activity-metric work exists. Enhancement, not defect.",
@@ -65,8 +66,29 @@
         "in_scope": true,
         "reason": "Item changes Soffa quality heatmap behaviour: add per-component activity metrics and rank high-activity components lower. Served scope is project's own quality reporting; src/sofa/quality.py `_score_snapshot` owns ranking. Data sources undecided is design choice, not scope change."
       },
-      "design": "Design: activity-weighted heatmap in src/sofa/quality.py. Ranking stays composite score only; activity becomes a separate per-component metric block plus a scoring penalty inside composite. Sources resolved from repo: changes/PRs from git log (merge commits + `feat:`/`fix:`/`refactor:` subjects, src/sofa/implement.py `COMMIT_TYPE`), defects/enhancements from Store (.sofa/issues) rows keyed by label `component:<id>` or by path mention in metadata. Defects counted open (status open/in_progress, work_class defect) and closed bugfixes (work_class defect, closed, window). Metrics per component: changes, bugfixes, open_defects, enhancements, prs, all bounded to window_days=90 (window_seconds 2592000), `activity_score` 0-100, folded into `score` with weight `ACTIVITY_WEIGHT = 0.25` and `composite = (1-w)*smell + w*activity`; SCORING_VERSION -> 2 so old snapshots are incompatible (`_compatible` already gates deltas). Files: quality.py (`_score_snapshot`, new `_activity_metrics`, `_git` extended to `log --format=... --name-only`, `statistics_for_review`, `_snapshot_summary`, `render_report`, `_delta_section`), quality_html.py (`_component_detail`, header table, `render_html` card), tests/sofa/test_quality.py, tests/sofa/test_quality_html.py. Providers: no new dependency; git subprocess and Store already imported in quality.py (`_open_review_store`, `_git`). Metric provenance is per metric, stored in snapshot `scoring.sources` and each component `activity`: read failure yields `status: unavailable` and zero-weight activity (graceful degrade), recorded in `scan.errors`."
+      "design": "Design: activity-weighted heatmap in src/sofa/quality.py. Ranking stays composite score only; activity becomes a separate per-component metric block plus a scoring penalty inside composite. Sources resolved from repo: changes/PRs from git log (merge commits + `feat:`/`fix:`/`refactor:` subjects, src/sofa/implement.py `COMMIT_TYPE`), defects/enhancements from Store (.sofa/issues) rows keyed by label `component:<id>` or by path mention in metadata. Defects counted open (status open/in_progress, work_class defect) and closed bugfixes (work_class defect, closed, window). Metrics per component: changes, bugfixes, open_defects, enhancements, prs, all bounded to window_days=90 (window_seconds 2592000), `activity_score` 0-100, folded into `score` with weight `ACTIVITY_WEIGHT = 0.25` and `composite = (1-w)*smell + w*activity`; SCORING_VERSION -> 2 so old snapshots are incompatible (`_compatible` already gates deltas). Files: quality.py (`_score_snapshot`, new `_activity_metrics`, `_git` extended to `log --format=... --name-only`, `statistics_for_review`, `_snapshot_summary`, `render_report`, `_delta_section`), quality_html.py (`_component_detail`, header table, `render_html` card), tests/sofa/test_quality.py, tests/sofa/test_quality_html.py. Providers: no new dependency; git subprocess and Store already imported in quality.py (`_open_review_store`, `_git`). Metric provenance is per metric, stored in snapshot `scoring.sources` and each component `activity`: read failure yields `status: unavailable` and zero-weight activity (graceful degrade), recorded in `scan.errors`.",
+      "research_carry": "- `grep -n \"def _score_snapshot\\|def _git\\|def statistics_for_review\\|def render_report\\|def _delta_section\\|def _snapshot_summary\\|def scan_project\\|def _save_snapshot\\|def review_tasks\" src/sofa/quality.py; echo ---; grep -rn \"churn\\|commit_count\\|activity_score\\|bugfix\\|pull_request\\|\\bprs\\b\" src/sofa/quality.py src/sofa/quality_html.py | head -40; echo ---; ls tests/sofa/ | grep -i quality` -> 249:def _git(repo, *args): 1148:def _score_snapshot(repo, revision, component_map, owners, files, scan, previous=None, now=None): 1313:def _delta_section(previous, current): 1395:def render_report(current, previous=None, history=()): 1441:def _save_snapshot(repo, snapshot): 1464:def scan_project(repo, *, now=None, model_call=None, refresh_components=False, progress=None): 1545:def statistics_for_r\n- `sed -n 245,275p src/sofa/quality.py; echo ---; sed -n 1148,1240p src/sofa/quality.py; echo ---; grep -n \"def _open_review_store\\|Store\\|label\" src/sofa/quality.py | head -30; echo ---; grep -rn \"component:\" src/sofa/*.py | head -20; echo ---; wc -l src/sofa/quality.py src/sofa/quality_html.py tests/sofa/test_quality.py tests/sofa/test_quality_html.py; echo ---; grep -n \"def _component_detail\\|def render_html\\|def *render\" src/sofa/quality_html.py` -> raise QualityError(f\"expected a JSON object: {path}\") return value def _git(repo, *args): return subprocess.check_output([\"git\", \"-C\", str(repo), *args], text=True, stderr=subprocess.DEVNULL).strip() def revision_of(repo): try: rev = _git(repo, \"rev-parse\", \"HEAD^{commit}\") if re.fullmatch(r\"[a-f0-9]{40}\", rev): return rev except (OSError, subprocess.SubprocessError): pass return \"working-tree\" de\n- `inspect_api\" string=\"true` -> ",
+      "assessment": {
+        "basis": "Work class enhancement. Confirmed in code that current scan ranks by smell density only: src/sofa/quality.py `_score_snapshot` (line ~1148) builds per-family weighted_observations/raw_density/relative_score and composite from FAMILY_WEIGHTS; snapshot has version SCORING_VERSION = 1 (line 127) and _compatible (line 1308). `_git` (line 249) only runs rev-parse/ls-tree; grep for churn|commit_count|activity_score|bugfix|pull_request|prs in src/sofa/quality.py and src/sofa/quality_html.py returned nothing. `render_report` (line 1395) emits only Rank/Component/Score/Status/Coverage plus FAMILY_ORDER, `_delta_section` (1313) and `_trend_section` (1365) use previous snapshots, not commit/issue history. `statistics_for_review` (1545) exposes only per-family score evidence; `render_html`/`_component_detail` (src/sofa/quality_html.py:261,316) render only family rows and deltas. Evidence matches the proposed design. Rejected reading: defect \u2014 current behavior matches its contract (smell-only heatmap); the request adds new metrics and a new ranking input, so enhancement per project definitions. Severity/likelihood: not-applicable (enhancement, no defect). Risk: high because the change touches src/sofa/quality.py and src/sofa/quality_html.py, changes persisted snapshot content and scoring version (SCORING_VERSION -> 2, old snapshots incompatible for deltas via `_compatible`), and affects snapshot consumers `statistics_for_review`, `review_tasks` (line 2154) and `_snapshot_summary` (line 1717); existing tests (29 in tests/sofa/test_quality.py, 7 in tests/sofa/test_quality_html.py) cover smell scoring but not activity metrics. Cost: l \u2014 several functions across two modules plus tests and Store/git data wiring, no incompatible API change. Priority: normal \u2014 useful improvement to supported monthly heatmap/daily review workflow, not blocking any primary workflow; larger effort and high risk weigh against high. `performance_only` false: adds new measured metrics and ranking behavior, not a speed claim; no measurement override applies. scope_changes_cost false: data-source choice (git log vs Store rows) is internal design, not product scope.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "value_threshold: ledger-median-completed-item median_cost_usd=0.031807, median_requests=18.0, median_runs=8.0, sample_items=1218; window_seconds=2592000. Expected benefit (new quality signal across every heatmap and review queue) exceeds overhead; not-worth-it not applied.",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "coordinated",
+        "rollback": "Revert the change in src/sofa/quality.py and src/sofa/quality_html.py; delete/regenerate snapshots under .sofa/quality (latest.json and heatmap runs) because scoring version changes from 1 to 2 and `_compatible` already gates delta comparisons against incompatible snapshots; re-run scan_project to rebuild latest.json. Downstream consumers `statistics_for_review`, `review_tasks` and `_snapshot_summary` read latest_snapshot(repo) and recover from the regenerated snapshot. Assumed: daily review state keyed by snapshot identity (`_daily_first_review_due`, `_snapshot_identity`) may re-trigger one daily review after regeneration.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Quality heatmap gains per-component activity metrics (bugfixes, open defects, changes, enhancements, PRs) and folds activity into component ranking, so high-churn/high-defect components get lower quality scores and earlier review."
+      }
     }
   },
-  "master_sha256": "bb34ed1815116a1a68ffd53b8daeb82502bbdeb07f02472af623164dd3b7fbcb"
+  "master_sha256": "bb34ed1815116a1a68ffd53b8daeb82502bbdeb07f02472af623164dd3b7fbcb",
+  "notes": "Sofa step enhancement.classify exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-wnvza3pggxfygwyw",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "547a6c315bb95cc1e1a66ca5",
+    "expires": 1798050624.4330006
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:46:07Z",
+  "updated": "2026-12-23T17:32:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "ddf4202cb1518b39c413f4676cdb348a3c5165464872a351fbf7a7ffb5dfa04c"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -58,7 +64,15 @@
         "command": "Unit test calling quality_scan.main([\"--scan\",\"--review\",\"daily\"]) with scan_project mocked; current behavior runs scan instead of returning usage error. Also inspect exit-code returns in quality_scan.py.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The usage string presents `--scan` and `--review` as a choice, but the hand-rolled parser accepts both and always runs `--scan` when present, regardless of argument order, while ignoring unknown extra arguments. Operators and scheduled-worker callers get a different mode than the documented interface implies, with no documented exit codes or precedence rules."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "src/sofa/quality_scan.py main(): hand-rolled parser checks `if \"--scan\" in argv:` before `if \"--review\" in argv:`; `--review` mode read via `argv.index(\"--review\")` with no duplicate or extra-token checks, so main([\"--scan\",\"--review\",\"daily\"]) runs scan_project and returns 0. Module docstring and stderr usage both advertise `--scan | --review project|daily` as exclusive choices. Exit codes returned by main(): 2 for unset SOFA_PROJECT_ROOT, bad/missing mode, no args; 1 for QualityError/OSError/ValueError; 0 on success \u2014 none documented in docstring or usage string. Callers emit exactly one mode: src/sofa/project_planner.py quality_scan_command() ([\"--scan\"]) and quality_review_command(mode) ([\"--review\", mode]). No test calls quality_scan.main; tests/sofa has only test_quality.py, test_quality_schedule.py, test_absent_block_quality_scans_guard.py (grep for quality_scan.main / quality_scan import found none). Not verified by running: the proposed unit test with scan_project mocked was not executed, only source read. Misclassification as refactoring: strict validation changes observable behavior (currently returns 0, would return usage error), so this is a defect against the documented CLI contract.",
+      "step_runs": [
+        "c703e1e7a88540ea9251eb899ef3ce91"
+      ],
+      "last_step_run": "615e07368a3b41158357c5222deb0b85",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "936b201299f6a35591b252e52a5360b350fbeed807451810bf9dfdb8d22dddf6"
