@@ -14,6 +14,12 @@ The runner injects the Project vocabulary block: the risk level's effects, the
 cost band and its iteration limit, and the project's configured build and test
 commands. Work within those.
 
+Inputs: the current workspace sources and the supplied diff are authoritative.
+Work-item metadata, criteria, descriptions and prior findings may carry stale
+line numbers or line ranges because other tasks change the same files. Line
+numbers are hints only: locate code by path, symbol or quoted content, and do
+not reject work or spend time re-deriving a moved line.
+
 This skill holds no project fact. The project supplies them: the code base's own
 `AGENTS.md` in the workspace is the authority on language, tool chain, build
 commands, flags, conventions and structure, and the runner injects the project's
@@ -48,22 +54,28 @@ decides what the project is built with and how it is checked.
    every task in it can be checked against this change, so a change that
    satisfies the first task and ignores the others is not complete.
 
-5. Stay inside the promised boundary. Unless the plan says otherwise: public
-   API and caller-visible behaviour stay as designed, no dependency or layer
-   boundary is added, unrelated files are not reformatted, and no drive-by
-   cleanup of something you noticed gets folded in: that becomes a new item.
-   A format or on-disk change is a design decision at the top of the risk
-   scale, not an improvement you may make in passing.
+5. Stay inside the promised boundary. The task's touchpoints are the normally
+   permitted files; public API and caller-visible behaviour stay as designed,
+   no dependency or layer boundary is added, unrelated files are not
+   reformatted, and drive-by cleanup becomes a new item. When the work
+   genuinely needs a path outside the touchpoints - including editing any
+   existing test file, even only to add a new case - declare it explicitly in
+   the reply's `scope_expansion` array (`[{path, reason}]`). The runner records
+   it on the task, commit and review context, so review and `verify-done` see
+   the enlarged scope. A format or on-disk change is a design decision at the
+   top of the risk scale, not an improvement you may make in passing.
 
-6. Tests are sensors, never the thing you change to make work pass.
-   - never edit an assertion, delete a test, add a skip, widen a tolerance,
-     relax an input, or change a fixture to make a check pass
-   - a protected test — one that encodes a done criterion or a regression
-     guard — may not be touched at all, no matter what the plan says
-   - where the plan or the cost band says a test must change, change it, and
-     record every edit with the reason it needed and whether it is protected
-   - if the only way to make a check pass is changing the check, stop and
-     report that the change is wrong: do not report the change as done
+6. Tests are sensors. Do not weaken or delete assertions, add a `skip`/`xfail`,
+   widen a tolerance, relax an input, change a fixture to hide a failure, or
+   otherwise make a check pass without fixing the behavior. Protected tests and
+   pins are protected by default, but a task may update an existing protected
+   test or pin when the intended behavior change makes the old expectation
+   wrong: declare it in the reply's `scope_expansion` array as
+   `[{path, reason}]`, explain why, and keep the assertion strength (never
+   remove coverage). The runner records the expansion on the task, commit and
+   review context; review sees the larger scope. Unrelated cleanup of tests
+   becomes a new item. If the only way to make a check pass is weakening the
+   check, stop and report that the change is wrong.
 
 7. Build and run with the project's own commands with the checks enabled, and
    treat a diagnostic as a defect, not as noise. Fix it; do not silence it, do

@@ -66,6 +66,24 @@ class AlreadyFiledTests(unittest.TestCase):
         self.assertIsNone(already_filed(store, "Collect the test inventory in the suite environment",
                                         "location: src/sofa/implement.py:673"))
 
+    def test_a_line_location_does_not_collapse_symbols_in_the_same_file(self):
+        # Live regression: `src/sofa/runner.py:1` token-matched every `src/sofa/runner.py:<symbol>`
+        # location, so 33 findings from later review perspectives were appended to the docstring issue.
+        store = FakeStore([item("sofa-h", "Module docstring is stale", "stale prose",
+                                origin={"location": "src/sofa/runner.py:1"})])
+        self.assertIsNone(already_filed(store, "Result normalizes report blocks twice",
+                                        "independent evidence about normalization",
+                                        location="src/sofa/runner.py:result"))
+        self.assertIsNone(already_filed(store, "Dispatch mixes capacity and admission",
+                                        "independent evidence about dispatch",
+                                        location="src/sofa/runner.py:dispatch"))
+
+    def test_different_symbols_in_one_file_are_different_locations(self):
+        store = FakeStore([item("sofa-i", "Dispatch problem", "independent evidence",
+                                origin={"location": "src/sofa/runner.py:dispatch"})])
+        self.assertIsNone(already_filed(store, "Worktree problem", "other independent evidence",
+                                        location="src/sofa/runner.py:worktree"))
+
     def test_a_closed_item_is_not_already_filed(self):
         store = FakeStore([item("sofa-d", "Collect the test inventory in the suite environment",
                                 "the same collector", status="closed")])

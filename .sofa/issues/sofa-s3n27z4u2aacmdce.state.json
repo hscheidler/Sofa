@@ -1,24 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-s3n27z4u2aacmdce",
-  "rev": 22,
+  "rev": 29,
   "status": "open",
   "assignee": null,
-  "lease": {
-    "actor": "sofa-project-controller",
-    "token": "6b76fb70b70e30f00267880b",
-    "expires": 1797421729.3952432
-  },
-  "priority": 2,
+  "lease": null,
+  "priority": 3,
   "labels": [
     "sofa:deferred:internal-intake.separate-defects:2",
     "sofa:step-pending",
-    "sofa:q-internal-defects",
     "sofa:deferred:internal-defect.diagnostic-coverage:1",
-    "sofa:next-classify",
     "sofa:deferred:internal-defect.classify:1"
   ],
-  "updated": "2026-12-16T10:51:14Z",
+  "updated": "2026-12-16T12:35:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -44,11 +38,14 @@
         "132fd5962a544585a97fc25b60637e92",
         "8aba9ff8c3f14bd3a3f1ad5101f1460e",
         "6b7a991503684d22960ea461bc2b52b1",
-        "c09572c9493b43d5843644a87bbd0a6d"
+        "c09572c9493b43d5843644a87bbd0a6d",
+        "d0bbc2d05f0a437c83962477766eb752",
+        "4057b0e8c81e4b598bf35068a9012a81",
+        "596ae1c999b64174a2531e506dee98d6"
       ],
-      "last_step_run": "2d1066e0720640b8ab32a61a9665a348",
+      "last_step_run": "36bfd46b46874d6a9ef2adf341594170",
       "process_version": "7ed10082398b0a55f4ca5944ca5841deda3882f8819d9b54a18398f739313cbe",
-      "next_step": "classify",
+      "next_step": "planned",
       "dedupe": {
         "decision": "unique",
         "evidence": "> Searched open+recent-closed issues, 30-day window.\n> Queries: decide expiry naive deadline named refusal; naive timestamp stored deadline TypeError; answer pre-check timezone-aware deadline refusal; timezone-naive stored deadline decide tick controller.\n> Candidate set 8 titles, closest 4 read in full.\n> Verified in /source: src/sofa/decisions.py:69 `now >= datetime.fromisoformat(d[\"deadline\"])`, no tz guard.\n> src/sofa/decisions.py:58 guards clock only.\n> src/sofa/decisions.py:120 same bare compare in tick.\n> Writer aware: decisions.py:23-26.\n> No test pins naive deadline: tests/sofa grep, planning_conformance.py:177-183 only aware path.\n> Rejected sofa-y7vann6swcbyphg5: double-answer idempotency, different defect.\n> Rejected sofa-3lc5k7n7j7gcvo3s: mutation proof for answer deadline branch, sensor quality not tz guard.\n> Rejected sofa-v6synokymga3jxen: crash atomicity of decide writes, different root.\n> Rejected sofa-p5tvhau25kfnl2fg: closed_at storage-boundary validation, different field/component fix.\n> No candidate names naive stored decision deadline plus named refusal.\n> Original: none. Link types proposed: none.",
@@ -166,6 +163,125 @@
       "diagnostics": [
         "sofa-7cbd91b7acedb1b70e228d970b1884f4",
         "sofa-d92b029ecba6b173baa3f76ed9482c53"
+      ],
+      "assessment": {
+        "basis": "- Read src/sofa/decisions.py myself. :58 need() guards clock only: now.utcoffset(). - :69 decide waiting branch: `overdue = now >= datetime.fromisoformat(d[\"deadline\"])`, no stamp guard. - :120 tick waiting branch same bare compare, controller path reaches it. - Writer stamps aware isoformat at :23-26 (fromisoformat created_at replace Z + timedelta), so only foreign/hand-edited records go naive. Reporter framing confirmed in code. - Naive-vs-aware compare raises bare TypeError, no record id, no stamp value: missing diagnostic, not lost data. - Not re-run by me: reproduction test tests/sofa/test_decisions_naive_deadline.py and its reported failure are item record only; no test file at HEAD in my checkout listing. - Severity criteria matched minor: real defect, workaround exists (repair stamp / rewrite record), rare occurrence, blast radius one file. Major rejected: no normal-operation caller produces naive stamp; writer at :23-26 stamps aware. Trivial rejected: behavior-changing. - Risk medium: two call sites in one file, internal behavior correction, new test pins fix. Low rejected, no existing test pins naive stored deadline. High/extreme rejected, no public API or wire change, no migration or on-disk format change.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "degraded",
+        "likelihood": "rare",
+        "measurement": "none",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Should tick pre-filter naive stamps or should decide raise the named refusal? Both sites share the compare.",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert guard commit restores bare compare. No data written by the guard, no consumers to coordinate. Evidence: guard sits in decide/tick read-compare path, src/sofa/decisions.py:69,:120.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "confirmed-in-code",
+        "value": "Named refusal on decide/tick for parseable-but-naive stored deadline. Small guard, better diagnostics on corrupted record."
+      },
+      "design": "- Item: sofa-s3n27z4u2aacmdce. Minor defect, risk medium, cost s.\n- Defect: stored decision deadline parseable but naive -> bare TypeError.\n- Site A decide: src/sofa/decisions.py:69 `overdue = now >= datetime.fromisoformat(d[\"deadline\"])`.\n- Site B tick: src/sofa/decisions.py:120 same bare compare; controller reaches it.\n- Clock guard only: src/sofa/decisions.py:58 checks now, never stored stamp.\n- Writer aware: src/sofa/decisions.py:23-26. Only foreign/hand-edited records go naive.\n- Fix: one helper `_deadline(d)` parses d[\"deadline\"], need(tzinfo is not None, named message).\n- Message names gate/record id and stored stamp value.\n- Use need() from src/sofa/planning.py:90-92 -> Refused (src/diwan/__init__.py:14).\n- Both :69 and :120 call the helper. No pre-filter in tick.\n- Why: decide is the single write choke point; tick pre-filter alone leaves decide reachable by operator.\n- Rejected: pre-filter in tick only. Leaves decide bare.\n- Rejected: coerce naive to UTC (src/sofa/runner.py:448-452, src/sofa/alarm.py:96 pattern). Hides corrupt record, defeats named refusal.\n- Rejected: raise ValueError like src/sofa/gateway.py:146-147. Caller convention for actable refusals is Refused via need().\n- Metadata question (tick pre-filter vs decide raise) resolved here: helper shared by both, so neither site alone.\n- Boundaries: writer :23-26 unchanged; clock guard :58 unchanged; expiry semantics unchanged; decision record shape and labels unchanged.\n- Existing tests that stay green: tests/sofa/test_decisions.py (3), planning_conformance.py:177-182 tick expiry.\n- Files touched: src/sofa/decisions.py only, plus one new test on branch.\n- Unresolved: reproduction test file absent at /source HEAD, and its recorded failure is decide() missing 5 positional args + F841 at tests/sofa/test_decisions_naive_deadline.py:26. That sensor does not exercise the symptom; the implementation must fix the call shape before it can go red-on-symptom.\n- No Ask a Human: all code facts resolved from source; absent branch is not a human question.",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_decisions_naive_deadline.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions_naive_deadline.DecideNaiveDeadlineTest.test_parseable_naive_deadline_is_refused_by_name",
+          "expected": "RED before fix: decide() raises bare TypeError, not Refused. GREEN after: named Refused. Original reproduction sensor; file lives only on absent origin/sofa/task-sofa-s3n27z4u2aacmdce, absent at /source HEAD.",
+          "id": "C1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "new test tests/sofa/test_decisions_naive_deadline.py",
+          "check": "Callback probe: store waiting record with deadline '2024-01-01T00:00:00', call decide -> expect Refused whose message names gate/record id and the stored stamp; then call tick -> same Refused, not expiry",
+          "expected": "Pre-fix observed BARE TypeError 'can\\'t compare offset-naive and offset-aware datetimes' from decide and from tick. Expected: named Refused at both call sites. Probe run now: decide BARE, tick BARE.",
+          "id": "C2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_decisions.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_decisions",
+          "expected": "Exit 0. Three ManualGateTests green. Observed green now (ran twice, exit 0).",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/planning_conformance.py:177-182",
+          "check": "tick(store, deadline + 1s) returns one expired decision; tick(store, deadline + 2s) returns []",
+          "expected": "Aware-stamp expiry keeps working after the guard. Not re-run this step; read statically.",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py:69,120",
+          "check": "Behaviour diff: both comparisons route through one helper that parses the stored stamp and refuses tzinfo None",
+          "expected": "No silent COERCION of naive to UTC (runner.py:448-452 pattern) and no bare compare left; refusal is Refused via need() (planning.py:90-92).",
+          "id": "C5",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "src/sofa/decisions.py:23-26",
+          "check": "PYTHONPATH=src python -m ruff check . and python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Both exit 0, no new diagnostic. Impl.last_check recorded both exit 0 already.",
+          "id": "C6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/decisions.py:22-25",
+          "check": "Diff property: writer that stamps aware deadline is unchanged; fix lands only in decide/tick guards",
+          "expected": "open_decision keeps fromisoformat(created_at.replace Z) + timedelta -> aware isoformat. Unchanged by fix.",
+          "id": "C7",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "full suite",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "All pass, no new failure, no new diagnostic. Impl.last_check: 1288 passed, 1 error, cause is the broken reproduction test file (F841 + decide() missing 5 positional args), not the defect.",
+          "id": "C8",
+          "kind": "executable"
+        }
+      ],
+      "plan": [
+        {
+          "criteria": [
+            "C1",
+            "C3",
+            "C6",
+            "C7"
+          ],
+          "depends_on": [],
+          "description": "- Add module helper `_deadline(d)` in src/sofa/decisions.py, placed above decide(). It parses d[\"deadline\"] with datetime.fromisoformat and calls `need(stamp.tzinfo is not None, message)` (planning.py:90-92 -> Refused, diwan/__init__.py:14).\n- Message names the waiter/gate id and the stored stamp value. No naive->UTC coercion.\n- Route decide's compare at src/sofa/decisions.py:69 through `_deadline(d)`: `overdue = now >= _deadline(d)`. Keep the clock guard at :58. Keep the writer at :23-26 byte-identical.\n- Repair tests/sofa/test_decisions_naive_deadline.py: after `open_decision(store, item, ... , {\"owner\":..., \"gate_seconds\":3600}, queue, resume)` and adding `sofa:waiting`, overwrite the stored waiter decision deadline to \"2024-01-01T00:00:00\", persist, then call `decide(store, waiter, gate_id, \"approved\", \"operator\", \"go\")` inside `assertRaises(Refused)` and assert that the message contains the stamp. Drop the unused local at :26 (F841).\n- Afterwards: decide refuses a parseable-but-naive stored deadline with a named Refused, not TypeError; an aware deadline decides or expires as before; the existing 5 ManualGateTests stay green.",
+          "key": "T1",
+          "title": "Guard decide's expiry compare with a shared aware-stamp helper; repair the reproduction sensor",
+          "touchpoints": [
+            "src/sofa/decisions.py:69 (decide overdue compare)",
+            "src/sofa/decisions.py helper `_deadline(d)` (new, near :58-69)",
+            "tests/sofa/test_decisions_naive_deadline.py:26-40 (call shape + assertion)"
+          ]
+        },
+        {
+          "criteria": [
+            "C2",
+            "C4",
+            "C5",
+            "C8"
+          ],
+          "depends_on": [
+            "T1"
+          ],
+          "description": "- Replace tick's bare compare at src/sofa/decisions.py:120 with `elif now >= _deadline(d):` so the same named refusal fires on the controller tick path, before decide is called for that row.\n- Refusal propagates as Refused (not caught, not skipped); no decision record is written, and no label changes for the refused row. No pre-filter of naive rows.\n- Extend tests/sofa/test_decisions_naive_deadline.py with a tick case: the same wired waiter, a naive stored deadline, and `sofa:waiting`, then `tick(store)` raises Refused whose message names the stamp. Add a positive control: an aware deadline still expires through tick (planning_conformance.py:177-183 path).\n- Afterwards: both :69 and :120 route through exactly one helper; a grep finds no remaining `fromisoformat(d[\"deadline\"])` compare; the full unit suite passes.",
+          "key": "T2",
+          "title": "Route tick's expiry compare through the helper; pin tick's named refusal",
+          "touchpoints": [
+            "src/sofa/decisions.py:120 (tick waiting-branch compare)",
+            "tests/sofa/test_decisions_naive_deadline.py (tick case, same file as T1)"
+          ]
+        }
+      ],
+      "planned_tasks": [
+        "sofa-9889cad08aaf52a7ff10a758c46e856e",
+        "sofa-b3698c0f9ec300d6ea51c6742d04114b"
       ]
     }
   },

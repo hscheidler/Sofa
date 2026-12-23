@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-z5gkk7nlcuhfdkmq",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:54:02Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "000b6db61c15523e7d47ad28edc294dda9427809e019790b7ec32637ac5ffbde"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "gateway-ledger-usage-per-round"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/gateway.py:_completion",
+        "finding_key": "gateway-ledger-usage-per-round",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "Each research round issues a fresh run-row read, a pin JSON decode and a full usage read to derive a single count that only changes when this loop books a request.",
+        "expected": "The run row and pin are read once per _completion invocation and the remaining-rounds count is decremented locally (or obtained as a single scalar count from the ledger), so each round costs one begin_request and one settle and no re-reads.",
+        "evidence": "Smell observation: `_completion performs reservation arithmetic over data the ledger owns ...: it fetches the run row (row = ledger.get(run)), decodes the pin itself (pin = json.loads(row['pin'])), and computes research_left = row['iterations'] - len(ledger.usage(run)) - 1 before booking with ledger.begin_request and settling with ledger.settle(...)`; tests/sofa/test_gateway_context.py LedgerStub implements get()/usage()/begin_request()/settle() and records each call.",
+        "sensor": "Extend the LedgerStub in tests/sofa/test_gateway_context.py to count get()/usage() calls and assert they are 1 and 0-or-1 respectively for a 2-round scripted run; `python -m unittest tests.sofa.test_gateway_context -v` must stay green.",
+        "suggested_change": "Hoist ledger.get(run) and the pin decode above the loop, track rounds used locally (or add a ledger.remaining_iterations(run) scalar accessor), and stop calling ledger.usage(run) inside the loop body.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "src/diwan/__init__.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion",
+        "expected": "The run row and pin are read once per _completion invocation and the remaining-rounds count is decremented locally (or obtained as a single scalar count from the ledger), so each round costs one begin_request and one settle and no re-reads.",
+        "observed": "Each research round issues a fresh run-row read, a pin JSON decode and a full usage read to derive a single count that only changes when this loop books a request.",
+        "command": "Extend the LedgerStub in tests/sofa/test_gateway_context.py to count get()/usage() calls and assert they are 1 and 0-or-1 respectively for a 2-round scripted run; `python -m unittest tests.sofa.test_gateway_context -v` must stay green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_completion reads the run row and the full usage list inside the outer while True to compute the remaining research rounds: `row = ledger.get(run)`, `pin = json.loads(row['pin'])`, and `research_left = row['iterations'] - len(ledger.usage(run)) - 1`. The loop is the per-round iteration over research turns, so the same invariant row and the growing usage list are fetched and decoded again for each round on top of the begin_request/settle traffic. If ledger.usage returns a list of rows (it is used via len()), the per-round cost also grows with the number of prior rounds, making the loop quadratic in ledger reads. The ledger already owns iterations/usage, so this is accounting performed outside the object that holds the data."
+      }
+    }
+  },
+  "master_sha256": "333c653f7e66c8be31c6823009957142442062e08940dc447ad402adadee9f54"
+}
