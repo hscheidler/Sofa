@@ -1,0 +1,571 @@
+(function () {
+  "use strict";
+
+  const tokenMeta = document.querySelector('meta[name="csrf-token"]');
+  const token = tokenMeta ? tokenMeta.content : "";
+
+  async function postJson(path, payload) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "X-Sofa-Control-Token": token},
+      body: JSON.stringify(payload || {})
+    });
+    let data = {};
+    try { data = await response.json(); } catch (err) { data = {}; }
+    if (!response.ok) {
+      throw new Error(data.error || ("Request failed (" + response.status + ")"));
+    }
+    return data;
+  }
+
+  /* ---------------- Chart.js charts with local goal lines and event markers ---------------- */
+  const sofaOverlays = {
+    id: "sofaOverlays",
+    afterDatasetsDraw(chart) {
+      const cfg = chart.$sofaOverlay || {};
+      const area = chart.chartArea;
+      if (!area) return;
+      const ctx = chart.ctx;
+      ctx.save();
+      (cfg.goalLines || []).forEach((goal) => {
+        const scale = chart.scales[goal.axis || "y"];
+        if (!scale) return;
+        const y = scale.getPixelForValue(goal.value);
+        if (!Number.isFinite(y) || y < area.top || y > area.bottom) return;
+        ctx.beginPath();
+        ctx.setLineDash([6, 4]);
+        ctx.strokeStyle = goal.color || "#fbbf24";
+        ctx.lineWidth = 1.5;
+        ctx.moveTo(area.left, y);
+        ctx.lineTo(area.right, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = goal.color || "#fbbf24";
+        ctx.font = "11px system-ui, sans-serif";
+        ctx.fillText(goal.label || String(goal.value), area.left + 5, Math.max(area.top + 12, y - 4));
+      });
+      const labels = chart.data.labels || [];
+      (cfg.events || []).forEach((ev) => {
+        const index = labels.indexOf(ev.date || ev.label);
+        if (index < 0 || !chart.scales.x) return;
+        const x = chart.scales.x.getPixelForValue(index);
+        if (!Number.isFinite(x)) return;
+        ctx.beginPath();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = ev.color || "rgba(251, 113, 133, .75)";
+        ctx.lineWidth = 1;
+        ctx.moveTo(x, area.top);
+        ctx.lineTo(x, area.bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const text = ev.label || ev.kind || "event";
+        const width = ctx.measureText(text).width;
+        ctx.fillStyle = ev.color || "#fb7185";
+        ctx.font = "10px system-ui, sans-serif";
+        ctx.fillText(text, Math.min(x + 3, area.right - width - 2), area.top + 12);
+      });
+      ctx.restore();
+    }
+  };
+
+  let chartLibraryPromise = null;
+
+  function ensureChartLibrary() {
+    if (typeof window.Chart !== "undefined") return Promise.resolve(window.Chart);
+    if (chartLibraryPromise) return chartLibraryPromise;
+    chartLibraryPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/assets/chart.umd.min.js?retry=" + Date.now();
+      script.async = true;
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (ok && typeof window.Chart !== "undefined") {
+          resolve(window.Chart);
+        } else {
+          chartLibraryPromise = null;
+          reject(new Error("Chart.js asset unavailable"));
+        }
+      };
+      script.addEventListener("load", () => finish(typeof window.Chart !== "undefined"), {once: true});
+      script.addEventListener("error", () => finish(false), {once: true});
+      document.head.appendChild(script);
+      window.setTimeout(() => finish(typeof window.Chart !== "undefined"), 4000);
+    });
+    return chartLibraryPromise;
+  }
+
+  function showChartFallback(canvases) {
+    canvases.forEach((canvas) => {
+      const stage = canvas.parentElement;
+      if (stage) stage.innerHTML = '<div class="empty-state">Chart.js asset unavailable; the data table below carries the values.</div>';
+    });
+  }
+
+  function drawCharts(canvases, Chart) {
+    Chart.defaults.color = "#91a0b8";
+    Chart.defaults.borderColor = "rgba(148, 163, 184, .14)";
+    Chart.defaults.font.family = "Inter, ui-sans-serif, system-ui, sans-serif";
+    Chart.defaults.font.size = 11;
+    Chart.defaults.plugins.legend.labels.usePointStyle = true;
+    Chart.defaults.plugins.legend.labels.boxWidth = 8;
+    Chart.defaults.plugins.legend.labels.padding = 14;
+    Chart.defaults.plugins.tooltip.backgroundColor = "rgba(8, 13, 26, .94)";
+    Chart.defaults.plugins.tooltip.borderColor = "rgba(148, 163, 184, .28)";
+    Chart.defaults.plugins.tooltip.borderWidth = 1;
+    Chart.defaults.plugins.tooltip.padding = 10;
+    Chart.defaults.elements.line.tension = 0.32;
+    Chart.defaults.elements.line.borderWidth = 2.2;
+    Chart.defaults.elements.point.radius = 2.4;
+    Chart.defaults.elements.point.hoverRadius = 5;
+    Chart.defaults.elements.bar.borderRadius = 6;
+    Chart.defaults.elements.bar.borderSkipped = false;
+
+    canvases.forEach((canvas) => {
+      if (canvas.sofaChart) return;
+      const id = canvas.dataset.chart;
+      const script = document.getElementById("chart-data-" + id);
+      if (!script) return;
+      let config;
+      try { config = JSON.parse(script.textContent || "{}"); } catch (err) { return; }
+      const overlay = config.overlays || {};
+      delete config.overlays;
+      config.plugins = [sofaOverlays];
+      config.options = Object.assign({
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: {mode: "index", intersect: false},
+        scales: config.type === "doughnut" || config.type === "pie" ? undefined : {
+          x: {grid: {display: false}, ticks: {maxRotation: 0, autoSkip: true, maxTicksLimit: 10}},
+          y: {grid: {color: "rgba(148, 163, 184, .10)"}, beginAtZero: true}
+        }
+      }, config.options || {});
+      const chart = new Chart(canvas, config);
+      chart.$sofaOverlay = overlay;
+      chart.update("none");
+      canvas.sofaChart = chart;
+    });
+
+    document.querySelectorAll("select.chart-type").forEach((select) => {
+      if (select.dataset.chartBound === "true") return;
+      select.dataset.chartBound = "true";
+      select.addEventListener("change", () => {
+        const canvas = document.querySelector('canvas[data-chart="' + select.dataset.chartTarget + '"]');
+        if (!canvas || !canvas.sofaChart) return;
+        const chart = canvas.sofaChart;
+        chart.config.type = select.value;
+        if (select.value === "doughnut" || select.value === "pie") {
+          chart.options.scales = undefined;
+          chart.options.cutout = select.value === "doughnut" ? "62%" : undefined;
+        } else {
+          chart.options.scales = {
+            x: {grid: {display: false}},
+            y: {grid: {color: "rgba(148, 163, 184, .10)"}, beginAtZero: true}
+          };
+          chart.options.cutout = undefined;
+        }
+        chart.update();
+      });
+    });
+  }
+
+  function initCharts() {
+    const canvases = Array.from(document.querySelectorAll("canvas[data-chart]"));
+    if (!canvases.length) return;
+    const render = () => {
+      if (typeof window.Chart === "undefined") return;
+      const pending = Array.from(document.querySelectorAll("canvas[data-chart]"))
+        .filter((canvas) => !canvas.sofaChart && canvas.isConnected);
+      if (pending.length) drawCharts(pending, window.Chart);
+    };
+    if (typeof window.Chart !== "undefined") {
+      render();
+      return;
+    }
+    ensureChartLibrary()
+      .catch(() => new Promise((resolve) => window.setTimeout(resolve, 600)).then(ensureChartLibrary))
+      .then(render)
+      .catch(() => showChartFallback(canvases.filter((canvas) => canvas.isConnected)));
+  }
+
+  /* ---------------- Sidebar agent ---------------- */
+  function initAgent() {
+    const panel = document.getElementById("agent-panel");
+    if (!panel) return;
+    const messages = document.getElementById("agent-messages");
+    const form = document.getElementById("agent-form");
+    const input = document.getElementById("agent-input");
+    const contextLine = document.getElementById("agent-context");
+    const statusLine = document.getElementById("agent-status");
+    const resetButton = document.getElementById("agent-reset");
+    const seenMessages = new Set();
+    const seenProposals = {};
+    const timezone = currentTimezone();
+    let currentModel = "Assistant";
+    let currentSession = null;
+
+    function setStatus(text) {
+      if (statusLine) statusLine.textContent = text;
+    }
+    function setModel(model) {
+      if (model) currentModel = model;
+      setStatus(currentModel);
+    }
+
+    function scrollMessages() {
+      if (messages) messages.scrollTop = messages.scrollHeight;
+    }
+
+    function clearConversation() {
+      seenMessages.clear();
+      Object.keys(seenProposals).forEach((key) => delete seenProposals[key]);
+      if (!messages) return;
+      messages.innerHTML = "";
+      const empty = document.createElement("div");
+      empty.className = "agent-empty";
+      empty.textContent = "Started a fresh session. Ask about the current page, findings, budgets or next steps.";
+      messages.appendChild(empty);
+    }
+
+    function appendMessage(message) {
+      if (!messages || !message) return;
+      if (message.id && seenMessages.has(message.id)) return;
+      if (message.id) seenMessages.add(message.id);
+      const empty = messages.querySelector(".agent-empty");
+      if (empty) empty.remove();
+      const bubble = document.createElement("div");
+      bubble.className = "agent-msg " + (message.role === "user" ? "user" : "") + (message.error ? " error" : "");
+      bubble.textContent = message.text || "";
+      messages.appendChild(bubble);
+      scrollMessages();
+    }
+
+    function appendProposal(proposal) {
+      if (!messages || !proposal || !proposal.id) return;
+      const existing = seenProposals[proposal.id];
+      if (existing) {
+        existing.querySelector(".proposal-status").textContent = proposal.status;
+        existing.dataset.status = proposal.status;
+        const actions = existing.querySelector(".actions");
+        if (actions && proposal.status !== "pending") actions.innerHTML = "";
+        const detail = existing.querySelector(".proposal-detail");
+        if (detail && proposal.result) {
+          detail.textContent = proposal.result.ok ? "Confirmed and delegated." : ("Failed: " + (proposal.result.error || "error"));
+        }
+        return;
+      }
+      const card = document.createElement("div");
+      card.className = "agent-proposal";
+      card.dataset.status = proposal.status;
+      const head = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = proposal.action;
+      head.appendChild(strong);
+      const status = document.createElement("span");
+      status.className = "badge pending proposal-status";
+      status.style.marginLeft = ".4rem";
+      status.textContent = proposal.status;
+      head.appendChild(status);
+      card.appendChild(head);
+      const summary = document.createElement("div");
+      summary.textContent = proposal.summary || "";
+      card.appendChild(summary);
+      const detail = document.createElement("div");
+      detail.className = "proposal-detail muted";
+      detail.textContent = "Awaiting explicit operator confirmation.";
+      card.appendChild(detail);
+      if (proposal.status === "pending") {
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        const confirm = document.createElement("button");
+        confirm.type = "button";
+        confirm.className = "small primary";
+        confirm.textContent = "Confirm";
+        confirm.addEventListener("click", () => confirmProposal(proposal.id, true));
+        const reject = document.createElement("button");
+        reject.type = "button";
+        reject.className = "small ghost";
+        reject.textContent = "Reject";
+        reject.addEventListener("click", () => confirmProposal(proposal.id, false));
+        actions.appendChild(confirm);
+        actions.appendChild(reject);
+        card.appendChild(actions);
+      }
+      seenProposals[proposal.id] = card;
+      const empty = messages.querySelector(".agent-empty");
+      if (empty) empty.remove();
+      messages.appendChild(card);
+      scrollMessages();
+    }
+
+    async function confirmProposal(id, confirm) {
+      try {
+        const data = await postJson("/api/agent/confirm", {id: id, confirm: confirm});
+        if (data.proposal) appendProposal(data.proposal);
+        setModel(currentModel);
+      } catch (err) {
+        appendMessage({role: "assistant", text: err.message || "Confirmation failed", error: true});
+      }
+    }
+
+    function renderState(state) {
+      if (!state) return;
+      if (state.session) {
+        if (currentSession && state.session !== currentSession) clearConversation();
+        currentSession = state.session;
+      }
+      if (state.model) setModel(state.model);
+      (state.messages || []).forEach(appendMessage);
+      (state.proposals || []).forEach(appendProposal);
+      if (state.context) renderContext(state.context);
+      panel.classList.toggle("offline", state.running === false);
+    }
+
+    function renderReset(state) {
+      clearConversation();
+      if (state) {
+        if (state.session) currentSession = state.session;
+        if (state.model) setModel(state.model);
+        panel.classList.toggle("offline", state.running === false);
+        if (state.context) renderContext(state.context);
+      }
+    }
+
+    function renderContext(context) {
+      if (!contextLine) return;
+      const bits = [];
+      if (context.tab) bits.push(context.tab);
+      if (context.title) bits.push(context.title);
+      if (context.filters) {
+        Object.keys(context.filters).sort().forEach((key) => {
+          if (context.filters[key]) bits.push(key + "=" + context.filters[key]);
+        });
+      }
+      contextLine.textContent = bits.length ? "Context: " + bits.join(" · ") : "Context synced";
+    }
+
+    async function syncContext() {
+      const params = new URLSearchParams(window.location.search);
+      const filters = {};
+      ["status", "queue", "step", "type", "priority", "page", "page_size"].forEach((key) => {
+        const value = params.get(key);
+        if (value) filters[key] = value;
+      });
+      const headings = Array.from(document.querySelectorAll("main h2, main h3"))
+        .slice(0, 8).map((node) => (node.textContent || "").trim()).filter(Boolean);
+      const payload = {
+        tab: document.body.dataset.tab || "",
+        path: window.location.pathname,
+        title: document.title,
+        filters: filters,
+        visible: headings,
+        timezone: timezone
+      };
+      try {
+        const data = await postJson("/api/agent/context", payload);
+        renderContext(data.context || payload);
+      } catch (err) {
+        /* context sync is best-effort; the page stays usable without the sidebar */
+      }
+    }
+
+    async function pollState() {
+      try {
+        const response = await fetch("/api/agent/state");
+        if (!response.ok) return;
+        renderState(await response.json());
+      } catch (err) { /* retry later */ }
+    }
+
+    function connectEvents() {
+      if (typeof window.EventSource === "undefined") return;
+      const source = new EventSource("/api/agent/events");
+      source.onopen = () => {
+        panel.classList.remove("offline");
+        setModel(currentModel);
+      };
+      source.onerror = () => {
+        panel.classList.add("offline");
+      };
+      ["message", "proposal", "context", "status", "reset"].forEach((kind) => {
+        source.addEventListener(kind, (event) => {
+          let data = null;
+          try { data = JSON.parse(event.data); } catch (err) { data = null; }
+          if (!data) return;
+          if (kind === "message") appendMessage(data);
+          else if (kind === "proposal") {
+            seenProposals[data.id] = seenProposals[data.id] || null;
+            appendProposal(data);
+          } else if (kind === "context") renderContext(data);
+          else if (kind === "reset") renderReset(data);
+          else if (kind === "status") {
+            if (data.model) setModel(data.model);
+            panel.classList.toggle("offline", data.running === false);
+          }
+        });
+      });
+      source.addEventListener("closed", () => {
+        panel.classList.add("offline");
+        source.close();
+      });
+    }
+
+    if (form && input) {
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const text = input.value.trim();
+        if (!text) return;
+        input.value = "";
+        try {
+          const data = await postJson("/api/agent/message", {text: text});
+          if (data.message) appendMessage(data.message);
+          setModel(currentModel);
+          window.setTimeout(pollState, 600);
+        } catch (err) {
+          appendMessage({role: "assistant", text: err.message || "Sidebar request failed", error: true});
+        }
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          form.dispatchEvent(new Event("submit", {cancelable: true, bubbles: true}));
+        }
+      });
+    }
+
+    if (resetButton) {
+      resetButton.addEventListener("click", async () => {
+        if (!window.confirm("Start a fresh Sofa Assistant session and clear this conversation?")) return;
+        resetButton.disabled = true;
+        try {
+          const data = await postJson("/api/agent/reset", {});
+          renderReset(data.state || data);
+          await syncContext();
+        } catch (err) {
+          appendMessage({role: "assistant", text: err.message || "Session reset failed", error: true});
+        } finally {
+          resetButton.disabled = false;
+        }
+      });
+    }
+
+    pollState();
+    syncContext();
+    connectEvents();
+    document.querySelectorAll("form.filters select, form.filters input").forEach((el) => {
+      el.addEventListener("change", () => window.setTimeout(syncContext, 100));
+    });
+  }
+
+  function currentTimezone() {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    } catch (err) {
+      return "UTC";
+    }
+  }
+
+  function parseTimestamp(raw) {
+    if (!raw) return null;
+    let text = String(raw).trim();
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(text)) {
+      text = text.replace(" ", "T") + "Z";
+    }
+    const parsed = new Date(text);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  function initLocalTime() {
+    const timezone = currentTimezone();
+    document.cookie = "sofa_timezone=" + encodeURIComponent(timezone) + "; path=/; SameSite=Lax";
+    const formatter = new Intl.DateTimeFormat(undefined, {
+      year: "numeric", month: "short", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    });
+    document.querySelectorAll("time[data-timestamp]").forEach((node) => {
+      const parsed = parseTimestamp(node.getAttribute("data-timestamp"));
+      if (!parsed) return;
+      node.textContent = formatter.format(parsed);
+      node.title = timezone;
+    });
+    document.querySelectorAll("[data-title-timestamp]").forEach((node) => {
+      const parsed = parseTimestamp(node.getAttribute("data-title-timestamp"));
+      if (parsed) node.title = formatter.format(parsed) + " (" + timezone + ")";
+    });
+    return timezone;
+  }
+
+  function initPageSizeControls() {
+    document.querySelectorAll("form.page-size-form select[name='page_size']").forEach((select) => {
+      select.addEventListener("change", () => {
+        if (select.form) select.form.submit();
+      });
+    });
+  }
+
+  function initBudgetEditors() {
+    document.querySelectorAll("[data-budget-form]").forEach((form) => {
+      const cell = form.closest("[data-budget-cell]");
+      const display = cell ? cell.querySelector("[data-budget-display]") : null;
+      const input = form.querySelector('input[name="budget"]');
+      const cancel = form.querySelector("[data-budget-cancel]");
+      const ok = form.querySelector("[data-budget-ok]");
+      const error = form.querySelector("[data-budget-error]");
+      if (!cell || !display || !input) return;
+      const original = cell.dataset.budgetValue || input.value;
+      const showError = (text) => { if (error) error.textContent = text || ""; };
+      const open = () => {
+        form.hidden = false;
+        display.hidden = true;
+        input.value = original;
+        showError("");
+        input.focus();
+        input.select();
+      };
+      const close = () => {
+        form.hidden = true;
+        display.hidden = false;
+        input.value = original;
+        showError("");
+      };
+      display.addEventListener("click", open);
+      if (cancel) cancel.addEventListener("click", close);
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          close();
+        }
+      });
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const value = String(input.value || "").trim();
+        const amount = Number(value);
+        if (!value || !Number.isFinite(amount) || amount <= 0) {
+          showError("Enter a positive USD amount.");
+          return;
+        }
+        showError("");
+        if (ok) ok.disabled = true;
+        try {
+          await postJson("/api/control", {action: "set-budget", budget: value});
+          window.location.reload();
+        } catch (err) {
+          showError(err.message || "Budget update failed");
+          if (ok) ok.disabled = false;
+        }
+      });
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    initLocalTime();
+    initCharts();
+    initAgent();
+    initBudgetEditors();
+    initPageSizeControls();
+  });
+  window.addEventListener("pageshow", () => {
+    if (typeof window.Chart !== "undefined") initCharts();
+  });
+})();

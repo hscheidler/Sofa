@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "sofa-fy3g472j2niwfd2r",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "685a374a3cc633c7b3980444",
+    "expires": 1798004356.5585248
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T04:40:41Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "64f0201599994141655b5895fb2c4696c394d26b2c830fb70accecbb93284939"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/provider_budget.py:credential",
+        "finding_key": "provider-budget-credential-keyerror"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/provider_budget.py:credential",
+        "finding_key": "provider-budget-credential-keyerror",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A misconfigured env file missing the key crashes with KeyError instead of the Refused error contract used everywhere else in the module.",
+        "expected": "Missing OPENROUTER_API_KEY is reported as Refused with a message naming the env file/key, consistent with from_gateway and remaining.",
+        "evidence": "`return gateway_admin.read_env_file(binding[\"env_file\"])[\"OPENROUTER_API_KEY\"]` with no membership check, next to from_gateway's `if not binding.get(\"env_file\"): raise Refused(...)` and remaining's `except (OSError, ValueError) as exc: raise Refused(...) from exc`.",
+        "sensor": "Unit test with a temp env file lacking OPENROUTER_API_KEY and a binding whose env_file points at it; assert Refused. Run `python -m unittest tests.sofa.test_provider_budget`.",
+        "suggested_change": "Read the env dict, check for OPENROUTER_API_KEY, and raise Refused('the gateway env file carries no OPENROUTER_API_KEY: ...') when absent, mirroring from_gateway's validation.",
+        "affected_paths": [
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/provider_budget.py:credential",
+        "expected": "Missing OPENROUTER_API_KEY is reported as Refused with a message naming the env file/key, consistent with from_gateway and remaining.",
+        "observed": "A misconfigured env file missing the key crashes with KeyError instead of the Refused error contract used everywhere else in the module.",
+        "command": "Unit test with a temp env file lacking OPENROUTER_API_KEY and a binding whose env_file points at it; assert Refused. Run `python -m unittest tests.sofa.test_provider_budget`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "from_gateway wraps a missing env_file in a Refused, and remaining wraps transport failures in Refused, but credential indexes the parsed env dict directly, so a machine gateway env file that omits OPENROUTER_API_KEY raises an unwrapped KeyError from another module's parser. Callers that catch Refused to report 'provider budget unavailable' will instead get an unexpected exception traceback."
+      },
+      "disposition": "not-worth-it",
+      "evidence": "Reported crash cannot occur: src/sofa/gateway_admin.py:read_env_file validates `if not env.get(\"OPENROUTER_API_KEY\"): raise Refused(f\"gateway env file must set OPENROUTER_API_KEY: {path}\")` after parsing, so a missing or empty key in the env file raises Refused naming key and path, not KeyError. provider_budget.credential binds only `gateway_admin.read_env_file(binding[\"env_file\"])[\"OPENROUTER_API_KEY\"]` (src/sofa/provider_budget.py:credential); grep shows its only caller is from_gateway (src/sofa/provider_budget.py:from_gateway), which first checks `if not binding.get(\"env_file\"): raise Refused(...)`. Direct credential call with a binding dict lacking \"env_file\" would KeyError on binding lookup, but that is an internal helper with a single guarded caller and not the reported scenario. The proposed unit test (temp env file lacking OPENROUTER_API_KEY, assert Refused) would already pass via read_env_file. Evidence gathered by reading source; test suite not executed. Premise false, no change warranted.",
+      "step_runs": [
+        "2d3d9a241d7648f6abe9f2651b781fe6"
+      ],
+      "last_step_run": "1c79849e92344c159d4c0d3d1c02ec0c",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "0a3a9b68c7097ea45aa0446abc93b1f5236e6872e79a56da7250e4608b619c37"
+}

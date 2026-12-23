@@ -17,6 +17,7 @@ from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspac
 from .decisions import offers, open_decision, validate_task
 from .gateway import bridge
 from diwan import CorrectionLimit, PROJECT_ACTOR, Refused, encode
+from .model_values import canonicalize_step_output
 from .planning import criteria, cursor_labels, edges, need, persist, seq, text
 from .sandbox import CAPACITY_PROBE
 
@@ -652,6 +653,8 @@ def review_result(reports, perspectives, *, clean_lgtm=True):
     blocked = False
     for p in perspectives:
         r = reports[p]
+        if isinstance(r, dict):
+            canonicalize_step_output("adversarial-review", r)
         need(r["change_risk"] in ("low", "medium", "high", "extreme"), "missing reviewed risk")
         verdict = r["verdict"]
         text(r["evidence"], "review coverage")

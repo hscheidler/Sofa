@@ -186,6 +186,48 @@ REMEDIATE_BATCH = 5
 RECONCILED_PAUSE = "unreconciled provider request"
 
 
+def provider_for(model=None, repo=None):
+    """The provider name behind a model alias, else the provider of the last budget read."""
+    if isinstance(model, str) and model:
+        try:
+            doc = registry_document()
+            entry = doc.get("models", {}).get(model) if isinstance(doc, dict) else None
+            if isinstance(entry, dict) and isinstance(entry.get("provider"), str) and entry["provider"]:
+                return entry["provider"]
+        except ERRORS:
+            pass
+    if repo is not None:
+        try:
+            from .provider_budget import cached
+            budget = cached(repo)
+            if isinstance(budget, dict) and isinstance(budget.get("provider"), str) and budget["provider"]:
+                return budget["provider"]
+        except ERRORS:
+            pass
+    return "unknown"
+
+
+def planner_blocker_message(blocked, *, provider="unknown", spend_usd=None, hard_usd=None,
+                            remaining_usd=None):
+    """Human-readable blocker text that names the provider and distinguishes the two budget caps."""
+    name = str(provider or "unknown")
+    if blocked == "provider budget-exhausted":
+        text = f"provider {name} budget-exhausted"
+        if remaining_usd is not None:
+            text += f" (last read: ${remaining_usd:.2f} remaining)"
+        return text
+    if blocked == "budget-exhausted":
+        detail = []
+        if spend_usd is not None and hard_usd is not None:
+            detail.append(f"spent ${spend_usd:.2f} of ${hard_usd:.2f} hard limit")
+        if remaining_usd is not None:
+            detail.append(f"provider {name} has ${remaining_usd:.2f} remaining")
+        else:
+            detail.append(f"provider {name} credit is a separate limit")
+        return "sofa ledger budget-exhausted (" + "; ".join(detail) + ")"
+    return str(blocked)
+
+
 def planner_blocker(*, paused, hold, reservation, current, pending):
     """What the planner health must report as a fault, or a falsey value when it must not.
 
@@ -952,7 +994,12 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
             pending = [row[0] for row in conn.execute(
                 "SELECT DISTINCT runs.item FROM requests JOIN runs ON runs.id = requests.run "
                 "WHERE requests.state='pending'")]
+            spend_pico, = conn.execute(
+                "SELECT COALESCE(SUM(requests.cost),0) FROM requests JOIN runs ON runs.id = requests.run "
+                "WHERE runs.period=?", (period,)).fetchone()
         health["diwan"] = {"ok": True, "path": str(db), "soft": soft, "hard": hard, "period": period,
+                           "soft_usd": (soft or 0) / 1e12, "hard_usd": (hard or 0) / 1e12,
+                           "spend_usd": (spend_pico or 0) / 1e12,
                            "paused": paused, "reset_at": reset_at, "runs": runs, "holds": holds,
                            "pending_items": pending}
     except ERRORS as exc:
@@ -988,7 +1035,15 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
             # active step is a wedge the reconciler has not cleared, and stays a fault.
             if blocked := planner_blocker(paused=paused, hold=hold, reservation=reservation,
                                           current=current, pending=pending):
-                raise Refused(f"inspect planning ledger: {blocked}")
+                budget = health.get("budget") if isinstance(health.get("budget"), dict) else {}
+                diwan = health.get("diwan") if isinstance(health.get("diwan"), dict) else {}
+                provider = budget.get("provider") or provider_for(None, repo)
+                remaining = budget.get("remaining_usd")
+                label = planner_blocker_message(
+                    blocked, provider=provider, spend_usd=diwan.get("spend_usd"),
+                    hard_usd=diwan.get("hard_usd"),
+                    remaining_usd=remaining if isinstance(remaining, (int, float)) else None)
+                raise Refused(f"inspect planning ledger: {label}")
             health["planner"] = {"ok": True, "model": pool[0] if pool else model}
             if paused:
                 health["planner"]["paused"] = paused
@@ -1073,8 +1128,14 @@ def diagnostics(repo, env, path, current, *, prepared=None, progress=lambda msg:
                 result["quality_scan"] = quality_scan
         except Exception:  # noqa: BLE001 - optional scan state must not break diagnostics
             pass
+    try:
+        from .dashboard_runtime import status as dashboard_status
+        dashboard = dashboard_status(repo)
+    except Exception as exc:  # noqa: BLE001 - dashboard state is auxiliary status, never a status failure
+        dashboard = {"state": "unknown", "pid": None, "port": None, "url": "", "error": str(exc)}
     return dict({**logs, **result}, project=str(repo), config=str(path), workflow=str(selection(repo)[1]) if steps else None,
-                ready=count, health=health, self_deploy=_self_deploy_status(repo))
+                ready=count, health=health, self_deploy=_self_deploy_status(repo),
+                dashboard=dashboard)
 
 
 @dataclass
@@ -1345,11 +1406,13 @@ class Controller:
                 kind = "provider_configuration"
         except ERRORS as exc:
             activity("provider.pause_failed", model=model, reason=str(exc))
+        provider = provider_for(model, self.repo)
         with self.lock:
             label = deferral_reason(model, str(reason)) if model else str(reason)
-            self.unavailable[model or "provider"] = (time.monotonic() + DEFER_BACKOFF_CAP, label)
-        activity("provider.fault", kind=kind, model=model, reason=reason, no_retry_charged=True)
-        activity("alarm.raised", kind=kind, model=model, reason=reason)
+            self.unavailable[model or provider] = (time.monotonic() + DEFER_BACKOFF_CAP, label)
+        activity("provider.fault", kind=kind, provider=provider, model=model, reason=reason,
+                 no_retry_charged=True)
+        activity("alarm.raised", kind=kind, provider=provider, model=model, reason=reason)
 
     def provider_budget(self):
         """The OpenRouter remaining credit, cached on a cadence predicted from the depletion rate.
@@ -1454,7 +1517,10 @@ class Controller:
             processes = template.get("processes") or []
             from .quality import QUALITY_PROCESS_ENTRY_STEPS
             quality_processes = [name for name in processes if name in QUALITY_PROCESS_ENTRY_STEPS]
-            if "improvement-review" not in processes and not quality_processes:
+            retrospective_processes = [name for name in processes
+                                       if name in ("self-improvement", "retrospective-review")]
+            if ("improvement-review" not in processes and not quality_processes
+                    and not retrospective_processes):
                 return
             # The declared name comes from profile_name, which delegates to profile.py's one resolver at call
             # time, so a test that patches sofa.profile.declared_profile_name sees this site consult the shared
@@ -1474,6 +1540,10 @@ class Controller:
                 from .quality import fire_due_heatmap_scans
                 created.extend(fire_due_heatmap_scans(store, self.repo, profile, revision,
                                                       processes=quality_processes))
+            if retrospective_processes:
+                from .self_improvement import fire_due_retrospective_items
+                created.extend(fire_due_retrospective_items(
+                    store, self.repo, profile, revision, processes=retrospective_processes))
             if created:
                 activity("review.scheduled", items=created)
         except Exception as exc:  # noqa: BLE001 - a scheduled review must never pause dispatch
@@ -1643,7 +1713,7 @@ class Controller:
         if paused != self.last_blocker:
             self.last_blocker = paused
             if paused:
-                activity("ledger.blocked", reason=paused)
+                activity("ledger.blocked", reason=paused, provider=provider_for(None, self.repo))
         return not paused
 
     def reconcile_orphaned_reservations(self, ledger):
@@ -2637,8 +2707,6 @@ def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=Non
             current = request(repo, "status")
         except (OSError, ValueError) as exc:
             current = dict(state="unresponsive", error=str(exc), active_steps=None, uptime_seconds=None)
-        if blocked := blocked_state(current):
-            raise ValueError(blocked)
         if current is None and launching(repo):
             raise ValueError("launch in progress")
         try:
@@ -2655,6 +2723,12 @@ def lifecycle(action, repo, env, *, force=False, notify_fd=None, listener_fd=Non
             # C4 is the documented shape of the status report, so the self_deploy block is present even when
             # diagnostics faulted: a reader must not have to tell a broken project from a missing key.
             result["self_deploy"] = _self_deploy_status(repo)
+            try:
+                from .dashboard_runtime import status as dashboard_status
+                result["dashboard"] = dashboard_status(repo)
+            except Exception:
+                result["dashboard"] = {"state": "unknown", "pid": None, "port": None,
+                                       "url": "", "error": "unavailable"}
     # default=str keeps exactly one JSON document on stdout when a probe leaves a non-JSON value (a Path, a
     # tuple of revisions) in the report: an operator reading a broken project needs the report, not a
     # traceback on stderr and an empty stdout.

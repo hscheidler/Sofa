@@ -2,10 +2,13 @@
 
 import http.client
 import json
+import tempfile
 import threading
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from sofa import dashboard
+from sofa import dashboard, project
 
 
 def _start_server(snapshot, state_dir=None):
@@ -120,6 +123,42 @@ class DashboardM1RouteTests(unittest.TestCase):
         finally:
             _stop_server(server, thread)
 
+    def test_title_uses_plain_project_string_and_tables_have_headers(self):
+        server, thread = _start_server(_snapshot(project="sofa", issues=1480))
+        try:
+            port = server.server_address[1]
+            _status, _headers, body = _get(port, "/")
+            text = body.decode("utf-8")
+            self.assertIn("Sofa dashboard: sofa", text)
+            self.assertNotIn("unknown", text.lower())
+            self.assertIn("<th>field</th>", text)
+            self.assertIn("work items (all statuses): 1,480", text)
+        finally:
+            _stop_server(server, thread)
+
+    def test_static_tabs_use_provider_metadata_without_rebuilding_snapshot(self):
+        calls = []
+        provider = dashboard.SnapshotProvider(
+            lambda: calls.append(1) or _snapshot(),
+            {"project": "sofa", "ledger_path": "/ledger.db", "logs": "/repo/.sofa/logs",
+             "repo": "/repo"},
+        )
+        server, thread = _start_server(provider)
+        try:
+            port = server.server_address[1]
+            _status, _headers, body = _get(port, "/experiments")
+            self.assertEqual(_status, 200)
+            self.assertIn("Sofa dashboard: sofa", body.decode("utf-8"))
+            _status, _headers, body = _get(port, "/settings")
+            text = body.decode("utf-8")
+            self.assertIn("/repo/.sofa/logs", text)
+            self.assertIn("<th>setting</th>", text)
+            self.assertEqual(calls, [])
+            _status, _headers, _body = _get(port, "/api/snapshot")
+            self.assertEqual(calls, [1])
+        finally:
+            _stop_server(server, thread)
+
     def test_read_panels_filter_by_lifecycle_and_inbox_state(self):
         server, thread = _start_server(_snapshot())
         try:
@@ -131,7 +170,8 @@ class DashboardM1RouteTests(unittest.TestCase):
             _status, _headers, body = _get(port, "/completed")
             self.assertIn("Done", body.decode("utf-8"))
             _status, _headers, body = _get(port, "/inbox")
-            self.assertIn("Waiting", body.decode("utf-8"))
+            self.assertIn("Inbox", body.decode("utf-8"))
+            self.assertIn("No open decisions", body.decode("utf-8"))
         finally:
             _stop_server(server, thread)
 
@@ -193,6 +233,52 @@ class DashboardM1RebuildTests(unittest.TestCase):
             second = provider()
             self.assertEqual(second["issues"], 2)
 
+    def test_active_step_uses_issue_title_and_status_tables_show_headers(self):
+        class Store:
+            def list(self):
+                return [{
+                    "id": "sofa-abc123", "title": "Fix the widget",
+                    "status": "in_progress", "labels": ["sofa:q-ready"],
+                }]
+
+        status = {"active_steps": [{"issue": "sofa-abc123", "step_log": "/logs/step.log"}]}
+        with mock.patch("sofa.controller.request", return_value=status):
+            with mock.patch("sofa.report._ledger", return_value={"requests": [], "runs": []}):
+                data = dashboard.build(Store(), "ledger.db", "logs", "sofa", repo="/repo")
+        self.assertEqual(data["active_steps"][0]["title"], "Fix the widget")
+        html = dashboard._html(data).decode("utf-8")
+        self.assertIn("Fix the widget", html)
+        self.assertIn("title", html)
+        self.assertNotIn("<th>transcript</th>", html)
+        self.assertNotIn("/logs/step.log", html)
+
+    def test_ledger_aggregate_shape_reports_real_figures(self):
+        ledger = {
+            "runs": {"done": 13528, "failed": 2947, "reserved": 2},
+            "requests": 34339,
+            "spent_pico_usd": 77_654_208_348_000,
+            "cost": [{"provider": "strata", "pico_usd": 44_668_281_500_000}],
+        }
+        class Store:
+            def list(self):
+                return [{"id": "sofa-a", "labels": ["sofa:retry"]}]
+
+        with mock.patch("sofa.controller.request", return_value=None):
+            with mock.patch("sofa.report._ledger", return_value=ledger):
+                data = dashboard.build(Store(), "ledger.db", "logs", "sofa", repo="/repo")
+        self.assertEqual(data["ledger"],
+                         {"spend": 77.654208348, "done": 13528, "failed": 2947,
+                          "failures": {}, "retries": 2948})
+        self.assertEqual(data["ledger_error"], "")
+
+    def test_dashboard_context_uses_project_log_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "proj"
+            repo.mkdir()
+            _project, ledger, logs = project.dashboard_context(repo)
+            self.assertEqual(ledger, repo / ".sofa" / "ledger.db")
+            self.assertEqual(logs, repo / ".sofa" / "logs")
+
     def test_build_reads_mapping_issues_and_allow_lists_item_rows(self):
         class Store:
             def list(self):
@@ -206,6 +292,7 @@ class DashboardM1RebuildTests(unittest.TestCase):
         self.assertEqual(data["items"], [{
             "id": "sofa-a", "title": "Map issue", "status": "open", "type": "defect",
             "priority": "2", "queue": "ready", "step": "implement", "waiting": False,
+            "waiting_count": 0, "created_at": "", "execution_order": 0, "model": "",
         }])
 
 

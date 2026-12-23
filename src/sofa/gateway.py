@@ -3,6 +3,7 @@
 import base64
 import ipaddress
 import json
+import math
 import re
 import secrets
 import threading
@@ -115,9 +116,15 @@ class LiteLLM:
     db is a read-only DB-API PostgreSQL connection to THIS proxy's spend database.
     deployments maps provider deployment IDs to (proxy alias, validated rate/identity row).
     """
-    def __init__(self, origin, key, db, deployments, timeout):
+    def __init__(self, origin, key, db, deployments, timeout, *, optimizer=None):
         self.origin, self.auth = local_origin(origin), {"Authorization": "Bearer " + key}
         self.db, self.deployments, self.timeout = db, deployments, timeout
+        from . import gateway_optimizer
+        self.optimizer = (gateway_optimizer.normalize(optimizer) if optimizer is not None
+                          else gateway_optimizer.DEFAULT_OPTIMIZER)
+        # Provider-reported request cost keyed by request id: concurrent completions on one gateway
+        # cannot overwrite each other's figure before settlement reads it.
+        self.reported_costs: dict[str, float] = {}
 
     def health(self, route):
         if sum(r == route for _, r in self.deployments.values()) != 1:
@@ -150,11 +157,16 @@ class LiteLLM:
     def infer(self, request, route, messages, max_output):
         self.health(route)
         alias = next(a for a, r in self.deployments.values() if r == route)
+        payload = {"model": alias, "messages": messages, "stream": False,
+                   "max_tokens": max_output}
+        from . import gateway_optimizer
+        extra_body = gateway_optimizer.request_extra_body(alias, self.optimizer, messages)
+        if extra_body is not None:
+            payload["extra_body"] = extra_body
         try:
             data, headers = local_json(self.origin + "/v1/chat/completions",
                                        {**self.auth, "x-litellm-call-id": request},
-                                       {"model": alias, "messages": messages, "stream": False,
-                                        "max_tokens": max_output}, self.timeout)
+                                       payload, self.timeout)
         except HTTPError as exc:
             with exc:
                 try:
@@ -202,7 +214,43 @@ class LiteLLM:
             tokens = row[1:]
         else:
             tokens = data["usage"]["prompt_tokens"], data["usage"]["completion_tokens"]
+        reported_cost = reported_usage_cost(data.get("usage"))
+        if reported_cost is not None:
+            self.reported_costs[request] = reported_cost
         return receipt, actual, *tokens, data.get("choices")
+
+
+def reported_usage_cost(usage):
+    """The provider-reported dollar cost from a response usage object, else None.
+
+    OpenRouter reports the billed request cost (including cache discounts) as `usage.cost`; the
+    fallback `cost_details.upstream_inference_cost` covers gateways that only expose the detail
+    object. Non-numeric, boolean, negative or non-finite values yield None so the caller falls
+    back to its configured-rate calculation rather than poisoning the ledger.
+    """
+    if not isinstance(usage, dict):
+        return None
+    candidates = [usage.get("cost")]
+    details = usage.get("cost_details")
+    if isinstance(details, dict):
+        candidates.append(details.get("upstream_inference_cost"))
+    for value in candidates:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        number = float(value)
+        if math.isfinite(number) and number >= 0:
+            return number
+    return None
+
+
+def take_reported_cost(gateway, request):
+    """Consume the provider-reported cost recorded by `gateway.infer` for one request, if any."""
+    costs = getattr(gateway, "reported_costs", None)
+    if isinstance(costs, dict):
+        value = costs.pop(request, None)
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+    return None
 
 
 class BudgetExceeded(NotDispatched):
@@ -646,7 +694,11 @@ def _completion(ledger, run, route, gateway, messages, output, source, record, s
             if isinstance(exc, BudgetExceeded):
                 ledger.pause("gateway budget-exhausted")
             raise
-        ledger.settle(request, receipt, actual, tin, tout)
+        reported_cost = take_reported_cost(gateway, request)
+        if reported_cost is None:
+            ledger.settle(request, receipt, actual, tin, tout)
+        else:
+            ledger.settle(request, receipt, actual, tin, tout, reported_cost=reported_cost)
         state["charged"] = True
         if not isinstance(choices, list) or len(choices) != 1:
             raise Refused("provider did not return a single complete response")

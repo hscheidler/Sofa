@@ -14,6 +14,44 @@ from diwan import Ledger, PROJECT_ACTOR, Refused, identity, units
 from sofa.runner import (FIELDS, internal_style, operator_answer_note, result, validate_step, worktree)
 
 
+def git(repo, *args):
+    """Run one git command in ``repo`` and return its stripped stdout.
+
+    ``check=True`` is deliberate: a failing bootstrap step raises CalledProcessError
+    instead of returning empty text, so a half-built fixture cannot look committed.
+    """
+    return subprocess.run(["git", *args], cwd=repo, check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def repo(root, files=None, allow_empty=False):
+    """Bootstrap a committed ``root/repo`` fixture and return it with its HEAD revision.
+
+    A dict value that is a ``Path`` is written as a symlink to that target, because the
+    worktree guard refuses a checked-out symlink and the fixture must be able to commit
+    one; any other string value is written as a regular file.
+    """
+    path = Path(root) / "repo"
+    path.mkdir()
+    git(path, "init")
+    git(path, "config", "user.email", "fixture@example.invalid")
+    git(path, "config", "user.name", "Fixture")
+    git(path, "config", "commit.gpgsign", "false")
+    for name, body in (files or {}).items():
+        target = path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(body, Path):
+            target.symlink_to(body)
+        else:
+            target.write_text(body)
+    if allow_empty:
+        git(path, "commit", "--allow-empty", "-m", "fixture")
+    else:
+        git(path, "add", "-A")
+        git(path, "commit", "-m", "fixture")
+    return path, git(path, "rev-parse", "HEAD")
+
+
 class OperatorAnswerNoteTests(unittest.TestCase):
     def test_a_classification_with_an_answer_is_told_it_is_settled(self):
         for step in ("separate-defects", "classify", "classify-indirect"):
@@ -44,39 +82,24 @@ class WorktreeTests(unittest.TestCase):
     def test_empty_source_and_profile_source(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("fixture\n")
-            (repo / "TODO.md").write_text("- fixture\n")
-            git("add", "README.md", "TODO.md")
-            git("commit", "-m", "fixture")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {"README.md": "fixture\n", "TODO.md": "- fixture\n"})
             self.assertRegex(revision, r"^[0-9a-f]{40}$")
             name = "a" * 32
 
             # C2: source_file is None here, so the empty category worktree holds no source file.
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, name))
+            tree = Path(worktree(state, checkout, revision, name))
             self.assertEqual(tree, state / name)
             self.assertEqual({p.name for p in tree.iterdir()}, {".git"})
 
-            again = Path(worktree(state, repo, revision, name))
+            again = Path(worktree(state, checkout, revision, name))
             self.assertEqual(again, tree)
             self.assertEqual({p.name for p in again.iterdir()}, {".git"})
 
             other = root / "other-state"
             other.mkdir()
-            sparse = Path(worktree(other, repo, revision, "b" * 32, source_file="TODO.md"))
+            sparse = Path(worktree(other, checkout, revision, "b" * 32, source_file="TODO.md"))
             self.assertEqual(sparse, other / ("b" * 32))
             self.assertEqual({p.name for p in sparse.iterdir()}, {".git", "TODO.md"})
 
@@ -90,26 +113,11 @@ class WorktreeTests(unittest.TestCase):
         # test errors loudly instead of passing silently.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()  # git reports real paths, not a symlinked temp root
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("fixture\n")
-            (repo / "TODO.md").symlink_to("README.md")
-            git("add", "README.md", "TODO.md")
-            git("commit", "-m", "fixture")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {"README.md": "fixture\n", "TODO.md": Path("README.md")})
             state = root / "state"
             state.mkdir()
             with self.assertRaisesRegex(Refused, "unsafe or changed category-only worktree"):
-                worktree(state, repo, revision, "c" * 32, source_file="TODO.md")
+                worktree(state, checkout, revision, "c" * 32, source_file="TODO.md")
 
 
 class SnapshotBranchTests(unittest.TestCase):
@@ -117,37 +125,23 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.research import referenced_branches, snapshot
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
-            git("add", "README.md")
-            git("commit", "-m", "main")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {"README.md": "main\n"})
             branch = "sofa/task-sofa-" + "a" * 32
-            git("checkout", "-q", "-b", branch)
-            (repo / "README.md").write_text("branch change\n")
-            git("commit", "-am", "branch change")
-            branch_sha = git("rev-parse", "HEAD")
-            git("update-ref", "refs/remotes/origin/" + branch, branch_sha)
-            git("checkout", "-q", revision)
+            git(checkout, "checkout", "-q", "-b", branch)
+            (checkout / "README.md").write_text("branch change\n")
+            git(checkout, "commit", "-am", "branch change")
+            branch_sha = git(checkout, "rev-parse", "HEAD")
+            git(checkout, "update-ref", "refs/remotes/origin/" + branch, branch_sha)
+            git(checkout, "checkout", "-q", revision)
 
             text = f"Orphaned branch `{branch}` (commits ahead of main, no tracker record)."
-            self.assertEqual(referenced_branches(repo, text), [branch])
-            self.assertEqual(referenced_branches(repo, "sofa/task-sofa-" + "b" * 32), [])  # no such ref
+            self.assertEqual(referenced_branches(checkout, text), [branch])
+            self.assertEqual(referenced_branches(checkout, "sofa/task-sofa-" + "b" * 32), [])  # no such ref
 
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, "d" * 32))
-            with snapshot(tree, revision, [branch], repo) as source:
+            tree = Path(worktree(state, checkout, revision, "d" * 32))
+            with snapshot(tree, revision, [branch], checkout) as source:
                 history = Path(source).parent / "git"
                 head = subprocess.run(["git", "--git-dir", str(history), "rev-parse",
                                        "refs/remotes/origin/" + branch],
@@ -168,37 +162,23 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.runner import referenced_branch_text
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
-            git("add", "README.md")
-            git("commit", "-m", "main")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {"README.md": "main\n"})
             branch = "sofa/task-sofa-" + "c" * 32
-            git("checkout", "-q", "-b", branch)
-            (repo / "README.md").write_text("impl change\n")
-            git("commit", "-am", "impl change")
-            git("update-ref", "refs/remotes/origin/" + branch, git("rev-parse", "HEAD"))
-            git("checkout", "-q", revision)
+            git(checkout, "checkout", "-q", "-b", branch)
+            (checkout / "README.md").write_text("impl change\n")
+            git(checkout, "commit", "-am", "impl change")
+            git(checkout, "update-ref", "refs/remotes/origin/" + branch, git(checkout, "rev-parse", "HEAD"))
+            git(checkout, "checkout", "-q", revision)
 
             item = {"title": "Reconcile the carried task branch",
                     "description": "Diff the branch against the revision.",
                     "metadata": {"impl": {"branch": branch}}}
             text = referenced_branch_text(item["title"], item["description"], item["metadata"])
-            self.assertEqual(referenced_branches(repo, text), [branch])
+            self.assertEqual(referenced_branches(checkout, text), [branch])
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, "f" * 32))
-            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+            tree = Path(worktree(state, checkout, revision, "f" * 32))
+            with snapshot(tree, revision, referenced_branches(checkout, text), checkout) as source:
                 history = Path(source).parent / "git"
                 diff = subprocess.run(["git", "--git-dir", str(history), "--work-tree", str(source),
                                        "diff", "refs/remotes/origin/" + branch],
@@ -214,32 +194,18 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.runner import referenced_branch_text
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
-            git("add", "README.md")
-            git("commit", "-m", "main")
-            revision = git("rev-parse", "HEAD")
-            git("update-ref", "refs/remotes/origin/sofa/task-sofa-" + "e" * 32, revision)
+            checkout, revision = repo(root, {"README.md": "main\n"})
+            git(checkout, "update-ref", "refs/remotes/origin/sofa/task-sofa-" + "e" * 32, revision)
             carried = "sofa/task-sofa-" + "d" * 32   # no origin ref for this one
             item = {"title": "Reconcile a branch outside this sandbox",
                     "description": "The ref is absent in this checkout.",
                     "metadata": {"impl": {"branch": carried}, "related": "sofa/task-sofa-" + "e" * 32}}
             text = referenced_branch_text(item["title"], item["description"], item["metadata"])
-            self.assertEqual(referenced_branches(repo, text), [])
+            self.assertEqual(referenced_branches(checkout, text), [])
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, "0" * 32))
-            with snapshot(tree, revision, referenced_branches(repo, text), repo) as source:
+            tree = Path(worktree(state, checkout, revision, "0" * 32))
+            with snapshot(tree, revision, referenced_branches(checkout, text), checkout) as source:
                 history = Path(source).parent / "git"
                 head = subprocess.run(["git", "--git-dir", str(history), "rev-parse", "--verify", "--quiet",
                                        "refs/remotes/origin/" + carried], capture_output=True, text=True)
@@ -252,24 +218,11 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.research import referenced_branches
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / "README.md").write_text("main\n")
-            git("add", "README.md")
-            git("commit", "-m", "main")
+            checkout, _revision = repo(root, {"README.md": "main\n"})
             branch = "sofa/task-sofa-" + "9" * 32
-            git("branch", branch)   # local ref only; no refs/remotes/origin ref
+            git(checkout, "branch", branch)   # local ref only; no refs/remotes/origin ref
             text = f"Orphaned branch `{branch}` recorded with a local ref only."
-            self.assertEqual(referenced_branches(repo, text), [])
+            self.assertEqual(referenced_branches(checkout, text), [])
 
     def test_the_work_item_tracker_is_not_exposed_in_the_snapshot(self):
         # The tracker lives in the repository, so a whole-revision checkout would expose every other work item
@@ -278,29 +231,15 @@ class SnapshotBranchTests(unittest.TestCase):
         from sofa.research import snapshot
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            repo = root / "repo"
-            repo.mkdir()
-
-            def git(*args):
-                return subprocess.run(["git", *args], cwd=repo, check=True,
-                                      capture_output=True, text=True).stdout.strip()
-
-            git("init")
-            git("config", "user.email", "fixture@example.invalid")
-            git("config", "user.name", "Fixture")
-            git("config", "commit.gpgsign", "false")
-            (repo / ".sofa" / "issues").mkdir(parents=True)
-            (repo / ".sofa" / "history").mkdir()
-            (repo / ".sofa" / "issues" / "sofa-other.md").write_text("another work item\n")
-            (repo / ".sofa" / "history" / "sofa-other.jsonl").write_text("{}\n")
-            (repo / ".sofa" / "sofa-native.json").write_text('{"profile": "sofa"}\n')
-            (repo / "README.md").write_text("main\n")
-            git("add", ".")
-            git("commit", "-m", "base")
-            revision = git("rev-parse", "HEAD")
+            checkout, revision = repo(root, {
+                ".sofa/issues/sofa-other.md": "another work item\n",
+                ".sofa/history/sofa-other.jsonl": "{}\n",
+                ".sofa/sofa-native.json": '{"profile": "sofa"}\n',
+                "README.md": "main\n",
+            })
             state = root / "state"
             state.mkdir()
-            tree = Path(worktree(state, repo, revision, "e" * 32))
+            tree = Path(worktree(state, checkout, revision, "e" * 32))
             with snapshot(tree, revision) as source:
                 exposed = Path(source)
                 self.assertFalse((exposed / ".sofa" / "issues").exists())
@@ -3067,27 +3006,7 @@ class ProjectBriefTests(unittest.TestCase):
     keeping lines within cap bytes with the '... (truncated)' marker."""
 
     def _repo(self, root, files, allow_empty=False):
-        repo = root / "repo"
-        repo.mkdir()
-
-        def git(*args):
-            return subprocess.run(["git", *args], cwd=repo, check=True,
-                                  capture_output=True, text=True).stdout.strip()
-
-        git("init")
-        git("config", "user.email", "fixture@example.invalid")
-        git("config", "user.name", "Fixture")
-        git("config", "commit.gpgsign", "false")
-        for name, body in files.items():
-            path = repo / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(body)
-        if allow_empty:
-            git("commit", "--allow-empty", "-m", "fixture")
-        else:
-            git("add", "-A")
-            git("commit", "-m", "fixture")
-        return repo, git("rev-parse", "HEAD")
+        return repo(root, files, allow_empty=allow_empty)
 
     def test_brief_lists_sorted_package_roots_before_the_skill_directories(self):
         # A src/<name> without __init__.py is not a package root: it must not appear, or the

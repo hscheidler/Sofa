@@ -1,16 +1,18 @@
 {
   "schema": 1,
   "id": "sofa-19c348a208ddd4df69cf703ba8109b43",
-  "rev": 6,
+  "rev": 10,
   "status": "open",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
     "sofa:task-sofa-19c348a208ddd4df69cf703ba8109b43",
-    "sofa:q-operations"
+    "sofa:q-operations",
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-17T02:20:49Z",
+  "updated": "2026-12-23T02:54:21Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -38,7 +40,7 @@
         "value": "Zero-headroom route becomes visible in the project ledger and report at the first settled request, before bill review."
       },
       "pool": "chufu",
-      "process_version": "8ae82c45fda46fb7b86686eb6d6b0439de3d08c1713cd2673f11c188535df2a8",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
       "done_criteria": [
         {
           "artifact": "tests/diwan/test_settle_headroom_event.py",
@@ -69,9 +71,42 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "worktree",
+      "next_step": "group-operations",
       "released_by": "862d43a558ba475b95678581dc7eb08a",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "0b0c9357bae42a67435a993549e014ba7dfcad8f",
+        "entry_sha256": "d5e65bb1b205052a44fd94969ad968350e60dfa9bcac372bed00d1c540c1508d"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Closest matches, all rejected. sofa-17fdb17bc0b04f167da5d86665de0cdf: config-load validation in src/sofa/project_config.py refusing cap<=rate*1e6 across catalog blocks; no runtime settle event and no report rendering; one fix does not resolve both. sofa-e2f55268699277b204043d60447f6ee6: test-only pin of strata values in tests/sofa/test_gateway_price_headroom.py; no production behavior. sofa-a0fed1fe592f06da433b3c1f8d5ef446: begin_request 'request.priced' event recording route rates/max bound; no cap comparison, no catalog max_price read, no report handling. sofa-5b2abad89fcf723b14d4f962d2d72956 and sofa-3cad4bdd20886d592b92807baeb5efd0: settle mismatch diagnostics for actual>booked usage; item's own description notes this path already catches overshoot, and target case is clean settlement under zero-headroom cap. Verified source facts: Ledger.event at src/diwan/__init__.py:211; settle at src/diwan/__init__.py:504-533 compares encode(route) and token bounds only, no max_price or cap read; sofa report catalog handling _upstream_providers/_relabel_cost at src/sofa/report.py:206-248 only maps alias to provider string; config/gateway/strata.yaml deepseek input_cost_per_token 5.0e-8 equals max_price.prompt 0.05 per million, glm 8.0e-8 / 2.6e-7 equals max_price {0.08, 0.26}, confirming zero-headroom state exists. No candidate covers settle-time zero-headroom ledger event or report cost-section notice.",
+        "compared": [
+          "sofa-17fdb17bc0b04f167da5d86665de0cdf",
+          "sofa-3cad4bdd20886d592b92807baeb5efd0",
+          "sofa-45fa3e0fc1da9e65a8bead36b00ef493",
+          "sofa-47cf0b17c9ccf2f451cb41e708e34ee9",
+          "sofa-498c21dbfacf40973ffa1bd83b5f5653",
+          "sofa-4d04db0e56de8508beb0f8b4bd8afafb",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-87904860afb6bf66a94492d7dcb27283",
+          "sofa-8dd4bb027aceefece24f6fb8129836c3",
+          "sofa-959ffe4f34d6a0404f693cefddc0de9c",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-d7649f3e7c4738e0a2f761e44a133b47",
+          "sofa-e2f55268699277b204043d60447f6ee6",
+          "sofa-ec9818824346d4ea82d7ccd915669a78"
+        ]
+      },
+      "step_runs": [
+        "8bc20447968b4746987588ccd7c23d44"
+      ],
+      "last_step_run": "9cbef1720ce04a3d836742be45dd396e"
     }
   },
   "acceptance_criteria": "Test admits and settles a request on a route whose cap equals rate*1e6 and asserts a ledger event row of the new kind exists with alias, cap and rate-derived value. -> Exactly one event recorded per settled request; payload names the alias and both prices.\nTest settles a request on a route with strict headroom and asserts no such event, and a conflicting-usage settlement still raises Refused unchanged. -> No event for headroomed route; existing Refused path untouched.\nTest builds sofa.report over a ledger holding the new event and asserts the cost section shows it. -> Report renders the zero-headroom notice with alias and prices.",

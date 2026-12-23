@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "id": "sofa-fff020bb16fd42630a653eb1763167fe",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-fff020bb16fd42630a653eb1763167fe",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T04:17:32Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "9ea037dbed07445abd412a510d2d789b",
+      "parent": "sofa-nxk6pittrpc3scpe",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Unique, not duplicate. Deciding question: fixing sofa-mdreb243lrxbifbx is test-only; tests/sofa/test_delivery_records.py can pin the shipped optional contract without editing src/sofa/delivery.py:check_verification. sofa-mdreb243lrxbifbx concerns test polarity; sofa-nxk6pittrpc3scpe concerns the runtime API contract. Verified src/sofa/delivery.py check_verification(output, defined, records=None) documents records=None as shape-only. Existing production callers pass records: src/sofa/delivery.py:741 Delivery.accept, src/sofa/delivery.py:983 verify-done, src/sofa/implement.py:2794 Worker.apply_model_step. No observed current production caller omits records, so this is an enhancement to the gate's contract, not a reproduced defect; severity is not-applicable for a prospective hardening item. The tests confirm the opt-in behavior: tests/sofa/test_delivery_records.py:23 ACCEPTS_RECORDS and the VerifyRecords two-argument branches; tests/sofa/test_delivery_records_guards.py uses a loose records= substring check. Change risk is high because the signature is an API contract change and spans delivery.py, implement.py, and multiple test modules. Cost is xl because removing the default is an incompatible signature change for two-argument callers and the update crosses components. Priority is normal: real safety-gate benefit and documented workflow impact, but no current in-repo production caller is blocked, and higher effort/risk counsel against high. Measured runner value threshold is 0.041397 USD over median 1055 items; expected benefit is contract hardening, not a measured performance gain. Rejected alternative: keep records optional and only document it; that leaves the silent weaker-gate path intact. Rejected separate check_verification_records: it adds a second gate and does not prevent the old entry point from being used.",
+        "change_risk": "high",
+        "cost_band": "xl",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "unique",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the code commit; no database, file format, or stored-data migration is involved. The new required-argument signature is what breaks two-argument callers; restoring the prior optional default restores those callers, while three-argument callers remain compatible with both signatures.",
+        "scope_changes_cost": true,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Prevents future verification callers from silently skipping executed-record contradiction checks; in-repo production callers already pass records."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_delivery_records.py::VerifyRecords",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records && python -c \"from pathlib import Path; t=Path('tests/sofa/test_delivery_records.py').read_text(); assert 'ACCEPTS_RECORDS' not in t and 'inspect.signature' not in t\"",
+          "expected": "Exit 0. VerifyRecords module passes; ACCEPTS_RECORDS and inspect.signature sniffing absent; two-argument check_verification call raises TypeError; inspect remains imported only for getsource guards.",
+          "id": "c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery_records.py::VerifyRecords",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords",
+          "expected": "Exit 0. Contradicted pass returns False; unverifiable verdict on executed nonzero-exit record returns False; executed zero-exit and not-run records keep pass True; one fixed polarity per case, no signature-dependent branch.",
+          "id": "c2",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery_records.py::VerifyRecords new missing-record refusal cases",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords",
+          "expected": "Exit 0. New refusal cases pass: explicit records=None with executable criteria raises Refused naming missing criterion ids; missing map entry raises Refused naming missing ids; records non-mapping is refused; no executable criteria with explicit {} returns allowed result.",
+          "id": "c3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py::check_verification",
+          "check": "PYTHONPATH=src python -c \"import inspect; from sofa.delivery import check_verification; p=inspect.signature(check_verification).parameters; assert 'records' in p and p['records'].default is inspect.Parameter.empty\"",
+          "expected": "Exit 0. records is required positional-or-keyword parameter; no default; callable still accepts three-argument positional or keyword form.",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery_records.py::VerifyDoneWiring, tests/sofa/test_delivery_records.py::WorkerRecordsWiring, tests/sofa/test_delivery_records_guards.py::VerifyDoneForwardsRecords",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyDoneWiring tests.sofa.test_delivery_records.WorkerRecordsWiring tests.sofa.test_delivery_records_guards.VerifyDoneForwardsRecords",
+          "expected": "Exit 0. Verify-done and worker verify-done call gate with stored records; stale head and missing executable records route to correct, never verify-quality or park; guard requires exact check_verification(out, defined, records=records) call and rejects criterion_records=records substring.",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.ruff] and config/process/process.sofa.yaml project_checks.sofa lint",
+          "check": "python -m ruff check .",
+          "expected": "Exit 0. Full configured lint passes; zero new ruff diagnostics.",
+          "id": "c7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml [tool.mypy] and config/process/process.sofa.yaml project_checks.sofa types",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "Exit 0. Full configured type check passes; zero new mypy diagnostics.",
+          "id": "c8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa unit-tests",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "Exit 0. Full unfiltered unit suite passed; zero failures; no new ruff, mypy, or runtime diagnostic on candidate revision.",
+          "id": "c9",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-nxk6pittrpc3scpe",
+          "parent-child"
+        ],
+        [
+          "sofa-76c47a3d80d13abb19506261f19502a3",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py::check_verification",
+        "src/sofa/delivery.py::Delivery._advance",
+        "src/sofa/delivery.py::Delivery.accept",
+        "src/sofa/implement.py::Worker.apply_model_step",
+        "tests/sofa/test_delivery_records.py::VerifyRecords",
+        "tests/sofa/test_delivery_records.py::VerifyDoneWiring",
+        "tests/sofa/test_delivery_records.py::WorkerRecordsWiring"
+      ],
+      "next_step": "referee",
+      "released_by": "9ea037dbed07445abd412a510d2d789b",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for require records at verification gate and route missing records to correct? rollback: revert the code commit; no database, file format, or stored-data migration is involved. the new required-argument signature is what breaks two-argument callers; restoring the prior optional default restores those callers, while three-argument callers remain compatible with both signatures."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Require records at verification gate and route missing records to correct? Rollback: Revert the code commit; no database, file format, or stored-data migration is involved. The new required-argument signature is what breaks two-argument callers; restoring the prior optional default restores those callers, while three-argument callers remain compatible with both signatures.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "PYTHONPATH=src python -m unittest tests.sofa.test_delivery_records && python -c \"from pathlib import Path; t=Path('tests/sofa/test_delivery_records.py').read_text(); assert 'ACCEPTS_RECORDS' not in t and 'inspect.signature' not in t\" -> Exit 0. VerifyRecords module passes; ACCEPTS_RECORDS and inspect.signature sniffing absent; two-argument check_verification call raises TypeError; inspect remains imported only for getsource guards.\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords -> Exit 0. Contradicted pass returns False; unverifiable verdict on executed nonzero-exit record returns False; executed zero-exit and not-run records keep pass True; one fixed polarity per case, no signature-dependent branch.\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyRecords -> Exit 0. New refusal cases pass: explicit records=None with executable criteria raises Refused naming missing criterion ids; missing map entry raises Refused naming missing ids; records non-mapping is refused; no executable criteria with explicit {} returns allowed result.\nPYTHONPATH=src python -c \"import inspect; from sofa.delivery import check_verification; p=inspect.signature(check_verification).parameters; assert 'records' in p and p['records'].default is inspect.Parameter.empty\" -> Exit 0. records is required positional-or-keyword parameter; no default; callable still accepts three-argument positional or keyword form.\nPYTHONPATH=src python -m unittest tests.sofa.test_delivery_records.VerifyDoneWiring tests.sofa.test_delivery_records.WorkerRecordsWiring tests.sofa.test_delivery_records_guards.VerifyDoneForwardsRecords -> Exit 0. Verify-done and worker verify-done call gate with stored records; stale head and missing executable records route to correct, never verify-quality or park; guard requires exact check_verification(out, defined, records=records) call and rejects criterion_records=records substring.\npython -m ruff check . -> Exit 0. Full configured lint passes; zero new ruff diagnostics.\npython -m mypy src/sofa src/ottoman src/diwan -> Exit 0. Full configured type check passes; zero new mypy diagnostics.\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> Exit 0. Full unfiltered unit suite passed; zero failures; no new ruff, mypy, or runtime diagnostic on candidate revision.",
+  "master_sha256": "d0d6a0e41d26656fe2f503c0dabb2f6b3065a25e21c4a2b17d5d61dc765ba2ce"
+}

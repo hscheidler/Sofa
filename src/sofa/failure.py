@@ -27,6 +27,7 @@ MAX_SCAN_CHARS = 8 << 20
 PROVIDER_PRE_INFERENCE = "provider_pre_inference"
 PROVIDER_CONFIGURATION = "provider_configuration"
 PROVIDER_BUDGET = "provider_budget"
+LEDGER_BUDGET = "ledger_budget"
 PROVIDER_TIMEOUT = "provider_timeout"
 OUTPUT_CONTRACT = "output_contract"
 WORK_CONTRACT = "work_contract"
@@ -36,6 +37,7 @@ FAILURE_CLASSES = (
     PROVIDER_PRE_INFERENCE,
     PROVIDER_CONFIGURATION,
     PROVIDER_BUDGET,
+    LEDGER_BUDGET,
     PROVIDER_TIMEOUT,
     OUTPUT_CONTRACT,
     WORK_CONTRACT,
@@ -43,13 +45,14 @@ FAILURE_CLASSES = (
 )
 # Failure classes that never charge the work item's correction/retry budget.
 NON_WORK_CLASSES = frozenset({
-    PROVIDER_PRE_INFERENCE, PROVIDER_CONFIGURATION, PROVIDER_BUDGET, PROVIDER_TIMEOUT,
+    PROVIDER_PRE_INFERENCE, PROVIDER_CONFIGURATION, PROVIDER_BUDGET, LEDGER_BUDGET, PROVIDER_TIMEOUT,
     OUTPUT_CONTRACT, INTERRUPTED,
 })
 # Provider faults that must fail fast at controller level (pause/alarm), not per-item retry.
 PROVIDER_FAULT_CLASSES = frozenset({PROVIDER_CONFIGURATION, PROVIDER_BUDGET})
-# Non-work failures that are safely retried after a model/controller backoff.
-RETRYABLE_NON_WORK_CLASSES = frozenset({PROVIDER_PRE_INFERENCE, PROVIDER_TIMEOUT, OUTPUT_CONTRACT})
+# Non-work failures that return the claim without charging an item retry.
+RETRYABLE_NON_WORK_CLASSES = frozenset({PROVIDER_PRE_INFERENCE, LEDGER_BUDGET, PROVIDER_TIMEOUT,
+                                        OUTPUT_CONTRACT})
 
 _PRE_INFERENCE_SIGNALS = (
     "model unavailable",
@@ -100,9 +103,8 @@ _TIMEOUT_SIGNALS = (
 _BUDGET_SIGNALS = (
     "provider credit exhausted",
     "credit exhausted",
-    "budget-exhausted",
-    "budget exhausted",
-    "gateway budget-exhausted",
+    "provider budget exhausted",
+    "gateway budget exhausted",
     "daily budget",
     "quota exceeded",
     "insufficient credit",
@@ -234,6 +236,11 @@ def classify(text, reason=""):
     folded = " ".join(cleaned.lower().replace("-", " ").split())
     if "temporarily unavailable" in folded or "try again later" in folded:
         return PROVIDER_PRE_INFERENCE
+    if ("work remains queued" in folded and "budget" in folded) or "sofa ledger budget" in folded:
+        return LEDGER_BUDGET
+    if "budget exhausted" in folded and not any(
+            term in folded for term in ("provider", "gateway", "credit", "daily", "quota")):
+        return LEDGER_BUDGET
     if any(pattern.search(folded) for pattern in _BUDGET_PATTERNS) or any(
             signal in folded for signal in _BUDGET_SIGNALS):
         return PROVIDER_BUDGET

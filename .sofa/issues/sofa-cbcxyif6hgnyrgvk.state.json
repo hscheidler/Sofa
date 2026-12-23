@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-cbcxyif6hgnyrgvk",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:57:07Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "801e0ab3c3a0c5e0ab24d79d29b1ba2a941545b0aba8f983413716fef5a5e609"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-input-handling",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/provider_budget.py:remember",
+        "finding_key": "gateway-predictable-temp-symlink-write"
+      },
+      "quality_review": {
+        "perspective": "review-security-input-handling",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "function",
+        "location": "src/sofa/provider_budget.py:remember",
+        "finding_key": "gateway-predictable-temp-symlink-write",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Predictable temp path in a possibly shared directory, symlink-following write_text, no O_EXCL, no consistent 0600 mode, and directory mode not revalidated when already present.",
+        "expected": "Create the temp file with mkstemp/O_CREAT|O_EXCL in the target directory, mode 0600, write and fsync, then os.replace; ensure the state directory is 0700 and reject symlinked targets.",
+        "evidence": "provider_budget.remember does `temp = path.with_name(path.name + \".new\"); temp.write_text(json.dumps(...) + \"\\n\", encoding=\"utf-8\"); os.replace(temp, path)`. Recorded smell evidence shows gateway_admin.write_config/save_binding use the same fixed pattern, only save_binding chmods 0o600, and gateway_home may be shared across containers.",
+        "sensor": "Add tests that pre-create the predictable temp path as a symlink to a victim file, call remember/write_config, and assert the victim file is unchanged; assert final file mode is 0600 and temp names are not fixed.",
+        "suggested_change": "Factor one safe_atomic_write(path, data, mode=0o600) helper using tempfile.mkstemp(dir=path.parent), os.fchmod, write/fsync, and os.replace, and use it from remember, write_config, and save_binding after validating the state directory ownership/mode.",
+        "affected_paths": [
+          "src/sofa/provider_budget.py",
+          "src/sofa/gateway_admin.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/provider_budget.py:remember",
+        "expected": "Create the temp file with mkstemp/O_CREAT|O_EXCL in the target directory, mode 0600, write and fsync, then os.replace; ensure the state directory is 0700 and reject symlinked targets.",
+        "observed": "Predictable temp path in a possibly shared directory, symlink-following write_text, no O_EXCL, no consistent 0600 mode, and directory mode not revalidated when already present.",
+        "command": "Add tests that pre-create the predictable temp path as a symlink to a victim file, call remember/write_config, and assert the victim file is unchanged; assert final file mode is 0600 and temp names are not fixed.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The atomic-write helpers use a fixed sibling temp filename and Path.write_text before os.replace. write_text follows symlinks, and the parent directory mode is only applied when the directory is newly created. gateway_admin explicitly documents a host-shared gateway home for multiple containers. An attacker able to write that directory can pre-create a symlink so the write truncates an arbitrary target or races concurrent writers. Permission hardening is also inconsistent across writers."
+      }
+    }
+  },
+  "master_sha256": "e0350baa4320e1a37a89de5e61a9d45158d0813aebec624bde5e9cdc732e53dd"
+}
