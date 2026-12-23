@@ -1,18 +1,19 @@
 {
   "schema": 1,
   "id": "sofa-g65a22evlfmvtfcm",
-  "rev": 5,
-  "status": "open",
+  "rev": 9,
+  "status": "closed",
   "assignee": null,
   "lease": null,
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
-    "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T04:37:18Z",
-  "closed": null,
+  "updated": "2026-12-23T13:03:18Z",
+  "closed": {
+    "at": "2026-12-23T13:03:18Z",
+    "reason": "Duplicate of sofa-ootxffpj3ymukbzl: Duplicate of sofa-ootxffpj3ymukbzl; sofa-xceedq2t24q3s55l is the same duplicate. Same root: src/sofa/gateway.py `CredentialsExpired(NotDispatched)`; `_completion` catches `NotDispatched`, records `not_sent`, only special-cases `BudgetExceeded`. Higher-level `dispatch` (src/sofa/runner.py:1138) treats it as fallback-permitting; `Operation` (src/sofa/recovery.py:421-422) side-checks with `isinstance(exc, CredentialsExpired)`. One fix (separate fatal auth error plus distinct handling) resolves both. Search method: exact wording and symbol queries against dedupe pool; 2 queries, 8 candidates in open/recent-closed window. Rejected: sofa-jic4zlwglirz53im (documentation contract, broader), sofa-omocqzidhhbnm44r (JSON decoding), sofa-43smlzwqo2i2yasr (positional tuples), sofa-iockeiwhhaw2vn4n (bridge state dict), all different root problems."
+  },
   "metadata": {
     "sofa": {
       "schema_version": 1,
@@ -67,12 +68,39 @@
       "disposition": "assessed",
       "evidence": "Verified in /source/src/sofa/gateway.py at revision f80fa52: `class NotDispatched(RuntimeError)` has docstring \"A trusted adapter proved no inference took place. Only this permits fallback.\" (gateway.py:30-31); `class CredentialsExpired(NotDispatched)` says \"The deployment refused authentication before inference. Operator repair required.\" (gateway.py:34-35); `class BudgetExceeded(NotDispatched)` is at gateway.py:208. `LiteLLM.infer` raises CredentialsExpired for HTTP 401/403 (gateway.py:168-173), BudgetExceeded for budget_exceeded/402, and plain NotDispatched for 404/5xx/408 and connection-refused pre-inference refusals (gateway.py:182-188). `_completion` catches `except NotDispatched as exc:` (gateway.py:643), always calls `ledger.not_sent(request)`, and only adds `ledger.pause(\"gateway budget-exhausted\")` inside `if isinstance(exc, BudgetExceeded):` (gateway.py:644-646); it has no CredentialsExpired branch. Higher-level behavior confirms the hierarchy leaks into control flow: `dispatch` in src/sofa/runner.py:1073 loops routes, catches `BudgetExceeded` separately at runner.py:1133, and catches `NotDispatched` at runner.py:1138 to continue to the next route while `index + 1 < len(routes)`, deferring via `ledger.defer_local_attempt(run, exc)` only on the last route; therefore a CredentialsExpired on a non-final route follows the NotDispatched fallback path. `Delivery` in src/sofa/implement.py catches `NotDispatched` at implement.py:1304 and calls `_defer(run, exc)` (implement.py:1318-1320). `Operation` in src/sofa/recovery.py explicitly side-checks `credentials = isinstance(exc, CredentialsExpired)` inside `except NotDispatched` (recovery.py:421-430), demonstrating the isinstance workaround. `Operation.provider_health` raises CredentialsExpired for 401/403 and NotDispatched for 429/5xx/URL errors (recovery.py:80-89). Existing tests: tests/sofa/test_recovery.py::test_gateway_forbidden_budget_is_not_a_credential_repair asserts gateway 403 budget_exceeded -> BudgetExceeded and 401 -> CredentialsExpired; tests/sofa/recovery_conformance.py patches model.health to raise CredentialsExpired and expects \"parked\" plus a credentials hold. No test asserts `not issubclass(CredentialsExpired, NotDispatched)` nor that `_completion` avoids generic NotDispatched handling for CredentialsExpired (grep over tests/sofa found only import/use in test_recovery.py, recovery_conformance.py, and no gateway test assertion). The factory requirement in docs/design/requirements.md:478 says expired credentials require operator attention, not unlimited retries; controller.provider_fault (controller.py:1327-1355) classifies \"deployment authorization\" as PROVIDER_CONFIGURATION and pauses with an alarm. Verified: source definitions, raise sites, catch sites, and existing tests by reading; no test was executed in this classification step. Unknown: whether any production route list has >1 route where credential fallback would be observed; normal delivery pins `bundle[\"routes\"] = [route]` (implement.py:1100).",
       "step_runs": [
-        "4626cde4d5914a6698e81cd17e2ce8d1"
+        "4626cde4d5914a6698e81cd17e2ce8d1",
+        "4f1d5d4533ae4cfd8aeb3f5274e8a5fb"
       ],
-      "last_step_run": "0434ef8639204a4fbf5d8e92e4d3d418",
-      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "dedupe"
+      "last_step_run": "1aa8bf58dfe142428abbf6875a1c09b0",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Duplicate of sofa-ootxffpj3ymukbzl; sofa-xceedq2t24q3s55l is the same duplicate. Same root: src/sofa/gateway.py `CredentialsExpired(NotDispatched)`; `_completion` catches `NotDispatched`, records `not_sent`, only special-cases `BudgetExceeded`. Higher-level `dispatch` (src/sofa/runner.py:1138) treats it as fallback-permitting; `Operation` (src/sofa/recovery.py:421-422) side-checks with `isinstance(exc, CredentialsExpired)`. One fix (separate fatal auth error plus distinct handling) resolves both. Search method: exact wording and symbol queries against dedupe pool; 2 queries, 8 candidates in open/recent-closed window. Rejected: sofa-jic4zlwglirz53im (documentation contract, broader), sofa-omocqzidhhbnm44r (JSON decoding), sofa-43smlzwqo2i2yasr (positional tuples), sofa-iockeiwhhaw2vn4n (bridge state dict), all different root problems.",
+        "compared": [
+          "sofa-2awi3azbu6icjui4",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-4ii7tyaytlzcmhlq",
+          "sofa-6zviskxtkalxb4cq",
+          "sofa-dh4ktp5errzwjqdy",
+          "sofa-ec9818824346d4ea82d7ccd915669a78",
+          "sofa-gyhrkwipiagpqn3o",
+          "sofa-iockeiwhhaw2vn4n",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-jic4zlwglirz53im",
+          "sofa-lvwq2jyy44bscfqy",
+          "sofa-n2n7pcohz24dxenf",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-onq6um3q7lzyr7zu",
+          "sofa-ootxffpj3ymukbzl",
+          "sofa-pshhg6rgcsthiyaw",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-uzrkkg2chqtxn7h4",
+          "sofa-xceedq2t24q3s55l"
+        ]
+      },
+      "duplicate_of": "sofa-ootxffpj3ymukbzl"
     }
   },
-  "master_sha256": "ad6b5cd1e6cc3d5d56008a11c15ebbe15d4b539fc19cc2c6dcada18a2af2d20f"
+  "master_sha256": "1587c28a5d248b47026c63c60e8cd8467584e08ae5a51d6869040fae90fb353e"
 }
