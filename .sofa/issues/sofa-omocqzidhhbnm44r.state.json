@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-omocqzidhhbnm44r",
-  "rev": 6,
+  "rev": 8,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "6d1f8411c39c108bae77dbf5",
-    "expires": 1797995115.7995212
+    "token": "86254cd6f8e9ea032bd01bdb",
+    "expires": 1797995683.7943828
   },
-  "priority": 2,
+  "priority": 3,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-23T02:07:32Z",
+  "updated": "2026-12-23T02:19:35Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -65,15 +65,16 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "`json_body` returns a plain string both for a valid JSON string payload and for a parse failure, so callers cannot tell success from an invalid upstream body."
       },
-      "disposition": "assessed",
+      "disposition": "not-worth-it",
       "evidence": "Own inspection at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933: src/sofa/gateway.py:json_body returns json.loads(raw) on success and raw.decode('utf-8', errors='backslashreplace') on ValueError/UnicodeDecodeError; both are plain str, so b'not json' and the valid JSON string b'\"not json\"' both yield 'not json'. Only in-repo caller is src/sofa/project_planner.py:501 in received(): self.log(\"provider.response\", request=request, status=status, body=json_body(raw)); the value is written to a log event and not branched on, so reporter's 'treated as successful result' is a latent helper-contract ambiguity, not an observed production misbehavior. local_json already raises Refused for empty and non-JSON bodies; tests in tests/sofa/test_gateway_local_json.py::GatewayLocalJsonTests cover 'empty response' and 'non-JSON response'. grep of tests found no direct json_body test. Adding a raise or typed sentinel while keeping the logger fallback explicit changes only internal helper structure, matching refactoring. Tests were read, not executed; the listed unit check is missing but does not block routing.",
       "step_runs": [
         "bb01b8e7e42c4bf59419d6fb09c8ec25",
-        "7aa020bcbd7047a4bb8d84c93bf1756c"
+        "7aa020bcbd7047a4bb8d84c93bf1756c",
+        "47499df302b7472885d6460d7db1ce95"
       ],
-      "last_step_run": "22f975caa623465191186638356cfb2d",
+      "last_step_run": "2cb28db3b25344e2a3ff789b20c681cf",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
-      "next_step": "classify-indirect",
+      "next_step": "low-value-candidates",
       "dedupe": {
         "decision": "unique",
         "evidence": "Search: runner candidates 12; search_issues path query 0 hits; keyword queries returned 8 gateway-adjacent hits; grep json_body in src/tests. Source check: src/sofa/gateway.py:json_body catches ValueError/UnicodeDecodeError and returns raw.decode(...), while json.loads returns ordinary str; sole caller src/sofa/project_planner.py:501 only logs provider.response body; grep found no direct json_body test. Closest candidates rejected: sofa-d7pc657wzucpvpw6 and sofa-dwi2yr6u3txttttt bound response reads in local_json/provider_budget, not json_body success/failure typing; sofa-2rvn5kvwygmawhry checks provider_budget.remaining payload shape; sofa-4knxez4jm3a7tcxv and sofa-wnlxwtcp5uqrp27c carry budget reset epoch out of prose; sofa-g65a22evlfmvtfcm and sofa-lptk24a2dn47zlsu fix CredentialsExpired/NotDispatched policy; sofa-uzki6545icvlhump wraps research.search json.loads arguments. No candidate names gateway.json_body fallback ambiguity or proposes same helper contract fix.",
@@ -112,6 +113,25 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "`json_body` returns a plain string both for a valid JSON string payload and for a parse failure, so callers cannot tell success from an invalid upstream body."
         }
+      },
+      "assessment": {
+        "basis": "Verified at f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 in /source. src/sofa/gateway.py:835 json_body returns json.loads(raw) on success and raw.decode('utf-8', errors='backslashreplace') on (ValueError, UnicodeDecodeError). Executed check: json_body(b'not json') == 'not json' and json_body(b'\"not json\"') == 'not json'; json_body(b'{\"a\":1}') == {'a': 1}. Sole caller: src/sofa/project_planner.py:501 received(): self.log('provider.response', request=request, status=status, body=json_body(raw)); value is logged, not branched on. Downstream src/sofa/research.py:473-476 research_carry already guards non-dict body (comment names past AttributeError crash on sofa launch recovery); test tests/sofa/test_controller_deferrals.py:446 pins non-dict safety. local_json already raises Refused for empty/non-JSON bodies (tests/sofa/test_gateway_local_json.py:91-104), which passed when run (7 tests OK). No direct json_body test exists (grep across src and tests). No public API: json_body not exported, internal import only. Risk wordings matched: high because existing tests around json_body are absent ('existing test coverage around the change is thin or missing'); low would require an existing test pinning the behavior, medium requires working tests that will pin the fix. Cost S: one helper file, possibly its one call site, one new test. Value threshold from runner: median_cost_usd 0.043775, median_requests 20.0, median_runs 10.0 over 1004 items; expected benefit is a latent logging-helper contract cleanup, no observed defect or current beneficiary, so below the floor. Priority low: concrete localized optional cleanup with one log-only caller and no blocked workflow; rejected normal because no supported workflow needs it now, rejected backlog because it is a concrete verified ambiguity rather than a speculative feature.",
+        "change_risk": "high",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "runner value_threshold: median_cost_usd 0.043775, median_requests 20.0, median_runs 10.0, sample_items 1004, basis ledger-median-completed-item; no performance measurement, so null per schema is not required \u2014 recorded here. Heatmap component score 30.4 (provisional, coverage 1.0) is not a measurement of json_body.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "Does the operator want low-value json_body contract cleanup parked for periodic grouping instead of scheduled directly?",
+        "reversibility": "readily-reversible",
+        "rollback": "Action: git revert the patch; no data migration or coordination needed. Affected consumers: src/sofa/project_planner.py:501 log events and src/sofa/research.py research_carry reading provider.response body. Residual effect: transcripts written while changed may show the new sentinel/marker instead of fallback string; logs are local, sensitive, git-ignored and diagnostic only, and research_carry tolerates non-dict bodies. Recovery evidence: existing local_json and research_carry tests pin its behavior; no persistent b-tree data.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "Low indirect value. json_body is a six-line logging helper with one caller, no observed downstream failure, and no symmetry-breaking on valid JSON; benefit is a clearer helper contract, below the measured value_threshold overhead floor."
       }
     }
   },

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-nocwe7xr65ottj3l",
-  "rev": 2,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 5,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "5cecd55e92bfc25a5fbf35ef",
+    "expires": 1797996252.6249814
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-22T23:43:33Z",
+  "updated": "2026-12-23T02:24:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "Existing python -m unittest discover -s tests/sofa -p 'test_gateway_admin.py'; add import-boundary tests that catalog rendering does not import subprocess and process lifecycle does not import build_config.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "gateway_admin renders LiteLLM config, persists secrets/bindings, spawns and kills processes, and probes HTTP from one module. Catalog schema changes, config rendering changes, binding format changes, and process lifecycle changes all edit the same file. The upstream join key is synthesized in three row views and then stripped in the renderer, showing the coupling concretely."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Inspected src/sofa/gateway_admin.py (320 lines) at the item revision. Confirmed one module mixes all three drivers: catalog/config rendering symbols installed_catalog, upstream_of, route_string, named_routes, with_upstream, endpoint_parts, build_config, config_text, write_config; binding/env persistence read_env_file, binding_path, load_binding, save_binding; process/probe auth_headers, probe, status, _pid_path, up, down, resolve_litellm. Imports combine subprocess (line 16), urllib.parse.urlsplit (line 20), yaml, and file/persistence helpers (from .gateway import local_json; .profile INSTALLED, ROOT, load_yaml; .project_config SHARED, local_file). Coupling is concrete and verified: installed_catalog sets 'upstream' via setdefault on row, litellm_params and model_info (lines 68-74) on top of with_upstream (lines 123-136); build_config strips it with pop from params, row and model_info (lines 158-164). This is internal structure only: the rendered config output and all public behavior must stay identical. No behaviour change is requested and no defect is observed, so the class is refactoring, not defect or enhancement. tests/sofa/test_gateway_admin.py exists (186 lines) as the existing sensor; import-boundary tests mentioned in the item are not yet present. No genuine scope question: the module split and the single-resolution upstream key are stated internal design choices resolvable from source. Full test suite not run here; reading source is not running it.",
+      "step_runs": [
+        "97e9a82e141949f0b43316f9fab121ff"
+      ],
+      "last_step_run": "45813c9eff6e451fa9859bc29b3b3231",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "63b61187f47e8a6d0c299939b24f66b0c3cfde5b2d484fd881ed91342ba15886",

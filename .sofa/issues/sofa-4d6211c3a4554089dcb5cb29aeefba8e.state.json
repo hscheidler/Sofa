@@ -1,18 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
-  "rev": 9,
+  "rev": 11,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "24c0d2fc065415b734d377b2",
+    "expires": 1797995839.4471703
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-4d6211c3a4554089dcb5cb29aeefba8e",
     "sofa:q-operations",
     "sofa:step-pending",
-    "sofa:next-group-operations"
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T01:24:29Z",
+  "updated": "2026-12-23T02:18:37Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -55,6 +59,20 @@
           "expected": "Item still reaches HOLD at 6 with the 'held after 6 deferrals' note, proving ordinary refusals keep their cap.",
           "id": "c2",
           "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_route_health.py::test_max_price_404_reports_route_and_routing_step",
+          "check": "In a test, point the bridge at a stub HTTP server returning 404 with body {error:{message:'No endpoints found that satisfy the max price for this request', metadata:{provider_specific_fields:{metadata:{failed_routing_step:'Filter by Max Price'}}}}} and call gateway.infer for the glm route; capture the raised exception and the activity() emissions from the controller deferral path.",
+          "expected": "Exception is RouteUnroutable (still a NotDispatched), its message keeps the provider text, and exactly one model.route_refused event carries model=z-ai/glm-5.3-flash, failed_routing_step=Filter by Max Price and the provider message; no model.deferred is emitted without a route_refused alongside it.",
+          "id": "15669a78-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_gateway_route_health.py::test_404_without_metadata_and_5xx_defer_with_named_stage",
+          "check": "Feed a 404 whose body lacks metadata and a plain 500 through the same stub; assert both still defer and the event carries a route-refusal stage of 'unknown' (404) / 'upstream' (5xx).",
+          "expected": "No exception escapes as step failure; each event names the route and a routing stage, so a 404 and a 5xx are distinguishable in the controller log.",
+          "id": "15669a78-c2",
+          "kind": "executable"
         }
       ],
       "required_links": [
@@ -63,8 +81,13 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "group-operations",
+      "touchpoints": [
+        "src/sofa/controller.py",
+        "src/sofa/gateway.py",
+        "tests/sofa/test_controller_deferrals.py",
+        "tests/sofa/test_gateway_route_health.py"
+      ],
+      "next_step": "classify",
       "released_by": "534391594b284813b18607cd8c0c8ae2",
       "approval_required": false,
       "source": {
@@ -103,9 +126,61 @@
         ]
       },
       "step_runs": [
-        "4d2e48cea25946ce934abdfeb80a92e5"
+        "4d2e48cea25946ce934abdfeb80a92e5",
+        "22c33fc4c3534475892636fd4b54f7a4"
       ],
-      "last_step_run": "99e8c917ccf1496a951a4de4f1779b84"
+      "last_step_run": "4838674fd0774f278055fbba285447cc",
+      "grouped_tasks": [
+        {
+          "id": "sofa-ec9818824346d4ea82d7ccd915669a78",
+          "title": "Record a per-route routing-refusal event when the gateway 404s at 'Filter by Max Price'",
+          "description": "Give the verifier a routable-cap diagnostic.\n- gateway.py:174-182 collapses every pre-inference 404 into NotDispatched(\"pinned model not served: \" + message); it drops the route, the HTTP code and the routing stage.\n- Raise a typed subclass (RouteUnroutable(NotDispatched)) carrying route name, failed_routing_step and detail, read from OpenRouter's error.metadata.provider_specific_fields.metadata.failed_routing_step when present.\n- controller.py:723 currently emits only model.deferred; emit model.route_refused with model/route, failed_routing_step, detail, retry_seconds.\n- Cost: one dict read on the 404 branch only; request path unchanged; no new request, no per-request allocation.\n- Keep it a NotDispatched subclass so gateway.py:607, runner.py:617, recovery.py:421 and implement.py:558 keep deferring.",
+          "parent": "sofa-jntlntozpo5bjbyq",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_gateway_route_health.py::test_max_price_404_reports_route_and_routing_step",
+              "check": "In a test, point the bridge at a stub HTTP server returning 404 with body {error:{message:'No endpoints found that satisfy the max price for this request', metadata:{provider_specific_fields:{metadata:{failed_routing_step:'Filter by Max Price'}}}}} and call gateway.infer for the glm route; capture the raised exception and the activity() emissions from the controller deferral path.",
+              "expected": "Exception is RouteUnroutable (still a NotDispatched), its message keeps the provider text, and exactly one model.route_refused event carries model=z-ai/glm-5.3-flash, failed_routing_step=Filter by Max Price and the provider message; no model.deferred is emitted without a route_refused alongside it.",
+              "id": "c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_gateway_route_health.py::test_404_without_metadata_and_5xx_defer_with_named_stage",
+              "check": "Feed a 404 whose body lacks metadata and a plain 500 through the same stub; assert both still defer and the event carries a route-refusal stage of 'unknown' (404) / 'upstream' (5xx).",
+              "expected": "No exception escapes as step failure; each event names the route and a routing stage, so a 404 and a 5xx are distinguishable in the controller log.",
+              "id": "c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "gateway.py:174-182 raises one generic NotDispatched for 404; controller.py:722-723 stores only (until, reason) per model and emits model.deferred; 13 such events reported in one session, not rerun here.",
+            "change_risk": "medium",
+            "cost_band": "m",
+            "disposition": "assessed",
+            "evidence_strength": "static-reasoning",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "Revert the typed raise and the extra event; the generic NotDispatched path at gateway.py:182 restores prior behavior.",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "reported-only",
+            "value": "Next max-price 404 is named as a route fault in the log instead of an anonymous model.deferred."
+          },
+          "base": "d1e9e79a3c27f1d13028b9814cb57f9296c9e1b3"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: controller deferral path plus gateway pre-inference 404 refusal. Current task needs typed route refusal to exclude route faults from sofa:deferred counting (controller.py:404-412, MAX_DEFERRALS at controller.py:36) and emits model.route_unavailable from defer_model (controller.py:707-723). Candidate sofa-ec981882 raises RouteUnroutable in gateway.py:176-182 and emits model.route_refused in the same deferral family; one implementation can add the route-fault type and route-aware deferral accounting together. Other candidates touch gateway_admin status drift, dashboard worktree counts, ottoman reconcile logging or planning refusal, which are unrelated components.",
+        "members": [
+          "sofa-ec9818824346d4ea82d7ccd915669a78"
+        ],
+        "run": "4838674fd0774f278055fbba285447cc"
+      }
     }
   },
   "acceptance_criteria": "Drive six consecutive route-refusal deferrals for one item through the controller deferral path (stub 404 max-price), then read the item. -> Item has no sofa:needs-inspection label and no 'held after 6 deferrals' note; the route is in controller.unavailable with the route reason; six model.route_unavailable events exist.\nDrive six 429 deferrals for the same item through the same path. -> Item still reaches HOLD at 6 with the 'held after 6 deferrals' note, proving ordinary refusals keep their cap.",

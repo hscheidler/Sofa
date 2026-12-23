@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-faf461a976935917f4fa712a965849c3",
-  "rev": 20,
+  "rev": 28,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "fdbe9b09b1573ede16fd1e14",
-    "expires": 1797994884.5878541
+    "token": "54d9bed34c5367d3086bda2f",
+    "expires": 1797996126.2272651
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-faf461a976935917f4fa712a965849c3",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-implement"
+    "sofa:next-review-prepare"
   ],
-  "updated": "2026-12-23T02:10:06Z",
+  "updated": "2026-12-23T02:23:49Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,7 +64,7 @@
       "touchpoints": [
         "src/sofa/delivery.py"
       ],
-      "next_step": "implement",
+      "next_step": "review-prepare",
       "released_by": "2293848cf3b14fea99bd909a0d949d6f",
       "approval_required": false,
       "impl": {
@@ -238,11 +238,6 @@
         },
         "scope_expansions": [],
         "guard_failure": "unit-tests: FAIL: test_the_full_unfiltered_suite_command_stays_green (tests.sofa.test_closed_at_full_suite_sensor.FullSuiteSensor.test_the_full_unfiltered_suite_command_stays_green) | AssertionError: 1 != 0 : ode/devtools/pycheck/lib/python3.13/site-packages/yaml/scanner.py:121: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7b29be5eb100> | FAIL: test_every_blob_read_returns",
-        "guard_repair_seen": [
-          "4e31bc47e9fda8ced82f73966ff246541d66978ad6944d7a1eb0856d36760cda",
-          "2db3cf002249df3b0969f3a62fad03bab72a98dcca314bcc4de907d655e9869f",
-          "e4ccdf33b20d78c59b6c8e30e87e081af697469ec9ab06931e2833ca39e2d561"
-        ],
         "protection_head": "e1f8f46fca24303f343846a6cb05e00646d1b63f",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
@@ -2926,7 +2921,7 @@
         ],
         "implement_head": "b4826565a43bab9f59d49d61fd1131cad7876c7d",
         "criterion_records": {
-          "head": "b4826565a43bab9f59d49d61fd1131cad7876c7d",
+          "head": "e1f8f46fca24303f343846a6cb05e00646d1b63f",
           "records": {
             "c1": {
               "id": "c1",
@@ -2941,15 +2936,107 @@
         "guard_proofs": [
           {
             "criterion": "c1",
-            "case": "tests.sofa.test_delivery_blob_text_guard.BlobReadReturnsTextGuard.test_source_bodies_returns_text_not_bytes",
-            "path": "src/sofa/delivery.py",
-            "head": "b4826565a43bab9f59d49d61fd1131cad7876c7d",
-            "proof": "weak",
+            "case": "tests.sofa.test_delivery_blob_helper_guard.SharedBlobTextHelperGuard.test_blob_text_is_the_single_cat_file_recipe",
+            "path": null,
+            "head": "e1f8f46fca24303f343846a6cb05e00646d1b63f",
+            "proof": "pass",
             "method": "differential",
-            "detail": "the suite failed with the implementation reverted, but not on the guard's own case; check the guard reaches its assertion for the declared wrong_change; the guard test itself may be broken"
+            "detail": "the guard case failed with the implementation reverted to fb58e622f917"
           }
         ],
-        "guard_rejections": []
+        "guard_rejections": [],
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "src/sofa/delivery.py",
+              "excerpt": "def _cat_file_argv(tree, *args: str) -> list[str]:\n    \"\"\"Single home for the git cat-file recipe; callers never hand-build it.\"\"\"\n    return [\"git\", \"-C\", str(tree), \"cat-file\", *args]"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "src/sofa/delivery.py",
+            "excerpt": "def _cat_file_argv(tree, *args: str) -> list[str]:\n    \"\"\"Single home for the git cat-file recipe; callers never hand-build it.\"\"\"\n    return [\"git\", \"-C\", str(tree), \"cat-file\", *args]"
+          }
+        ],
+        "guard_proof_carry": {
+          "head": "e1f8f46fca24303f343846a6cb05e00646d1b63f",
+          "digest": "42fa2ab62d17677b7899d784cbe7049ee03072f44e5c4b05b776a60234c22cc3",
+          "proofs": [
+            {
+              "criterion": "c1",
+              "case": "tests.sofa.test_delivery_blob_helper_guard.SharedBlobTextHelperGuard.test_blob_text_is_the_single_cat_file_recipe",
+              "path": null,
+              "head": "e1f8f46fca24303f343846a6cb05e00646d1b63f",
+              "proof": "pass",
+              "method": "differential",
+              "detail": "the guard case failed with the implementation reverted to fb58e622f917"
+            }
+          ]
+        },
+        "verification": {
+          "integrity": "sensors-intact",
+          "criteria": [
+            {
+              "id": "c1",
+              "verdict": "pass",
+              "evidence": "src/sofa/delivery.py head: _cat_file_argv holds the only \"cat-file\" literal (`return [\"git\", \"-C\", str(tree), \"cat-file\", *args]`); blob_text(tree, sha) runs it and decodes once. All old sites now call blob_text: source_bodies, commit_edits (`if path in current`), Delivery._advance context[\"sources\"], protect-tests builtin_sensor, head_lines; adjacent reachable check uses _cat_file_argv. Runner differential guard proof pass (head e1f8f46fca24303f343846a6cb05e00646d1b63f): case tests.sofa.test_delivery_blob_helper_guard.SharedBlobTextHelperGuard.test_blob_text_is_the_single_cat_file_recipe, method differential, detail \"the guard case failed with the implementation reverted to fb58e622f917\"; guard asserts source.count('\"cat-file\"') == 1, blob_text callable, argv and decoded str return. Runner full suite `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0, counts 2668/2668 passed; test_inventory at e1f8f46 contains all four tests.sofa.test_delivery_sources.DeliverySourceGuard cases (test_base_body_is_read_from_the_pinned_base_commit, test_a_path_absent_from_the_revision_has_no_body, test_base_and_head_body_of_a_diff_touched_src_file_are_retrievable, test_packet_asks_the_base_revision_for_diff_touched_bodies) and the 3 new guard cases. Lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; baseline identical (2665/2665, +3 new tests only, no existing test edited or deleted). Criterion record c1 status not-run with reason \"no shell command to run: check is empty or prose, a human must confirm it\" and no exit; both legs it names are covered by the executed guard proof and full-suite run, so no executed record contradicts pass. Only note: grep -n 'cat-file' also matches the _cat_file_argv docstring line \"Single home for the git cat-file recipe\"; that is prose, not a second definition."
+            }
+          ],
+          "retrospective": {
+            "fit": "right-sized: one criterion c1, one src file diff, runner-executed checks and head sources supplied",
+            "missing": "none",
+            "wanted": "none",
+            "cost": "reading src/sofa/delivery.py head source and matching the four old cat-file sites to blob_text; cross-checking guard proof and full-suite counts",
+            "friction": "c1 check text is prose-mixed so criterion record is not-run; verdict had to lean on guard proof plus full-suite run",
+            "cheaper": "yes",
+            "notes": "Not-run criterion record carries no exit; pass rests on executed differential guard proof, green full suite containing tests.sofa.test_delivery_sources, and head source inspection"
+          },
+          "handover": {
+            "done": "verify-done for task sofa-faf461a976935917f4fa712a965849c3: integrity sensors-intact; criterion c1 pass; new guards tests/sofa/test_delivery_blob_helper_guard.py and tests/sofa/test_delivery_blob_text_guard.py collected and green",
+            "remains": "nothing from this step; runner proceeds to verify-quality then review",
+            "next": "verify-quality on head e1f8f46fca24303f343846a6cb05e00646d1b63f; no rework needed",
+            "decided": "c1 judged pass, not unverifiable: the runner's criterion record is not-run only because the check text is prose, and both named legs (single cat-file definition; tests.sofa.test_delivery_sources) are covered by executed evidence (differential guard proof pass; full suite exit 0, 2668/2668). Rejected unverifiable because no missing evidence and unverifiable would park a correct change for a person.",
+            "invariants": "src/sofa/delivery.py:_cat_file_argv is the only \"cat-file\" literal; blob_text is the only decode site; tests/sofa/test_delivery_sources.py and existing tests untouched; protected acceptance files not edited",
+            "verified": "Runner checks: ruff exit 0, mypy exit 0, unittest discover exit 0 with 2668/2668; baseline 2665/2665 with 3 added tests; guard proof pass by differential method against reverted fb58e622f917; test_inventory at e1f8f46 includes new guards and all test_delivery_sources cases; diff changes only src/sofa/delivery.py plus 2 new test files",
+            "assumed": "Docstring mention of 'cat-file' in _cat_file_argv does not violate 'single definition'; guard's source.count('\"cat-file\"') == 1 assertion treats only the quoted recipe as the definition"
+          },
+          "criterion_staleness": {
+            "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-faf461a976935917f4fa712a965849c3",
+            "notes": [],
+            "checked": 2,
+            "skipped": []
+          }
+        },
+        "prediction": {
+          "probability": 0.95,
+          "checklist": {
+            "review-behavior": "No behavior change in diff: all direct git cat-file sites in src/sofa/delivery.py now call blob_text or _cat_file_argv. blob_text returns subprocess.check_output(_cat_file_argv(tree, 'blob', sha)).decode(), preserving the previous .decode() and text return. The reachable check still runs ['git','-C',str(tree),'cat-file','-e',...]. Old git(...) text sites remain text.",
+            "review-test-evidence": "New tests/sofa/test_delivery_blob_helper_guard.py and tests/sofa/test_delivery_blob_text_guard.py assert one double-quoted cat-file recipe, blob_text callable, exact argv, str return, and source_bodies delegation/return text. Not executed here; the stated python -m unittest command has no supplied output. No test directly runs Delivery._advance/head_lines or commit_edits, but the source-count guard covers removal of direct recipes.",
+            "review-readability": "src/sofa/delivery.py:_cat_file_argv centralizes argv with a docstring; blob_text centralizes decode. Names make the operation explicit. One code definition of cat-file remains; the docstring also mentions the term, so a literal grep still shows that prose.",
+            "review-error-handling": "No new exception swallowing. blob_text keeps subprocess.check_output failure behavior; _cat_file_argv only builds argv and preserves str(tree). The _advance reachable check keeps returncode == 0 logic. Tests do not exercise failure paths, but no changed failure contract is evidenced."
+          },
+          "retrospective": {
+            "fit": "Right-sized: one source file plus two small guard tests; matches S band.",
+            "missing": "No workspace or executed test output was supplied.",
+            "wanted": "Runner-executed output for tests.sofa.test_delivery_sources and both new guard test modules.",
+            "cost": "Reading diff, enumerating all cat-file call sites, checking test assertions.",
+            "friction": "none",
+            "cheaper": "unsure",
+            "notes": "Static review only; no live systems or untrusted code accessed."
+          },
+          "handover": {
+            "done": "Reviewed task sofa-faf461a976935917f4fa712a965849c3 diff base fb58e622f917f40c9fd0fbf693c8b6f7406d16e4 head e1f8f46fca24303f343846a6cb05e00646d1b63f. Checked src/sofa/delivery.py blob_text/_cat_file_argv and both new tests.",
+            "remains": "Run the sensor commands in a workspace: grep -n 'cat-file' src/sofa/delivery.py; python -m unittest tests.sofa.test_delivery_sources tests.sofa.test_delivery_blob_helper_guard tests.sofa.test_delivery_blob_text_guard.",
+            "next": "Execute those commands and compare against the stated sensor.",
+            "decided": "Derived findings from the supplied diff only because no workspace/tool output was supplied; rejected speculating about runtime results.",
+            "invariants": "Keep exactly one quoted cat-file argv recipe in src/sofa/delivery.py; blob_text must return decoded text; source_bodies and Delivery._advance argv must remain unchanged.",
+            "verified": "Static: diff shows all prior direct recipes replaced; new tests assert exact argv and text return.",
+            "assumed": "Existing tests.sofa.test_delivery_sources and environment git/subprocess behavior remain compatible; not executed here."
+          }
+        }
       }
     }
   },

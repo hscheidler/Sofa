@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-7wparv3c72jipg6b",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-22T23:24:43Z",
+  "updated": "2026-12-23T02:13:41Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +58,9 @@
         "command": "python -m unittest tests.sofa.test_gateway_context plus new unit tests for each extracted step; assert _completion's signature shrinks and bridge no longer forwards a long positional clump.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "_completion is about 170 lines with 16 positional parameters and combines route validation, prompt construction, timing, context compaction, ledger booking/settlement, tool dispatch, corrective re-ask, and state mutation. bridge has 15 parameters and forwards 13 of them. The same collaborator clump is threaded through multiple signatures."
+      },
+      "duplicate_sources": {
+        "sofa-ydc6ulw4jtmjfwjq": "Work class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion\nObserved: One function owns at least six change axes and threads 13-15 collaborators positionally; a new run-scoped dependency must be added to _completion, bridge, and do_POST.\nExpected: A small set of cohesive units behind a declared RunContext boundary; _completion only sequences request planning, ledger accounting, tool execution, and final-answer validation.\nEvidence: The function spans route validation, prompt construction, per-round timing, compaction, ledger booking/settlement, corrective retries, tool dispatch, and state mutation. Its signature has 16 parameters: ledger, run, route, gateway, messages, output, source, record, state, deadline, final_reserve, tracker, memory, schema, validate, read_issue. The same collaborator clump is threaded through bridge and Handler.do_POST.\nSuggested change: Introduce RunContext for ledger/run/route/tool collaborators; extract compact_request_context(), book_and_settle(), dispatch_tool_calls(), and validate_final_answer(); reduce _completion to a short sequencer.\nImpact: high \u00b7 Effort: xl \u00b7 Confidence: high\nCheck/sensor: Existing contract suite: python -m unittest discover -s tests/sofa -p 'test_gateway_context.py'; add focused unit tests for extracted compactor/tool-dispatcher/ledger-booking units and keep the suite green.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe central completion path is a single orchestration function that owns route validation, prompt construction, per-round timing, context compaction, ledger booking/settlement, corrective retries, tool dispatch, final-answer validation, and shared-state mutation. Every new per-run dependency must be threaded through _completion, bridge, and do_POST. Introduce a RunContext and separate collaborators so each concern has one change driver and can be tested directly.\nFinding key: gateway-completion-monolith"
       }
     }
   },

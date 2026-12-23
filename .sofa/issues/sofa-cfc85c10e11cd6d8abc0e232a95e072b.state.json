@@ -1,22 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-cfc85c10e11cd6d8abc0e232a95e072b",
-  "rev": 20,
+  "rev": 30,
   "status": "open",
   "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "035369997a3a2cb933989653",
-    "expires": 1797995092.8833067
+    "token": "0964669ba83b46acdf47c2de",
+    "expires": 1797996231.5043569
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-cfc85c10e11cd6d8abc0e232a95e072b",
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:1",
-    "sofa:next-verify-done"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T02:07:18Z",
+  "updated": "2026-12-23T02:24:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,7 +64,7 @@
       "touchpoints": [
         "src/sofa/delivery.py"
       ],
-      "next_step": "verify-done",
+      "next_step": "check-build",
       "released_by": "666b6d21092a4eddb592f33ba868129e",
       "approval_required": false,
       "impl": {
@@ -2969,26 +2969,26 @@
             {
               "id": "c1",
               "verdict": "fail",
-              "evidence": "Bound criterion record c1 ran command `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery (criterion/records/unverifiable contracts)` with exit 2: `/bin/sh: 1: Syntax error: \"(\" unexpected`. The reply cannot pass against a nonzero executed record, and the executed record also refutes unverifiable. Left as fail: exact change needed is to make the c1 bound check shell-executable by removing the parenthetical annotation, i.e. run `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery`, then rerun verification. Supporting evidence at head: lint exit 0, types exit 0, full unfiltered unit suite 2666/2666 passed; guard proof for tests.sofa.test_delivery_verify_parser_guard.VerifyReplySingleParseGuard.test_all_three_consumers_agree_on_one_reply_reading is pass under mutation."
+              "evidence": "Executed criterion record c1 has exit 2: command `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery (criterion/records/unverifiable contracts)` produced `/bin/sh: 1: Syntax error: \"(\" unexpected`. A pass cannot stand against an executed nonzero exit. Full suite is green (2666/2666, exit 0) and guard mutation proof passed, but the bound c1 command itself did not run because the parenthetical prose is shell syntax. To make c1 pass, bind a runnable command such as `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery` at the candidate head and rerun; require that executed record to exit 0 while the full unfiltered suite stays green."
             }
           ],
           "retrospective": {
-            "fit": "Right-sized: one production function added in src/sofa/delivery.py and one new guard test file.",
+            "fit": "right-sized: one parser helper plus one new guard test",
             "missing": "none",
             "wanted": "none",
-            "cost": "Mostly reading the delivery.py diff and reconciling the criterion record; no shell was needed.",
-            "friction": "Criterion c1's check string includes prose parentheses, so the runner executed it and /bin/sh failed before unittest ran.",
+            "cost": "reading diff and source; matching three consumers; judging c1 record",
+            "friction": "criterion c1 check text includes shell-breaking parenthetical prose",
             "cheaper": "unsure",
-            "notes": "Implementation appears to centralize verify-done parsing in parse_verification, consumed by check_verification, criterion_failures and verification_unverifiable; the only blocking evidence is the malformed bound check command."
+            "notes": "c1 executed record exit 2 is the deciding evidence; implementation itself is covered by green full suite and passing guard proof."
           },
           "handover": {
-            "done": "Verified candidate 580189409e838f145ca9b011ef25eafe27d2ab06 against base 67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f. Diff touches src/sofa/delivery.py (adds parse_verification; rewires check_verification, criterion_failures, verification_unverifiable) and adds tests/sofa/test_delivery_verify_parser_guard.py.",
-            "remains": "c1 is not verified: its bound check command is not shell-executable because it includes the trailing parenthetical annotation '(criterion/records/unverifiable contracts)'.",
-            "next": "Rewrite criterion c1's check to `python -m unittest tests.sofa.test_delivery_records tests.sofa.test_delivery_records_guards tests.sofa.test_delivery` and rerun verify-done.",
-            "decided": "Returned sensors-intact: the implement diff adds a new guard test file and does not edit or delete existing acceptance tests. Rejected sensors-touched because a new test file is intact under the test-integrity rule.",
-            "invariants": "Do not weaken existing tests under tests/sofa/test_delivery_records.py or tests/sofa/test_delivery_records_guards.py. Full suite must stay unfiltered and green (head evidence: 2666/2666). Lint and mypy commands stay as configured.",
-            "verified": "Runner executed: lint `python -m ruff check .` exit 0; types `python -m mypy src/sofa src/ottoman src/diwan` exit 0; unit-tests `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 2666/2666 passed. Guard mutation proof passed. Criterion record c1 executed with exit 2 and `/bin/sh: 1: Syntax error: \"(\" unexpected`.",
-            "assumed": "No shell was available, so I could not independently rerun the corrected unittest command; I relied on the supplied runner checks and criterion record."
+            "done": "Verified src/sofa/delivery.py:parse_verification consolidates verify-done reply parsing for check_verification, criterion_failures and verification_unverifiable. New guard: tests/sofa/test_delivery_verify_parser_guard.py. Runner checks green: ruff exit 0, mypy exit 0, unittest 2666/2666 exit 0. Guard mutation proof pass.",
+            "remains": "c1 fails only because its executed criterion command exits 2 from shell syntax error: `python -m unittest ... (criterion/records/unverifiable contracts)`. Need runnable criterion command and a fresh executed record.",
+            "next": "Fix criterion c1 check string to a runnable unittest command without unquoted parenthetical prose, then rerun verify-done at the candidate head.",
+            "decided": "Integrity is sensors-intact: the diff adds a new test file and edits no existing acceptance test. Rejected sensors-touched. c1 verdict is fail despite green suite because the executed c1 record exits 2 and a pass contradicting that record is refused.",
+            "invariants": "Keep src/sofa/delivery.py behavior for check_verification, criterion_failures and verification_unverifiable; keep the new guard file; do not edit protected acceptance tests. The full unfiltered suite command must remain green.",
+            "verified": "Executed checks: `python -m ruff check .` exit 0; `python -m mypy src/sofa src/ottoman src/diwan` exit 0; `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` exit 0 with 2666/2666 passed. c1 record: exit 2, output `/bin/sh: 1: Syntax error: \"(\" unexpected`. Guard proof for tests.sofa.test_delivery_verify_parser_guard.VerifyReplySingleParseGuard.test_all_three_consumers_agree_on_one_reply_reading passed under mutation.",
+            "assumed": "The named regression modules pass when invoked with a valid shell command; the full suite green result supports this, but the executed c1 record itself is invalid and cannot prove it."
           },
           "criterion_staleness": {
             "head": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-cfc85c10e11cd6d8abc0e232a95e072b",
@@ -2997,13 +2997,12 @@
             "skipped": []
           }
         },
-        "corrections": 1,
+        "corrections": 3,
         "acknowledgement": {
-          "noop": [
+          "criteria": [
             {
               "id": "c1",
-              "path": "src/sofa/delivery.py",
-              "excerpt": "def parse_verification(output, records=None):"
+              "evidence": "src/sofa/delivery.py:parse_verification parses integrity and criterion rows once; check_verification, criterion_failures and verification_unverifiable all call it (excerpt: integrity, rows = parse_verification(output, records))"
             }
           ]
         },

@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-a7b2efc20bc8003f7c216d15dd3a116e",
-  "rev": 21,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 22,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "716855021eb2b81e4c3a886d",
@@ -15,11 +15,10 @@
     "sofa:q-operations",
     "sofa:step-pending",
     "sofa:deferred:operations-planning.group-operations:1",
-    "sofa:next-classify",
     "sofa:deferred:operations-planning.classify:1",
-    "sofa:retry:operations-planning.classify:1"
+    "sofa:next-define-done"
   ],
-  "updated": "2026-12-23T02:10:04Z",
+  "updated": "2026-12-23T02:11:38Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -29,22 +28,23 @@
       "base": "040d2404e4b6526051e31017e1dfb97089cdc41e",
       "work_class": "operations",
       "assessment": {
-        "basis": "reproduction.diagnostic_gaps item 6; tests/ottoman has only test_store.py; grep 'fsync' over tests hits only shortlist fixtures (tests/sofa/test_runner.py:905, tests/sofa/test_shortlist_guards.py:20); project_gc.py:238-269 and backup.py:66 give the fsync ordering to model.",
+        "basis": "operations diagnostic task (work_class stays operations, impact indirect). Confirmed at /source 040d240: src/ottoman/store.py:59 _atomic_write does mkstemp+fdopen+os.replace, no os.fsync anywhere in src/ottoman/store.py (grep os.fsync in src hits only src/sofa/project_gc.py:238-263 and src/sofa/backup.py:66,76); tests/ottoman contains only __init__.py and test_store.py (20 tests, no fsync test); spy run over Tracker.create/update recorded only ('replace', ...) events and health() {'tracker','root','issues','schema'}, and tests/ottoman/test_atomic_write_fsync.py does not exist (exists=False). Likelihood always: every store write goes through _atomic_write with no durability sensor. Severity minor: operations diagnostic; indirect criterion 'missing diagnostic' with known workaround (static read of write path); high-impact human voltage not warranted since no customer write is corrupted by the gap itself and the fault is observed only after a power loss. Change risk low: tests-only, two new files under tests/ottoman, no production code change (item states store.py untouched beyond any import seam), no public API change; rollback is deleting the files. Cost s: <=3 touchpoints (tests/ottoman/durability_harness.py, tests/ottoman/test_durability_harness.py), no production code, no test rewrite. Priority normal: documented diagnostic benefit to the supported workflow/reporting path; not urgent because it unblocks no current customer workflow and does not by itself fix durability. performance_only false: benefit is observability of post-crash state, not making an existing workload faster. Disposition assessed: code facts and scope settled from repository; no operator-owned intent question remains. Caveat: at this revision the store has zero fsync calls, so the harness's 'real fsync kept' case will correctly report not-durable until the parent defect sofa-vf5nmg5yvlqluwwp is fixed; harness must judge from observed ordering rather than assume fsync exists. Rejected evidence_strength static-reasoning because the spy execution and file listing were run (",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
-        "evidence_strength": "static-reasoning",
+        "evidence_strength": "confirmed-by-check",
         "impact": "indirect",
         "likelihood": "always",
         "performance_only": false,
         "priority": "normal",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "Delete the harness module and its test file; no production code changes.",
+        "rollback": "Delete tests/ottoman/durability_harness.py and tests/ottoman/test_durability_harness.py; no production code, stored data, or public API changes, so prior state is restored immediately.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Next power-loss report is checkable in CI without authorised storage stress."
+        "value": "Power-loss report becomes checkable in CI: a fault-injecting harness drives create/update, records fsync/replace ordering and yields a durable/not-durable verdict from the store's output, replacing storage stress.",
+        "measurement": "null"
       },
       "pool": "chufu",
       "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
@@ -120,7 +120,7 @@
         "tests/ottoman/durability_harness.py",
         "tests/ottoman/test_durability_harness.py"
       ],
-      "next_step": "classify",
+      "next_step": "define-done",
       "released_by": "ee17833bd0834bee906d77b61446b52a",
       "approval_required": false,
       "source": {
@@ -265,9 +265,10 @@
       },
       "step_runs": [
         "4503aa98997641a4aa38bbab3a4557ab",
-        "c8eb49e9423349498267922e8649cc16"
+        "c8eb49e9423349498267922e8649cc16",
+        "4d0294cf800442d9987e501d967b73c1"
       ],
-      "last_step_run": "a5090976f3004695b1469914be67feee",
+      "last_step_run": "4dcef12f07b94eebbc060264e3c05e3e",
       "grouped_tasks": [
         {
           "id": "sofa-c10c98a2f595b858d6c35795784e3dfd",
@@ -389,7 +390,8 @@
         ],
         "run": "a5090976f3004695b1469914be67feee"
       },
-      "research_carry": "- `cd /source && ls tests/ottoman && grep -n \"def _atomic_write\\|def health\\|def create\\|def update\\|fsync\\|os.replace\" src/ottoman/store.py | head -60 && echo \"---\" && git log -1 --oneline && echo \"---\" && ls src/sofa/project.py && grep -n \"def project_store\\|health()\" src/sofa/project.py | head` -> __init__.py test_store.py 59:def _atomic_write(path, text): 63: another process catch a half-written file (\"missing front matter\") and abort the step. os.replace is atomic 69: os.replace(temp, path) 103: def health(self): 140: def create(self, *, title, body=\"\", type=\"chore\", labels=(), metadata=None, links=(), 164: def update(self, iid, *, set=None, add_labels=(), remove_labels=(), metadata=None,\n- `cd /source && sed -n '1,180p' src/ottoman/store.py` -> \"\"\"The git-plain-files adapter. Issues are text: stable master data in ``issues/<id>.md`` (YAML front matter plus a Markdown body) and operational state in ``issues/<id>.state.json``. Memory notes are ``memory/<key>.md`` and attachments are content-addressed under ``attachments/``. Everything lives under the project's ``.sofa/`` directory and is meant to be committed; the service owns the git oper\n- `cd /source && grep -n \"fsync\\|class \\|def test\" tests/ottoman/test_store.py | head -60 && echo \"---\" && git status --short | head && git branch -a | head` -> 12:class MergeTests(unittest.TestCase): 13: def test_arrays_replace_and_scalars_overwrite(self): 20: def test_a_writer_appends_by_handing_back_the_whole_array(self): 25: def test_null_removes_a_key(self): 29:class TrackerTests(unittest.TestCase): 35: def test_create_and_get_round_trip(self): 44: def test_ids_are_unique_and_opaque(self): 49: def test_master_and_state_split(self): 59: def test_metad\n- `cd /source && grep -rn \"_atomic_write_bytes\\|durability_harness\" src tests | head -20; echo \"---\"; sed -n '29,125p' tests/ottoman/test_store.py; echo \"---\"; grep -n \"def \" src/ottoman/store.py | head -60` -> --- class TrackerTests(unittest.TestCase): def setUp(self): self.tmp = tempfile.TemporaryDirectory() self.tracker = Tracker(Path(self.tmp.name) / \".sofa\", prefix=\"sofa\") self.addCleanup(self.tmp.cleanup) def test_create_and_get_round_trip(self): issue = self.tracker.create(title=\"Fix the thing\", body=\"Details.\", type=\"defect\", labels=[\"sofa:q-internal-issues\"], priority=3) self.assertTrue(issue[\"i\n- `cd /source && sed -n '1,80p' src/sofa/project.py; echo \"---\"; grep -n \"fsync\" -r src | head -20; echo \"---\"; sed -n '225,275p' src/sofa/project_gc.py; sed -n '55,85p' src/sofa/backup.py` -> \"\"\"Initialize a project-owned Store store. No experiment, budget or model setup.\"\"\" import argparse import hashlib import json import os import re import subprocess import sys from collections import Counter from contextlib import contextmanager from pathlib import Path from .storage import Store, StoreError from .intake import import_records, proposals from diwan import Refused # The project stor\n- `cd /source && python - <<'PY'\nimport os, tempfile, sys\nsys.path.insert(0,'src')\nfrom pathlib import Path\nfrom ottoman.store import Tracker\nevents=[]\nof, orp = os.fsync, os.replace\nos.fsync = lambda fd: (events.append(('fsync',)), of(fd))[1]\nos.replace = lambda a,b: (events.append(('replace', str(b).split('/')[-1])), orp(a,b))[1]\nwith tempfile.TemporaryDirectory() as d:\n    t=Tracker(Path(d)/'.sofa', prefix='sofa')\n    i=t.create(title='x')\n    t.update(i['id'], set={'body':'y'})\nprint(events)\nprint('health', t.health())\nprint('fsync test exists', Path('tests/ottoman/test_atomic_write_fsync.py').exists())\nimport unittest\nprint('test count', sum(1 for l in open('tests/ottoman/test_store.py') if 'def test' in l))\nPY` -> [('replace', 'sofa-4ksai6x5vnbxa7ob.md'), ('replace', 'sofa-4ksai6x5vnbxa7ob.state.json'), ('replace', 'sofa-4ksai6x5vnbxa7ob.md'), ('replace', 'sofa-4ksai6x5vnbxa7ob.state.json')] health {'tracker': 'sofa', 'root': '/tmp/tmppr_0s0j6/.sofa', 'issues': 0, 'schema': 1} fsync test exists False test count 20\n- `cd /source && grep -n \"def _write\\|def health\\|def project_store\" src/ottoman/store.py src/sofa/project.py && sed -n '126,135p' src/ottoman/store.py && sed -n '39,47p' src/sofa/project.py && grep -n \"import os\" src/ottoman/store.py` -> src/ottoman/store.py:103: def health(self): src/ottoman/store.py:129: def _write(self, iid, front, state, body, *, event=None): src/sofa/project.py:39:def project_store(repo, env, *, initialize, progress=lambda msg: None, rollback=None): state = json.loads(state_path.read_text(encoding=\"utf-8\")) return front, state, body def _write(self, iid, front, state, body, *, event=None): _atomic_write(self."
+      "research_carry": "- `cd /source && ls tests/ottoman && grep -n \"def _atomic_write\\|def health\\|def create\\|def update\\|fsync\\|os.replace\" src/ottoman/store.py | head -60 && echo \"---\" && git log -1 --oneline && echo \"---\" && ls src/sofa/project.py && grep -n \"def project_store\\|health()\" src/sofa/project.py | head` -> __init__.py test_store.py 59:def _atomic_write(path, text): 63: another process catch a half-written file (\"missing front matter\") and abort the step. os.replace is atomic 69: os.replace(temp, path) 103: def health(self): 140: def create(self, *, title, body=\"\", type=\"chore\", labels=(), metadata=None, links=(), 164: def update(self, iid, *, set=None, add_labels=(), remove_labels=(), metadata=None,\n- `cd /source && sed -n '1,180p' src/ottoman/store.py` -> \"\"\"The git-plain-files adapter. Issues are text: stable master data in ``issues/<id>.md`` (YAML front matter plus a Markdown body) and operational state in ``issues/<id>.state.json``. Memory notes are ``memory/<key>.md`` and attachments are content-addressed under ``attachments/``. Everything lives under the project's ``.sofa/`` directory and is meant to be committed; the service owns the git oper\n- `cd /source && grep -n \"fsync\\|class \\|def test\" tests/ottoman/test_store.py | head -60 && echo \"---\" && git status --short | head && git branch -a | head` -> 12:class MergeTests(unittest.TestCase): 13: def test_arrays_replace_and_scalars_overwrite(self): 20: def test_a_writer_appends_by_handing_back_the_whole_array(self): 25: def test_null_removes_a_key(self): 29:class TrackerTests(unittest.TestCase): 35: def test_create_and_get_round_trip(self): 44: def test_ids_are_unique_and_opaque(self): 49: def test_master_and_state_split(self): 59: def test_metad\n- `cd /source && grep -rn \"_atomic_write_bytes\\|durability_harness\" src tests | head -20; echo \"---\"; sed -n '29,125p' tests/ottoman/test_store.py; echo \"---\"; grep -n \"def \" src/ottoman/store.py | head -60` -> --- class TrackerTests(unittest.TestCase): def setUp(self): self.tmp = tempfile.TemporaryDirectory() self.tracker = Tracker(Path(self.tmp.name) / \".sofa\", prefix=\"sofa\") self.addCleanup(self.tmp.cleanup) def test_create_and_get_round_trip(self): issue = self.tracker.create(title=\"Fix the thing\", body=\"Details.\", type=\"defect\", labels=[\"sofa:q-internal-issues\"], priority=3) self.assertTrue(issue[\"i\n- `cd /source && sed -n '1,80p' src/sofa/project.py; echo \"---\"; grep -n \"fsync\" -r src | head -20; echo \"---\"; sed -n '225,275p' src/sofa/project_gc.py; sed -n '55,85p' src/sofa/backup.py` -> \"\"\"Initialize a project-owned Store store. No experiment, budget or model setup.\"\"\" import argparse import hashlib import json import os import re import subprocess import sys from collections import Counter from contextlib import contextmanager from pathlib import Path from .storage import Store, StoreError from .intake import import_records, proposals from diwan import Refused # The project stor\n- `cd /source && python - <<'PY'\nimport os, tempfile, sys\nsys.path.insert(0,'src')\nfrom pathlib import Path\nfrom ottoman.store import Tracker\nevents=[]\nof, orp = os.fsync, os.replace\nos.fsync = lambda fd: (events.append(('fsync',)), of(fd))[1]\nos.replace = lambda a,b: (events.append(('replace', str(b).split('/')[-1])), orp(a,b))[1]\nwith tempfile.TemporaryDirectory() as d:\n    t=Tracker(Path(d)/'.sofa', prefix='sofa')\n    i=t.create(title='x')\n    t.update(i['id'], set={'body':'y'})\nprint(events)\nprint('health', t.health())\nprint('fsync test exists', Path('tests/ottoman/test_atomic_write_fsync.py').exists())\nimport unittest\nprint('test count', sum(1 for l in open('tests/ottoman/test_store.py') if 'def test' in l))\nPY` -> [('replace', 'sofa-4ksai6x5vnbxa7ob.md'), ('replace', 'sofa-4ksai6x5vnbxa7ob.state.json'), ('replace', 'sofa-4ksai6x5vnbxa7ob.md'), ('replace', 'sofa-4ksai6x5vnbxa7ob.state.json')] health {'tracker': 'sofa', 'root': '/tmp/tmppr_0s0j6/.sofa', 'issues': 0, 'schema': 1} fsync test exists False test count 20\n- `cd /source && grep -n \"def _write\\|def health\\|def project_store\" src/ottoman/store.py src/sofa/project.py && sed -n '126,135p' src/ottoman/store.py && sed -n '39,47p' src/sofa/project.py && grep -n \"import os\" src/ottoman/store.py` -> src/ottoman/store.py:103: def health(self): src/ottoman/store.py:129: def _write(self, iid, front, state, body, *, event=None): src/sofa/project.py:39:def project_store(repo, env, *, initialize, progress=lambda msg: None, rollback=None): state = json.loads(state_path.read_text(encoding=\"utf-8\")) return front, state, body def _write(self, iid, front, state, body, *, event=None): _atomic_write(self.",
+      "disposition": "assessed"
     }
   },
   "acceptance_criteria": "Drive Tracker.create/update through the harness with fsync effects discarded and read the harness verdict. -> verdict is not-durable and names the missing fsync step\nDrive the same write through the harness with real fsync kept. -> verdict is durable; recorded order is temp fsync, os.replace, parent-dir fsync for both .md and .state.json\nRun the harness against a deliberately broken _atomic_write stub that replaces without fsync. -> harness fails the durable case and reports the path and write that was not durable",

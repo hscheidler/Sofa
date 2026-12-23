@@ -1,21 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-0ef9a88ff1773849d69645d0fb4ad22d",
-  "rev": 13,
+  "rev": 21,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "5be4a247284b7de51c6e3d06",
-    "expires": 1797995258.7732346
+    "token": "6cfe3d2c4d9dd72e9e825a34",
+    "expires": 1797996199.3625016
   },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-0ef9a88ff1773849d69645d0fb4ad22d",
     "sofa:q-ready-for-implementation",
+    "sofa:deferred:implement.implement:1",
     "sofa:next-protect-tests"
   ],
-  "updated": "2026-12-23T02:07:38Z",
+  "updated": "2026-12-23T02:23:19Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -238,7 +239,7 @@
           ],
           "passed": true
         },
-        "protection_head": "67bcb63c49d8ca73723f4b6ecde326ac57fe9b6f",
+        "protection_head": "5730210c592f686b3ed716ad1a8ea8b823443e83",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -2911,10 +2912,10 @@
         "guards": [
           {
             "criterion": "c1",
-            "path": "tests/sofa/test_delivery_records.py",
-            "case": "tests.sofa.test_delivery_records.AcceptWiring.test_mismatched_record_head_refuses",
-            "wrong_change": "Delivery.accept accepts a candidate whose stored verification reply is bound to another head instead of refusing it.",
-            "evidence": "Registered unit case in test_inventory. Baseline `PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'` passed 2665/2665. Other registered behavior cases cover the other named promises: `tests.sofa.test_delivery_records.AcceptBehaviour.test_contradicted_pass_is_refused_at_accept`, `tests.sofa.test_delivery_records.AcceptWiring.test_receipt_equality_stays_model_field_only`, and `tests.sofa.test_delivery_sources.DeliverySourceGuard.test_base_body_is_read_from_the_pinned_base_commit`."
+            "path": "tests/sofa/test_delivery_accept_receipts.py",
+            "case": "tests.sofa.test_delivery_accept_receipts.ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused",
+            "wrong_change": "Delivery.accept accepts a candidate whose stored verify-done run output differs from the reply instead of refusing the mismatched receipt.",
+            "evidence": "Head case drives real Delivery.accept through accept_log(receipt_output=other): reply has c8 pass, stored run output has c8 fail, and the test requires an exception. Head baseline is green: PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' passed 2666/2666. Other behavior cases pin stale verification head refusal, preserved refusal message, and acceptance of a genuinely bound receipt."
           }
         ],
         "scope_expansions": [
@@ -2943,7 +2944,7 @@
         "guard_proofs": [
           {
             "criterion": "c1",
-            "case": "tests.sofa.test_delivery_records.AcceptWiring.test_mismatched_record_head_refuses",
+            "case": "tests.sofa.test_delivery_accept_receipts.ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused",
             "path": null,
             "proof": "fail",
             "detail": "the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
@@ -2951,12 +2952,30 @@
         ],
         "guard_rejections": [],
         "guard_repair_seen": [
-          "de6af39b3229bd6274e9154566915b460c0b36c08a0bad11a0bc84c4db016686"
+          "de6af39b3229bd6274e9154566915b460c0b36c08a0bad11a0bc84c4db016686",
+          "32e9a9af3948dbee525effc23f56624a2cd32540b5c0f716c8348d83a5e70d25"
         ],
-        "last_correction": "guard proof failed: c1 (tests.sofa.test_delivery_records.AcceptWiring.test_mismatched_record_head_refuses, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
+        "acknowledgement": {
+          "noop": [
+            {
+              "id": "c1",
+              "path": "tests/sofa/test_delivery_accept_receipts.py",
+              "excerpt": "    def test_candidate_need_binds_the_stored_verification_to_this_head(self):\n        with self.assertRaises(Exception):\n            accept_log(verification_head=\"c\" * 40)"
+            }
+          ]
+        },
+        "noop": [
+          {
+            "id": "c1",
+            "path": "tests/sofa/test_delivery_accept_receipts.py",
+            "excerpt": "    def test_candidate_need_binds_the_stored_verification_to_this_head(self):\n        with self.assertRaises(Exception):\n            accept_log(verification_head=\"c\" * 40)"
+          }
+        ],
+        "last_correction": "guard proof failed: c1 (tests.sofa.test_delivery_accept_receipts.ReceiptEqualityWidth.test_receipt_output_differing_from_the_reply_is_refused, None): the guard has no executable proof: declare wrong_change for the criterion; differential proof needs an implementation diff to revert"
       }
     }
   },
   "acceptance_criteria": "Mutation check: rename a local inside Delivery.accept or reorder the check-build branch and confirm the behaviour tests still pass while the intended regression still fails -> Tests that call the function under test with a stale head, a contradicting record or a two-commit repository and assert the refusal/packet contents, so the contract is stated in behaviour. (observed: Tests pin implementation text rather than observable behaviour, so they document the current code shape and break on refactors that keep the contract.)",
-  "master_sha256": "de00121083487f2398faa398e586515c1ae0077072e638f1e63d8450ac5efc70"
+  "master_sha256": "de00121083487f2398faa398e586515c1ae0077072e638f1e63d8450ac5efc70",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged"
 }
