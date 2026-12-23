@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-rabfciijpttqvdtk",
-  "rev": 5,
+  "rev": 7,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "8cd77367b38b42294719239d",
+    "expires": 1798055007.7419422
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-refactoring",
+    "sofa:next-classify-indirect"
   ],
-  "updated": "2026-12-23T17:50:04Z",
+  "updated": "2026-12-23T18:44:18Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -64,13 +68,48 @@
       "disposition": "assessed",
       "evidence": "Verified at revision f80fa52 in /source. src/sofa/quality.py `_load_history` (def at line 1280) reads each `*.json` under `.sofa/quality/<HEATMAP_DIR>` with `_read_json` (returns a plain dict, lines 231-238) and mutates it: `snapshot[\"_snapshot_path\"] = path.name` (line 1289). `_previous_snapshot` (line 1441) returns `history[-1]` and `history`; the only caller is `scan_project` (line 1500), which passes `_strip_private(previous)` and `[_strip_private(item) for item in history]` to `render_report` (lines 1503-1504). `_strip_private` (line 1446) filters keys starting with `_`. Repo-wide grep for `_load_history`, `_previous_snapshot`, `_strip_private`, `_snapshot_path` finds no other consumers in src/ or tests/ \u2014 so today the private key is removed before `render_report`, and `_snapshot_path` is never read anywhere; the leak is latent (any future/other caller of _load_history or _previous_snapshot gets the synthetic key, and re-saving such a snapshot via `_save_snapshot` would persist it). No HTML renderer consumes quality snapshots (`dashboard.py` `_html` reads a separate snapshot). Tests: tests/sofa/test_quality.py covers scan/report/trends (`test_changes_and_trends_appear_after_three_snapshots`) but no test asserts history loader output has no underscore-prefixed keys. This is purely internal structure with no behavior change, and the proposed change (return (path, snapshot) pairs or a HistoryEntry wrapper, drop `_strip_private`) is a clear, self-contained refactor. I read the source and tests only; did not run `python -m unittest tests.sofa.test_quality -v` in this step.",
       "step_runs": [
-        "aafca386fdd34714abf17835142e1e59"
+        "aafca386fdd34714abf17835142e1e59",
+        "1c3835db7d77460b8aeeee26e8c60e67"
       ],
-      "last_step_run": "c8fad55492ed42b49ffd9396b8bddbd3",
+      "last_step_run": "cefb7790a8fd4ecda4f19630a2adf965",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe",
+      "next_step": "classify-indirect",
       "duplicate_sources": {
         "sofa-nplxiniqf6igzeae": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:_load_history\nObserved: Loaded snapshot objects contain synthetic private metadata, so any consumer that forgets _strip_private can observe or persist it and the in-memory document no longer equals the on-disk JSON.\nExpected: History loading returns an immutable pairing/wrapper carrying the source path separately; domain snapshot dicts are never mutated with transport metadata.\nEvidence: Observed smell evidence: _load_history mutates each snapshot dict loaded from disk by injecting `snapshot['_snapshot_path'] = path.name`, and `_strip_private` exists solely to remove keys starting with `_` later.\nSuggested change: Introduce a small HistoryEntry(path, snapshot) named tuple/dataclass, return it from _load_history, remove the _snapshot_path injection and _strip_private, and have consumers use entry.path/entry.snapshot.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Unit test that _load_history returns entries whose snapshot equals the file JSON and whose source path is exposed separately; assert no key starting with '_' appears in snapshots passed to render/statistics.\nAffected paths: src/sofa/quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_load_history mutates each snapshot dict loaded from disk by adding a private `_snapshot_path` key, and `_strip_private` exists solely to remove injected keys later. This breaks the invariant that a loaded snapshot matches persisted history and mixes transport metadata with domain data. Return the source path alongside the snapshot instead of mutating the snapshot.\nFinding key: quality-history-private-path-key"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate is same work. Item: `_load_history` in src/sofa/quality.py injects `snapshot[\"_snapshot_path\"] = path.name`; `_strip_private` strips only in `scan_project` before `render_report`. Grep found no other consumers. Closest candidate sofa-m4kd7shnrskyjm7e asks to validate snapshot schema on read; different root problem, different fix (validation vs metadata carrier). `_load_history` unvalidated loading shares file but not defect. Others (sofa-cgmoucdkscryvmp2 `_score_snapshot` split, sofa-hhmfun4annbutnst provenance) touch quality.py but not snapshot dict key injection. Did not run tests; static read only.",
+        "compared": [
+          "sofa-35usaxo75a7h6xtq",
+          "sofa-4hrtfc3qvvpcuri6",
+          "sofa-6orqbenoq6mkk7ju",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-7fzbvqlzplcj63lz",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-e7908585e7239ef1ab51cbc942399e17",
+          "sofa-hawiyi5boo323rr7",
+          "sofa-hhmfun4annbutnst",
+          "sofa-jstqm42s6zbo6vry",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-m4kd7shnrskyjm7e",
+          "sofa-pkrwpljkvhy2r5u3",
+          "sofa-rb76bez6opwnfhzx",
+          "sofa-uoat5ymsf5tzvqe5",
+          "sofa-vooxgszba4eqsvb7",
+          "sofa-w2rahmcjiwvzj3zr"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/quality.py:_load_history",
+          "sensor": "python -m unittest tests.sofa.test_quality -v, plus a test asserting every snapshot returned by the history loader contains no key starting with \"_\".",
+          "expected": "History items expose path metadata alongside, not inside, the snapshot document (e.g. a (path, snapshot) pair or a small wrapper), so snapshot dicts remain schema-clean for every consumer.",
+          "observed": "History entries carry a private key not part of the snapshot schema; consumers that do not call _strip_private see or re-serialize it, including into report/HTML inputs or a subsequent _save_snapshot.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "_load_history mutates each snapshot document loaded from disk by writing a private `_snapshot_path` key, and _strip_private exists to remove underscore-prefixed keys later. The public data contract for snapshot documents therefore contains an undocumented synthetic key that any consumer of history can observe or persist if it forgets to strip it."
+        }
       }
     }
   },

@@ -1,22 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-b3guhaq7vbb6em5v",
-  "rev": 13,
+  "rev": 16,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "1dd39d1a5d59bd1937fbfe9d",
-    "expires": 1798054474.597981
+    "token": "e6ce77a32992e0d4d80352e2",
+    "expires": 1798055394.326581
   },
   "priority": 2,
   "labels": [
     "sofa:step-pending",
     "sofa:deferred:internal-intake.dedupe:2",
     "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:next-classify-indirect",
+    "sofa:retry:imported-refactoring.classify-indirect:1"
   ],
-  "updated": "2026-12-23T18:34:34Z",
+  "updated": "2026-12-23T18:49:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -75,7 +76,7 @@
       "last_step_run": "c9a17ee5f8a0415e8c30ca88417ab614",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "next_step": "classify-indirect",
-      "research_carry": "- `grep -n \"def _atomic_write\\|def _load_or_discover_map\\|def scan_project\\|def _save_snapshot\\|def active_scan_status\\|def finish_status\\|SCAN_STATUS_FILE\\|fcntl\\|flock\\|generation\" src/sofa/quality.py | head -80; echo ---; sed -n '197,235p' src/sofa/quality.py; echo ---; sed -n '734,830p' src/sofa/quality.py; echo ---; sed -n '1410,1540p' src/sofa/quality.py` -> 39:SCAN_STATUS_FILE = \"scan-status.json\" 197:def active_scan_status(repo): 203: path = _quality_root(repo) / SCAN_STATUS_FILE 215:def _atomic_write(path, text): 734:def _load_or_discover_map(repo, files, *, model_call=None, refresh_components=False, progress=None): 1427:def _save_snapshot(repo, snapshot): 1450:def scan_project(repo, *, now=None, model_call=None, refresh_components=False, progress=\n- `grep -rn \"concurrent\\|barrier\\|fcntl\\|flock\\|multiprocessing\\|Thread\" tests/sofa/test_quality.py tests/sofa/test_quality_schedule.py | head -20; echo ---; sed -n '1,55p' src/sofa/quality.py; echo ---; grep -n \"def _fill_unowned\\|def _read_json\\|def _write_json\" src/sofa/quality.py` -> --- \"\"\"Monthly smell scan, per-component quality scores and the human-readable heatmap report. The scan is project-relative by design: it identifies ownership units (\"components\") in the checked out repository, invokes the existing smell-mapping skills against bounded slices, and turns the returned observations into raw smell density plus a 0-100 score normalized against the active project's own c",
+      "research_carry": "- `cd /source && git rev-parse HEAD && echo --- && sed -n '30,60p' src/sofa/quality.py && echo --- && sed -n '190,250p' src/sofa/quality.py && echo --- && sed -n '720,790p' src/sofa/quality.py && echo --- && sed -n '1420,1540p' src/sofa/quality.py` -> f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 --- from .profile import ROOT, resource SCHEMA = 1 QUALITY_DIR = \"quality\" COMPONENTS_FILE = \"components.json\" LATEST_FILE = \"latest.json\" REPORT_FILE = \"report.md\" HEATMAP_DIR = \"heatmaps\" REVIEW_STATE_FILE = \"review-state.json\" SCAN_STATUS_FILE = \"scan-status.json\" TREND_MIN_POINTS = 3 MAX_REVIEW_ISSUES = 10 MAX_REVIEW_CHARS = 60000 # Code-review perspect\n- `cd /source && grep -rn \"scan_project\\|quality scan\\|SCAN_STATUS_FILE\\|active_scan_status\" src/ tests/ | head -60; echo ---; wc -l src/sofa/quality.py tests/sofa/test_quality.py tests/sofa/test_quality_schedule.py 2>/dev/null; echo ---; grep -n \"flock\\|fcntl\\|lock\" src/sofa/runner.py | head -20; echo ---; grep -rn \"quality\" src/sofa/cli.py | head -30` -> src/sofa/quality_scan.py:20: scan_project) src/sofa/quality_scan.py:32: print(f\"quality scan: {message}\", flush=True) src/sofa/quality_scan.py:33: scan_project(Path(root), progress=progress) src/sofa/quality_scan.py:51: print(f\"quality scan failed: {exc}\", file=sys.stderr) src/sofa/quality.py:39:SCAN_STATUS_FILE = \"scan-status.json\" src/sofa/quality.py:144: \"\"\"A quality scan, component map or repo\n- `cd /source && cat src/sofa/quality_scan.py && echo --- && sed -n '580,650p' src/sofa/project.py && echo --- && sed -n '1620,1720p' src/sofa/quality.py && echo --- && git log --oneline -15 -- src/sofa/quality.py && echo --- && git log --oneline -5 -- tests/sofa/test_quality.py && echo --- && grep -rn \"quality\" src/sofa/controller.py | head -30` -> \"\"\"Subprocess entry point for the scheduled quality processes. The controller launches this module with python -I for run items: --scan monthly smell scan -> heatmap snapshot and report --review project monthly project-wide review perspectives -> refactoring issues --review daily daily lowest-quality component review -> refactoring issues It reads SOFA_PROJECT_ROOT and uses the same functions as t\n- `cd /source && grep -rn \"COMPONENTS_FILE\\|components.json\\|LATEST_FILE\\|latest.json\\|HEATMAP_DIR\\|heatmaps\" src/ tests/ | grep -v \"^src/sofa/quality.py\" | head -40; echo ---; grep -n \"def _load_history\\|def _quality_root\\|def _score_snapshot\\|schema\" src/sofa/quality.py | head -40; echo ---; sed -n '1,60p' tests/sofa/test_quality.py; echo ---; sed -n '1,94p' tests/sofa/test_quality_schedule.py` -> tests/sofa/test_quality.py:86: self.assertTrue((repo / \".sofa\" / \"quality\" / \"components.json\").is_file()) --- 178:def _quality_root(repo): 758: value = {\"schema\": SCHEMA, \"origin\": origin, \"components\": components, 785: value = {\"schema\": SCHEMA, \"origin\": origin, \"components\": components, \"warnings\": warnings} 1134:def _score_snapshot(repo, revision, component_map, owners, files, scan, previous=\n- `cd /source && sed -n '170,190p' src/sofa/quality.py && echo --- && sed -n '1245,1300p' src/sofa/quality.py && echo --- && ls -la .sofa/quality 2>/dev/null && echo --- && grep -rn \"flock\" src/sofa/ | head && echo --- && grep -rn \"quality\" docs/ README.md 2>/dev/null | head -30 && echo --- && grep -n \"concurrent\\|serial\\|lock\" src/sofa/quality.py | head -20` -> index = 2 while candidate in used: candidate = f\"{base}-{index}\" index += 1 used.add(candidate) return candidate def _quality_root(repo): return Path(repo) / \".sofa\" / QUALITY_DIR def _pid_alive(pid): \"\"\"Whether a recorded scan process still exists; POSIX-only liveness probe.\"\"\" if type(pid) is not int or pid <= 0 or os.name != \"posix\": return False try: os.kill(pid, 0) except ProcessLookupError: ",
       "dedupe": {
         "decision": "unique",
         "evidence": "Checked 12 candidates (9 quality-related), read dedupe pool; no duplicate found.\nEvidence from /source at item revision:\n- src/sofa/quality.py:_atomic_write has mkstemp + os.replace only; no fcntl/flock/lock/generation hits beyond SCAN_STATUS_FILE and ignore lists.\n- src/sofa/quality.py:_load_or_discover_map reads and unconditionally rewrites the component map.\n- src/sofa/quality.py:_save_snapshot builds run_id from generated_at and revision, loops while path.exists(), then writes snapshot and latest reference without lock.\n- src/sofa/quality.py:scan_project sets status_path at line 1466 and persists state with no repo-level lock.\nAdjacent candidates rejected:\n- sofa-pildrkfnv3llhamx, sofa-k5bsqnj6tcns6ufn, sofa-k2uvd4fd6epqczsj, sofa-iiyy53i5ygksuvuz cover status record ownership/liveness only; fix leaves component-map and snapshot races.\n- sofa-27tvccxnqbdoycul covers fsync durability; sofa-m4kd7shnrskyjm7e covers reader schema validation; sofa-ygfqglkpshd2fla6 is structural refactor only.\nMissing checks: race not reproduced; no barrier test run.",
@@ -108,5 +109,5 @@
     }
   },
   "master_sha256": "bc958804d3a9e3efb3d6386ed614472e4a294a4936f474c0dddf705ccc244730",
-  "notes": "Planning paused: ValueError: cited path absent at base revision: latest.json; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: scan-status.json; deferred 2; no retry charged"
+  "notes": "Planning paused: ValueError: cited path absent at base revision: latest.json; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: scan-status.json; deferred 2; no retry charged\nSofa step imported-refactoring.classify-indirect exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
 }

@@ -1,17 +1,22 @@
 {
   "schema": 1,
   "id": "sofa-54b61a3bcfeca0f3b0545ba7ac210522",
-  "rev": 7,
+  "rev": 9,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "d7dbcb7e03062723d5ad00f2",
+    "expires": 1798054866.626497
+  },
   "priority": 2,
   "labels": [
     "sofa:task-sofa-54b61a3bcfeca0f3b0545ba7ac210522",
     "sofa:q-operations",
-    "sofa:next-dedupe"
+    "sofa:step-pending",
+    "sofa:next-group-operations"
   ],
-  "updated": "2026-12-21T05:52:18Z",
+  "updated": "2026-12-23T18:42:56Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -40,7 +45,7 @@
         "value": "Next bad note named at scan; scan keeps returning later notes."
       },
       "pool": "chufu",
-      "process_version": "23ded3beca8258176e996ec7b433a1449f0abf73d556b2444ddd71912fb52879",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
       "done_criteria": [
         {
           "artifact": "tests/ottoman/test_store.py",
@@ -71,14 +76,44 @@
         ]
       ],
       "touchpoints": [],
-      "next_step": "dedupe",
+      "next_step": "group-operations",
       "released_by": "f4f3c112564647d48fb7bafc325a313d",
       "approval_required": false,
       "source": {
         "path": "internal",
         "revision": "ab8c54ba6e977c611e6b60cb9fb4f12d067b7da7",
         "entry_sha256": "06bf19774d94b8fa684338cd10b7461d5e458e2bca5194b9ff8e811c2dcd4696"
-      }
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "memory_search in src/ottoman/store.py:428-437 compares expires to _now() str without try/except; callers in src/sofa/storage.py:341,346. Candidate sofa-020dc3923af626672bab9c657355bad2 is same root issue (non-string memory expires) but different fix point and output: reconcile sweep report vs memory_search skip/continue behavior. Each fix does not resolve both; related, not duplicate.",
+        "compared": [
+          "sofa-00c45112d486e039277ceff1a3c74c24",
+          "sofa-020dc3923af626672bab9c657355bad2",
+          "sofa-1f4c684f10f8795eedaa4f91c8e9d27b",
+          "sofa-35aea6f07eec33c6aeda18af96f2575d",
+          "sofa-5302ce481191346d67609225d34305b5",
+          "sofa-570e9e47656d4fac2489efb6a20f28f6",
+          "sofa-67bcbbcbfff5b9a95ca12c39ebeed0a6",
+          "sofa-6b1e15a114703c6a7398f91d5a25e6ba",
+          "sofa-7cbd91b7acedb1b70e228d970b1884f4",
+          "sofa-85ccc12f829ac5a4798275d02f349c2e",
+          "sofa-8df22132f6e9e3da909c0ac5ee565ce2",
+          "sofa-9268032e4421731049dedee89f5e71a1",
+          "sofa-a43ad11c5a7fc674758283f11fdaf29a",
+          "sofa-a711a17a8b864acef71f13f0158b06c9",
+          "sofa-d92b029ecba6b173baa3f76ed9482c53",
+          "sofa-de2b658afcca029a05a5a83c76d6e1f5",
+          "sofa-ec08877ffc1a3e6a6543287d7d89196b",
+          "sofa-ec569359a539453642f313c79caf26e8",
+          "sofa-f86cd878cbc9b4d858f6823eeb45cee7",
+          "sofa-ff39fd02534586bc7c14cd6ea05938c2"
+        ]
+      },
+      "step_runs": [
+        "1a0d7ac177964afc961638b9a3fbdd56"
+      ],
+      "last_step_run": "e3ef121eb2eb4a2abdd9ab148b8e1638"
     }
   },
   "acceptance_criteria": "New test writes memory/bad.md with 'expires: 2025-01-01' and memory/good.md, calls Tracker.memory_search(); run PYTHONPATH=src python -m unittest tests.ottoman.test_store -> No TypeError; report contains 'corrupt memory note bad.md'; result keys contain good; bad absent.\nSame test calls memory_search(link='ledger') and memory_search(include_expired=True), plus one quoted 'expires: 2020-01-01T00:00:00Z' note -> Bad note reported on link and include_expired paths; quoted expired note still excluded by default, included with include_expired=True.\npython -m ruff check . and PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> ruff exit 0; no new failures against the checkout baseline.",

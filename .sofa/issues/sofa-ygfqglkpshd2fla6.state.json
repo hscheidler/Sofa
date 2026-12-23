@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-ygfqglkpshd2fla6",
-  "rev": 2,
+  "rev": 4,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7532e72009b9260777f5a787",
+    "expires": 1798054856.2327263
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T18:33:32Z",
+  "updated": "2026-12-23T18:43:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -61,7 +67,15 @@
       },
       "duplicate_sources": {
         "sofa-ctwxbr7zntzilozs": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:discover_components\nObserved: A query-named call has a filesystem side effect and a cache-lookup branch; there is no way to discover without writing, to force refresh, or to inspect the persisted map read-only; the returned provenance mixes this call's behavior with the stored map's provenance.\nExpected: Separate read-only load, pure discovery, and explicit persist (or a documented refresh flag), with returned provenance describing the actual discovery performed.\nEvidence: test_structural_map_assigns_source_and_mirrored_tests asserts `self.assertTrue((repo / \".sofa\" / \"quality\" / \"components.json\").is_file())` after `quality.discover_components(repo)`. test_model_grouping_is_validated_and_persisted asserts `self.assertEqual(len(calls), 1)` after a second discover_components call with the same model_call. `mapping[\"origin\"]` is asserted as \"model\" vs \"structural\".\nSuggested change: Expose load_component_map(repo) (no writes), discover_components(repo, ..., refresh=False) that returns a plan and writes only via persist_component_map, and make the origin field report the origin of the map that is actually returned.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: high\nCheck/sensor: python -m unittest tests.sofa.test_quality.ComponentDiscoveryTests -v, plus a test asserting discover_components(..., refresh=True) always calls the model and a load_component_map path that performs no writes.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ndiscover_components both discovers and persists components.json, and on a second call it silently returns the persisted map without invoking the model. The returned `origin` value (structural/model/memory) therefore describes where the persisted map came from rather than what this call did, so a caller cannot request a fresh discovery or a read-only inspection, and cannot tell whether any work was performed.\nFinding key: discover-components-side-effect-leak"
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified src/sofa/quality.py: `_load_or_discover_map` (line 734) is the single function handling (a) existing components.json load/normalize/validation, `_fill_unowned` residual backfill, `_write_json` and `_announce_components` early-return (lines 738-765); (b) memory-note grouping via `_memory_component_notes`; (c) structural discovery via `_structural_components`; (d) model grouping via `_request_model_components` (which calls `_validate_partition`) with `QualityError` fallback warning; (e) final `_fill_unowned`, `_write_json`, `_announce_components` (lines 768-788). Callers are `discover_components` (line 791-797) and `scan_project` (line 1490). Tests in tests/sofa/test_quality.py `ComponentDiscoveryTests` exercise structural map persistence, model grouping validation/persistence with second-call reuse (`len(calls) == 1`), and invalid-model fallback to structural. The request is purely internal structure/readability with unchanged behavior; no new capability or contract is requested by this item. The linked duplicate source (`discover-components-side-effect-leak`) asks for new public API (`load_component_map`, `refresh`), which is a separate concern not part of this item's stated expected outcome. The check command was not executed here (source inspection only); the cited test names exist and cover the split seams.",
+      "step_runs": [
+        "664e43693b1e4228823a696c76b77f74"
+      ],
+      "last_step_run": "6183028e219340358859ef9819b91e08",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "c6d12d8c968d6aaed083ced6b61a2e779af7feaf3bf9aac514f0adbb0cf472ac"

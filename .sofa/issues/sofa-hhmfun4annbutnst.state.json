@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-hhmfun4annbutnst",
-  "rev": 4,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 6,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "1ba25cdd38ae3ff922aeade2",
+    "expires": 1798055408.826704
+  },
   "priority": 2,
   "labels": [
     "sofa:q-internal-issues",
     "sofa:step-pending",
     "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T18:18:12Z",
+  "updated": "2026-12-23T18:50:08Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,7 +73,10 @@
       ],
       "last_step_run": "eb3da68f765f4325b47c3725355a8da4",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "dedupe",
+      "duplicate_sources": {
+        "sofa-x3tsjvaiyddffqzk": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality.py:revision_of\nObserved: The snapshot's content identity is a commit hash for a possibly dirty worktree, or a non-hash sentinel that review dedupe keys also use; two scans of the same \"working-tree\" revision are treated as the same content.\nExpected: An identity that reflects the scanned bytes (e.g. commit plus dirty marker, or a content digest) and a documented meaning for the sentinel so consumers do not use it as a stable finding identity.\nEvidence: revision_of: `rev = _git(repo, \"rev-parse\", \"HEAD^{commit}\"); if re.fullmatch(r\"[a-f0-9]{40}\", rev): return rev` else `return \"working-tree\"`. list_repo_files: `git -C <repo> ls-tree -r --name-only -z HEAD`. test_scan_writes_an_active_scan_status_for_status_reporting asserts `self.assertEqual(active[\"revision\"], quality.revision_of(repo))`; ReviewHookupTests evidence lists `revision` as part of the filed issue metadata and finding-key dedupe.\nSuggested change: Introduce a content-identity field (or revision + dirty flag) derived from the enumerated files, document \"working-tree\" as non-identity, and stop using that sentinel in finding keys.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: python -m unittest tests.sofa.test_quality -v, plus a test that scans a repo with an uncommitted edit of an owned file and asserts the snapshot revision identity differs from the clean-HEAD scan.\nAffected paths: src/sofa/quality.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nrevision_of returns either a 40-hex HEAD commit or the literal magic string \"working-tree\", while list_repo_files enumerates only HEAD-tracked files (git ls-tree ... HEAD). Consumers treat `revision` as the identity of the scanned content (active scan record, review finding keys/dedupe, report and HTML headings), so a dirty worktree and a clean checkout share the sentinel value and cannot be distinguished, and untracked/edited content is not represented in the identity.\nFinding key: snapshot-revision-vs-worktree"
+      }
     }
   },
   "master_sha256": "aa7f8557d2d1e3e9f46b68576b8dd840758e69df530c34637b9145baa12be4f0"

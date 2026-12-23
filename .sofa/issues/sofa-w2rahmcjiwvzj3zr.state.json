@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-w2rahmcjiwvzj3zr",
-  "rev": 4,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
+  "rev": 7,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "b5a76fdb158d0b3c8a5476ae",
+    "expires": 1798055401.5925753
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-enhancements",
+    "sofa:next-understand-problem"
   ],
-  "updated": "2026-12-23T18:10:29Z",
+  "updated": "2026-12-23T18:50:01Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -66,11 +70,36 @@
       "disposition": "assessed",
       "evidence": "Reporter's observation checked in source. src/sofa/quality.py:_scan_slices catches model exceptions (`except Exception as exc:  # noqa: BLE001 - one failed slice becomes partial coverage, never a lost scan`), appends `{\"family\": family, \"component\": component_id, \"files\": file_paths, \"error\": ...}` to `errors`, marks coverage truncated, and returns `\"errors\": errors` (also `{\"family\": ..., \"error\": \"observations was not an array\"}`). src/sofa/quality.py:scan_project scores, saves and renders the snapshot and returns it; the snapshot carries `scan[\"errors\"]` (quality.py ~1273). src/sofa/quality_scan.py:main does `scan_project(Path(root), progress=progress); return 0`, discarding the snapshot; it only maps `QualityError, OSError, ValueError` to exit 1. The on-demand CLI src/sofa/project.py (quality_action == \"scan\") likewise calls scan_project and returns 0 without checking errors. Consumers: src/sofa/project_planner.py:quality_scan_command emits `[..., \"quality_scan.py\", \"--scan\"]` for compute-heatmap; src/sofa/controller.py:advance computes `failure = f\"Sofa step {name} exited {rc}\" if rc else None`, so a nonzero exit would turn partial failures into controller step failures/retries. Deliberate design evidence: code comment says a failed slice is 'partial coverage, never a lost scan'; render_report prints `Scan errors/partial slices: {len(errors)}` and `### Scan coverage issues`; docs/design/process-definition.md says monthly-heatmap 'closes successfully without filing work issues'. Tests: tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean asserts normal return, beta `status == \"provisional\"`, `snapshot[\"scan\"][\"errors\"]` truthy and progress text; QualityCliTests:test_cli_scan_and_report_run_on_demand covers only a clean scan (project.main() == 0); grep found no test exercising quality_scan.main or exit codes on partial failure. No documented contract requires nonzero exit on partial slices, so the current behavior matches the existing design; adding a nonzero exit/partial-result flag is a requested behavior change (enhancement), not a defect. The class value \"refactoring\" in the work-item metadata is rejected because the change alters observable CLI/controller behavior. The open alternatives (nonzero exit vs explicit machine-readable partial flag vs opt-in strict mode) are internal design choices, not operator-owned scope questions, so no clarification gate is needed.",
       "step_runs": [
-        "bc529afecfe64fc4b2fcba6aee178811"
+        "bc529afecfe64fc4b2fcba6aee178811",
+        "c3c7ec2b309c417fb7f23fd030e8ae5b"
       ],
-      "last_step_run": "b5b4f056f6594736a0fadc951a12c548",
+      "last_step_run": "335f26c698b442f3a615b7e30e330f97",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "understand-problem",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Candidates in quality_scan concern CLI parsing/argument exclusivity (sofa-wnvza3pggxfygwyw, sofa-wf7lw2p2ddzestav, sofa-zdmblnrs4doyhls5, sofa-7mtbdda5ofwoqduh) or sys.path import side effects (sofa-dewsgnmmdwj2hiab). None concern scan_project partial-failure outcome or exit behavior. Source confirms item premise: src/sofa/quality.py:1390 renders 'Scan errors/partial slices' from scan errors; src/sofa/quality_scan.py main calls scan_project and returns 0 (lines 33-34), never inspecting scan['errors']. No candidate describes the same root problem.",
+        "compared": [
+          "sofa-45is7ccd2zauqihk",
+          "sofa-7mtbdda5ofwoqduh",
+          "sofa-a9f6601bcd2add8b068f8e403e4db410",
+          "sofa-dewsgnmmdwj2hiab",
+          "sofa-etbikv5dnvklgl3b",
+          "sofa-f5sdz4jbmvrazj6b",
+          "sofa-jstqm42s6zbo6vry",
+          "sofa-k2uvd4fd6epqczsj",
+          "sofa-k5bsqnj6tcns6ufn",
+          "sofa-omocqzidhhbnm44r",
+          "sofa-qxczhli3oii6hjzl",
+          "sofa-rb76bez6opwnfhzx",
+          "sofa-t6ulonjhhpozrl2t",
+          "sofa-ulmk6krg5khgttsd",
+          "sofa-vdaga4dgxni4qpii",
+          "sofa-wf7lw2p2ddzestav",
+          "sofa-wnvza3pggxfygwyw",
+          "sofa-zdmblnrs4doyhls5"
+        ]
+      }
     }
   },
   "master_sha256": "5094d2c89dae5d6fe5192f243bcdcdd8808636457f6a91b605dde8bba76ec339"

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "id": "sofa-4c95662eac74fcd2f3d36dee71c6c54b",
-  "rev": 295,
-  "status": "open",
-  "assignee": null,
+  "rev": 300,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "36c1507199d82afbff0f07b6",
-    "expires": 1798053967.9169888
+    "token": "1a7c5a987a86aae3824068c0",
+    "expires": 1798055093.092586
   },
   "priority": 0,
   "labels": [
@@ -15,9 +15,9 @@
     "sofa:q-ready-for-implementation",
     "sofa:deferred:implement.protect-tests:3",
     "sofa:deferred:implement.implement:6",
-    "sofa:next-protect-tests"
+    "sofa:next-check-build"
   ],
-  "updated": "2026-12-23T18:31:27Z",
+  "updated": "2026-12-23T18:44:53Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -87,7 +87,7 @@
         "src/sofa/project_planner.py",
         "tests/sofa/test_check_sandbox_docstring_contract.py"
       ],
-      "next_step": "protect-tests",
+      "next_step": "check-build",
       "released_by": "91d6aecd575e46e8890d6cf760c11e12",
       "approval_required": false,
       "impl": {
@@ -247,7 +247,7 @@
           ],
           "passed": true
         },
-        "protection_head": "c965db780ef0c3388413daef55146bdf84f19b3c",
+        "protection_head": "b83b44f77985e53aa5bd9b08978419bf6c983267",
         "test_inventory": [
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_1100_token_prompt_plus_256_output_admitted_in_2500_token_run",
           "tests.diwan.test_ledger_max_input_units.MaxInputUnitsTests.test_4000_byte_prompt_admitted_against_2500_token_reserve",
@@ -3073,7 +3073,29 @@
           "test_docstring_records_the_failure_contract",
           "test_the_boundary_refusal_machinery_stays_untouched"
         ],
-        "guards": [],
+        "guards": [
+          {
+            "criterion": "C1-boundary-diff",
+            "path": "tests/sofa/test_check_sandbox_boundary_guards.py",
+            "case": "tests.sofa.test_check_sandbox_boundary_guards.CheckSandboxBoundaryGuards.test_the_boundary_refusal_machinery_stays_untouched",
+            "wrong_change": "The implementation removes the recorded check_sandbox failure-contract docstring, adds a parameter to check_sandbox, drops diwan.Refused from controller.ERRORS, or lets check_research stop surfacing a sandbox failure as diwan.Refused.",
+            "evidence": "The case asserts the docstring exists, check_sandbox has zero parameters, diwan.Refused is in controller.ERRORS, check_research({}) raises diwan.Refused, and a failing check_sandbox surfaces through check_research as diwan.Refused. Reverting src/sofa/research.py to base removes the check_sandbox docstring, so the case fails on revert and passes at head."
+          },
+          {
+            "criterion": "C7-tempdir-scope",
+            "path": "tests/sofa/test_check_sandbox_scope_guards.py",
+            "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_check_sandbox_gains_no_temporary_directory_scope",
+            "wrong_change": "The implementation adds TemporaryDirectory or mkdtemp scope to check_sandbox.",
+            "evidence": "The case asserts the recorded docstring first, then asserts inspect.getsource(check_sandbox) contains neither TemporaryDirectory nor mkdtemp. Adding either fails at head; base lacks the docstring, so the case fails on revert and passes at head."
+          },
+          {
+            "criterion": "C8-build-and-full-suite",
+            "path": "tests/sofa/test_check_sandbox_scope_guards.py",
+            "case": "tests.sofa.test_check_sandbox_scope_guards.CheckSandboxScopeGuards.test_recorded_contract_stays_inside_the_full_unfiltered_suite",
+            "wrong_change": "The guard module is moved or renamed outside the unittest test_*.py discovery pattern, or its module name no longer collects under test_check_sandbox, so the full unfiltered unittest command no longer runs the guard.",
+            "evidence": "The case asserts the recorded docstring first, then checks the guard source file basename starts with test_ and the module name includes test_check_sandbox. Supplied check-build records lint exit 0, types exit 0, and unit-tests 2817/2817 passed."
+          }
+        ],
         "implement_head": "b83b44f77985e53aa5bd9b08978419bf6c983267",
         "guard_proof_carry": {
           "head": "b83b44f77985e53aa5bd9b08978419bf6c983267",
@@ -3114,36 +3136,36 @@
           "noop": [
             {
               "id": "C1-boundary-diff",
-              "path": "src/sofa/project_planner.py",
-              "excerpt": "from .research import RESEARCH_STEPS, check_sandbox"
+              "path": "src/sofa/research.py",
+              "excerpt": "Failure contract: every way the probe can fail surfaces as a diwan Refused"
             },
             {
               "id": "C7-tempdir-scope",
               "path": "src/sofa/research.py",
-              "excerpt": "def check_sandbox():"
+              "excerpt": "def check_sandbox():\n    \"\"\"Verify the offline sandbox can run read-only source research."
             },
             {
               "id": "C8-build-and-full-suite",
-              "path": "tests/sofa/test_check_sandbox_scope_guards.py",
-              "excerpt": "def test_recorded_contract_stays_inside_the_full_unfiltered_suite(self):"
+              "path": "config/process/process.sofa.yaml",
+              "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
             }
           ]
         },
         "noop": [
           {
             "id": "C1-boundary-diff",
-            "path": "src/sofa/project_planner.py",
-            "excerpt": "from .research import RESEARCH_STEPS, check_sandbox"
+            "path": "src/sofa/research.py",
+            "excerpt": "Failure contract: every way the probe can fail surfaces as a diwan Refused"
           },
           {
             "id": "C7-tempdir-scope",
             "path": "src/sofa/research.py",
-            "excerpt": "def check_sandbox():"
+            "excerpt": "def check_sandbox():\n    \"\"\"Verify the offline sandbox can run read-only source research."
           },
           {
             "id": "C8-build-and-full-suite",
-            "path": "tests/sofa/test_check_sandbox_scope_guards.py",
-            "excerpt": "def test_recorded_contract_stays_inside_the_full_unfiltered_suite(self):"
+            "path": "config/process/process.sofa.yaml",
+            "excerpt": "- { name: unit-tests, cmd: \"PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'\", expect: full-unfiltered-suite-passed }"
           }
         ],
         "corrections": 2,
@@ -3826,13 +3848,6 @@
             }
           ],
           "passed": false
-        },
-        "last_correction": "criterion C1-boundary-diff has no executed guard proof | criterion C7-tempdir-scope has no executed guard proof | criterion C8-build-and-full-suite has no executed guard proof",
-        "referee_directive": {
-          "root_cause": "Loop failure is a criterion-binding defect, not a code defect. C1-boundary-diff requires `git diff bfae9e542c9ca662192c5260a26327c8c43514ee -- src/sofa/project_planner.py src/sofa/controller.py src/diwan/__init__.py` to be empty, but candidate head b83b44f77985e53aa5bd9b08978419bf6c983267 sits on a drifted tree: recorded baseline bfae9e54 had 2447/2447 tests and head has 2817/2817, so those paths differ for reasons outside this task even though the supplied implement diff touches only src/sofa/research.py and new tests/sofa/test_check_sandbox_*.py. Ten prior retries produced the same result while referee notes disagreed on project_planner's base import layout (rounds 3-5 module-level, round 6 local, rounds 7-10 conflicting), showing the historical byte-diff cannot isolate this task's changes. The implementation itself is verified: C7-tempdir-scope pass, C8-build-and-full-suite exit 0 with ruff/mypy/2817 tests, and all three mutation guard proofs pass; C1's actual intent (parameter-free check_sandbox, diwan.Refused, controller.ERRORS, check_research refusal, no temp-dir scope, docstring) is directly checkable without a commit diff.",
-          "instruction": "Keep the current src/sofa/research.py::check_sandbox fix and the three tests/sofa/test_check_sandbox_* guard files, do not edit src/sofa/project_planner.py, src/sofa/controller.py or src/diwan/__init__.py, and rerun ruff, mypy, the full unittest suite and the amended C1 command and confirm all exit 0.",
-          "decision": "retry",
-          "paths": []
         },
         "criterion_records": {
           "head": "b83b44f77985e53aa5bd9b08978419bf6c983267",
