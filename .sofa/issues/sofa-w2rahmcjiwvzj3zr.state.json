@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-w2rahmcjiwvzj3zr",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "98deb00fe52c070e6fe53b3b",
+    "expires": 1798049396.9588234
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:42:45Z",
+  "updated": "2026-12-23T17:12:26Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "3c93deb7e418ebc0de1b045f9fdcc09c5520167a4d7314068f49d2f963a7779b"
       },
-      "work_class": "refactoring",
+      "work_class": "enhancement",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -60,7 +66,15 @@
         "command": "Add a CLI integration test with a model_call that raises for one component; assert nonzero exit or machine-readable partial-failure status; currently exit is 0.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "scan_project catches per-slice model failures and returns a snapshot with scan.errors and provisional components, but quality_scan.py discards the returned snapshot and always returns 0. Scheduled/controller consumers therefore cannot detect partial scan failures or trigger retries/alerts."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter's observation checked in source. src/sofa/quality.py:_scan_slices catches model exceptions (`except Exception as exc:  # noqa: BLE001 - one failed slice becomes partial coverage, never a lost scan`), appends `{\"family\": family, \"component\": component_id, \"files\": file_paths, \"error\": ...}` to `errors`, marks coverage truncated, and returns `\"errors\": errors` (also `{\"family\": ..., \"error\": \"observations was not an array\"}`). src/sofa/quality.py:scan_project scores, saves and renders the snapshot and returns it; the snapshot carries `scan[\"errors\"]` (quality.py ~1273). src/sofa/quality_scan.py:main does `scan_project(Path(root), progress=progress); return 0`, discarding the snapshot; it only maps `QualityError, OSError, ValueError` to exit 1. The on-demand CLI src/sofa/project.py (quality_action == \"scan\") likewise calls scan_project and returns 0 without checking errors. Consumers: src/sofa/project_planner.py:quality_scan_command emits `[..., \"quality_scan.py\", \"--scan\"]` for compute-heatmap; src/sofa/controller.py:advance computes `failure = f\"Sofa step {name} exited {rc}\" if rc else None`, so a nonzero exit would turn partial failures into controller step failures/retries. Deliberate design evidence: code comment says a failed slice is 'partial coverage, never a lost scan'; render_report prints `Scan errors/partial slices: {len(errors)}` and `### Scan coverage issues`; docs/design/process-definition.md says monthly-heatmap 'closes successfully without filing work issues'. Tests: tests/sofa/test_quality.py:test_slice_failure_marks_component_provisional_not_clean asserts normal return, beta `status == \"provisional\"`, `snapshot[\"scan\"][\"errors\"]` truthy and progress text; QualityCliTests:test_cli_scan_and_report_run_on_demand covers only a clean scan (project.main() == 0); grep found no test exercising quality_scan.main or exit codes on partial failure. No documented contract requires nonzero exit on partial slices, so the current behavior matches the existing design; adding a nonzero exit/partial-result flag is a requested behavior change (enhancement), not a defect. The class value \"refactoring\" in the work-item metadata is rejected because the change alters observable CLI/controller behavior. The open alternatives (nonzero exit vs explicit machine-readable partial flag vs opt-in strict mode) are internal design choices, not operator-owned scope questions, so no clarification gate is needed.",
+      "step_runs": [
+        "bc529afecfe64fc4b2fcba6aee178811"
+      ],
+      "last_step_run": "b5b4f056f6594736a0fadc951a12c548",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "5094d2c89dae5d6fe5192f243bcdcdd8808636457f6a91b605dde8bba76ec339"

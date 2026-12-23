@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-7mtbdda5ofwoqduh",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-23T10:51:21Z",
+  "updated": "2026-12-23T17:09:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +58,9 @@
         "command": "`python src/sofa/quality_scan.py --scan --review daily` should be rejected; add CLI tests for conflict, missing mode and unknown arguments.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "quality_scan.py manually parses conflicting flags and repeats the usage text verbatim. The accepted CLI behavior is order-dependent and ambiguous, which makes the entry point harder to understand and test."
+      },
+      "duplicate_sources": {
+        "sofa-5ja4ozyob2icayvq": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component quality \u00b7 component level\nLocation: src/sofa/quality_scan.py:main\nObserved: `quality_scan.main(['--review','daily','--scan'])` runs `scan_project`; `quality_scan.main(['--scan','unexpected'])` runs a scan; `quality_scan.main(['--review','project','extra'])` runs project review. The invalid/ambiguous invocations do not return 2.\nExpected: Ambiguous, conflicting, or unknown arguments are rejected with usage output and exit code 2 without starting any scan or review. The CLI enforces exactly one of `--scan` or `--review project|daily`.\nEvidence: `main()` checks `if \"--scan\" in argv:` before `if \"--review\" in argv:`. The review mode is taken as `argv[index + 1] if index + 1 < len(argv) else \"\"`, and there is no check rejecting additional arguments or the combination of both flags. The usage string is only reached when no valid mode is selected.\nSuggested change: Replace the hand-rolled argv scanning with an explicit parser (or equivalent validation) that accepts exactly `--scan` or `--review {project,daily}`, rejects both modes together and any extra tokens, and reuses one usage string.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add unit tests calling `quality_scan.main([...])` with conflicting and extra arguments and asserting return code 2 plus no scan/review invocation; the existing CLI tests in tests/sofa/test_quality.py cover only single-mode invocations.\nAffected paths: src/sofa/quality_scan.py, tests/sofa/test_quality.py\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe subprocess entry point is documented as mutually exclusive `--scan | --review project|daily`, but main() uses membership checks and positional scanning instead of validating the whole argv. `--scan` silently wins when `--review` is also present, and unknown or extra tokens are ignored. A malformed scheduled command can therefore run the wrong scan mode instead of failing visibly.\nFinding key: quality-scan-cli-ambiguous-args"
       }
     }
   },

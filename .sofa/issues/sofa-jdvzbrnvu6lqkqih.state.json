@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-jdvzbrnvu6lqkqih",
-  "rev": 5,
+  "rev": 13,
   "status": "in_progress",
   "assignee": "sofa-project-controller",
   "lease": {
     "actor": "sofa-project-controller",
-    "token": "0ebfaec094e26e953249285e",
-    "expires": 1798049221.5659795
+    "token": "ba58802834ca7eed0a753906",
+    "expires": 1798050054.6567168
   },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues",
     "sofa:step-pending",
-    "sofa:next-dedupe"
+    "sofa:q-internal-enhancements",
+    "sofa:next-classify"
   ],
-  "updated": "2026-12-23T17:07:01Z",
+  "updated": "2026-12-23T17:20:54Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -29,11 +29,43 @@
       "disposition": "assessed",
       "evidence": "Item asks to expand the quality heatmap with activity metrics (bugfixes/open defects per component, changes per component, enhancements per component, PRs touching component) and to treat components with high activity as lower quality. Current scan only counts smells: src/sofa/quality.py `_score_snapshot` builds per-component family densities from smell observations (weighted_observations, raw_density, relative_score, composite score) and ranks by score; snapshot keys in .sofa/quality/latest.json are component_map, components, generated_at, observations, revision, scan, schema, scoring \u2014 no git churn, defect, enhancement or PR data. `_git` (src/sofa/quality.py) only calls rev-parse and ls-tree (file list); no log/diff. `render_report` (quality.py:1395) and src/sofa/quality_html.py render only score/family/coverage/deltas/trends; `_delta_section`/`_trend_section` use previous snapshots, not commit or issue history. README links the heatmap report; component-quality memory describes only smell scan, scores and review tasks. Desired behavior differs from current contract by adding new metrics and ranking input, so enhancement, not defect. Scope question (where defect/enhancement/PR counts come from: git history vs intake store/ottoman backlog) is internal implementation, decided at design time; route with note. No existing code or tests implement activity metrics (grep for churn/activity/commit_count/PR in quality modules finds none).",
       "step_runs": [
-        "276cf080bfbc4ca5acb748a7c44bcd3a"
+        "276cf080bfbc4ca5acb748a7c44bcd3a",
+        "072c370a578b4430a1e4f1ac72254563",
+        "3901d31fd8984236930181bb1189860e",
+        "7f97600ac0234eeb8b7d7a136a86b3ca",
+        "4e34c4695d944434bf4d24a033c60c99"
       ],
-      "last_step_run": "abf14bd4315149d3aa30c0ed55a92eec",
+      "last_step_run": "dc172a7f5f3b452bb4a573ea1bf00829",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "dedupe"
+      "next_step": "classify",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "No candidate same work. sofa-opzbazxh3uwrhlks (closed) asks scheduling monthly defect/change-density heatmaps plus daily review skill sweeps; it is a scheduler workflow, different component and fix. sofa-jtubtq6x6ehzbiqj only shows .sofa/quality/report.html in Completed Work tab; display-only. sofa-8783f59ad4d343466fc83564f89d002f and sibling daily scans are generated scan work. _score_snapshot (src/sofa/quality.py) scores only smell observations; _git runs rev-parse/ls-tree; no activity-metric work exists. Enhancement, not defect.",
+        "compared": [
+          "sofa-03257ef9ed15e05e380a34a8069614c4",
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-54lguil6sz54jkaz",
+          "sofa-615b4196f44158ce8c474ae0115dd081",
+          "sofa-76b4227de7aa2e7bf5f836657dea8151",
+          "sofa-8783f59ad4d343466fc83564f89d002f",
+          "sofa-cgmoucdkscryvmp2",
+          "sofa-jtubtq6x6ehzbiqj",
+          "sofa-kyz5mgtitzh2sqf5",
+          "sofa-o4mute7ak2s775xy",
+          "sofa-opzbazxh3uwrhlks",
+          "sofa-orc3fm6gezbjvvjy",
+          "sofa-qjdpdqyepkaw52f3",
+          "sofa-t2jtpudwahagd7mg",
+          "sofa-vifzh7x2bs2qiyxu",
+          "sofa-xugtqqxffznnb2ya"
+        ]
+      },
+      "problem": "Observed: quality heatmap ranks components by smell density only. src/sofa/quality.py `_score_snapshot`: per-family weighted observations divided by inspected lines, normalized across project, composite score; snapshot has no defect, change, enhancement or PR counts. `_git` does only rev-parse; `scan_project` never reads history. `statistics_for_review` exposes only score/family evidence; `review_tasks` orders by score only; `render_report`/`src/sofa/quality_html.py` show only smell families and deltas. Expected: per-component activity metrics \u2014 bugfixes, open defects, changes, enhancements, PRs touching component \u2014 visible in heatmap and included in ranking, so high-activity components rank as lower quality (higher review priority). Gap: heatmap has no historical/tracker activity input, so a stable, low-churn component and a defect-laden, frequently changed component with equal smell density rank alike. Scenario class: every component in every monthly scan snapshot and every downstream consumer of snapshot ranking \u2014 render_report, quality_html, statistics_for_review, review_tasks daily queue, _snapshot_summary model context. Path: scan_project -> _score_snapshot -> _save_snapshot -> report/HTML; snapshot -> statistics_for_review/review_tasks -> daily quality-review-scan. Requested edit (add metrics + ranking input) is a full fix for the stated gap if data sources are wired; metric provenance is undecided (git log for changes/PRs vs intake/ottoman store for defects/enhancements). Scope width: design must confirm defect/enhancement/PR data availability in repo; no existing code found (grep churn/commit_count/activity in quality modules empty). Classification said internal; but the defect/enhancement/PR counts are not in git and soffa stores work in an intake ledger outside checkout \u2014 data availability and what counts per metric (bugfix vs defect closed) is a semantics choice needing design evidence, not operator gate yet. No Ask-a-Human blocker: data-source choice can be resolved from store code at design.",
+      "scope_check": {
+        "in_scope": true,
+        "reason": "Item changes Soffa quality heatmap behaviour: add per-component activity metrics and rank high-activity components lower. Served scope is project's own quality reporting; src/sofa/quality.py `_score_snapshot` owns ranking. Data sources undecided is design choice, not scope change."
+      },
+      "design": "Design: activity-weighted heatmap in src/sofa/quality.py. Ranking stays composite score only; activity becomes a separate per-component metric block plus a scoring penalty inside composite. Sources resolved from repo: changes/PRs from git log (merge commits + `feat:`/`fix:`/`refactor:` subjects, src/sofa/implement.py `COMMIT_TYPE`), defects/enhancements from Store (.sofa/issues) rows keyed by label `component:<id>` or by path mention in metadata. Defects counted open (status open/in_progress, work_class defect) and closed bugfixes (work_class defect, closed, window). Metrics per component: changes, bugfixes, open_defects, enhancements, prs, all bounded to window_days=90 (window_seconds 2592000), `activity_score` 0-100, folded into `score` with weight `ACTIVITY_WEIGHT = 0.25` and `composite = (1-w)*smell + w*activity`; SCORING_VERSION -> 2 so old snapshots are incompatible (`_compatible` already gates deltas). Files: quality.py (`_score_snapshot`, new `_activity_metrics`, `_git` extended to `log --format=... --name-only`, `statistics_for_review`, `_snapshot_summary`, `render_report`, `_delta_section`), quality_html.py (`_component_detail`, header table, `render_html` card), tests/sofa/test_quality.py, tests/sofa/test_quality_html.py. Providers: no new dependency; git subprocess and Store already imported in quality.py (`_open_review_store`, `_git`). Metric provenance is per metric, stored in snapshot `scoring.sources` and each component `activity`: read failure yields `status: unavailable` and zero-weight activity (graceful degrade), recorded in `scan.errors`."
     }
   },
   "master_sha256": "bb34ed1815116a1a68ffd53b8daeb82502bbdeb07f02472af623164dd3b7fbcb"

@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-hhmfun4annbutnst",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "fdc212671916efe1ce750b7d",
+    "expires": 1798049879.8159943
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:43:27Z",
+  "updated": "2026-12-23T17:20:09Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -19,7 +25,7 @@
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "entry_sha256": "174a381ce6389301d466bfcf06c7be46cc3bd9d9cd4a4222aa9ac024ad87a01d"
       },
-      "work_class": "refactoring",
+      "work_class": "defect",
       "origin": {
         "kind": "quality-review",
         "mode": "daily",
@@ -59,7 +65,15 @@
         "command": "Test: commit a file, modify it without committing, run `scan_project`, assert snapshot revision and scanned content agree; add an untracked file and assert documented include/exclude behavior.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "Snapshots record revision_of(repo) as HEAD SHA and enumerate files from HEAD, but file contents are read from the working tree. On a dirty checkout, changed files are attributed to the wrong revision and untracked new files are omitted; consumers cannot use revision for audit/reproducibility."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observation verified in src/sofa/quality.py: `revision_of` (`quality.py:246-253`) runs `git rev-parse HEAD^{commit}` and returns that SHA, falling back to `\"working-tree\"` only when git fails; `list_repo_files` (`quality.py:284-298`) runs `git ls-tree -r --name-only -z HEAD` and its docstring says \"Tracked non-ignored files of the checkout\"; `_read_text` (`quality.py:301-314`) opens `Path(repo) / path` and calls `full.read_bytes()`, i.e. the checkout content, not the object store. `scan_project` (`quality.py:1462-1463`) pairs `revision = revision_of(repo)` with `files = list_repo_files(repo)`, so a modified tracked file is scanned with working-tree bytes under a HEAD SHA and an untracked non-ignored file is never listed. No test covers dirty/untracked trees: tests/sofa/test_quality.py:155-172 only asserts `active[\"revision\"] == quality.revision_of(repo)`, and grep found no `dirty`/`untracked`/`git show` handling in src/sofa/quality.py or the quality tests. This is a behavior mismatch, not behavior-preserving refactoring: the `revision` field is consumed as provenance (snapshot `revision`, `run_id` at `quality.py:1430`, \"Revision changed\" diff at `quality.py:1315-1316`, filed review issues at `quality.py:1961,1994-1996,2020`), and `run_project_review`/`run_daily_review` (`quality.py:2115-2117,2200-2202`) explicitly reject any non-40-hex revision by falling back to `revision_of`, so a naive `\"working-tree\"` label would be discarded there. The choice between reading from the object store and recording working-tree provenance is an internal design decision resolvable from the code, not a human scope question. Unknown without running the proposed sensor: exact output on a dirty temp repo; not executed here.",
+      "step_runs": [
+        "b2eff0ee3fb84eadad1e653c444da7ea"
+      ],
+      "last_step_run": "eb3da68f765f4325b47c3725355a8da4",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "aa7f8557d2d1e3e9f46b68576b8dd840758e69df530c34637b9145baa12be4f0"

@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-b131a248c9289c101995dba5ddb66cf6",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-b131a248c9289c101995dba5ddb66cf6",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-referee"
+  ],
+  "updated": "2026-12-23T17:20:49Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "e8ee0d5e74134cc7b5516cc1dcfc7bd9",
+      "parent": "sofa-d4crc56vynjuurd2",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "1. Supplied observation (quality review, daily, perspective review-security-memory-concurrency, component gateway, class level, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933): \"Fixed temp path can be written by two processes at once; permissions are applied after the file becomes visible (and missing on two writers); no fsync.\" Expected: \"One atomic-write helper with a unique `mkstemp` temp in the target directory, mode 0600 before writing secret data, fsync, `os.replace`, and consistent use across gateway_admin/provider_budget.\" 2. Confirmed in source: src/sofa/provider_budget.py:remember has `temp = path.with_name(path.name + \".new\")`, then `temp.write_text(json.dumps({**budget, \"at\": time.time()}) + \"\\n\", encoding=\"utf-8\")`, then `os.replace(temp, path)`. There is no unique temp, no chmod, no fsync and no cleanup. 3. Confirmed in source: src/sofa/gateway_admin.py:write_config has `tmp = path.with_name(\".\" + path.name + \".new\")`, then `tmp.write_text(data, encoding=\"utf-8\")`, then `os.replace(tmp, path)`. There is no chmod, no fsync and no cleanup. 4. Confirmed in source: src/sofa/gateway_admin.py:save_binding has the same fixed sibling temp and `os.replace(tmp, path)`, then `if os.name != \"nt\": os.chmod(path, 0o600)  # the binding carries the gateway master key`. Permission hardening happens after the file is visible. 5. Shared-path evidence: src/sofa/gateway_admin.py module docstring says state lives under `$SOFA_GATEWAY_HOME` and says to point it at a host-shared path when more than one container must reach the same gateway; concurrent gateway invocations can therefore target the same fixed temp names. 6. Prior art and divergence: src/sofa/project_config.py:write_json already creates a unique temp with `tempfile.NamedTemporaryFile(mode=\"w\", dir=path.parent, delete=False)`, applies `tmp.chmod(mode)` before `tmp.replace(path)`, and unlinks in `finally`; its docstring says \"Setting the mode before the swap is what keeps a private file private for its whole life\". The gateway and budget writers do not use it; it also lacks fsync (separate items sofa-gmn5kfsdmc4tf6be and sofa-ac53dca245fb7b1e9033ee7c6e7683fd). 7. Tests read and run: earlier attempt ran `timeout 60 python -m unittest tests.sofa.test_gateway_admin tests.sofa.test_provider_budget` -> Ran 21 tests in 0.041s OK. tests/sofa/test_gateway_admin.py:ConfigTests.test_write_config_is_idempotent_and_refuses_drift checks content/idempotence only; BindingTests.test_binding_round_trips_under_the_machine_home checks round-trip and final mode 0o600 only. tests/sofa/test_provider_budget.py covers remaining() and interval() only; no test calls cached() or remember(). No concurrency, pre-replace mode, or exception-cleanup test exists. 8. History read: `git log --oneline -- src/sofa/gateway_admin.py` shows 5 commits including 62ee7d9 \"Keep the gateway binding private (mode 600)\", which added only the post-replace chmod and a final-mode assertion; src/sofa/provider_budget.py has only feature commits 8f5df72 and dde1966. search_issues found related fsync/test-coverage items but no recorded defect or blocked change from this temp race; dedupe metadata says this finding is unique. 9. Severity criteria matched: minor's indirect criterion \"recurring extra work confined to one component with a known workaround\" matches because the gateway component has three writers that must be kept in lockstep, including secret-bearing binding writes, and the workaround is fixing each copy. Major's \"repeated defects or blocked changes traced to the same multi-caller component\" is not evidenced (no recorded repeats); critical's evidenced structural defect with no workaround is not evidenced. Rejected unknown because the criteria are evaluable from the code and supplied metadata. 10. Risk criteria matched: high, because the changed behavior has thin or missing test protection: provider_budget.remember has zero tests, and write_config/save_binding tests do not pin temp mode before replace, concurrency or cleanup. The risk.yaml boundary says missing protection for a behavioral change is at least high. The change is not a public API change and does not alter serialized YAML/JSON content, but high is still required by the missing-test criterion. 11. Cost band: m. More than 3 touchpoints (new helper; remember; write_config; save_binding; tests in tests/sofa/test_gateway_admin.py and tests/sofa/test_provider_budget.py), but one component and tests extended rather than rewritten, with no API change. Rejected s because >3 touchpoints; rejected l because no test rewrite and no cross-component contract change. 12. Priority: normal. The refactoring scale default is normal, and this is a concrete, evidenced cleanup with a documented permission window and a real host-shared concurrency path, not a speculative improvement. No broken primary workflow or high-impact blocker justifies high/urgent; effort m and thin-test risk argue against high. 13. Threshold record: naming statistic is the quality-review heatmap component score; supplied measured value is 30.4 with coverage 1.0, status provisional, daily review, heatmap generated 2026-12-20T02:57:34Z at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933. The score threshold that fired is not supplied in the work item, so threshold is unknown; the measured value is 30.4. Item fields \"Impact: medium \u00b7 Effort: m \u00b7 Confidence: high\" are review estimates, not firing thresholds. 14. Disposition: assessed. Runner value_threshold basis ledger-median-completed-item has median_cost_usd 0.031807, median_requests 18.0, median_runs 8.0, sample_items 1214, window_seconds 2592000. The change is small (m) and fixes three conflicting copies including a master-key permission window, so expected benefit is not treated as below the overhead floor. The runner supplied no separate measurement id, so measurement is null. The reported scope is not expanded, so scope_changes_cost is false. 15. Boundary: this is internal-helper refactoring only. write_config, save_binding and remember keep their signatures and write the same serialized content shapes; no public API, file format, or caller-visible output changes, so it remains on the indirect path. performance_only is false because the benefit is correctness, permission safety and duplication reduction, not throughput.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "value_threshold snapshot: median_cost_usd 0.031807, median_requests 18.0, median_runs 8.0, sample_items 1214, window_seconds 2592000",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Rollback action: `git revert` the helper commit and redeploy; the written contents remain plain JSON/YAML with unchanged schemas, so old readers (src/sofa/gateway_admin.py:load_binding, src/sofa/provider_budget.py:cached) keep reading files created by the new writer. Affected consumers and data: gateway binding written by src/sofa/gateway_admin.py:save_binding (read by src/sofa/controller.py, src/sofa/project.py, src/sofa/project_config.py and src/sofa/provider_budget.py:from_gateway), gateway config written by write_config, and the budget cache written by src/sofa/provider_budget.py:remember (read by src/sofa/controller.py and src/sofa/report.py). Recovery evidence: no schema or on-disk format change; existing tests and old readers remain compatible; final 0o600 binding mode is already expected by tests. Residual effects: a crash during a new write can leave a uniquely named temp file in the target directory until cleanup; reverting does not undo any permission window that already occurred, though files remain 0o600 and owner-readable.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: improves; one shared atomic writer replaces three independently implemented recipes in src/sofa/provider_budget.py:remember, src/sofa/gateway_admin.py:write_config and src/sofa/gateway_admin.py:save_binding. how much later work is cheaper: improves; a future fix must find one writer instead of three, and tests can target one contract. how much of the project's development the component carries: moderate; gateway state is machine-shared across containers per src/sofa/gateway_admin.py module docstring, callers are in src/sofa/controller.py, src/sofa/project.py, src/sofa/project_config.py and src/sofa/provider_budget.py, and component heatmap score is 30.4 (provisional, coverage 1.0, supplied item metadata). confusion cost: high; the three writers already disagree on temp naming and on whether mode 0600 is applied, so a reviewer must diff all three to know the persistence guarantees. spread: high; the same recipe is already copied into three sites across two modules and each copy copied its own degradation. fix risk: moderate-to-high; the change is behavior-preserving in output format but touches three call sites, and tests do not pin temp-file mode before replace, exception cleanup, concurrency, or provider_budget.remember at all."
+      },
+      "pool": "chufu",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Run two concurrent `provider_budget.remember`/`save_binding` calls and assert both resulting files are valid JSON/YAML; add a test checking the temp file mode before replace and the final binding mode; static check no fixed `.new` temp.",
+          "expected": "One atomic-write helper with a unique `mkstemp` temp in the target directory, mode 0600 before writing secret data, fsync, `os.replace`, and consistent use across gateway_admin/provider_budget. (observed: Fixed temp path can be written by two processes at once; permissions are applied after the file becomes visible (and missing on two writers); no fsync.)",
+          "artifact": "Run"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-d4crc56vynjuurd2",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/provider_budget.py"
+      ],
+      "next_step": "referee",
+      "released_by": "e8ee0d5e74134cc7b5516cc1dcfc7bd9",
+      "approval_required": true,
+      "impl": {
+        "referee_rounds": 1,
+        "referee_questions": [
+          "risk_approval | worktree | approve high risk for use unique temp files and consistent 0600 permissions in atomic writes? rollback: rollback action: `git revert` the helper commit and redeploy; the written contents remain plain json/yaml with unchanged schemas, so old readers (src/sofa/gateway_admin.py:load_binding, src/sofa/provider_budget.py:cached) keep reading files created by the new writer. affected consumers and data: gateway binding written by src/sofa/gateway_admin.py:save_binding (read by src/sofa/controller.py, src/sofa/project.py, src/sofa/project_config.py and src/sofa/provider_budget.py:from_gateway), gateway config written by write_config, and the budget cache written by src/sofa/provider_budget.py:remember (read by src/sofa/controller.py and src/sofa/report.py). recovery evidence: no schema or on-disk format change; existing tests and old readers remain compatible; final 0o600 binding mode is already expected by tests. residual effects: a crash during a new write can leave a uniquely named temp file in the target directory until cleanup; reverting does not undo any permission window that already occurred, though files remain 0o600 and owner-readable."
+        ],
+        "referee_request": {
+          "kind": "risk_approval",
+          "reason": "Approve high risk for Use unique temp files and consistent 0600 permissions in atomic writes? Rollback: Rollback action: `git revert` the helper commit and redeploy; the written contents remain plain JSON/YAML with unchanged schemas, so old readers (src/sofa/gateway_admin.py:load_binding, src/sofa/provider_budget.py:cached) keep reading files created by the new writer. Affected consumers and data: gateway binding written by src/sofa/gateway_admin.py:save_binding (read by src/sofa/controller.py, src/sofa/project.py, src/sofa/project_config.py and src/sofa/provider_budget.py:from_gateway), gateway config written by write_config, and the budget cache written by src/sofa/provider_budget.py:remember (read by src/sofa/controller.py and src/sofa/report.py). Recovery evidence: no schema or on-disk format change; existing tests and old readers remain compatible; final 0o600 binding mode is already expected by tests. Residual effects: a crash during a new write can leave a uniquely named temp file in the target directory until cleanup; reverting does not undo any permission window that already occurred, though files remain 0o600 and owner-readable.",
+          "resume": "worktree",
+          "round": 1
+        }
+      }
+    }
+  },
+  "acceptance_criteria": "Run two concurrent `provider_budget.remember`/`save_binding` calls and assert both resulting files are valid JSON/YAML; add a test checking the temp file mode before replace and the final binding mode; static check no fixed `.new` temp. -> One atomic-write helper with a unique `mkstemp` temp in the target directory, mode 0600 before writing secret data, fsync, `os.replace`, and consistent use across gateway_admin/provider_budget. (observed: Fixed temp path can be written by two processes at once; permissions are applied after the file becomes visible (and missing on two writers); no fsync.)",
+  "master_sha256": "9b6a33ff7d4f74554f8987f78d5919c67d21705a4bc4b3c0bb66106aa430a547"
+}

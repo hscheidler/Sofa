@@ -1,9 +1,9 @@
 {
   "schema": 1,
   "id": "sofa-d7pc657wzucpvpw6",
-  "rev": 8,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 9,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "47224ff3a8dd327149a99c9d",
@@ -11,11 +11,9 @@
   },
   "priority": 2,
   "labels": [
-    "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:step-pending"
   ],
-  "updated": "2026-12-23T17:06:53Z",
+  "updated": "2026-12-23T17:08:07Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -70,11 +68,12 @@
       "evidence": "Item sofa-d7pc657wzucpvpw6 (finding gateway-unbounded-http-read) reports no bound on HTTP bodies in gateway clients; metadata labels it refactoring with suggested_change empty, despite item description asking for a cap and new test coverage.\nVerified in source at revision f80fa52: src/sofa/gateway.py:90 `raw = response.read()` in local_json success path; src/sofa/gateway.py:107 `exc.body = exc.read()` in HTTPError branch (unbounded stored error body); src/sofa/gateway.py:51 `raw = exc.read(65536)` is the only bounded read, in daily_budget_reset, which then parses exc.body if present; src/sofa/provider_budget.py:38 `json.loads(response.read().decode(\"utf-8\"))` in remaining() has no cap. No MAX body constant or size check exists in either module.\nVerified in tests: tests/sofa/test_gateway_local_json.py FakeResponse.read(self) takes no limit and GatewayLocalJsonTests covers empty/non-JSON/valid only; tests/sofa/test_provider_budget.py _Response subclasses io.BytesIO and RemainingTests covers budget parsing and OSError only. `python -m unittest tests.sofa.test_gateway_local_json tests.sofa.test_provider_budget` ran 13 tests, OK \u2014 no existing test exercises oversized bodies.\nWork class reasoning: no size limit is a stated contract and no observed failure or reproduction exists; this is a class-level quality-review hardening item found by review-security-memory-concurrency, matching refactoring (internal robustness/quality without behavior change for normal traffic). Rejected alternative: defect, because gateway has no documented max-body contract and the reporter's expected behavior is proposed hardening, not a violated stated contract. Disposition assessed: intent is clear (cap read(MAX+1), refuse over-limit with named Refused, bound exc.body, cap provider_budget.remaining), code facts are settled from source, and the verification check is a new fake response test; no operator intent decision remains. Severity, risk, effort and priority belong to the assessment step. Unknown/not checked: no actual memory-exhaustion reproduction was run; whether a cap is a new security requirement vs. pure hardening is for assessment.",
       "step_runs": [
         "ab61fcc648764b878be93633d84d4fcc",
-        "820fde833a5748d298a2faee95b79505"
+        "820fde833a5748d298a2faee95b79505",
+        "694f9fbac4e0486a97a246f23ec8a787"
       ],
-      "last_step_run": "deb3f626adc24219af7528e7cb0f2d39",
+      "last_step_run": "4d2e00b32e174f04b57b4d665402fb42",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "planned",
       "duplicate_sources": {
         "sofa-dwi2yr6u3txttttt": "Work class: refactoring\nQuality review: daily \u00b7 review-security-input-handling \u00b7 component gateway \u00b7 function level\nLocation: src/sofa/gateway.py:local_json\nObserved: No maximum response size on the success path or on stored HTTPError bodies; the 65536-byte cap can be skipped exactly when local_json populated the body.\nExpected: A named maximum response size enforced by bounded reads before JSON decode, with error bodies truncated to the parser cap and oversized responses refused rather than fully allocated.\nEvidence: local_json uses `raw = response.read()` and on HTTPError does `exc.body = exc.read()` with no cap. daily_budget_reset does `raw = getattr(exc, \"body\", None)` first, so its `exc.read(65536)` limit only applies when body was not pre-read. provider_budget.remaining does `json.loads(response.read().decode(\"utf-8\"))` with no limit.\nSuggested change: Introduce a shared bounded read helper (e.g. read up to a named MAX_RESPONSE_BYTES with refusal on overflow), use it for both success and HTTPError bodies, store only the capped error prefix, and route daily_budget_reset through the same capped body.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add tests using FakeResponse to return bodies above the configured maximum for local_json and provider_budget.remaining, asserting Refused/oversize failure; also assert daily_budget_reset parses at most 65536 bytes when exc.body is pre-populated.\nAffected paths: src/sofa/gateway.py, src/sofa/provider_budget.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ngateway.local_json buffers full success and HTTP error bodies without a size limit, and daily_budget_reset's 65536-byte read cap is bypassed when local_json has already populated exc.body. provider_budget.remaining also decodes the full response without a bound. A large or adversarial upstream/proxy response can force unbounded allocation before JSON parsing, and the error-body truncation contract is inconsistent.\nFinding key: gateway-unbounded-http-bodies"
       },
@@ -120,7 +119,53 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "local_json reads success and HTTPError bodies with unbounded response.read(), and provider_budget.remaining likewise decodes the full OpenRouter body before parsing. A large or malformed upstream response can exhaust memory and retains the whole body in exc.body. Read with a cap and refuse oversized bodies consistently."
         }
-      }
+      },
+      "assessment": {
+        "basis": "Confirmed in source at revision f80fa52: src/sofa/gateway.py local_json uses `raw = response.read()` (success) and `exc.body = exc.read()` (HTTPError); daily_budget_reset has `raw = exc.read(65536)` fallback; src/sofa/provider_budget.py remaining uses `json.loads(response.read().decode('utf-8'))`. No MAX body constant or size check exists in either module. Existing tests tests/sofa/test_gateway_local_json.py use a FakeResponse whose read takes no limit and cover empty/non-JSON/valid only; tests/sofa/test_provider_budget.py uses an io.BytesIO subclass and covers parsing/OSError only. Work class remains refactoring: the current behavior for normal traffic is preserved, but a body-size cap adds a new refusal condition for oversized responses; per the boundary this is a behavior change on oversize input, yet the item's intent is internal robustness hardening and no customer API is defined. Alternative rejected: treating it as a customer defect with severity major; rejected because there is no documented max-body contract, no observed failure or reproduction, and no customer-visible contract is changed. Severity minor matched indirect_criteria 'recurring extra work confined to one component with a known workaround' / localized hardening; major rejected because no primary use case is broken and no multi-caller defect pattern is evidenced. Risk medium: several functions in two files, behavior-preserving for normal traffic, but tests are weak around reads and must be extended. Cost m: one component (gateway HTTP reads), tests extended not rewritten, no public API signature change needed beyond an internal helper and named refusal. Priority normal (refactoring class default) rather than backlog because the unbounded allocation is confirmed and the change is small and low-cost; no documented customer workflow is blocked. Runner value_threshold overhead floor is $0.032 median completed item; expected work (small refactor plus tests) is plausibly at or above that floor, so not-worth-it is not selected.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "http_bounded_reads; tests: python -m unittest tests.sofa.test_gateway_local_json tests.sofa.test_provider_budget (13 tests OK per intake; not re-run after change because no change is made in classify)",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert the commit touching src/sofa/gateway.py and src/sofa/provider_budget.py; no persistent data, migrations or external state are affected. The only behavioral difference is that previously accepted oversized responses would again be parsed; restored easily by git revert.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Low-to-moderate indirect value. The gateway JSON client is shared (every LiteLLM call goes through local_json), and an unbounded response.read() in local_json plus unbounded reads in provider_budget.remaining let a large or malformed upstream/proxy response allocate without limit. Evidence: src/sofa/gateway.py local_json success path `raw = response.read()`, HTTPError branch `exc.body = exc.read()`, daily_budget_reset fallback `exc.read(65536)` only when body absent; src/sofa/provider_budget.py remaining() `json.loads(response.read().decode('utf-8'))`. No constant or size check exists in either module. No actual memory-exhaustion reproduction was executed; that measurement is unknown. Local reasoning improves because the read contract becomes explicit and testable; later work is cheaper because one bounded-read helper replaces three ad-hoc read sites; the component carries all gateway inference traffic; confusion cost is low but the uncapped error-body storage is a hidden retention hazard; spread is limited to two modules; fix risk is moderate because the read protocol and tests must both change. Priority normal: localized, low-cost hardening in a widely used client; not speculative because the unbounded reads are confirmed in code, but no current blocked feature or customer workflow is identified."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Cap reads (e.g., read(MAX+1)), reject/raise Refused when over the limit, and bound stored error bodies; avoid holding an unbounded raw response.\",\"location\":\"src/sofa/gateway.py:local_json\",\"observed\":\"No maximum body size is enforced before allocation/parsing; the error path stores the complete body.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"local_json reads success and HTTPError bodies with unbounded response.read(), and provider_budget.remaining likewise decodes the full OpenRouter body before parsing. A large or malformed upstream response can exhaust memory and retains the whole body in exc.body. Read with a cap and refuse oversized bodies consistently.\",\"sensor\":\"Extend tests/sofa/test_gateway_local_json.py with a fake response whose read(limit) reports more than the cap and assert a named refusal; run `python -m unittest tests.sofa.test_gateway_local_json`.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Extend tests/sofa/test_gateway_local_json.py with a fake response whose read(limit) reports more than the cap and assert a named refusal; run `python -m unittest tests.sofa.test_gateway_local_json`.",
+          "expected": "Cap reads (e.g., read(MAX+1)), reject/raise Refused when over the limit, and bound stored error bodies; avoid holding an unbounded raw response. (observed: No maximum body size is enforced before allocation/parsing; the error path stores the complete body.)",
+          "artifact": "Extend"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Bound HTTP response bodies read by gateway clients",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-security-memory-concurrency \u00b7 component gateway \u00b7 class level\nLocation: src/sofa/gateway.py:local_json\nObserved: No maximum body size is enforced before allocation/parsing; the error path stores the complete body.\nExpected: Cap reads (e.g., read(MAX+1)), reject/raise Refused when over the limit, and bound stored error bodies; avoid holding an unbounded raw response.\nEvidence: `raw = response.read()`; in the HTTPError branch `exc.body = exc.read()`; in `src/sofa/provider_budget.py:remaining` `json.loads(response.read().decode('utf-8'))`. `daily_budget_reset` only bounds its fallback read to 65536 and then parses the previously unbounded `exc.body`.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Extend tests/sofa/test_gateway_local_json.py with a fake response whose read(limit) reports more than the cap and assert a named refusal; run `python -m unittest tests.sofa.test_gateway_local_json`.\nAffected paths: src/sofa/gateway.py, src/sofa/provider_budget.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nlocal_json reads success and HTTPError bodies with unbounded response.read(), and provider_budget.remaining likewise decodes the full OpenRouter body before parsing. A large or malformed upstream response can exhaust memory and retains the whole body in exc.body. Read with a cap and refuse oversized bodies consistently.\nFinding key: gateway-unbounded-http-read\n\nPinned intake evidence: {\"expected\":\"Cap reads (e.g., read(MAX+1)), reject/raise Refused when over the limit, and bound stored error bodies; avoid holding an unbounded raw response.\",\"location\":\"src/sofa/gateway.py:local_json\",\"observed\":\"No maximum body size is enforced before allocation/parsing; the error path stores the complete body.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"local_json reads success and HTTPError bodies with unbounded response.read(), and provider_budget.remaining likewise decodes the full OpenRouter body before parsing. A large or malformed upstream response can exhaust memory and retains the whole body in exc.body. Read with a cap and refuse oversized bodies consistently.\",\"sensor\":\"Extend tests/sofa/test_gateway_local_json.py with a fake response whose read(limit) reports more than the cap and assert a named refusal; run `python -m unittest tests.sofa.test_gateway_local_json`.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/gateway.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-dba7cfe6d13efeb0974ed1836c9e14c1"
+      ]
     }
   },
   "master_sha256": "5b9db391be8f8efc3732385b7f87cf9b00f82b4064e0ed139438506e3e46a8a9"

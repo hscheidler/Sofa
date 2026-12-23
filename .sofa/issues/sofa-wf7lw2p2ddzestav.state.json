@@ -1,15 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-wf7lw2p2ddzestav",
-  "rev": 1,
+  "rev": 3,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "7460ad783182a41a0dc9ccd1",
+    "expires": 1798049655.8448963
+  },
   "priority": 2,
   "labels": [
-    "sofa:q-internal-issues"
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
   ],
-  "updated": "2026-12-23T10:43:07Z",
+  "updated": "2026-12-23T17:15:29Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -59,7 +65,15 @@
         "command": "CLI test invoking `quality_scan.py --review project --scan` expects usage error/exit 2; current code performs a scan.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The scheduled entry point hand-rolls flag parsing: `--scan` wins over `--review`, `--review` blindly consumes the next token, and unknown arguments are ignored. Consumers launching or documenting the CLI can silently run the wrong operation, and its flag surface diverges from the on-demand quality CLI."
-      }
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source/src/sofa/quality_scan.py:main: hand-rolled argv parsing with no argparse and no --help handling; `if \"--scan\" in argv:` at line 30 precedes `if \"--review\" in argv:` at line 35, so `--scan` silently wins; lines 36-37 do `index = argv.index(\"--review\"); mode = argv[index + 1] if index + 1 < len(argv) else \"\"`, blindly consuming the next token; unknown tokens (e.g. `--json`) are ignored; usage string `usage: quality_scan.py --scan | --review project|daily` is duplicated at lines 43 and 48; exit 2 only for missing SOFA_PROJECT_ROOT or unknown/missing review mode. tests/sofa/test_quality.py has QualityCliTests (line 423) covering the on-demand controller CLI and at line 514 referencing the quality_scan.py command spec, with no direct argv-validation test for quality_scan.main. The item's observed/expected match the source. Change is internal CLI structure with validation tightening; classification refactoring as stated. No missing measurement: the Check/sensor command (`quality_scan.py --review project --scan` expecting exit 2) would clearly fail today because line 30 matches `--scan` first, but was not run (read-only inspection only).",
+      "step_runs": [
+        "6b8c0ace04a24309b2364cd752f76b70"
+      ],
+      "last_step_run": "054b8104ad944ebbadacc4a327f76821",
+      "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
+      "next_step": "dedupe"
     }
   },
   "master_sha256": "9fda31aa99136dfcec3efd88bb45b296f06b2dc332a0bbfdaf118fdb9e5ba687"

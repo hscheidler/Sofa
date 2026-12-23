@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "sofa-yxssa57nt7axqomw",
-  "rev": 1,
+  "rev": 2,
   "status": "open",
   "assignee": null,
   "lease": null,
@@ -9,7 +9,7 @@
   "labels": [
     "sofa:q-internal-issues"
   ],
-  "updated": "2026-12-23T10:48:35Z",
+  "updated": "2026-12-23T17:16:12Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -58,6 +58,9 @@
         "command": "Change a self-improvement step mechanism or the planning order in a copied profile; the current test may rebuild the expected list and still pass. Run `python -m unittest tests.sofa.test_quality_schedule`.",
         "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
         "scenario": "The planning-order test reconstructs its expected value using conditionals that read the same loaded profile rules it is intended to verify. If a profile mechanism or exclusion rule changes, the expected list changes with it, so the test can stop detecting a bad served order or scheduling reversal."
+      },
+      "duplicate_sources": {
+        "sofa-hgu4islmdy6ubwlm": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component quality \u00b7 component level\nLocation: tests/sofa/test_quality_schedule.py:test_planning_order_still_equals_the_served_reversal\nObserved: Expected planning order is recomputed from the served profile with branch conditions, rather than pinned to an independent expected sequence; profile graph or mechanism changes can be absorbed into the expected value.\nExpected: The test compares the served order against a fixed, independently specified expected order or fixture so changes to process graphs or scheduling declarations fail visibly.\nEvidence: `emitted` is constructed from `by_name[process_name][\"graph\"]` using the same `profile`, with conditionals such as `if process_name == \"internal-defect\" and step == \"reproduce\": continue` and `if process_name == \"self-improvement\" and profile[\"steps\"][step].get(\"mechanism\") != \"compute\": continue`, then compared with `profile[\"scheduling\"][\"planning_order\"]`.\nSuggested change: Replace conditional generation from the loaded profile with a literal tuple of expected `process.step` entries in the desired served order and compare directly.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Mutate a process graph or `scheduling.planning_order` in config/process/process.sofa.yaml and confirm the test fails; run `python -m unittest tests.sofa.test_quality_schedule`.\nAffected paths: tests/sofa/test_quality_schedule.py, config/process/process.sofa.yaml\nHeatmap context: component score 31.74 (status provisional, coverage 0.3889)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe planning-order test builds its expected sequence by walking the same loaded profile with the same conditional exclusions used by the served schedule. A change to process graphs, mechanisms, or scheduling can adapt the expected value and keep the test passing instead of exposing the change.\nFinding key: schedule-test-circular-expectation"
       }
     }
   },

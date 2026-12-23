@@ -1,21 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-5h3rycazlflewkrh",
-  "rev": 7,
-  "status": "in_progress",
-  "assignee": "sofa-project-controller",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
   "lease": {
     "actor": "sofa-project-controller",
     "token": "a1e18e77c94775f7c2c73b9b",
     "expires": 1798049184.4903708
   },
-  "priority": 2,
+  "priority": 4,
   "labels": [
     "sofa:step-pending",
-    "sofa:q-refactoring",
-    "sofa:next-classify-indirect"
+    "sofa:q-low-value-candidates",
+    "sofa:next-low-value-candidates"
   ],
-  "updated": "2026-12-23T17:06:24Z",
+  "updated": "2026-12-23T17:10:03Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -69,11 +69,12 @@
       "evidence": "Reporter claims heartbeat lifetime handled only after handler path and that writes can interleave or trail. Verified at revision f80fa52: src/sofa/gateway.py bridge Handler.do_POST starts heartbeat only during `_completion` and its `finally` does `quiet.set(); if beat is not None: beat.join()` before envelope construction and `self.deliver(self.wfile.write, data)` (gateway.py:779-817). So heartbeat is stopped and joined before final envelope writes; no trailing/interleaved SSE write. Handler uses single-thread HTTPServer; duplicate POST refused via `state[\"used\"]` (gateway.py:742-747); `self.response_started` touched only on handler thread. `state` dict written in handler thread (`used`, `error`) and `_completion` (`charged`, gateway.py:649), read after `server.shutdown(); thread.join()` in bridge finally (gateway.py:829-832), and exposed as the yielded `turn` dict consumed by tests (tests/sofa/test_runner.py:1726; tests/sofa/test_research_issue_detail.py:283). Existing bridge tests cover stream headers and heartbeat ordering (tests/sofa/test_runner.py:1860, 1998-2003). Item names `tests.sofa.test_gateway_optimizer`, which does not exist; `tests/sofa/test_gateway_context.py` has no bridge/heartbeat tests. Remaining ask (encapsulate three-field state) is cosmetic internal structure with no behavioral benefit; premise of race is not supported.",
       "step_runs": [
         "060d02af0fbf4743be3ced08ec679118",
-        "19d852a4726b4237b6515d8a1ac17956"
+        "19d852a4726b4237b6515d8a1ac17956",
+        "20b6dd5aa9b048c3ad1570bc3b71ecd8"
       ],
-      "last_step_run": "b08448d0ee0f4585bb57e9f0ad0eab7b",
+      "last_step_run": "70b24d51441f478fa235517d26596f8f",
       "process_version": "c6b5a813788c661b6a5144650ba61d48975f31889ff41056d4e34a400886a6fa",
-      "next_step": "classify-indirect",
+      "next_step": "low-value-candidates",
       "dedupe": {
         "decision": "unique",
         "evidence": "Heartbeat already stopped/joined before final envelope writes. In src/sofa/gateway.py bridge Handler.do_POST, `quiet.set(); if beat is not None: beat.join()` sits in a `finally` immediately after `_completion` and before envelope construction and `self.deliver(self.wfile.write, data)`. Heartbeat writes only inside that protected block, so no interleaved/trailing SSE write. Single-threaded HTTPServer serializes handler calls. Closest candidate sofa-z7z5av7dmzaciwet is same area but asks structural encapsulation of the `state` dict into a BridgeTurn object, not a concurrency fix or response-write ownership; no lock or join change requested. Same component does not make it duplicate.",
@@ -302,6 +303,25 @@
           "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
           "scenario": "The bridge's heartbeat closure and Handler.do_POST share response state (`self.response_started`) and the socket writer without a lock or ownership handoff. Interleaved heartbeats or trailing writes can corrupt the SSE/JSON envelope or write after the response is closed; the shared state dict also carries lifecycle and error flags across the server thread and context manager. Give one component ownership of response writes and stop/join the heartbeat before final framing."
         }
+      },
+      "assessment": {
+        "basis": "Reporter claims: two threads touch wfile/self.response_started/state without locking; heartbeat lifetime controlled only after handler path. Verified at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 in /source. src/sofa/gateway.py:764-787: heartbeat thread created only when streaming, writes only `b\": keep-alive\\n\\n\"` while `not quiet.wait(HEARTBEAT_SECONDS)`; the `try/finally` around `_completion` executes `quiet.set(); if beat is not None: beat.join()` before envelope construction and the final `self.deliver(self.wfile.write, data)` at gateway.py:800-805. So no interleaved or trailing heartbeat write. gateway.py:817 `class Server(HTTPServer)` uses single-threaded HTTPServer (gateway.py:13), so only one do_POST runs; double-use is refused by `state[\"used\"]` (gateway.py:742-747). `self.response_started` is set only at gateway.py:730 (start_response) and 738 (do_POST) on the handler thread. `state` is written on handler thread (`used` 747, `error` 811) and in `_completion` (`charged` 649) on the same request thread, and read in bridge finally only after `server.shutdown(); thread.join()` (gateway.py:829-832). The yielded `state` dict is consumed by tests (tests/sofa/test_runner.py:1717, tests/sofa/test_research_issue_detail.py:283), so changing its type is a caller-visible test interface, not pure internal cleanup. Item's check command: `tests/sofa/test_gateway_optimizer` does not exist (tests/sofa/test_gateway* lists test_gateway_admin.py, test_gateway_context.py, test_gateway_contract_text_guard.py, test_gateway_deepseek_headroom.py, test_gateway_local_json.py, test_gateway_price_headroom.py); `python -m unittest tests.sofa.test_gateway_optimizer tests.sofa.test_gateway_context` ran 19 tests with 1 error (missing module). `python -m unittest tests.sofa.test_gateway_context` ran 18 tests OK; test_gateway_context.py has no bridge/heartbeat tests. Running the bridge streaming tests failed in this sandbox with `sqlite3.OperationalError: disk I/O error` in Ledger.create (tests/sofa/test_runner.py:413), so those were not executed; their source was read. Threshold named by item: none numeric \u2014 quality-review smell, confidence medium. Measured evidence: zero unsynchronized writers (only one writer thread at any time); remaining structure is cosmetic. Rejected alternative: treating the item as a real race (severity major) \u2014 rejected because join-before-final-write and single-thread HTTPServer contradict it.",
+        "change_risk": "medium",
+        "cost_band": "s",
+        "disposition": "not-worth-it",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "runners evidence value_threshold: median_cost_usd 0.032117, median_requests 18.0, median_runs 8.0, sample_items 1210, window_seconds 2592000. Expected benefit of cosmetic encapsulation is near zero, below this overhead floor.",
+        "performance_only": false,
+        "priority": "backlog",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Change is one file (src/sofa/gateway.py) plus tests; rollback is `git revert` of the single commit with no data migration. Existing tests/sofa/test_runner.py AccountingTests stream tests pin SSE framing and heartbeat-before-envelope ordering so a bad change fails locally. No persistent data or external consumers affected. Sandbox note: test_runner bridge tests could not be run here due sqlite disk I/O error.",
+        "scope_changes_cost": false,
+        "severity": "trivial",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: moderate but cosmetic. bridge Handler in src/sofa/gateway.py holds state dict {used, charged, error} and informal self.response_started; reader must inspect whole closure. No measured confusion cost. \u2014 how much later work gets cheaper: none evidenced. No callers other than tests; no open item names it except this finding's dedupe pool. \u2014 development carried: one bridge() contextmanager, used only by tests and runner dispatch (tests/sofa/test_runner.py AccountingTests, tests/sofa/test_research_issue_detail.py). \u2014 confusion cost: low. Claimed lock/race does not exist: heartbeat runs only inside _completion block and its finally does `quiet.set(); if beat is not None: beat.join()` before envelope construction and `self.deliver(self.wfile.write, data)` (gateway.py:779-817); HTTPServer is single-threaded (gateway.py:13,817); duplicate POST refused via state[\"used\"] (gateway.py:742-747). \u2014 spread: low. Bridge tests already cover headers and heartbeat-before-envelope ordering (tests/sofa/test_runner.py:1860,1987-2003). \u2014 fix risk: low. One file src/sofa/gateway.py plus tests; no API change. \u2014 overall: premise of a write race is false; remaining ask (encapsulate 3-field state into an object) is a cosmetic cleanup with no measured benefit below the runner value_threshold ($0.032 median item cost)."
       }
     }
   },
