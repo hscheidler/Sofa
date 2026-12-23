@@ -858,7 +858,13 @@ def referenced_branch_text(title, description, metadata):
 
 
 def _remember_research(store, item_id, step_log):
-    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it."""
+    """Persist the source-inspection evidence this attempt gathered, so the next attempt resumes from it.
+
+    Only metadata.sofa.research_carry is owned here. The write re-reads the record and merges that one
+    field into the latest snapshot instead of passing a stale whole-metadata object back: a controller
+    appending step_runs, an operator answer, or task state written between reads must survive. The helper
+    stays best-effort because it runs while another failure is being handled and must not mask it.
+    """
     from .research import research_carry
     digest = research_carry(step_log)
     if not digest:
@@ -867,13 +873,30 @@ def _remember_research(store, item_id, step_log):
         item = store.issue(item_id)
     except Exception:
         return
-    sofa = item["metadata"].setdefault("sofa", {})
-    if sofa.get("research_carry") == digest:
+    metadata = item.get("metadata")
+    if not isinstance(metadata, dict):
         return
-    sofa["research_carry"] = digest
-    try:
-        store.update(item_id, metadata=item["metadata"])
-    except Exception:
+    sofa = metadata.get("sofa")
+    if isinstance(sofa, dict) and sofa.get("research_carry") == digest:
+        return
+    for _ in range(3):
+        try:
+            latest = store.issue(item_id)
+        except Exception:
+            return
+        current = latest.get("metadata")
+        if not isinstance(current, dict):
+            return
+        current_sofa = current.get("sofa")
+        if not isinstance(current_sofa, dict):
+            current_sofa = {}
+        if current_sofa.get("research_carry") == digest:
+            return
+        merged = {**current, "sofa": {**current_sofa, "research_carry": digest}}
+        try:
+            store.update(item_id, metadata=merged)
+        except Exception:
+            continue
         return
 
 
