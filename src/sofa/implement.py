@@ -2049,7 +2049,6 @@ class Worker:
         env["SOFA_TREE_ROOT"] = root
         src = os.path.join(root, "src")
         env["PYTHONPATH"] = src + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-        import shutil
         python = shutil.which("python") or sys.executable
         try:
             p = subprocess.run([python, "-c", snippet], cwd=root, capture_output=True, text=True,
