@@ -45,6 +45,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
+from typing import Any
 
 from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
@@ -1193,41 +1194,75 @@ def _prior_model_session(ledger, state, pin, run, index):
     return None
 
 
-def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, checkout, state, transport,
-             observations=None, owned=None, record=None, step_log=None, research=False, reopen_store=None,
-             classifier_slot=None):
-    """Reserve, claim, run and settle one step against the ready queue.
+@dataclass
+class DispatchRequest:
+    """Inputs one dispatch run needs, gathered before any phase runs.
 
-    Raises ValueError for an unpinned route or a bad output cap, and Refused for an invalid intake
-    record, a lost claim or unavailable metering; lets diwan.HardLimit, gateway.BudgetExceeded and
-    gateway.NotDispatched reach the caller.
+    ``validate(bundle)`` raises ValueError for an unpinned route, a bad output cap or a
+    non-zero-cost route without a cap, and Refused for a classifier slot that does not
+    match the owned issue and pinned route.
     """
-    if (not routes or any(r not in bundle["routes"] for r in routes) or
-            (output_cap is not None and (type(output_cap) is not int or output_cap <= 0))):
-        raise ValueError("expected pinned routes and a positive output cap if supplied")
-    pooled = classifier_slot is not None
-    if pooled and (not owned or len(routes) != 1 or routes[0]["model"] != classifier_slot
-                   or (bundle["process"], bundle["step"]) != ("internal-intake", "separate-defects")):
-        raise Refused("classification slot does not match the owned issue and pinned route")
-    if output_cap is None and any((route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
-                                  or route["output_usd_per_token"] != 0 for route in routes):
-        raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
-    # No re-open here: an item whose decision is already approved is dispatched on that answer
-    # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
-    # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
+    # Inputs one dispatch run needs, gathered before any phase runs. Legacy callers still pass the old
+    # keyword arguments; dispatch folds those into this request so the coordinator keeps a narrow signature.
+    routes: tuple[dict[str, Any], ...] | list[dict[str, Any]] = ()
+    output_cap: int | None = None
+    checkout: Any = None
+    state: Any = None
+    transport: Any = None
+    observations: Any = None
+    owned: Any = None
+    record: Any = None
+    step_log: Any = None
+    research: bool = False
+    reopen_store: Any = None
+    classifier_slot: Any = None
+
+    def validate(self, bundle):
+        # Refuse an inconsistent route/output-cap/classification-slot combination before any queue read.
+        if (not self.routes or any(route not in bundle["routes"] for route in self.routes) or
+                (self.output_cap is not None and (type(self.output_cap) is not int or self.output_cap <= 0))):
+            raise ValueError("expected pinned routes and a positive output cap if supplied")
+        pooled = self.classifier_slot is not None
+        if pooled and (not self.owned or len(self.routes) != 1
+                       or self.routes[0]["model"] != self.classifier_slot
+                       or (bundle["process"], bundle["step"]) != ("internal-intake", "separate-defects")):
+            raise Refused("classification slot does not match the owned issue and pinned route")
+        if self.output_cap is None and any(
+                (route["provider"] != "strata" and not pooled) or route["input_usd_per_token"] != 0
+                or route["output_usd_per_token"] != 0 for route in self.routes):
+            raise ValueError("only zero-cost local routes may delegate response length to OpenCode")
+        return pooled
+
+
+def _select_ready(store, owned, queue, selector):
+    """The queue read: the owned issue, or the queue's ready rows in dispatch order.
+
+    Naming the select phase keeps its ordering rule (priority, created_at, id) and its owned-versus-queue
+    branch in one place instead of inside the coordinator's body. The caller passes the queue and selector it
+    owns, and receives only the selected rows; planning and selector are computed beside their consumers.
+    """
+    if owned:
+        return [store.issue(owned[0])]
+    return sorted(store.step_ready(queue, **selector), key=lambda i: (i["priority"],
+                  datetime.fromisoformat(i["created_at"].replace("Z", "+00:00")), i["id"]))
+
+
+def _probe_capacity(ledger, state, bundle, ready):
+    """Refuse before admission when the host cannot hold the work; the queue keeps it."""
+    if not ready:
+        return
+    capacity = json.loads(subprocess.check_output([sys.executable, "-c", CAPACITY_PROBE, str(state)]))
+    limits = bundle["host_limits"]
+    if (capacity["cpu"] < limits["cpu"] or
+            capacity["memory"] < limits["memory_bytes"] + limits["min_free_memory_bytes"] or
+            capacity["disk"] < limits["workspace_bytes"] + limits["min_free_disk_bytes"]):
+        ledger.pause("insufficient host capacity")
+        raise Refused("insufficient host capacity; work remains queued")
+
+
+def _claim_candidates(bundle, ready, owned, routes, planning, classifier_slot, step_log, pooled):
+    """One admission candidate per ready item, after the trusted-record and controller-claim checks."""
     queue = bundle["queue"]
-    planning = bundle["step"] != "separate-defects"
-    selector = {"step": bundle["step"]} if planning else {}
-    ready = [store.issue(owned[0])] if owned else sorted(store.step_ready(queue, **selector), key=lambda i: (i["priority"],
-                   datetime.fromisoformat(i["created_at"].replace("Z", "+00:00")), i["id"]))
-    if ready:
-        capacity = json.loads(subprocess.check_output([sys.executable, "-c", CAPACITY_PROBE, str(state)]))
-        limits = bundle["host_limits"]
-        if (capacity["cpu"] < limits["cpu"] or
-                capacity["memory"] < limits["memory_bytes"] + limits["min_free_memory_bytes"] or
-                capacity["disk"] < limits["workspace_bytes"] + limits["min_free_disk_bytes"]):
-            ledger.pause("insufficient host capacity")
-            raise Refused("insufficient host capacity; work remains queued")
     candidates = []
     for item in ready:
         meta = (item.get("metadata") or {}).get("sofa")
@@ -1261,29 +1296,34 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
                            **({"policy": bundle["policy"]} if bundle.get("policy", {}).get("owner") else {})})
     if planning and not bundle.get("policy", {}).get("owner"):
         raise Refused("planning requires a named decision owner")
+    return candidates
+
+
+def _admit(ledger, gateway, candidates):
+    """Admit the candidate set; a hard limit with a known reset parks the ledger until that window,
+    otherwise the HardLimit propagates without a pause."""
     try:
-        run = ledger.admit(candidates)
+        return ledger.admit(candidates)
     except HardLimit:
         # The refusal was committed before attempting to look up a reset.
         if reset := gateway.reset_at():
             ledger.pause("budget-exhausted", reset)
         raise
-    if run is None:
-        return None
-    pin = json.loads(ledger.get(run)["pin"])
-    if record:
-        record("run.admitted", run=run, session=pin["session"], base=pin["base"], skill=pin["skill"],
-               skill_version=pin["skill_version"], workflow=pin["version"])
-    actor = owned[1] if owned else "sofa-" + run
-    context = {}
-    if planning:
-        from .planning import step_context
-        try:
-            item = next(i for i in ready if i["id"] == pin["item"])
-            context = step_context(store, item, pin, (observations or {}).get(item["id"]))
-        except Exception as exc:
-            ledger.cancel(run, "missing planning input: " + str(exc))
-            raise
+
+
+def _planning_context(ledger, store, run, pin, ready, observations):
+    """The planning context built from the claimed item; a missing input cancels the run."""
+    from .planning import step_context
+    try:
+        item = next(i for i in ready if i["id"] == pin["item"])
+        return step_context(store, item, pin, (observations or {}).get(item["id"]))
+    except Exception as exc:
+        ledger.cancel(run, "missing planning input: " + str(exc))
+        raise
+
+
+def _route_health(gateway, ledger, run, routes, owned):
+    """Every pinned route must answer before the claim; a metering fault defers or cancels the run."""
     try:
         for route in routes:
             gateway.health(route)
@@ -1294,7 +1334,10 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             ledger.cancel(run, "metering unavailable: " + type(exc).__name__)
             ledger.pause("metering unavailable")
         raise
-    # Recheck readiness atomically in Store itself, not just at list time.
+
+
+def _reclaim(store, ledger, run, pin, actor, owned, queue, selector):
+    """Recheck readiness in Store itself, not just at list time; a changed queue cancels the run."""
     claimed = store.issue(owned[0]) if owned else store.step_ready(queue, actor=actor, priority=pin["priority"], **selector)
     if isinstance(claimed, list):
         claimed = claimed[0] if claimed else None
@@ -1303,22 +1346,85 @@ def dispatch(ledger, store, traces, gateway, bundle, *, routes, output_cap, chec
             store.release(claimed["id"], actor)
         ledger.cancel(run, "queue changed before claim")
         raise Refused("queue changed before claim; nothing dispatched")
+
+
+def _settled_claim(store, pin, actor, planning):
+    """The claimed record must still be this actor's, on the pinned base and input hashes."""
+    item = store.issue(pin["item"])
+    if (item["assignee"] != actor or item["status"] != "in_progress" or
+            item["metadata"]["sofa"]["source"]["revision"] != pin["base"] or
+            (planning and hashlib.sha256(encode(planning_input(item["metadata"]["sofa"])).encode()).hexdigest()
+             != pin["input_version"]) or
+            hashlib.sha256(item["description"].encode()).hexdigest() != pin["source_version"]):
+        raise Refused("claim or source changed")
+    return item
+
+
+def _provision(state, checkout, pin, bundle, pooled):
+    """The pinned revision's worktree; a pooled classifier run serialises the shared git directory."""
+    if not pooled:
+        return worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
+    import fcntl
+    # Concurrent fetch/init/worktree-add share source.git and its lock files.
+    with (Path(state)/"worktree.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
+
+
+def dispatch(ledger, store, traces, gateway, bundle, request=None, **options):
+    """Reserve, claim, run and settle one step against the ready queue.
+
+    Raises ValueError for an unpinned route or a bad output cap, and Refused for an invalid intake
+    record, a lost claim or unavailable metering; lets diwan.HardLimit, gateway.BudgetExceeded and
+    gateway.NotDispatched reach the caller.
+    """
+    # One dispatch run, in the phases this change names and the order they execute: validate
+    # (DispatchRequest.validate), select (_select_ready, _probe_capacity, _claim_candidates), admit
+    # (_admit), build context (_planning_context, _route_health), claim recheck (_reclaim,
+    # _settled_claim), provision workspace (_provision). The prompt-building tail stays in this
+    # coordinator because a source-level guard pins the carried-branch wiring inside `dispatch` itself.
+    if request is not None and options:
+        raise ValueError("pass a DispatchRequest or dispatch keyword arguments, not both")
+    if request is not None and not isinstance(request, DispatchRequest):
+        raise ValueError("request must be a DispatchRequest")
+    if request is None:
+        request = DispatchRequest(**options)
+    routes = request.routes
+    output_cap = request.output_cap
+    checkout = request.checkout
+    state = request.state
+    transport = request.transport
+    observations = request.observations
+    owned = request.owned
+    record = request.record
+    step_log = request.step_log
+    research = request.research
+    reopen_store = request.reopen_store
+    classifier_slot = request.classifier_slot
+    pooled = request.validate(bundle)
+    # No re-open here: an item whose decision is already approved is dispatched on that answer
+    # (metadata.sofa.operator_answer), and this coordinator builds no gate of its own, so a resumed thread is
+    # never asked the question it already answered. tests/sofa/test_gates.py pins the rule.
+    queue = bundle["queue"]
+    planning = bundle["step"] != "separate-defects"
+    selector = {"step": bundle["step"]} if planning else {}
+    ready = _select_ready(store, owned, queue, selector)
+    _probe_capacity(ledger, state, bundle, ready)
+    candidates = _claim_candidates(bundle, ready, owned, routes, planning, classifier_slot, step_log, pooled)
+    run = _admit(ledger, gateway, candidates)
+    if run is None:
+        return None
+    pin = json.loads(ledger.get(run)["pin"])
+    if record:
+        record("run.admitted", run=run, session=pin["session"], base=pin["base"], skill=pin["skill"],
+               skill_version=pin["skill_version"], workflow=pin["version"])
+    actor = owned[1] if owned else "sofa-" + run
+    context = _planning_context(ledger, store, run, pin, ready, observations) if planning else {}
+    _route_health(gateway, ledger, run, routes, owned)
+    _reclaim(store, ledger, run, pin, actor, owned, queue, selector)
     try:
-        item = store.issue(pin["item"])
-        if (item["assignee"] != actor or item["status"] != "in_progress" or
-                item["metadata"]["sofa"]["source"]["revision"] != pin["base"] or
-                (planning and hashlib.sha256(encode(planning_input(item["metadata"]["sofa"])).encode()).hexdigest()
-                 != pin["input_version"]) or
-                hashlib.sha256(item["description"].encode()).hexdigest() != pin["source_version"]):
-            raise Refused("claim or source changed")
-        if pooled:
-            import fcntl
-            # Concurrent fetch/init/worktree-add share source.git and its lock files.
-            with (Path(state)/"worktree.lock").open("a") as lock:
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
-        else:
-            tree = worktree(state, checkout, pin["base"], pin["workspace"], bundle["source_file"])
+        item = _settled_claim(store, pin, actor, planning)
+        tree = _provision(state, checkout, pin, bundle, pooled)
         from .research import CLASSIFIERS, referenced_branches
         data = {k: item[k] for k in ("id", "title", "description", "metadata")}
         # A reconciliation item names the task branch it is about; carry that branch (and only it) so the step can
