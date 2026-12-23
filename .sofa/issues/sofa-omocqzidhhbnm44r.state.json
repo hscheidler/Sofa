@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-omocqzidhhbnm44r",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:32:49Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5fa6f28186bf05bb06641c51be51e885a5427713be2f48ce6edb07e94b7db6fb"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:json_body",
+        "finding_key": "gateway-json-body-fallback-ambiguity"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:json_body",
+        "finding_key": "gateway-json-body-fallback-ambiguity",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A malformed response can be treated as a successful string result by a caller that expects a decoded body.",
+        "expected": "Malformed JSON raises a named refusal/error or returns a typed result; only valid JSON produces a successful value.",
+        "evidence": "`json_body` returns `json.loads(raw)` on success and `raw.decode('utf-8', errors='backslashreplace')` on failure; both are plain strings.",
+        "sensor": "Add a unit test that `json_body(b'not json')` raises or returns a sentinel, and a test that a genuine JSON string body is distinguished from that failure.",
+        "suggested_change": "Raise `Refused` on decode failure, or return a result object/sentinel; keep any fallback explicit at the single call site that needs it.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:json_body",
+        "expected": "Malformed JSON raises a named refusal/error or returns a typed result; only valid JSON produces a successful value.",
+        "observed": "A malformed response can be treated as a successful string result by a caller that expects a decoded body.",
+        "command": "Add a unit test that `json_body(b'not json')` raises or returns a sentinel, and a test that a genuine JSON string body is distinguished from that failure.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`json_body` returns a plain string both for a valid JSON string payload and for a parse failure, so callers cannot tell success from an invalid upstream body."
+      }
+    }
+  },
+  "master_sha256": "2c5acd0581e11b6cccfb31c82c74221c30f960dedaf0d3e18277055ad31c99ae",
+  "notes": "Re-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:json_body\nObserved: Return type is overloaded with two meanings and no parsed/failed flag.\nExpected: Raise Refused on malformed JSON (or return a typed result with a parsed flag); keep the success return shape explicit.\nEvidence: The observation records src/sofa/gateway.py:json_body returning json.loads(raw) on success and raw.decode('utf-8', errors='backslashreplace') on failure.\nSuggested change: Change json_body to raise Refused for malformed bodies or return a small result object with value and parsed fields; update callers that intentionally accept raw text to use a separate named helper.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add cases to tests/sofa/test_gateway_local_json.py: malformed input raises or returns a named failure, while valid JSON string input is returned as JSON and distinguishable.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_local_json.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\njson_body returns json.loads(raw) on success and a decoded string on parse failure. A legitimate JSON string response and a malformed body are indistinguishable by type, so a caller may treat an upstream fault as valid data.\nFinding key: json-body-ambiguous-return"
+}

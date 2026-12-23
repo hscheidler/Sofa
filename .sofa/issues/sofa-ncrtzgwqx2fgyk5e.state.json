@@ -1,0 +1,163 @@
+{
+  "schema": 1,
+  "id": "sofa-ncrtzgwqx2fgyk5e",
+  "rev": 8,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "abfbcc3995d0304fdf9b5642",
+    "expires": 1797986805.434122
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-22T23:50:45Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "3da083ecfb0c501e122bd56568c0e884f74048df691763205156f45df6701b90"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__",
+        "finding_key": "delivery-constructor-surface"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.__init__",
+        "finding_key": "delivery-constructor-surface",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Construction sites must know argument order and every collaborator's informal method set; a partially-implemented double silently changes production behaviour rather than failing at construction.",
+        "expected": "A constructor that names each collaborator and fails fast when one lacks the declared surface, with the skip gate and output cap as named policy values.",
+        "evidence": "Signature: `(state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)`; the CRC-skip flag is an unnamed boolean and `output_cap=4096` an inline literal later mixed with `route[\"max_output_tokens\"]` via min(). promote.Promoter.record_observation probes the store instead of requiring it: `if not (hasattr(self.store, \"memory_put\") and hasattr(self.store, \"memory_keys\")): return self.file_followup(...)`.",
+        "sensor": "New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery.",
+        "suggested_change": "Make all collaborators keyword-only, declare the store/ledger/gateway protocols Delivery and Promoter require and validate them in __init__, and replace allow_crc_skip/output_cap literals with named policy constants or a small DeliveryPolicy value.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/promote.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.__init__",
+        "expected": "A constructor that names each collaborator and fails fast when one lacks the declared surface, with the skip gate and output cap as named policy values.",
+        "observed": "Construction sites must know argument order and every collaborator's informal method set; a partially-implemented double silently changes production behaviour rather than failing at construction.",
+        "command": "New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery.__init__ takes state, ledger, store, bundles positionally and gateway, traces, transport, select_route, allow_crc_skip, approval_paths, approval_lines, output_cap as keywords, so callers depend on positional order and on duck-typed collaborators whose required surface is undeclared. Elsewhere the same store is capability-probed (hasattr memory_put/memory_keys) instead of being an interface. Expected: named/keyword-only collaborators behind declared protocols (or small constructor objects), with the CRC-skip gate and output cap named rather than inline defaults."
+      },
+      "disposition": "assessed",
+      "evidence": "Signature confirmed src/sofa/delivery.py Delivery.__init__: `(state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)`.\noutput_cap literal 4096 confirmed; validated by `need(type(output_cap) is int and output_cap > 0, \"expected positive output token cap\")`; later `cap = min(self.output_cap, route[\"max_output_tokens\"])` in Delivery dispatch path.\nallow_crc_skip not named policy: packed into `self.rules = dict(allow_crc_skip=..., approval_paths=..., approval_lines=...)`, same name reused across src/sofa/candidate_checks.py run_checks, baseline.py run_baseline, preflight.py. So flag is a repeated local convention, not an isolated unnamed boolean.\nProtocol precedent exists in repo: src/sofa/inbox.py `class Channel(Protocol)` with typing Protocol import.\nReporter's \"silent fallback\" claim partly true, partly documented intent: src/sofa/promote.py Promoter.record_observation guards `if not (hasattr(self.store, \"memory_put\") and hasattr(self.store, \"memory_keys\")): return self.file_followup(task, m, key, finding)`, with docstring \"lightweight test doubles without the memory API keep the legacy follow-up filing path so the review projection remains testable\". Same probe repeated src/sofa/implement.py (`hasattr(self.store, \"memory_put\") and hasattr(self.store, \"memory_keys\")`) and src/sofa/improvements.py (`if not hasattr(store, \"memory_keys\")`). Real store provides both: src/sofa/storage.py memory_put/memory_keys.\nConstruction sites confirmed positional first four args: src/sofa/chufu.py `Delivery(state, ledger, store, bindings[\"delivery\"], gateway=gateway, ...)`, tests/sofa/delivery_conformance.py (4 sites), tests/sofa/experiment_conformance.py, tests/sofa/recovery_conformance.py, tests/sofa/test_recovery.py `Delivery(tmp, ledger, Mock(), {...}, gateway=gateway, ...)`.\nTests named by item exist: tests/sofa/test_delivery.py, tests/sofa/test_delivery_pin_actor.py. No repo constant named OUTPUT_CAP or policy object found by grep.\nBehavior intent: keyword-only collaborators plus named policy preserve behaviour; construction-time refusal for a missing surface changes behaviour for partial doubles. Class stays refactoring because production store always carries the surface; deciding question recorded in handover.\nNot run: item's unittest command. Not checked: mypy effect of adding Protocols to src/sofa per conventions (mypy src/sofa is a required check).",
+      "step_runs": [
+        "614e4b2edd2a43e8a07a2b9e1337a246",
+        "82337312c9a84c5693789888fee79050",
+        "ff75a1002d574cc2b22405589aaf782a"
+      ],
+      "last_step_run": "115032101a58433097249b1c604c91c4",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool with queries \"Delivery.__init__ constructor collaborators\" and \"Delivery protocols allow_crc_skip output_cap store hasattr memory_keys\"; 8 matches, all open, including 3 named delivery candidates.\nRejected sofa-oe2qy5fwxkry27a4: same constructor, but problem is absent single-call consumer entry point and tests using Delivery.__new__; fix is factory/defaults object. Current item is undeclared collaborator surface, positional/keyword-only API, fail-fast validation, and named CRC-skip/output-cap policy; distinct expected changes, not duplicate.\nRejected sofa-odrflvzxpu6y3ddk: broad responsibility split across Delivery methods; constructor arity is supporting evidence, not same work.\nRejected sofa-qkknji6lah4vxph3: raw ledger SQL and ref writes behind owner interface; different root problem.\nVerified src/sofa/delivery.py Delivery.__init__: positional state/ledger/store/bundles; keyword-only collaborators plus allow_crc_skip/output_cap; output_cap validated then min() against route max_output_tokens; allow_crc_skip stored in self.rules.\nVerified src/sofa/promote.py Promoter.record_observation probes hasattr memory_put/memory_keys and falls back, with docstring declaring test-double intent; this is capability probing, distinct from construction ergonomics.\nNo tests run; no recent-window closed items returned.",
+        "compared": [
+          "sofa-2anmvpmxlwralm43",
+          "sofa-325q3k45dnc37cr4",
+          "sofa-3trbtq6sxldwlr3f",
+          "sofa-43smlzwqo2i2yasr",
+          "sofa-7wparv3c72jipg6b",
+          "sofa-bgrfygpl5niikui3",
+          "sofa-bmky7n5zdanf7bzm",
+          "sofa-d423b2f8a3f590c7f47ce560f817b69c",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-j6zxo2bet7hwtr4b",
+          "sofa-kg6l5hs62e2o5ilo",
+          "sofa-lnrevn3caygpa3on",
+          "sofa-mdreb243lrxbifbx",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-odrflvzxpu6y3ddk",
+          "sofa-oe2qy5fwxkry27a4",
+          "sofa-qkknji6lah4vxph3",
+          "sofa-roygwoqmvjr4d2ho",
+          "sofa-tkmhdwu56bclvz4a",
+          "sofa-ydc6ulw4jtmjfwjq"
+        ]
+      },
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "src/sofa/delivery.py:Delivery.__init__",
+          "sensor": "New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery.",
+          "expected": "A constructor that names each collaborator and fails fast when one lacks the declared surface, with the skip gate and output cap as named policy values.",
+          "observed": "Construction sites must know argument order and every collaborator's informal method set; a partially-implemented double silently changes production behaviour rather than failing at construction.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "Delivery.__init__ takes state, ledger, store, bundles positionally and gateway, traces, transport, select_route, allow_crc_skip, approval_paths, approval_lines, output_cap as keywords, so callers depend on positional order and on duck-typed collaborators whose required surface is undeclared. Elsewhere the same store is capability-probed (hasattr memory_put/memory_keys) instead of being an interface. Expected: named/keyword-only collaborators behind declared protocols (or small constructor objects), with the CRC-skip gate and output cap named rather than inline defaults."
+        }
+      },
+      "assessment": {
+        "basis": "Item is refactoring (indirect). Signature verified in src/sofa/delivery.py Delivery.__init__: `(state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)`; `output_cap=4096` inline literal, validated then combined via `min(self.output_cap, route[\"max_output_tokens\"])`; `allow_crc_skip` stored into `self.rules`. Store capability probing in src/sofa/promote.py Promoter.record_observation (`if not (hasattr(self.store, \"memory_put\") and hasattr(self.store, \"memory_keys\")): return self.file_followup(...)`), documented as test-double intent; repeated in src/sofa/implement.py and src/sofa/improvements.py. Real store implements memory_put/memory_keys (src/sofa/storage.py:462,470; src/ottoman/store.py:545). Protocol precedent: src/sofa/inbox.py `class Channel(Protocol)`. Tests named by item exist: tests/sofa/test_delivery.py (516 lines), tests/sofa/test_delivery_pin_actor.py (88 lines); both also use Delivery.__new__ (tests/sofa/test_delivery.py:121,214; tests/sofa/test_delivery_pin_actor.py:59). Construction sites confirmed: src/sofa/chufu.py:231 `Delivery(state, ledger, store, bindings[\"delivery\"], gateway=gateway, ...)`, tests/sofa/delivery_conformance.py, tests/sofa/experiment_conformance.py, tests/sofa/recovery_conformance.py, tests/sofa/test_recovery.py. Combined keyword-only + constructor validation is a small API change for internal callers (~8 sites) and changes behaviour for partial test doubles; decide boundary: production store has full surface, so production behaviour unchanged -> stays refactoring, though the required test for missing-method refusal is explicitly asked. Severity minor: indirect_criteria 'recurring extra work confined to one component with a known workaround' \u2014 no evidenced repeated defects or blocked changes tied to this constructor; value is local readability and fail-fast. Risk high: several files touched (delivery.py, promote.py, callers, tests) with thin explicit tests for construction-time validation and potential signature break at every construction site; low rollback though (revert patch). Cost m: one component (delivery), ~2 source files + callers + tests extended, no persistent format change. Priority normal: refactoring class default normal; no customer workflow blocked, no current beneficiary beyond maintenance. Threshold: this item came from quality review, not a numeric statistic threshold (heatmap component score 27.21, coverage 0.7575, revision f80fa52) \u2014 no threshold/measured pair applies, though the score is recorded. Evidence strength static-reasoning: no test run this step; item's sensor command not executed. Rejected alternative: classify as enhancement because constructor signature changes; rejected because production callers unchanged in behaviour and change is internal API hygiene.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "{\"value_threshold\":{\"basis\":\"ledger-median-completed-item\",\"median_cost_usd\":0.052222,\"median_requests\":22,\"median_runs\":10,\"sample_items\":913},\"window_seconds\":2592000}",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit touching src/sofa/delivery.py, src/sofa/promote.py and test/caller updates; no persisted data format or external state affected. Recovery evidence: git revert restores prior constructor signature; any consumer import error immediately visible in unit tests. Residual effect: new constructor validation tests would fail after revert and must be reverted with the patch.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Low-moderate indirect value: Delivery is the central coordinator (src/sofa/delivery.py:Delivery, ~1087 lines), constructed at src/sofa/chufu.py:231 and ~8 test sites; local reasoning and confusion cost are the real benefits; construction fail-fast for partial doubles is a test-ergonomics gain, not production behaviour change."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"A constructor that names each collaborator and fails fast when one lacks the declared surface, with the skip gate and output cap as named policy values.\",\"location\":\"src/sofa/delivery.py:Delivery.__init__\",\"observed\":\"Construction sites must know argument order and every collaborator's informal method set; a partially-implemented double silently changes production behaviour rather than failing at construction.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Delivery.__init__ takes state, ledger, store, bundles positionally and gateway, traces, transport, select_route, allow_crc_skip, approval_paths, approval_lines, output_cap as keywords, so callers depend on positional order and on duck-typed collaborators whose required surface is undeclared. Elsewhere the same store is capability-probed (hasattr memory_put/memory_keys) instead of being an interface. Expected: named/keyword-only collaborators behind declared protocols (or small constructor objects), with the CRC-skip gate and output cap named rather than inline defaults.\",\"sensor\":\"New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery.",
+          "expected": "A constructor that names each collaborator and fails fast when one lacks the declared surface, with the skip gate and output cap as named policy values. (observed: Construction sites must know argument order and every collaborator's informal method set; a partially-implemented double silently changes production behaviour rather than failing at construction.)",
+          "artifact": "New"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Delivery is constructed from four positional collaborators plus four keyword collaborators with an unnamed boolean gate",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component delivery \u00b7 component level\nLocation: src/sofa/delivery.py:Delivery.__init__\nObserved: Construction sites must know argument order and every collaborator's informal method set; a partially-implemented double silently changes production behaviour rather than failing at construction.\nExpected: A constructor that names each collaborator and fails fast when one lacks the declared surface, with the skip gate and output cap as named policy values.\nEvidence: Signature: `(state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)`; the CRC-skip flag is an unnamed boolean and `output_cap=4096` an inline literal later mixed with `route[\"max_output_tokens\"]` via min(). promote.Promoter.record_observation probes the store instead of requiring it: `if not (hasattr(self.store, \"memory_put\") and hasattr(self.store, \"memory_keys\")): return self.file_followup(...)`.\nSuggested change: Make all collaborators keyword-only, declare the store/ledger/gateway protocols Delivery and Promoter require and validate them in __init__, and replace allow_crc_skip/output_cap literals with named policy constants or a small DeliveryPolicy value.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery.\nAffected paths: src/sofa/delivery.py, src/sofa/promote.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nDelivery.__init__ takes state, ledger, store, bundles positionally and gateway, traces, transport, select_route, allow_crc_skip, approval_paths, approval_lines, output_cap as keywords, so callers depend on positional order and on duck-typed collaborators whose required surface is undeclared. Elsewhere the same store is capability-probed (hasattr memory_put/memory_keys) instead of being an interface. Expected: named/keyword-only collaborators behind declared protocols (or small constructor objects), with the CRC-skip gate and output cap named rather than inline defaults.\nFinding key: delivery-constructor-surface\n\nPinned intake evidence: {\"expected\":\"A constructor that names each collaborator and fails fast when one lacks the declared surface, with the skip gate and output cap as named policy values.\",\"location\":\"src/sofa/delivery.py:Delivery.__init__\",\"observed\":\"Construction sites must know argument order and every collaborator's informal method set; a partially-implemented double silently changes production behaviour rather than failing at construction.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"Delivery.__init__ takes state, ledger, store, bundles positionally and gateway, traces, transport, select_route, allow_crc_skip, approval_paths, approval_lines, output_cap as keywords, so callers depend on positional order and on duck-typed collaborators whose required surface is undeclared. Elsewhere the same store is capability-probed (hasattr memory_put/memory_keys) instead of being an interface. Expected: named/keyword-only collaborators behind declared protocols (or small constructor objects), with the CRC-skip gate and output cap named rather than inline defaults.\",\"sensor\":\"New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "src/sofa/delivery.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-06534ee9a10e7ab589d000c4981b3b9f"
+      ]
+    }
+  },
+  "master_sha256": "12375e9fe1d673f681f5f7a24cb063bb919123148ff2a3f7446efdaa499512f6"
+}

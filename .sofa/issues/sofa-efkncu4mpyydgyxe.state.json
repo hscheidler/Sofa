@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-efkncu4mpyydgyxe",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:14:58Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c628135bc6bf06d84546cc7f3ecab18c3861827ebc1a4887156cd62df4f22814"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:LiteLLM.health / LiteLLM.infer",
+        "finding_key": "gateway-spend-sql-coupling"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:LiteLLM.health / LiteLLM.infer",
+        "finding_key": "gateway-spend-sql-coupling",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "A table or column rename breaks gateway readiness and settlement with raw SQL errors rather than a contract error, and the gateway must be edited for changes owned by the spend store.",
+        "expected": "Gateway asks a ledger/store adapter for spend rows; raw SQL and the table schema live with the spend database owner.",
+        "evidence": "`health` runs `SELECT request_id, model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" LIMIT 0`; `infer` runs `SELECT model_id, prompt_tokens, completion_tokens FROM \"LiteLLM_SpendLogs\" WHERE request_id=%s`.",
+        "sensor": "Test with a fake spend reader exposing only the adapter API; assert `LiteLLM.health`/`infer` do not issue SQL containing `LiteLLM_SpendLogs` and still return readiness/settlement results.",
+        "suggested_change": "Introduce a spend-reader interface on the injected DB/ledger object and replace the two raw queries with named adapter methods.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:LiteLLM.health / LiteLLM.infer",
+        "expected": "Gateway asks a ledger/store adapter for spend rows; raw SQL and the table schema live with the spend database owner.",
+        "observed": "A table or column rename breaks gateway readiness and settlement with raw SQL errors rather than a contract error, and the gateway must be edited for changes owned by the spend store.",
+        "command": "Test with a fake spend reader exposing only the adapter API; assert `LiteLLM.health`/`infer` do not issue SQL containing `LiteLLM_SpendLogs` and still return readiness/settlement results.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The gateway embeds the spend database's internal table and column names in two methods, coupling provider health and inference to another component's persistence layout."
+      }
+    }
+  },
+  "master_sha256": "7ccb0d9a4671d615bae42dcdc1221844ea3adccb5a9d228a5c0b909d69d4e105"
+}

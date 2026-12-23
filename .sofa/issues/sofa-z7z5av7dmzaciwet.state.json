@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-z7z5av7dmzaciwet",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:25:11Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "485d072bcdc34cb7abc1ac785bce2cfa89f1c22af9d67b46c8fa5ab13814e074"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge",
+        "finding_key": "bridge-state-lifecycle"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:bridge",
+        "finding_key": "bridge-state-lifecycle",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Mutable state has three writers and no invariant; lifecycle and cleanup are implicit in closures.",
+        "expected": "A BridgeTurn object with explicit states (open/used/charged/failed) and methods; heartbeat/server cleanup guaranteed in one contextmanager path.",
+        "evidence": "bridge initialises state with used/charged/error; do_POST sets state['used'] = True and state['error'] = exc; _completion writes state['charged'] = True; bridge's finally reads state['error'] and re-raises. Handler exposes self.response_started without declaration. The contextmanager defines a nested Handler, heartbeat thread closure, Server subclass, server lifecycle, and exception propagation.",
+        "sensor": "Add tests/sofa/test_gateway_bridge_state.py covering second-request refusal, single error propagation, and heartbeat thread join after success/failure; run python -m unittest tests.sofa.test_gateway_bridge_state.",
+        "suggested_change": "Replace the dict with a BridgeTurn state object; move do_POST request handling and heartbeat lifecycle into methods with try/finally cleanup.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge",
+        "expected": "A BridgeTurn object with explicit states (open/used/charged/failed) and methods; heartbeat/server cleanup guaranteed in one contextmanager path.",
+        "observed": "Mutable state has three writers and no invariant; lifecycle and cleanup are implicit in closures.",
+        "command": "Add tests/sofa/test_gateway_bridge_state.py covering second-request refusal, single error propagation, and heartbeat thread join after success/failure; run python -m unittest tests.sofa.test_gateway_bridge_state.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "bridge uses state = {'used': False, 'charged': False, 'error': None} shared across bridge(), Handler.do_POST, and _completion; Handler also sets self.response_started. The same dict carries single-use, charging, and error state, so no writer is constrained and the finally block re-raises whatever the last writer set. Heartbeat-thread and server lifecycle are nested in the same contextmanager."
+      }
+    }
+  },
+  "master_sha256": "1713129c6a77f8500d65315bab54952607f072e9f35f9f941661f57ebf6cf829"
+}

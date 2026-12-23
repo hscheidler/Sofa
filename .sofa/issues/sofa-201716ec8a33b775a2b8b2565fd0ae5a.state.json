@@ -1,0 +1,128 @@
+{
+  "schema": 1,
+  "id": "sofa-201716ec8a33b775a2b8b2565fd0ae5a",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-201716ec8a33b775a2b8b2565fd0ae5a",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-22T23:45:38Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "e4783f94ebde4b66ad47ddffff55a044",
+      "parent": "sofa-j3n3kiqv6ji7kcwx",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "Class: enhancement. src/sofa/delivery.py Delivery.model builds pin with delivery identity plus mutable runtime config (version, tokens, iterations, routes, skill_version, context digest), sets key = digest(pin), and queries json_extract(pin,'$.delivery_key') over publishing/done and failed/cancelled. tests/sofa/test_delivery_pin_actor.py asserts candidate['delivery_key'] == digest(key_input) after excluding only delivery_key, recovery_event, claim_actor. The requested versioned projection, stored marker, and legacy adopt/refuse path add new capability and change recovery behavior; rejected refactoring because behavior changes, and rejected defect because no stored row or failing run demonstrates the condition.\nSeverity: impact prospective-benefit; likelihood unknown. No reproduction or stored ledger row shows an orphaned/colliding key; frequency of pin-shape drift is not evidenced. Critical/major/minor criteria for an observed defect do not match. Rejected minor as it would assume an unevidenced rare defect occurrence.\nRisk: high. Persisted replay identity format changes; old code's digest(pin) will not match rows carrying delivery_key_version, so rollback requires coordinated cleanup or compatibility handling and can cause another metered turn. Existing test pins the old digest recipe.\nReversibility: coordinated. Reverting src/sofa/delivery.py restores old hashing, but already-written v2 rows need pin/delivery_key rewrite or deletion; audit event delivery-key-adopted records legacy adoption.\nCost: M. One component (src/sofa/delivery.py), tests extended in tests/sofa/test_delivery_pin_actor.py and likely one new test; no public API change in diwan. src/diwan/__init__.py:674 and src/sofa/experiment.py:258 consume delivery_key unchanged.\nPriority: normal. Customer impact: prevents silent duplicate metered spend on replay across config changes. Effort: M, one component. Risk: high due to persisted format and rollback coordination. Rejected backlog because delivery replay is a supported billing-sensitive invariant; rejected low because the change protects a core recovery path.\nCoverage: read src/sofa/delivery.py Delivery.model/model lookup, src/sofa/delivery.py digest, tests/sofa/test_delivery_pin_actor.py, src/diwan/__init__.py project_flat_rate_pin and delivery_key query, src/sofa/experiment.py delivery_key query. Did not run tests and did not sample a real ledger.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "prospective-benefit",
+        "likelihood": "unknown",
+        "measurement": "runner value_threshold: median_cost_usd 0.052256, median_requests 22, median_runs 10, sample_items 906",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "After a config-only change (tokens, skill_version, route, context), should the same delivery step replay the stored run or start a new run? Best-supported assessment: replay, because identity is the delivery step and the stated goal is no silent second metered turn; config differences remain recorded in the admitted pin. Rejected starting a new run, which preserves current leak behavior and fails the stated goal.",
+        "reversibility": "coordinated",
+        "rollback": "Revert src/sofa/delivery.py Delivery.model to key=digest(pin); rows admitted with delivery_key_version (v2) are not matched by old digest(pin) and can trigger a duplicate metered turn unless v2 rows are deleted or their pin/delivery_key is rewritten to the legacy digest. Operator cleanup: inspect runs with json_extract(pin,'$.delivery_key_version')=2; rewrite or delete them before downgrading; audit events named delivery-key-adopted identify legacy rows adopted by the new code.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "confirmed-in-code",
+        "value": "Versioned canonical delivery_key prevents config-only pin changes from silently re-admitting a second metered turn; records explicit adopt/refuse evidence for stored runs."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "artifact": "tests/sofa/test_delivery_key_version.py (legacy adoption case); src/sofa/delivery.py Delivery.model lookup step 3",
+          "check": "new unit test: fake ledger row state='done', pin with delivery_key_version absent and delivery_key = digest(row pin minus delivery_key,recovery_event,claim_actor,session)",
+          "expected": "exit 0; run id returned as replay, no admit, Ledger.event called with kind 'delivery-key-adopted'",
+          "id": "C3",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_delivery_key_version.py refusal cases; src/sofa/delivery.py Delivery.model",
+          "check": "new unit test: fake ledger returns row with delivery_key_version=3 (and legacy row whose recompute != stored key)",
+          "expected": "exit 0; Refused raised; message contains 'incompatible delivery key version: 3 for run ' resp. 'incompatible delivery key: '",
+          "id": "C4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa commands unit-tests; tests/sofa/test_review_resume_guards.py SettledPerspectiveReuse and tests/sofa/test_delivery_pin_actor.py",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
+          "expected": "exit 0; full unfiltered suite passed, zero failures, no new diagnostic (counts recorded by runner, not pinned)",
+          "id": "C7",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_review_resume_guards.py SettledLedger, test_a_settled_delivery_run_is_reused_without_reinvoking_transport",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_review_resume_guards (reuse case only; disk-I/O case needs writable /tmp)",
+          "expected": "SettledLedger one-row lookup still replays the settled perspective without transport; red only in the disk-I/O sandbox case today, unrelated",
+          "id": "C8",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/diwan/__init__.py project_flat_rate_pin (repeated_model_work SELECT); src/sofa/experiment.py _observe runs SELECT",
+          "check": "inspect src/diwan/__init__.py repeated_model_work and src/sofa/experiment.py repeat_key queries",
+          "expected": "both still join on json_extract(pin,'$.delivery_key'); no text change required and none made",
+          "id": "C10",
+          "kind": "checklist"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa commands lint",
+          "check": "python -m ruff check .",
+          "expected": "exit 0; zero new ruff diagnostic against baseline",
+          "id": "C5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "config/process/process.sofa.yaml project_checks.sofa commands types; src/sofa/delivery.py delivery_key",
+          "check": "python -m mypy src/sofa src/ottoman src/diwan",
+          "expected": "exit 0; zero new mypy diagnostic",
+          "id": "C6",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-j3n3kiqv6ji7kcwx",
+          "parent-child"
+        ],
+        [
+          "sofa-08f5cfda20ffd88c611e04731829edd4",
+          "blocks"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py Delivery.model",
+        "src/diwan/__init__.py Ledger.event",
+        "src/diwan/__init__.py Refused",
+        "tests/sofa/test_delivery_key_version.py legacy adopt and refusal cases",
+        "tests/sofa/test_review_resume_guards.py SettledLedger unchanged"
+      ],
+      "next_step": "human-gate",
+      "released_by": "e4783f94ebde4b66ad47ddffff55a044",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-yb2glbaj6pkfyxgt",
+        "run": "e4783f94ebde4b66ad47ddffff55a044",
+        "owner": "vscode",
+        "question": "Approve high risk for Adopt legacy rows and refuse incompatible keys? Rollback: Revert src/sofa/delivery.py Delivery.model to key=digest(pin); rows admitted with delivery_key_version (v2) are not matched by old digest(pin) and can trigger a duplicate metered turn unless v2 rows are deleted or their pin/delivery_key is rewritten to the legacy digest. Operator cleanup: inspect runs with json_extract(pin,'$.delivery_key_version')=2; rewrite or delete them before downgrading; audit events named delivery-key-adopted identify legacy rows adopted by the new code.",
+        "deadline": "2026-12-29T23:45:37+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "new unit test: fake ledger row state='done', pin with delivery_key_version absent and delivery_key = digest(row pin minus delivery_key,recovery_event,claim_actor,session) -> exit 0; run id returned as replay, no admit, Ledger.event called with kind 'delivery-key-adopted'\nnew unit test: fake ledger returns row with delivery_key_version=3 (and legacy row whose recompute != stored key) -> exit 0; Refused raised; message contains 'incompatible delivery key version: 3 for run ' resp. 'incompatible delivery key: '\nPYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py' -> exit 0; full unfiltered suite passed, zero failures, no new diagnostic (counts recorded by runner, not pinned)\nPYTHONPATH=src python -m unittest tests.sofa.test_review_resume_guards (reuse case only; disk-I/O case needs writable /tmp) -> SettledLedger one-row lookup still replays the settled perspective without transport; red only in the disk-I/O sandbox case today, unrelated\ninspect src/diwan/__init__.py repeated_model_work and src/sofa/experiment.py repeat_key queries -> both still join on json_extract(pin,'$.delivery_key'); no text change required and none made\npython -m ruff check . -> exit 0; zero new ruff diagnostic against baseline\npython -m mypy src/sofa src/ottoman src/diwan -> exit 0; zero new mypy diagnostic",
+  "master_sha256": "3592eaffc0f37e91f129cdd3953e49fcf55c0d71b2b7762f128d592d3b1c2c09"
+}

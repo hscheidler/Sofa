@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "sofa-rf4omlr6enbovo6f",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T00:19:58Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "94f16ffbf7c4e9b6a25e13af0028b05f68bea44aaab14158a635001537ffe5a3"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-access-control",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies",
+        "finding_key": "packet-base-sources-unverified"
+      },
+      "quality_review": {
+        "perspective": "review-security-access-control",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies",
+        "finding_key": "packet-base-sources-unverified",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "The base-vs-head argument of the review packet's source retrieval is asserted by text presence only; the packet's actual base_sources content is never inspected.",
+        "expected": "An executed case builds the review context (or calls the packet builder) and asserts base_sources carries the base-revision text while head_sources carries the head text for the same touched path.",
+        "evidence": "The whole case is self.assertIn('context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)', inspect.getsource(Delivery._advance)); the sibling cases only exercise files_at/source_bodies directly (test_base_body_is_read_from_the_pinned_base_commit, test_a_path_absent_from_the_revision_has_no_body). Recorded missing-assertion evidence: \"the packet's base_sources content produced by _advance is never built or inspected, so a wrong argument (e.g. head instead of base) that keeps the line text fails nowhere here\".",
+        "sensor": "Add a case that runs Delivery._advance's source assembly against the two-commit fixture in tests/sofa/test_delivery_sources.py and asserts context['base_sources'][TOUCHED] == BASE_BODY and the head counterpart == HEAD_BODY (python -m unittest tests.sofa.test_delivery_sources -v).",
+        "suggested_change": "Factor the review-packet source assembly out of Delivery._advance into a callable helper and test it against the real two-commit fixture, asserting base and head bodies separately.",
+        "affected_paths": [
+          "tests/sofa/test_delivery_sources.py",
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery_sources.py:DeliverySourceGuard.test_packet_asks_the_base_revision_for_diff_touched_bodies",
+        "expected": "An executed case builds the review context (or calls the packet builder) and asserts base_sources carries the base-revision text while head_sources carries the head text for the same touched path.",
+        "observed": "The base-vs-head argument of the review packet's source retrieval is asserted by text presence only; the packet's actual base_sources content is never inspected.",
+        "command": "Add a case that runs Delivery._advance's source assembly against the two-commit fixture in tests/sofa/test_delivery_sources.py and asserts context['base_sources'][TOUCHED] == BASE_BODY and the head counterpart == HEAD_BODY (python -m unittest tests.sofa.test_delivery_sources -v).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The review packet must carry the base-revision bodies of diff-touched src files so a reviewer can tell an introduced or newly-exposed problem from a pre-existing one \u2014 attribution feeds the base-scoping step that decides which findings are in scope. The only sensor for the packet wiring asserts the literal source line that assigns context['base_sources'], and never builds the packet, so passing the head body (or the wrong tree) where the base belongs would go unnoticed, while files_at/source_bodies keep their own direct tests."
+      },
+      "duplicate_sources": {
+        "sofa-dechoawvomzpqwpj": "Work class: refactoring\nQuality review: daily \u00b7 review-documentation \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/test_delivery_sources.py:1 docstring and test_packet_asks_the_base_revision_for_diff_touched_bodies\nObserved: Documented \"retrieval pair\" is half covered: the head source path has no sensor in this suite.\nExpected: Coverage statement matches guards, or a case pins the head side as well (e.g. a mutant that passes d[\"base\"] where head is required, or building context[\"sources\"] and comparing bodies to HEAD_BODY).\nEvidence: Docstring: \"A review packet must carry, for every diff-touched src path, the source at head and the base-revision text ... This suite pins that retrieval pair so a broken revision walk or blob lookup fails here instead of shipping wrong bodies.\" The packet case body is a single assertion: self.assertIn('context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src)', inspect.getsource(Delivery._advance)). The other three cases only exercise files_at/source_bodies directly; no case checks the head-side packet field, and the packet itself is never built.\nSuggested change: Add a case pinning the head-side sources (needle plus, if feasible, a built packet value), and adjust the module docstring to name exactly what is pinned.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Run python -m unittest tests.sofa.test_delivery_sources -v after mutating the head-side source lookup in Delivery._advance (e.g. swap the head revision for base in the sources comprehension); the suite stays green today.\nAffected paths: tests/sofa/test_delivery_sources.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ntests/sofa/test_delivery_sources.py's docstring states the suite pins that a review packet carries, \"for every diff-touched src path, the source at head and the base-revision text\", resolved via files_at plus git cat-file blob. Only the base half is pinned: the packet case asserts the single source line context[\"base_sources\"] = source_bodies(tree, d[\"base\"], touched_src), and nothing asserts the head side (context[\"sources\"]/the head_lines closure). The documented coverage therefore overstates the guard, and a wrong head revision or a dropped head blob lookup would pass the suite. Either extend the guard to the head half (ideally by building the packet) or state the narrower promise.\nFinding key: review-packet-head-source-doc-gap"
+      }
+    }
+  },
+  "master_sha256": "437b5d292a4a7aefe7e3a118b788adba4ff2f2392d40b732a6a6202668423675"
+}

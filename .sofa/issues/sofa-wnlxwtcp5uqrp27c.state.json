@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-wnlxwtcp5uqrp27c",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:44:04Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "c09b1b0ee2182d9217a49b34eee024076a818b3f51ad218f4e3621ed6d3fbdf5"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:daily_budget_reason / reset_in_reason",
+        "finding_key": "budget-reset-typed"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:daily_budget_reason / reset_in_reason",
+        "finding_key": "budget-reset-typed",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A single temporal value is encoded into and decoded from display prose.",
+        "expected": "A Deferral object or typed reason carrying reset_epoch; render prose only at the display boundary.",
+        "evidence": "daily_budget_reason returns '... free daily budget exhausted; resets ' + datetime.fromtimestamp(reset, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'); reset_in_reason uses re.search(r\"resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b\", reason) and datetime.strptime.",
+        "sensor": "Add a round-trip test for arbitrary reset values and a malformed reason; run python -m unittest tests.sofa.test_gateway_local_json plus the new budget test.",
+        "suggested_change": "Return a structured reason/reset pair from the budget path; keep daily_budget_reason as a formatter and remove reset_in_reason's regex parsing.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:daily_budget_reason / reset_in_reason",
+        "expected": "A Deferral object or typed reason carrying reset_epoch; render prose only at the display boundary.",
+        "observed": "A single temporal value is encoded into and decoded from display prose.",
+        "command": "Add a round-trip test for arbitrary reset values and a malformed reason; run python -m unittest tests.sofa.test_gateway_local_json plus the new budget test.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "daily_budget_reason writes the reset epoch into a human-readable string; reset_in_reason recovers it with a regex and strptime. The format is the only contract between writer and parser, so a wording or timezone change silently loses the reset."
+      }
+    }
+  },
+  "master_sha256": "0e99fd9ab69c92c686629f500115afad0c96995fde7149b5d5d35b086da970ad",
+  "notes": "Re-observed by quality daily review (review-api-contract) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-api-contract \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:daily_budget_reason and reset_in_reason\nObserved: One piece of state has a display writer and a parser, with the format serving as the only contract.\nExpected: A typed budget-exhausted error/deferral object carrying reset_at epoch and optionally a reason string for display; callers read the field directly.\nEvidence: daily_budget_reason formats '... resets %Y-%m-%dT%H:%M:%SZ'; reset_in_reason searches r'resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b' with re.search and datetime.strptime.\nSuggested change: Add reset_at to the budget-exhausted exception/deferral type, generate the prose from that field, and deprecate reset_in_reason except for parsing persisted legacy reasons.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Add a unit test that constructs the budget-exhausted error and asserts reset_at is available without parsing; test that changing the prose does not alter the reset contract.\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe reset instant is formatted into a human-readable reason and later recovered with a regex. Any wording change breaks callers that need the reset time, and the error contract requires text parsing.\nFinding key: budget-reset-prose-contract\n\nRe-observed by quality daily review (review-readability) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-readability \u00b7 component gateway \u00b7 file level\nLocation: src/sofa/gateway.py:daily_budget_reason / reset_in_reason\nObserved: The same timestamp format is written in one function and regex-parsed in another; an unrelated wording change to the reason breaks recovery silently.\nExpected: The reset epoch is a typed value flowing between the functions (and persisted/service fields where needed); the formatted reason is derived from it and no regex parses prose.\nEvidence: Recorded observation: 'A temporal value is encoded into prose and recovered by parsing prose: daily_budget_reason formats \"\u2026 free daily budget exhausted; resets \" + strftime(\"%Y-%m-%dT%H:%M:%SZ\"), and reset_in_reason later recovers it with re.search(r\"resets (\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d)Z\\b\", reason) plus datetime.strptime. The reset instant is carried as an unstructured reason string rather than as a typed value, so the format appears twice and must stay synchronised.'\nSuggested change: Return a (reason_text, reset_epoch) pair or a Deferral object from the budget-refusal path; pass reset_epoch directly to reset_in_reason callers; retain reset_in_reason only for backward-compatible parsing with a comment naming the legacy format.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: `grep -n \"resets \" src/sofa/gateway.py` and `grep -n \"datetime.strptime\" src/sofa/gateway.py` show the reset no longer round-trips through a format string; a unit test asserting a reset flows from daily_budget_reset to the pause/deferral decision without regex parsing.\nAffected paths: src/sofa/gateway.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ndaily_budget_reason formats the reset epoch into a human-readable deferral string ('resets YYYY-MM-DDTHH:MM:SSZ') and reset_in_reason recovers it with re.search + datetime.strptime. The single piece of state (reset time) has no owner: its responsibility is split between a display-string writer and a parser, and the format is the only contract between them. Make daily_budget_reset/daily_budget_reason return or accept a typed reset (epoch int, or a small dataclass) and pass it alongside the formatted reason; keep the parser only as a compatibility shim if old persisted reasons exist.\nFinding key: budget-reset-prose-roundtrip"
+}

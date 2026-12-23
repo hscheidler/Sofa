@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-lptk24a2dn47zlsu",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:18:19Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b63986efcbab678aef56d92a55c8a56bd80877ea9fdc63f7bb6ff49048e832f1"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:NotDispatched/CredentialsExpired/_completion",
+        "finding_key": "gateway-credential-refusal-policy"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:NotDispatched/CredentialsExpired/_completion",
+        "finding_key": "gateway-credential-refusal-policy",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "A CredentialsExpired exception is a NotDispatched and therefore takes the fallback-permitting path with no operator-repair-specific handling.",
+        "expected": "Refusal categories that explicitly distinguish retryable non-dispatch, operator repair, and ledger pause; call sites handle each policy rather than relying on one fallback-permitting base class.",
+        "evidence": "NotDispatched docstring: 'Only this permits fallback.' CredentialsExpired subclasses NotDispatched but its docstring says 'Operator repair required.' BudgetExceeded subclasses NotDispatched to pause the ledger. In _completion's except NotDispatched block, only BudgetExceeded is singled out: ledger.not_sent(request); if isinstance(exc, BudgetExceeded): ledger.pause(...).",
+        "sensor": "New unit test where gateway.infer raises CredentialsExpired and _completion asserts no fallback and correct operator-repair reporting; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.",
+        "suggested_change": "Give each refusal type an explicit fallback/repair policy, or make CredentialsExpired and BudgetExceeded siblings of NotDispatched rather than subclasses; handle each class explicitly in _completion.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:NotDispatched/CredentialsExpired/_completion",
+        "expected": "Refusal categories that explicitly distinguish retryable non-dispatch, operator repair, and ledger pause; call sites handle each policy rather than relying on one fallback-permitting base class.",
+        "observed": "A CredentialsExpired exception is a NotDispatched and therefore takes the fallback-permitting path with no operator-repair-specific handling.",
+        "command": "New unit test where gateway.infer raises CredentialsExpired and _completion asserts no fallback and correct operator-repair reporting; python -m unittest discover -s tests/sofa -p 'test_gateway_context.py' must stay green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The refusal hierarchy conflates transient non-dispatch with operator repair and ledger pause. NotDispatched is documented as the only type that permits fallback, yet CredentialsExpired subclasses it while requiring operator repair, and the completion loop only single-cases BudgetExceeded. This allows a credentials-expiry condition to follow the generic fallback path without distinct handling."
+      }
+    }
+  },
+  "master_sha256": "b4a63461880d195400e1cba5f0d64167cfe1e9ddf007d8357bf0016f67f8987b"
+}

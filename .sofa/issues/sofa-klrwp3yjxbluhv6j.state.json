@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "sofa-klrwp3yjxbluhv6j",
+  "rev": 2,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a2f8fe7f8b9b0c571df2bb47",
+    "expires": 1797989052.5037472
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T00:24:12Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "90a0bae256974a29254d549d19a7b25f2f5167392c00c2a01382968820ff314a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/delivery_conformance.py:DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate",
+        "finding_key": "conformance-fixture-reuse"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/delivery_conformance.py:DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate",
+        "finding_key": "conformance-fixture-reuse",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Fixture cost is paid once per class, and the compiled C++ build is performed again for each class that needs a green check, so the suite's cost scales with the number of test classes rather than with distinct scenarios.",
+        "expected": "One compiled fixture built once and reused by the read-only gate/routing cases; per-case cost proportional to the scenarios actually exercised.",
+        "evidence": "Recorded: the temp-dir/env/git/PROJECT/initialize/serving/Ledger/StepResults/Delivery/plan_task setup and the related-tasks\u2192protect-tests\u2192implement\u2192check-build\u2192verify-done\u2192verify-quality\u2192review-prepare advance sequence are repeated nearly verbatim in `DeliveryGatePersonContract`, `MergeApprovalRouting`, `ReviewResumeAfterKill` and `CompiledDelivery`; `CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge` additionally loops `for n in (1, 2, 3)` over full check runs; `stopped_child` forks and SIGSTOPs a child.",
+        "sensor": "`time python -m unittest tests.sofa.delivery_conformance` before/after (wall time is currently unmeasured \u2014 record it first), plus a counter on the fixture helper asserting one build per module; the suite must stay green.",
+        "suggested_change": "Extract a `setUpModule`/class-level fixture that builds the repo, PROJECT files, store and Worker once, returning a small handle with an `advance_to(step)` helper; keep `CompiledDelivery`'s mutating rounds on their own copy.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:DeliveryGatePersonContract.test_blocked_review_question_opens_exactly_one_person_gate",
+        "expected": "One compiled fixture built once and reused by the read-only gate/routing cases; per-case cost proportional to the scenarios actually exercised.",
+        "observed": "Fixture cost is paid once per class, and the compiled C++ build is performed again for each class that needs a green check, so the suite's cost scales with the number of test classes rather than with distinct scenarios.",
+        "command": "`time python -m unittest tests.sofa.delivery_conformance` before/after (wall time is currently unmeasured \u2014 record it first), plus a counter on the fixture helper asserting one build per module; the suite must stay green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Four test classes in the delivery conformance suite repeat the same temp-dir/env/git/PROJECT/store/Worker setup and the same ~8-step advance chain, and each pays a cmake configure+build plus real git commits \u2014 while the biggest case runs a multi-round loop that re-runs the checks each round. Suite wall time is therefore roughly (number of classes) \u00d7 one full delivery, which slows the feedback cycle this component's regressions are caught in. Move the read-only fixture to a module- or class-scoped helper and let only mutating cases build their own repository."
+      }
+    }
+  },
+  "master_sha256": "a1a1da00f3dc46b9a8acba04ab82dbfa0c4f3b2eba0f72774a4fb4bd5149a802"
+}

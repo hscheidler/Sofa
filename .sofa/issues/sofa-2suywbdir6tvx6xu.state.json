@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-2suywbdir6tvx6xu",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:21:55Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "89e4315d2617c7acd87c618c1c5dd1d043e22229bce45b52c8d6f7a39a4a224b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-component-design",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/provider_budget.py:interval",
+        "finding_key": "gateway-provider-budget-interval-literals"
+      },
+      "quality_review": {
+        "perspective": "review-component-design",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/provider_budget.py:interval",
+        "finding_key": "gateway-provider-budget-interval-literals",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A change to MAX_INTERVAL changes the returned value but not the 3600 branch threshold; the duplicate is invisible at the call site.",
+        "expected": "Thresholds named or derived from the cadence constants so the constant and branch cannot drift.",
+        "evidence": "interval() contains `if left > 86400: return MAX_INTERVAL` and `if left > 3600: return MID_INTERVAL`, while MAX_INTERVAL = 3600, MID_INTERVAL = 300, and MIN_INTERVAL = 60 are defined at module level.",
+        "sensor": "New unit test interval() at left=3600+epsilon and 86400+epsilon; a mutation test changing MAX_INTERVAL should fail if the branch threshold is not updated.",
+        "suggested_change": "Name DAY_SECONDS=86400 and use MAX_INTERVAL as the hour threshold, or derive both thresholds from the cadence constants; add boundary tests.",
+        "affected_paths": [
+          "src/sofa/provider_budget.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/provider_budget.py:interval",
+        "expected": "Thresholds named or derived from the cadence constants so the constant and branch cannot drift.",
+        "observed": "A change to MAX_INTERVAL changes the returned value but not the 3600 branch threshold; the duplicate is invisible at the call site.",
+        "command": "New unit test interval() at left=3600+epsilon and 86400+epsilon; a mutation test changing MAX_INTERVAL should fail if the branch threshold is not updated.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "provider_budget.interval compares against bare 86400 and 3600 thresholds while the module already defines MAX_INTERVAL=3600, MID_INTERVAL=300, and MIN_INTERVAL=60 for the same cadences. The 3600 threshold silently duplicates MAX_INTERVAL's value, so changing the constant would not change the branch that selects it."
+      }
+    }
+  },
+  "master_sha256": "004fe6ca900b5516e3e9ca5fd4a603c6c5eca019bdce5943929a986cfb43833f"
+}

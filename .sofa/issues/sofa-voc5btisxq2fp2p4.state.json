@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "id": "sofa-voc5btisxq2fp2p4",
+  "rev": 22,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:2",
+    "sofa:step-pending",
+    "sofa:deferred:imported-refactoring.classify-indirect:1"
+  ],
+  "updated": "2026-12-22T23:02:41Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "165707c346ee99e2b87dd588e3973ae5e6b988e150a40efdcee499e375350cd2"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:stopped_child; PROJECT['test/unit.cpp'] mountinfo check",
+        "finding_key": "conformance-fork-mount"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:stopped_child; PROJECT['test/unit.cpp'] mountinfo check",
+        "finding_key": "conformance-fork-mount",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Process-control timing and host mount layout decide test outcome; a child hang can block the suite.",
+        "expected": "Use a deterministic stop/cleanup with a parent-side timeout, and avoid host-specific /proc mount detection or gate it explicitly.",
+        "evidence": "Recorded observation: the helper catches BaseException in the child, exits 88; parent os.waitpid(pid, os.WUNTRACED) has no timeout; the fixture reads /proc/self/mountinfo and marks failure only when a line contains /merge- and value() == 1.",
+        "sensor": "Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.",
+        "suggested_change": "Add a parent-side wait timeout with cleanup, and replace the /proc mountinfo check with an explicit controlled fault-injection flag.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:stopped_child; PROJECT['test/unit.cpp'] mountinfo check",
+        "expected": "Use a deterministic stop/cleanup with a parent-side timeout, and avoid host-specific /proc mount detection or gate it explicitly.",
+        "observed": "Process-control timing and host mount layout decide test outcome; a child hang can block the suite.",
+        "command": "Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "stopped_child forks and uses SIGSTOP/SIGKILL with os.waitpid(pid, os.WUNTRACED); only the child sets an alarm, and the parent has no timeout. The compiled fixture also fails only when /proc/self/mountinfo contains a /merge- mount and value() == 1, tying test outcome to Linux /proc and mount naming."
+      },
+      "research_carry": "- `sed -n '280,310p' tests/sofa/delivery_conformance.py; echo ---; sed -n '40,52p' tests/sofa/delivery_conformance.py; echo ---; grep -rn \"stopped_child\\|delivery_conformance\" --include=*.py -l . | head; echo ---; grep -c \"\" tests/sofa/delivery_conformance.py` -> @contextmanager def stopped_child(action): \"\"\"Fork one child, stop it at its injected boundary, kill only that pid.\"\"\" pid = os.fork() if pid == 0: try: signal.alarm(90) action() except BaseException: import traceback traceback.print_exc() os._exit(88) _, status = os.waitpid(pid, os.WUNTRACED) if not os.WIFSTOPPED(status): raise RuntimeError(\"fixture child missed interruption point: \" + str(status\n- `read_memory` -> \n- `sed -n '100,130p' tests/sofa/test_review_resume_sandbox_guards.py; echo ---; grep -rn \"mountinfo\\|fault\" tests/sofa/test_review_resume_sandbox_guards.py | head -5` -> needed = imported_helpers(TESTS / REVIEW) | {DELIVERY} self.assertTrue(delivery_sets, \"m12 staging sets not found\") for helper in sorted(needed): self.assertTrue(any(helper in names for names in delivery_sets), f\"delivery staging must include {helper} for the review-interrupt case\") class ReviewResumeSignalGuard(unittest.TestCase): \"\"\"Signals in the delivery fixture target the forked child only.\"\"",
+      "disposition": "assessed",
+      "evidence": "Verified stopped_child at tests/sofa/delivery_conformance.py (def stopped_child(action)): child forks, child-only signal.alarm(90), parent os.waitpid(pid, os.WUNTRACED) without timeout, raises RuntimeError if child not WIFSTOPPED, SIGKILL cleanup in finally. Reporter claim 'child hang can block suite' matches: if child never SIGSTOPs, parent waitpid blocks indefinitely; child alarm(90) eventually helps but parent wait not bounded. Verified PROJECT['test/unit.cpp'] fixture in same file: reads /proc/self/mountinfo, comment 'Controlled fault injection: this value fails only in the runner's merge-check mount.', fails only when line contains /merge- and value()==1. Change keeps observable behavior; it restructures test helper determinism and gates host coupling. Class refactoring, not defect: no product contract broken, only test robustness. Mountinfo comment suggests intentional design; whether explicit gating flag counts as behavior change is an assessment-step judgment, not a routing blocker. Not run: conformance test itself; no reproduction executed.",
+      "step_runs": [
+        "65a4e06df149477e9c7916516958316f",
+        "e7bd23a191164d84835034a59a3c5528",
+        "91aa1133470944ddb9add6c8359f2339",
+        "c04f76a1615f4351a5e089e6287bbf45"
+      ],
+      "last_step_run": "c2d734af204c46dda306246fee6b956b",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
+      "next_step": "planned",
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Re-verified f80fa52 source in /source: tests/sofa/delivery_conformance.py PROJECT['test/unit.cpp'] lines 46-48 open \"/proc/self/mountinfo\" and set ok=false only when line contains \"/merge-\" && value()==1; `stopped_child` line 288 child-only signal.alarm(90), line 294 `os.waitpid(pid, os.WUNTRACED)` no parent timeout, line 301 reap. Item = union of both halves. Candidates checked (runner pool, search_issues on `stopped_child parent timeout mountinfo merge mount`, 8 matches): sofa-vits7rf24jbljunz (open) covers parent deadline + child-failure propagation only; sofa-sjrg5gtpfyexhuia, sofa-ysqmqxwvmcmo5a3u, sofa-tgkrvugtlu2g5lak cover traceback/timeout half only; sofa-tq3ogt2rsqcrf7cd (open) covers mountinfo injection half only. None names both the parent wait timeout and the /proc mount gate in one fix, so no single candidate is one fix resolving the item. Operator answer sofa-fad72czkona6yerl endorses the combined change (\"Add a parent-side wait timeout with cleanup, and replace the /proc mountinfo check with an explicit controlled fault-injection flag\"), i.e. item stays whole; neither candidate is the same work. Rejected: duplicate-of sofa-vits7rf24jbljunz or sofa-tq3ogt2rsqcrf7cd (each leaves half unowned); unresolved (operator already decided the change, only split-vs-keep was open and operator kept it). Adjacent, rejected as same work: sofa-klrwp3yjxbluhv6j, sofa-w7vey7nhrqxp53l5, sofa-jeaoljkzikwy2jba (fixture/refactor of same file, different problem).",
+        "compared": [
+          "sofa-a023c8d86a09e394a0ea3523b7c01062",
+          "sofa-bgk7pcj632vv2sm7",
+          "sofa-fpst3nbd6g4b3whm",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-jeaoljkzikwy2jba",
+          "sofa-klrwp3yjxbluhv6j",
+          "sofa-ro3nkstqgooubvyh",
+          "sofa-sjrg5gtpfyexhuia",
+          "sofa-tq3ogt2rsqcrf7cd",
+          "sofa-vits7rf24jbljunz",
+          "sofa-yqk67vgpnz34owrc",
+          "sofa-ysqmqxwvmcmo5a3u"
+        ]
+      },
+      "decision": {
+        "id": "sofa-fad72czkona6yerl",
+        "run": "da936514c6d445b4800bdb5beb0275f3",
+        "owner": "vscode",
+        "question": "Neither half has a single matching original: is this item the parent-timeout work (sofa-ysqmqxwvmcmo5a3u / sofa-vits7rf24jbljunz) or the mount-injection work (sofa-tq3ogt2rsqcrf7cd), or should it be split and linked as related rather than closed duplicate-of one?",
+        "deadline": "2026-12-28T07:44:45+00:00",
+        "state": "approved",
+        "queue": "internal-issues",
+        "resume": "dedupe",
+        "actor": "vscode",
+        "answer": "I agree with the assessment: Add a parent-side wait timeout with cleanup, and replace the /proc mountinfo check with an explicit controlled fault-injection flag.",
+        "at": "2026-12-21T08:53:53.534024+00:00"
+      },
+      "decisions": [
+        {
+          "id": "sofa-fad72czkona6yerl",
+          "run": "da936514c6d445b4800bdb5beb0275f3",
+          "owner": "vscode",
+          "question": "Neither half has a single matching original: is this item the parent-timeout work (sofa-ysqmqxwvmcmo5a3u / sofa-vits7rf24jbljunz) or the mount-injection work (sofa-tq3ogt2rsqcrf7cd), or should it be split and linked as related rather than closed duplicate-of one?",
+          "deadline": "2026-12-28T07:44:45+00:00",
+          "state": "approved",
+          "queue": "internal-issues",
+          "resume": "dedupe",
+          "actor": "vscode",
+          "answer": "I agree with the assessment: Add a parent-side wait timeout with cleanup, and replace the /proc mountinfo check with an explicit controlled fault-injection flag.",
+          "at": "2026-12-21T08:53:53.534024+00:00"
+        }
+      ],
+      "operator_answer": "I agree with the assessment: Add a parent-side wait timeout with cleanup, and replace the /proc mountinfo check with an explicit controlled fault-injection flag.",
+      "fast_track": {
+        "kind": "evidence",
+        "evidence": {
+          "location": "tests/sofa/delivery_conformance.py:stopped_child; PROJECT['test/unit.cpp'] mountinfo check",
+          "sensor": "Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.",
+          "expected": "Use a deterministic stop/cleanup with a parent-side timeout, and avoid host-specific /proc mount detection or gate it explicitly.",
+          "observed": "Process-control timing and host mount layout decide test outcome; a child hang can block the suite.",
+          "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+          "scenario": "stopped_child forks and uses SIGSTOP/SIGKILL with os.waitpid(pid, os.WUNTRACED); only the child sets an alarm, and the parent has no timeout. The compiled fixture also fails only when /proc/self/mountinfo contains a /merge- mount and value() == 1, tying test outcome to Linux /proc and mount naming."
+        }
+      },
+      "assessment": {
+        "basis": "Operator answer binding: keep item whole, add parent-side wait timeout with cleanup, gate host mount check with explicit flag. Answer settles split-vs-keep; no question raised. severity minor: indirect criterion 'recurring extra work confined to one component with a known workaround' matched; trivial rejected (change is behavior-relevant, suite outcome depends on host mount layout); major rejected (no repeated defects, no multi-caller component blocked). impact indirect: work_class refactoring, no customer contract. likelihood regular: parent os.waitpid(pid, os.WUNTRACED) in stopped_child has no timeout; any child missing stop_here() blocks it; child alarm(90) is child-side only. Evidence read: tests/sofa/delivery_conformance.py def stopped_child (fork, child-only signal.alarm(90), except BaseException then traceback then os._exit(88), parent wait, RuntimeError if not WIFSTOPPED, finally SIGKILL plus reap); stop_here def sends SIGSTOP to own pid; single call site 'with stopped_child(lambda: worker.advance(iid))'; embedded C++ fixture in PROJECT['test/unit.cpp'] reads host mount table (quoted 'std::ifstream mounts' call) with comment 'Controlled fault injection: this value fails only in the runner's merge-check mount.' and sets ok=false when line contains '/merge-' and value()==1. Guard test read: tests/sofa/test_review_resume_sandbox_guards.py class ReviewResumeSignalGuard asserts FunctionDef name == 'stopped_child' and child_pids truthy ('stopped_child must fork a child pid'). change_risk medium: several touchpoints in one component, working guard test pins fork/stop contract; not low because more than one function group and fixture failure signalling changes; not high because no public API, no wire format, single component. cost_band m: touchpoints = stopped_child, stop_here, PROJECT['test/unit.cpp'] fixture string, guard test = 4; exceeds three, one component, tests extended not rewritten. priority normal: class default for refactoring, no stronger match; bounded-wait benefit documented but no blocked primary workflow, so not high; not low because a suite-wide stall is not merely optional cleanup. performance_only false: benefit is determinism and bounded failure, not faster existing workload. measurement null: no runner measurement reference supplied; runner observation was value_threshold only. scope_changes_cost false: operator answer keeps both halves in this item, so cost band already prices both. Threshold reporting (step 10): no threshold statistic named this item; origin is quality_review (mode daily, perspective review-behavior, level component, finding_key conformance-fork-mount) and no duplication/dependency/kill-rate/density threshold was supplied - unknown. Heatmap context only: component score 27.21, status provisional, coverage 0.7575, generated 2026-12-20T02:57:34Z at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933; no firing threshold recorded. Runner observation read: value_threshold basis ledger-median-completed-item, median_cost_usd 0.052256, median_requests 22.0, median_runs 10.0, sample_items 900, window_seconds 2592000; expected benefit (removing an unbounded suite stall path) is above that overhead floor, so not not-worth-it. Relationships: candidate half-overlaps sofa-vits7rf24jbljunz (parent deadline) and sofa-tq3ogt2rsqcrf7cd (mount injection) per metadata.sofa.dedupe evidence; unconfirmed in tracker here, stays candidate. Not measured: conformance suite not executed; no reproduction of a hung child; no ledger rate for defects touching tests/sofa/delivery_conformance.py; issue pool not searched in this run.",
+        "change_risk": "medium",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "regular",
+        "measurement": "null",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "none - operator decision sofa-fad72czkona6yerl settled split-vs-keep and the change content.",
+        "reversibility": "readily-reversible",
+        "rollback": "Rollback action: git revert of the single test-file commit; no data migration, no consumers outside the test suite. Affected consumers: none in src/; only tests/sofa/delivery_conformance.py and tests/sofa/test_review_resume_sandbox_guards.py. Recovery evidence: revert restores prior stopped_child and fixture string verbatim; guard test asserts only fork/pid structure so reverting cannot leave stale state. Residual effects: after revert, stall risk and host coupling return; no persisted artifacts changed. Floor check: readily reversible does not lower medium change_risk.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "local reasoning: parent wait in stopped_child (tests/sofa/delivery_conformance.py, def stopped_child) has no bound; reader must hold fork/SIGSTOP/SIGKILL/reap order plus child-only signal.alarm(90) to know when suite can hang. Fixture side adds host-mount coupling. Small surface today; fix removes host coupling. Makes later work cheaper: bounded wait cuts hang triage to zero for future runs of the single call site (stopped_child used once, delivery_conformance.py around 'with stopped_child(lambda: worker.advance(iid))'); fewer verify rounds when a conformance run stalls. Unknown: how often conformance suite actually stalls (no run executed, no ledger timing for tests/sofa/delivery_conformance.py). Component weight: single test-helper component 'delivery'; callers = 1 call site plus structural guard test_review_resume_sandbox_guards.py class ReviewResumeSignalGuard; other open items naming it unknown (dedupe pool listed sofa-vits7rf24jbljunz and sofa-tq3ogt2rsqcrf7cd as half-owners, unconfirmed whether open). Confusion cost: real but bounded - a reader can read stopped_child as safe because child alarm(90) exists; that masks unbounded parent wait. Spread: low; helper used once, pattern not copied elsewhere in searched tree. Fix risk: low-medium - test-only code, existing guard test pins fork semantics; new fault-injection flag changes fixture failure signalling, so a wrong flag could silently pass the conformance fixture (nothing currently runs it in this step)."
+      },
+      "design": "Fast-tracked from complete internal evidence: {\"expected\":\"Use a deterministic stop/cleanup with a parent-side timeout, and avoid host-specific /proc mount detection or gate it explicitly.\",\"location\":\"tests/sofa/delivery_conformance.py:stopped_child; PROJECT['test/unit.cpp'] mountinfo check\",\"observed\":\"Process-control timing and host mount layout decide test outcome; a child hang can block the suite.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"stopped_child forks and uses SIGSTOP/SIGKILL with os.waitpid(pid, os.WUNTRACED); only the child sets an alarm, and the parent has no timeout. The compiled fixture also fails only when /proc/self/mountinfo contains a /merge- mount and value() == 1, tying test outcome to Linux /proc and mount naming.\",\"sensor\":\"Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.\"}",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.",
+          "expected": "Use a deterministic stop/cleanup with a parent-side timeout, and avoid host-specific /proc mount detection or gate it explicitly. (observed: Process-control timing and host mount layout decide test outcome; a child hang can block the suite.)",
+          "artifact": "Run"
+        }
+      ],
+      "plan": [
+        {
+          "key": "fast",
+          "title": "Conformance stopped-child helper can hang or depend on host mount layout",
+          "description": "Work class: refactoring\nQuality review: daily \u00b7 review-behavior \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/delivery_conformance.py:stopped_child; PROJECT['test/unit.cpp'] mountinfo check\nObserved: Process-control timing and host mount layout decide test outcome; a child hang can block the suite.\nExpected: Use a deterministic stop/cleanup with a parent-side timeout, and avoid host-specific /proc mount detection or gate it explicitly.\nEvidence: Recorded observation: the helper catches BaseException in the child, exits 88; parent os.waitpid(pid, os.WUNTRACED) has no timeout; the fixture reads /proc/self/mountinfo and marks failure only when a line contains /merge- and value() == 1.\nSuggested change: Add a parent-side wait timeout with cleanup, and replace the /proc mountinfo check with an explicit controlled fault-injection flag.\nImpact: medium \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.\nAffected paths: tests/sofa/delivery_conformance.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nstopped_child forks and uses SIGSTOP/SIGKILL with os.waitpid(pid, os.WUNTRACED); only the child sets an alarm, and the parent has no timeout. The compiled fixture also fails only when /proc/self/mountinfo contains a /merge- mount and value() == 1, tying test outcome to Linux /proc and mount naming.\nFinding key: conformance-fork-mount\n\nPinned intake evidence: {\"expected\":\"Use a deterministic stop/cleanup with a parent-side timeout, and avoid host-specific /proc mount detection or gate it explicitly.\",\"location\":\"tests/sofa/delivery_conformance.py:stopped_child; PROJECT['test/unit.cpp'] mountinfo check\",\"observed\":\"Process-control timing and host mount layout decide test outcome; a child hang can block the suite.\",\"revision\":\"f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\",\"scenario\":\"stopped_child forks and uses SIGSTOP/SIGKILL with os.waitpid(pid, os.WUNTRACED); only the child sets an alarm, and the parent has no timeout. The compiled fixture also fails only when /proc/self/mountinfo contains a /merge- mount and value() == 1, tying test outcome to Linux /proc and mount naming.\",\"sensor\":\"Run the conformance test with a child that never reaches stop_here() and assert the suite fails within a bounded time; or replace the /proc dependency with controlled fault injection.\"}",
+          "criteria": [
+            "c1"
+          ],
+          "touchpoints": [
+            "tests/sofa/delivery_conformance.py"
+          ],
+          "depends_on": []
+        }
+      ],
+      "planned_tasks": [
+        "sofa-f285a197cf57fa70659264e0782a5389"
+      ]
+    }
+  },
+  "master_sha256": "e907610ac6036278f5fa6c98f732e6fea85dbd07dcab95c36067366e66b94724",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged\nPlanning paused: Refused: provider did not return a single complete response; deferred 2; no retry charged\nPlanning paused: model unavailable before inference: gateway upstream error: HTTP 502; deferred 1; no retry charged"
+}

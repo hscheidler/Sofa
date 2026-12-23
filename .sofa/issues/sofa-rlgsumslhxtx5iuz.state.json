@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "id": "sofa-rlgsumslhxtx5iuz",
+  "rev": 2,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a21efabb1ae7fb055183af8c",
+    "expires": 1797989004.1686497
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T00:23:24Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "13e6b407d0f70b8f582840f76949d9cc38811cdbe646b81c0a3dd4691023fa68"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:Delivery._advance",
+        "finding_key": "advance-recontextualize"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:Delivery._advance",
+        "finding_key": "advance-recontextualize",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Invariant inputs and finding state are recomputed from scratch per transition, and the per-step dispatch lives in one long body, so both the repeated work and any optimisation of it are buried in a single function.",
+        "expected": "One build of the step context per advance (digest computed once, findings labelled once, packet bodies read once), with each step's handling in its own unit that receives that context; later steps reuse the carried values.",
+        "evidence": "Static observations: `digest([m['done_criteria'], m['assessment'], m['parent'], m['touchpoints']])` recurs in `_claim`, `apply_scope_expansion` and `_advance`; `labelled()` is applied to `d[\"open_findings\"]`, to `d[\"review\"][\"findings\"]` in two consecutive guarded blocks, and again to `context[\"findings\"]` in the implement branch; `context[\"sources\"]` / `context[\"base_sources\"]` are rebuilt each advance from `source_bodies`; the method itself runs past 300 nonblank lines with a string-equality dispatch chain.",
+        "sensor": "Drive the existing CompiledDelivery workflow with `mock.patch` counting `digest` and `source_bodies` calls and assert one call per advance (rather than per step) while tests/sofa/delivery_conformance.py stays green.",
+        "suggested_change": "Introduce a `StepContext` built once at the top of `_advance` (inputs digest, labelled findings, sources/base_sources) and split the `if step == ...` ladder into one handler per step taking that context; delete the duplicated `labelled()` passes and the second digest of the same clump.",
+        "affected_paths": [
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery._advance",
+        "expected": "One build of the step context per advance (digest computed once, findings labelled once, packet bodies read once), with each step's handling in its own unit that receives that context; later steps reuse the carried values.",
+        "observed": "Invariant inputs and finding state are recomputed from scratch per transition, and the per-step dispatch lives in one long body, so both the repeated work and any optimisation of it are buried in a single function.",
+        "command": "Drive the existing CompiledDelivery workflow with `mock.patch` counting `digest` and `source_bodies` calls and assert one call per advance (rather than per step) while tests/sofa/delivery_conformance.py stays green.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "`_advance` runs once per workflow step (~10 per task) and each call re-computes work that is invariant across the transition: the input-clump digest, the normalisation of the same finding rows (three times), and the head/base blob bodies for the whole packet. On a medium diff this is repeated hashing, repeated dict re-shaping and repeated I/O per step, not per round. Extract per-step handlers so invariant context is built once per advance (or per delivery round and stored) and handed to the handler."
+      }
+    }
+  },
+  "master_sha256": "d698e30bdee8c67b89be2828c5d86c8af8df4d1786f3a65435e76afbebccaf7a"
+}

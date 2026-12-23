@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "sofa-nvwfwxnoizb2ucgc",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:18:35Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9cc2d70ea224566a1728491f596af4802a24fe2c5352dc4503012526a1922cfe"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion -> LiteLLM.infer",
+        "finding_key": "gateway-infer-options-mismatch"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion -> LiteLLM.infer",
+        "finding_key": "gateway-infer-options-mismatch",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "A real LiteLLM-backed call that supplies timeout or research tools can raise TypeError, while the context tests pass because the stub swallows extra kwargs.",
+        "expected": "LiteLLM.infer and test doubles expose one declared interface: either accept and honor timeout/tools, or make those explicit parameters on separate methods.",
+        "evidence": "The component smell record shows `_completion` calls `gateway.infer(..., **options)` with `options['timeout']` and `options['tools']`, while the same-module client is declared `LiteLLM.infer(self, request, route, messages, max_output)` and accepts no keyword options. `tests/sofa/test_gateway_context.py:GatewayStub.infer` accepts `**options`, which hides the mismatch.",
+        "sensor": "Add a test comparing `inspect.signature(gateway.LiteLLM.infer)` against the keys `_completion` passes, or run `_completion` with a signature-faithful LiteLLM fake and assert no TypeError.",
+        "suggested_change": "Define one gateway adapter protocol, add `**options` handling or explicit timeout/tools parameters to LiteLLM.infer, and replace GatewayStub with a fake whose signature matches the production adapter.",
+        "affected_paths": [
+          "src/sofa/gateway.py",
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion -> LiteLLM.infer",
+        "expected": "LiteLLM.infer and test doubles expose one declared interface: either accept and honor timeout/tools, or make those explicit parameters on separate methods.",
+        "observed": "A real LiteLLM-backed call that supplies timeout or research tools can raise TypeError, while the context tests pass because the stub swallows extra kwargs.",
+        "command": "Add a test comparing `inspect.signature(gateway.LiteLLM.infer)` against the keys `_completion` passes, or run `_completion` with a signature-faithful LiteLLM fake and assert no TypeError.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The production gateway adapter and the stub used by tests disagree on the callable contract, so the research/timed path can fail only outside tests. Make the adapter interface explicit and use a signature-faithful fake in the context tests."
+      }
+    }
+  },
+  "master_sha256": "da7d431ade95503a6490c63f6c4c09cb5a45a94e60beead28afd5b1cd5e1b547",
+  "notes": "Re-observed by quality daily review (review-component-design) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-component-design \u00b7 component gateway \u00b7 component level\nLocation: src/sofa/gateway.py:_completion -> gateway.infer / LiteLLM.infer\nObserved: The production client and the call site do not share a declared interface; calls passing timeout/tools only work with the test double and would raise TypeError against LiteLLM.\nExpected: One Gateway protocol with explicitly supported timeout/tools options, implemented by LiteLLM and by test doubles.\nEvidence: _completion calls gateway.infer(request, route, messages, output, **options) and populates options['timeout'] and options['tools']. LiteLLM.infer is declared as infer(self, request, route, messages, max_output). GatewayStub in tests/sofa/test_gateway_context.py accepts **options.\nSuggested change: Define a Gateway protocol or base class with infer(request, route, messages, max_output, *, timeout=None, tools=None); implement it in LiteLLM and update GatewayStub to match.\nImpact: high \u00b7 Effort: m \u00b7 Confidence: medium\nCheck/sensor: Add a test invoking LiteLLM.infer with timeout/tools while patching local_json, or assert the protocol method signature; tests/sofa/test_gateway_optimizer.py currently calls infer without options.\nAffected paths: src/sofa/gateway.py, tests/sofa/test_gateway_context.py, tests/sofa/test_gateway_optimizer.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\n_completion calls gateway.infer with keyword options for timeout and tools, but the production LiteLLM client is declared without those keyword options. The test GatewayStub accepts **options, so the test suite does not catch this interface mismatch. The bridge therefore depends on an undeclared duck-typed collaborator rather than a protocol both implementations satisfy.\nFinding key: gateway-infer-options-contract"
+}

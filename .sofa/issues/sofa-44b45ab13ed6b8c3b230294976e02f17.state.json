@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-44b45ab13ed6b8c3b230294976e02f17",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-44b45ab13ed6b8c3b230294976e02f17",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-22T23:11:40Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "77bb02300d7542f4916bc1eeed68ed0d",
+      "parent": "sofa-j6zxo2bet7hwtr4b",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "- Operator answer binding (sofa-fyt6ngieqkl2gh7w, approved 2026-12-22): ledger `corrections` table authoritative, `metadata.sofa.delivery.round` a mirror reconciled on recovery, no intent row, no schema change, cost m. Re-derived to match. `scope_changes_cost` cleared: the wider persistent-format scope is out of this item.\n- Severity minor via `indirect_criteria` 'recurring extra work confined to one component with a known workaround': extra work confined to component delivery, workaround exists because `/source/src/sofa/recovery.py` compares ledger count to metadata round and aborts on mismatch, so divergence is loud. Not `trivial`: touches durable state, not comment text. Not `major`: no repeated defect traced, no caller-site breakage found; the earlier item `sofa-x3h26znoxlei2qxm` was merged here, not a recurrence.\n- change_risk high, not medium: `risk` high criteria 'existing test coverage around the change is thin or missing' met. Behaviour change on durable correction accounting is pinned only by fake ledgers plus a mocked `sofa.delivery.persist`; no test drives a real `Ledger` across a partial write. No public API or on-disk format change under the operator answer, so not extreme.\n- Rejected alternatives: (a) intent row plus `max()` reconciliation \u2014 rejected, operator excluded schema change, and it would move band to l with extreme risk; (b) metadata authoritative \u2014 rejected, ledger already holds the cap and refuses policy change, mirror cannot enforce cap alone; (c) change_risk medium \u2014 rejected on coverage grounds above; (d) severity major \u2014 rejected, no evidenced repeated defect.\n- Not measured, reported unknown: defects per change for delivery, change-introduces-defect rate, test kill rate, duplication and cycle counts, caller graph counts. Heatmap component score 27.21 (provisional, coverage 0.7575, revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933, generated 2026-12-20T02:57:34Z) is a score, not a threshold that fired. Item named by quality review finding `correction-counter-two-stores`, not by a threshold statistic, so no threshold/measurement pair exists for it.\n- Runner observation cited: `value_threshold` basis `ledger-median-completed-item`, median_cost_usd 0.052475, median_requests 22.0, median_runs 10.0, sample_items 902, window_seconds 2592000. Expected benefit (one durable authority plus a real-Ledger crash test on a path every rework round crosses) sits well above that overhead floor, so not-worth-it does not apply.\n- `performance_only` false: benefit is durable-state clarity and a missing guard test, not making an existing workload faster or preserving throughput.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "indirect",
+        "likelihood": "rare",
+        "measurement": "value_threshold (basis ledger-median-completed-item): median_cost_usd 0.052475, median_requests 22.0, median_runs 10.0, sample_items 902, window_seconds 2592000",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "- Action: `git revert` the reconciliation patch on the item branch; restores pre-patch dual-store `correct()` with `cap_source` bookkeeping. - Affected data and consumers: `corrections` rows in the diwan ledger DB (`/source/src/diwan/__init__.py Ledger.correction`), task `metadata.sofa.delivery.round`, and the ~15 `self.correct(...)` callers in `/source/src/sofa/implement.py` and `/source/src/sofa/delivery.py`. - Recovery evidence: `Ledger.correction` early-returns on an existing `(item, round_id)` row, so replay after a partial write does not double-count; `recovery.py` `need(corrections.get(iid, 0) == d['round'], 'correction count mismatch')` re-detects divergence after revert. Operator answer adds no schema migration, so no restore or coordinated step. - Residual: tasks already mirrored from the ledger keep the reconciled round; un-reconciling is not automatic. Residual drift stays loud, not silent. No migration or restore needed, so readily-reversible; this does not lower change_risk, which stays high on coverage grounds.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "- local reasoning: `/source/src/sofa/delivery.py Delivery.correct` (:661) reads `d['round']+1`, then calls `self.ledger.correction(task['id'], str(n), d['cap'])`, then `persist(self.store, task)`. Reader holds two counters, three arms, `cap_source`. Operator answer picks ledger as authority. Surface shrinks. Rating: modest gain.\n- later work cheaper: guard already loud, `/source/src/sofa/recovery.py` `need(corrections.get(iid,0) == d['round'], 'correction count mismatch')` (count matched once by grep). Gap stays: that check sits inside `if iid not in ops:`, so items with a running recovery_ops row skip count compare. Single authority closes it. Rating: small.\n- component load: high. `.correct(` call sites ~15 across `/source/src/sofa/implement.py` and `/source/src/sofa/delivery.py`. Every rework round crosses it. Rating: high.\n- confusion cost: medium-low. `/source/src/diwan/__init__.py Ledger.correction` (:446) refuses cap change (`raise Refused('task correction policy changed')`), early-returns on existing `(item, round_id)`, raises `CorrectionLimit` past limit. So replay cannot reset cap. Crash between ledger commit and persist still leaves mirror stale until recovery. Rating: medium-low.\n- spread: low. Dual durable counter local to `correct()`. No second dual-store counter seen. Rating: low.\n- fix risk: high. `tests/sofa/test_delivery.py CountingLedger` (cap + `CorrectionLimit`), `OrderingLedger`, `PermissiveLedger` (:100) are all fakes; `CorrectionBranches` mocks `sofa.delivery.persist`. No real Ledger, no injected failure between correction and persist. Item sensor unmet. Nothing pins preservation. Rating: high.\n- net: modest indirect value, one missing integration test on hot rework path, no observed defect."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "Add an integration test with a real diwan Ledger and a store: inject an exception after ledger.correction commits and before persist (and the reverse), reopen both, call Delivery.correct, and assert the cap cannot be reset or bypassed and cap_source names the surviving decision.",
+          "expected": "One store is authoritative for correction accounting, or the two records are written through an idempotent intent with recovery that reconciles by taking the stricter/maximum durable round and recording which store decided. (observed: The correction round and cap outcome are written to task metadata and to the ledger corrections table in separate operations, with fallback logic that can change which store decides, and with no code shown to reconcile counters after a crash between them.)",
+          "artifact": "Add"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-j6zxo2bet7hwtr4b",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "human-gate",
+      "released_by": "77bb02300d7542f4916bc1eeed68ed0d",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-nrtshswjy7bevt3v",
+        "run": "77bb02300d7542f4916bc1eeed68ed0d",
+        "owner": "vscode",
+        "question": "Approve high risk for correction cap is recorded in both ledger and task metadata with no reconciliation? Rollback: - Action: `git revert` the reconciliation patch on the item branch; restores pre-patch dual-store `correct()` with `cap_source` bookkeeping. - Affected data and consumers: `corrections` rows in the diwan ledger DB (`/source/src/diwan/__init__.py Ledger.correction`), task `metadata.sofa.delivery.round`, and the ~15 `self.correct(...)` callers in `/source/src/sofa/implement.py` and `/source/src/sofa/delivery.py`. - Recovery evidence: `Ledger.correction` early-returns on an existing `(item, round_id)` row, so replay after a partial write does not double-count; `recovery.py` `need(corrections.get(iid, 0) == d['round'], 'correction count mismatch')` re-detects divergence after revert. Operator answer adds no schema migration, so no restore or coordinated step. - Residual: tasks already mirrored from the ledger keep the reconciled round; un-reconciling is not automatic. Residual drift stays loud, not silent. No migration or restore needed, so readily-reversible; this does not lower change_risk, which stays high on coverage grounds.",
+        "deadline": "2026-12-29T23:11:40+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "Add an integration test with a real diwan Ledger and a store: inject an exception after ledger.correction commits and before persist (and the reverse), reopen both, call Delivery.correct, and assert the cap cannot be reset or bypassed and cap_source names the surviving decision. -> One store is authoritative for correction accounting, or the two records are written through an idempotent intent with recovery that reconciles by taking the stricter/maximum durable round and recording which store decided. (observed: The correction round and cap outcome are written to task metadata and to the ledger corrections table in separate operations, with fallback logic that can change which store decides, and with no code shown to reconcile counters after a crash between them.)",
+  "master_sha256": "2d074188897856040a3c5234324e53d74186661afc4c3210580f20af70865300"
+}

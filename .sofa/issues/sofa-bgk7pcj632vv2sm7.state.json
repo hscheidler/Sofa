@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "sofa-bgk7pcj632vv2sm7",
+  "rev": 12,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "16ebaa95ef54f33ed3a596f9",
+    "expires": 1797986329.951137
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-22T23:40:05Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f07a046a16923b469ffd578a467e2f20d74cd1332a14bdd7678fc7f566f896cb"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+        "finding_key": "conformance-mega-test"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+        "finding_key": "conformance-mega-test",
+        "impact": "medium",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "Independent round, rework, gate, merge, idempotency and failure behaviors are coupled in one long scenario; a failure identifies only an assertion line, and exact diff text is sensitive to git version, configuration and path quoting.",
+        "expected": "Separate test methods per scenario and round with named fixtures and assertion messages, and diff assertions on required content or normalized diff output.",
+        "evidence": "The single method drives `for n in (1, 2, 3)` with branches on `n`, changing edit sets and asserting different transitions (`implement` vs `parked`) and history reasons; it also performs dozens of assertions without messages and exact full-git-diff equality.",
+        "sensor": "Mutation: break one round's expected transition; a named test should fail with a message naming that round. Run the diff assertion under a different `git config` diff setting; equivalent content should still pass.",
+        "suggested_change": "",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge",
+        "expected": "Separate test methods per scenario and round with named fixtures and assertion messages, and diff assertions on required content or normalized diff output.",
+        "observed": "Independent round, rework, gate, merge, idempotency and failure behaviors are coupled in one long scenario; a failure identifies only an assertion line, and exact diff text is sensitive to git version, configuration and path quoting.",
+        "command": "Mutation: break one round's expected transition; a named test should fail with a message naming that round. Run the diff assertion under a different `git config` diff setting; equivalent content should still pass.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The main compiled delivery test couples rounds, rework, gates, merge, idempotency and failure behavior in one loop-varied method with many unnamed assertions. Failures are hard to localize, and exact full-diff assertions add environment sensitivity."
+      },
+      "research_carry": "- `cd /source && git show f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933:tests/sofa/delivery_conformance.py | sed -n '1,260p'` -> \"\"\"An offline, compiled fixture with real native task claims, manual gates, receipts, Git and local checks.\"\"\" import json import os import secrets import signal import tempfile import unittest from contextlib import contextmanager from pathlib import Path from unittest.mock import patch from store_conformance import serving from tests.sofa.planning_conformance import StepResults, rating from sofa\n- `cd /source && git show f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933:tests/sofa/delivery_conformance.py | sed -n '261,557p'` -> dict(id=\"value\", verdict=\"fail\", evidence=\"independent criterion failed\")])), \"implement\") else: self.assertEqual(advance(\"check-build\"), \"implement\" if n == 1 else \"parked\") if n == 1: self.assertIn(\"protected sensor changed\", meta()[\"delivery\"][\"history\"][-1][\"reason\"]) if n != 1: old = new self.assertIn(\"sofa:q-failed-work\", store.issue(iid)[\"labels\"]) self.assertEqual((meta()[\"delivery\"][\"roun\n- `cd /source && git show f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933:tests/sofa/delivery_conformance.py | sed -n '240,290p'; echo ---; git show f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933:tests/sofa/delivery_conformance.py | grep -n \"assertEqual\\|assertIn\\|for n in\\|assertTrue\\|assertNotIn\" | wc -l; echo ---; grep -rn \"delivery_conformance\" /source/tests /source/Makefile /source/pyproject.toml 2>/dev/null | head -20` -> worker.advance(iid) accepted = meta()[\"delivery\"][\"head\"] self.assertEqual(report(db)[\"accepted_candidates\"], [dict(item=iid, base=base, head=accepted)]) self.assertEqual(git(repo, \"rev-parse\", REF), accepted) self.assertEqual(git(src, \"rev-parse\", \"HEAD\"), base) self.assertEqual(store.issue(iid)[\"status\"], \"closed\") passed_task = iid iid = plan(\"Limit fixture\", \"low\") start(2, verdict=\"protected-\n- `cd /source && git show f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933:tests/sofa/delivery_conformance.py | grep -n 'assertEqual(review_contexts\\[0\\]\\[\"diff\"\\]\\|assertEqual(rework\\[\"delta\"\\]\\|self.assert' | head -40; echo ---; sed -n '1,40p' tests/sofa/test_review_delta_guards.py; echo ---; sed -n '85,130p' tests/sofa/test_suite_integrity.py` -> 120: self.assertEqual(meta()[\"next_step\"], step) 125: self.assertEqual(worker.claim()[\"item\"], iid) 137: self.assertEqual(report(db)[\"accepted_merges\"], 0) 148: self.assertEqual(advance(\"check-build\"), \"implement\") 149: self.assertEqual(store.issue(iid)[\"assignee\"], worker.actor) 150: self.assertEqual(meta()[\"delivery\"][\"round\"], 1) 162: self.assertIsNone(review_contexts[0][\"previous_reviewed_head",
+      "disposition": "assessed",
+      "evidence": "Verified at revision f80fa52 in /source: tests/sofa/delivery_conformance.py:78 defines CompiledDelivery.test_real_claim_checks_review_rework_and_idempotent_merge; next class starts around line 315, file is 557 lines. One method drives initial implement, adversarial-review reject, rework, gate, idempotent merge, a rewrite-failure branch and a loop `for n in (1, 2, 3)` (line 251). Loop branches assert different outcomes: `assertEqual(advance(\"check-build\"), \"implement\" if n == 1 else \"parked\")`, `assertIn(\"protected sensor changed\", meta()[\"delivery\"][\"history\"][-1][\"reason\"])`, and distinct edits per n. Dozens of assertEqual/assertIn/assertTrue have no message argument. Exact diff equality exists at lines 171 and 214: `assertEqual(review_contexts[0][\"diff\"], git(state / where, \"diff\", \"--no-ext-diff\", ...))` and `assertEqual(rework[\"delta\"], git(state / where, \"diff\", \"--no-ext-diff\", rejected_head, ...))`; comments state exact equality is intentional to catch wrong prior head, inverted range or stray file. This is a test-structure change, not runtime behavior change: meets `refactoring` (> `evidence-needed` since code facts are fully inspectable). Reporter's environment-sensitivity claim is partly unverified: diff expectation is generated by the same repo git, so git-config sensitivity is plausible but not run-tested. No tests or mutation sensor were executed; only source inspection.",
+      "step_runs": [
+        "317266e5f9c44fb38df6487d69c90ca1"
+      ],
+      "last_step_run": "4abb82a2070e428e899ee806e7f84443",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "160cdfd9b687a66ecfd00265271695f6687439c31ba5eb12e486b8ae69665958",
+  "notes": "Planning paused: model unavailable before inference: gateway upstream error: HTTP 500; deferred 1; no retry charged\nSofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done\nSofa step internal-intake.separate-defects exited 1; attempt 2/3, queued for retry; cause: planning; last progress: near-done"
+}

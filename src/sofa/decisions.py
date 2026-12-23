@@ -686,7 +686,8 @@ def tick(store, now=None):
 
 def validate_task(store, task, *, resume=False):
     m = task.get("metadata", {}).get("sofa", {})
-    need(task["issue_type"] == "task" and not m.get("untrusted") and m.get("schema_version") == 1
+    issue_type = task.get("issue_type", task.get("type"))
+    need(issue_type == "task" and not m.get("untrusted") and m.get("schema_version") == 1
          and (resume or m.get("next_step") == "worktree") and m.get("origin_run")
          and m.get("released_by") == m["origin_run"] and m.get("pool") == "chufu",
          "task is not a released Chufu plan")
@@ -720,7 +721,7 @@ def offers(store, actor=None):
         text(actor, "actor")
     with writer(store):
         ready, blocked = [], []
-        queues = ("rework", "operations", "ready-for-implementation")
+        queues = ("rework", "ready-for-implementation")
         for q in queues:
             label = "sofa:q-" + q
             native = store.ready(labels=[label], exclude=["sofa:waiting"])

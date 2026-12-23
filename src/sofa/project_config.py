@@ -345,9 +345,11 @@ def commit_settings(cfg):
 def selection(repo):
     path = local_file(repo/".sofa", "project.json")
     cfg = read_json(path)
-    if not isinstance(cfg, dict) or set(cfg) - {"store"} != {"workflow", "skills", "models"}:
+    if not isinstance(cfg, dict) or set(cfg) - {"store", "gateway_optimizer"} != {"workflow", "skills", "models"}:
         raise ValueError(f"expected workflow, skills and models in {path}")
     commit_settings(cfg)
+    from . import gateway_optimizer
+    gateway_optimizer.configured(cfg)
     if cfg["workflow"] is None:
         raise ValueError(f"no project workflow configured: {path}")
     ref = cfg["workflow"]
@@ -1052,6 +1054,8 @@ def initialize_config(repo, choice=None):
         _refuse_ledger_without_binding(db)
     cfg = dict(workflow=materialize_workflow(repo, existing["workflow"] if reuse_workflow else workflow_ref),
                skills=existing.get("skills", {}) if isinstance(existing, dict) else {}, models=declaration)
+    if isinstance(existing, dict) and "gateway_optimizer" in existing:
+        cfg["gateway_optimizer"] = existing["gateway_optimizer"]
     write_json(private/"operator.json", dict(owner=owner, timeout=timeout, source_research="offline-read-only-history",
                                              final_answer_reserve_seconds=reserve, **limits, **binding, **pool))
     write_json(path, cfg)

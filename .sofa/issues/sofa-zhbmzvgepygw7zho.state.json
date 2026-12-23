@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "id": "sofa-zhbmzvgepygw7zho",
+  "rev": 16,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:deferred:internal-intake.separate-defects:1",
+    "sofa:step-pending",
+    "sofa:deferred:internal-intake.dedupe:2"
+  ],
+  "updated": "2026-12-22T23:32:27Z",
+  "closed": {
+    "at": "2026-12-22T23:32:27Z",
+    "reason": "Duplicate of sofa-xb2in3rchjnu6t42: Candidate sofa-xb2in3rchjnu6t42 is same work: same component delivery, same root problem. Both cite delivery.py `SEVERITY`/`SEVERITY_RANK`/`sev_rank`/`worsened` vs promote.py `SEVERITY`/`severity_rank`, plus `finding_status` split and deferred import. Verified at /source f80fa52: `delivery.py` `SEVERITY = (\"trivial\",\"minor\",\"major\",\"critical\",\"unknown\")`, `SEVERITY_RANK`, `sev_rank` returns `SEVERITY_RANK.get(severity, -1)`, `review_result` does `from .promote import finding_status`, `pool = max(... key=sev_rank)`; `promote.py` `SEVERITY` + `severity_rank` returns `SEVERITY.index(...) if in else len(SEVERITY)`, `FINDING_STATUS`/`finding_status`; `runner.py:558` also defers `from .promote import finding_status`. One fix (one shared ordering + rank, one status owner) resolves both. Both name a shared target module that is absent at base (`ls` reports no such file) \u2014 same stale target, not a scope difference. Rejected as duplicates: sofa-6764k5xc62aquuti and sofa-48190e19a9f1c90106058d11430d7106 (unknown-vs-critical merge policy / discard logging, different fix), sofa-zwo6kpyzqvujxvtg (reviewer-string trust, different fix). Search method: grep over src/sofa for SEVERITY/severity_rank/sev_rank/FINDING_STATUS/finding_status plus search_issues query 'severity finding status two owners delivery promote deferred import', pool = open plus closed within 2592000s window, size 8, truncated false."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f6d6fa25639328063469ebb3be24fd6799811f6061cd25c68c55f866ed6cef4a"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:review_result / sev_rank / worsened; src/sofa/promote.py:SEVERITY / severity_rank; src/sofa/model_values.py:SEVERITIES / FINDING_STATUSES",
+        "finding_key": "severity-vocabulary-split"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:review_result / sev_rank / worsened; src/sofa/promote.py:SEVERITY / severity_rank; src/sofa/model_values.py:SEVERITIES / FINDING_STATUSES",
+        "finding_key": "severity-vocabulary-split",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "One concept (how bad is a finding, is it open) is ranked by model_values' canonical enum, promote's tuple index and delivery's rank map; adding or reordering a severity edits several sites and the orderings can diverge.",
+        "expected": "A single exported ordering with one rank function, consumed by both the delivery-side pooling and promote's stricter/route_review decision.",
+        "evidence": "promote.py defines `SEVERITY = (\"trivial\", \"minor\", \"major\", \"critical\", \"unknown\")` and `severity_rank` computes `SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)` after `canonical_enum(severity, SEVERITIES)`; delivery keeps its own SEVERITY_RANK (`{name: rank for rank, name in enumerate(SEVERITY[:-1])}`) with sev_rank/worsened (tests/sofa/test_delivery.py imports `sev_rank, worsened` from sofa.delivery) and imports `finding_status` from promote to decide openness, while promote imports FINDING_STATUSES from model_values.",
+        "sensor": "New test asserting delivery's sev_rank/worsened and promote.severity_rank agree for every member of model_values.SEVERITIES (and for an unknown value), replacing local tuples; python -m unittest tests.sofa.test_delivery.",
+        "suggested_change": "Define SEVERITY ordering and rank() once in model_values, delete promote's SEVERITY/severity_rank and delivery's SEVERITY_RANK, and have both import the shared ordering; keep finding_status in one module.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/sofa/promote.py",
+          "src/sofa/model_values.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:review_result / sev_rank / worsened; src/sofa/promote.py:SEVERITY / severity_rank; src/sofa/model_values.py:SEVERITIES / FINDING_STATUSES",
+        "expected": "A single exported ordering with one rank function, consumed by both the delivery-side pooling and promote's stricter/route_review decision.",
+        "observed": "One concept (how bad is a finding, is it open) is ranked by model_values' canonical enum, promote's tuple index and delivery's rank map; adding or reordering a severity edits several sites and the orderings can diverge.",
+        "command": "New test asserting delivery's sev_rank/worsened and promote.severity_rank agree for every member of model_values.SEVERITIES (and for an unknown value), replacing local tuples; python -m unittest tests.sofa.test_delivery.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "Delivery's review aggregation, promote's escalation routing and model_values' canonical enums each define or re-derive severity ordering, so the same finding can rank differently depending on which module asks. Expected: model_values exports the single ordered severity/status vocabulary; delivery and promote consume it and never re-implement index math or fallbacks."
+      },
+      "disposition": "assessed",
+      "evidence": "Verified in /source checkout at f80fa52. promote.py defines `SEVERITY = (\"trivial\",\"minor\",\"major\",\"critical\",\"unknown\")` and `severity_rank(finding)` returning `SEVERITY.index(severity) if severity in SEVERITY else len(SEVERITY)` (unknown ranks worst); delivery.py defines its own `SEVERITY` tuple plus `SEVERITY_RANK = {name: rank for rank, name in enumerate(SEVERITY[:-1])}` and `sev_rank` returning `SEVERITY_RANK.get(severity, -1)` (unknown ranks lowest), with `worsened(previous, findings)` comparing maxima; tests/sofa/test_delivery.py imports `sev_rank, worsened` from sofa.delivery and asserts `sev_rank(\"unknown\") == -1` and rank order over trivial/minor/major/critical. delivery.py also imports `finding_status` from sofa.promote (`from .promote import finding_status`), while `FINDING_STATUS = (\"open\",\"addressed\",\"follow-up\")` lives in promote.py. Reporter's claim of src/sofa/model_values.py:SEVERITIES/FINDING_STATUSES is stale: that file does not exist (grep over src/sofa found no canonical_enum/SEVERITIES); the vocabulary currently has two owners, promote.py and delivery.py. So the duplication is real but the shared target module named in the item is absent. Also note the two orderings encode deliberately different policies (promote escalates unknown as worst; delivery comment cites defect sofa-dde4e475 to rank unrated below all known severities), so consolidation must preserve both semantics \u2014 an implementation constraint, not a scope question.",
+      "step_runs": [
+        "f4fe03f4319a4807a4f62fa8ec0e9400",
+        "f5d3668443f84cd0a0447641dc3f8b68"
+      ],
+      "last_step_run": "3b67a6da0ae84aeeac648095fdc6664c",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "research_carry": "- `cd /source && git rev-parse --short HEAD && ls src/sofa/model_values.py 2>&1; grep -n \"SEVERITY\\|severity_rank\\|sev_rank\\|FINDING_STATUS\\|finding_status\\|canonical_enum\" -r src/sofa | head -60` -> f80fa52 ls: cannot access 'src/sofa/model_values.py': No such file or directory src/sofa/runner.py:558: from .promote import finding_status src/sofa/runner.py:560: if finding_status(f) == \"open\" src/sofa/alarm.py:13:ALARM_SEVERITY = (\"critical\", \"major\", \"minor\", \"trivial\") src/sofa/alarm.py:207: if severity not in ALARM_SEVERITY: src/sofa/promote.py:82:SEVERITY = (\"trivial\", \"minor\", \"major\", \"cr\n- `search_issues` -> \n- `cd /source && sed -n '420,445p;515,530p' src/sofa/delivery.py && echo ---- && sed -n '78,120p' src/sofa/promote.py && echo ---- && grep -n \"sev_rank\\|worsened\" tests/sofa/test_delivery.py | head` -> finally: git(tree.parent / \"repo.git\", \"worktree\", \"remove\", str(scratch)) return proofs SEVERITY = (\"trivial\", \"minor\", \"major\", \"critical\", \"unknown\") # \"unknown\" must stay in SEVERITY for validation, but it is a missing rating, not a severity. The # worse-findings gate ranks known levels only, so an unrated re-review finding can never outrank a rated # previous one and force the adversarial-rev",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Candidate sofa-xb2in3rchjnu6t42 is same work: same component delivery, same root problem. Both cite delivery.py `SEVERITY`/`SEVERITY_RANK`/`sev_rank`/`worsened` vs promote.py `SEVERITY`/`severity_rank`, plus `finding_status` split and deferred import. Verified at /source f80fa52: `delivery.py` `SEVERITY = (\"trivial\",\"minor\",\"major\",\"critical\",\"unknown\")`, `SEVERITY_RANK`, `sev_rank` returns `SEVERITY_RANK.get(severity, -1)`, `review_result` does `from .promote import finding_status`, `pool = max(... key=sev_rank)`; `promote.py` `SEVERITY` + `severity_rank` returns `SEVERITY.index(...) if in else len(SEVERITY)`, `FINDING_STATUS`/`finding_status`; `runner.py:558` also defers `from .promote import finding_status`. One fix (one shared ordering + rank, one status owner) resolves both. Both name a shared target module that is absent at base (`ls` reports no such file) \u2014 same stale target, not a scope difference. Rejected as duplicates: sofa-6764k5xc62aquuti and sofa-48190e19a9f1c90106058d11430d7106 (unknown-vs-critical merge policy / discard logging, different fix), sofa-zwo6kpyzqvujxvtg (reviewer-string trust, different fix). Search method: grep over src/sofa for SEVERITY/severity_rank/sev_rank/FINDING_STATUS/finding_status plus search_issues query 'severity finding status two owners delivery promote deferred import', pool = open plus closed within 2592000s window, size 8, truncated false.",
+        "compared": [
+          "sofa-3655ea8c716a6200e329f3891ea03bd4",
+          "sofa-48190e19a9f1c90106058d11430d7106",
+          "sofa-5o6ddcfgquns6fn5",
+          "sofa-6764k5xc62aquuti",
+          "sofa-cpzmcmozfre2wsbj",
+          "sofa-iyazfzbio5iuwmzd",
+          "sofa-l23gyitstdwc2ase",
+          "sofa-lhh4dlwjftggnpmp",
+          "sofa-nsbwu2vnupglbjwh",
+          "sofa-nwoa4l7ib5d2xyew",
+          "sofa-oei7dvh6zaq2blgk",
+          "sofa-wm2zgsqcbjkvye3j",
+          "sofa-xb2in3rchjnu6t42",
+          "sofa-zwo6kpyzqvujxvtg"
+        ]
+      },
+      "duplicate_of": "sofa-xb2in3rchjnu6t42"
+    }
+  },
+  "master_sha256": "a7e6edf2eb693a6e4c1c151395e8ab691d177e8492c1173de7b509099f5c6270",
+  "notes": "Planning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: OperationalError: database is locked; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: src/sofa/model_values.py; deferred 2; no retry charged"
+}

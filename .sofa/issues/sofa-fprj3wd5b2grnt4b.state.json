@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "id": "sofa-fprj3wd5b2grnt4b",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "c32fb4a4ee00e869a423cd6d",
+    "expires": 1797987713.7774677
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T00:03:01Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "45fe3b8a2ea3989905960a70767cfe6a1630f00b63a97b0f5992a911c755a154"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept",
+        "finding_key": "delivery-mysterious-locals"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "file",
+        "location": "src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept",
+        "finding_key": "delivery-mysterious-locals",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.",
+        "expected": "Locals named for their role, so a branch can be read without a legend.",
+        "evidence": "`m` is task[\"metadata\"][\"sofa\"], `d` is m[\"delivery\"], `b` is the step bundle, `p` is the policy; e.g. `p = self.bundles[\"implement\"][\"policy\"]; risk = p[\"risk\"][m[\"assessment\"][\"change_risk\"]]`. Reviewer rows, findings and guards appear as `r`, `f`, `g` in the same methods.",
+        "sensor": "Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift",
+        "suggested_change": "Rename m/d/b/p/r/f/g to task_meta, delivery, bundle, policy, report, finding, guard (or the more specific name each site uses) in the methods that use them.",
+        "affected_paths": [
+          "src/sofa/delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery._claim, _advance, model, correct, accept",
+        "expected": "Locals named for their role, so a branch can be read without a legend.",
+        "observed": "Domain values are carried in one-letter locals throughout the largest methods, widening the mental mapping a reader must keep.",
+        "command": "Manual walkthrough of one branch, e.g. the implement and check-build branches of _advance, after renaming; existing behaviour tests (python -m unittest tests.sofa.test_delivery tests.sofa.test_delivery_records) confirm no semantic drift",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "In _claim, _advance, model, correct and accept the nested delivery state is navigated through `m`, `d`, `b`, `p`, `r`, `f`, `g`. A reader has to hold the meaning of every letter while following a branch, and expressions such as `p[\"risk\"][m[\"assessment\"][\"change_risk\"]]` cannot be read without reconstructing that mapping. Naming the same values task_meta/delivery/bundle/policy/report/finding/guard (or wrapping the nested dict in a tiny accessor) makes the control flow legible."
+      },
+      "research_carry": "- `sed -n '1,80p' src/sofa/delivery.py; echo ---; grep -n \"def \\|    m =\\|    d =\\|    b =\\|    p =\\|    r =\\|    f =\\|    g =\" src/sofa/delivery.py | head -120` -> \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from collections.abc import Mapping from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace from\n- `ls tests/sofa/ | grep delivery; git log --oneline -3` -> delivery_conformance.py test_delivery.py test_delivery_accept_receipts.py test_delivery_pin_actor.py test_delivery_records.py test_delivery_records_guards.py test_delivery_sources.py f80fa52 Save the live work-item store 6f45107 Open human gates for operator-judgment work 3cc8e12 Report active quality scans in status and reconcile README guards\n- `sed -n '560,810p' src/sofa/delivery.py` -> paused, = db.execute(\"SELECT paused FROM pool\").fetchone() need(not paused, \"delivery admission paused: \" + str(paused)) need(not db.execute(\"SELECT 1 FROM runs WHERE state NOT IN ('done','failed','cancelled')\").fetchone(), \"Chufu slot occupied; reconcile the active run first\") from .planning import rows need(not rows(self.store, \"--assignee\", self.actor, \"--status\", \"in_progress\"), \"delivery slot\n- `grep -n \"m\\[\\|d\\[\\|p\\[\\|r\\[\\|f\\[\\|g\\[\\| m\\b\\| d\\b\\| p\\b\" src/sofa/delivery.py | sed -n '1,150p'` -> 131: local, = [r for r in b[\"routes\"] if r[\"provider\"] == \"strata\"] 132: b[\"routes\"] = [local] + [{**local, \"model\": text(m, \"local model\"), \"version\": m} 133: for m in local_models if m != local[\"model\"]] 175: and all(re.fullmatch(r\"[A-Za-z0-9_][A-Za-z0-9_. -]*\", p) and p not in (\"build\", \"build.log\") 176: for p in parts), \"unsafe edit path: \" + path) 216:def apply_scope_expansion(task, m, d, exp",
+      "disposition": "assessed",
+      "evidence": "Scratch work (un)done: no behaviour change; pure local renaming.\nItem asks readability rename only; no behaviour contract change.\nVerified src/sofa/delivery.py:574 `m = task[\"metadata\"][\"sofa\"]` and 583-584 `p = self.bundles[\"implement\"][\"policy\"]` / `risk = p[\"risk\"][m[\"assessment\"][\"change_risk\"]]` in Delivery._claim.\nVerified Delivery.model 598-599: `b = self.bundles[step]`, `d = task[\"metadata\"][\"sofa\"][\"delivery\"]`, used for pin base/head/round, prompt, timeout.\nVerified Delivery.correct 662-663, Delivery.gate 710-711, Delivery.accept 729-730, Delivery._advance 797: same `m`/`d` aliases; accept loops `for g in d[\"proofs\"]`, `for p, r in d[\"review\"][\"reports\"].items()` and `r = self.ledger.get(output[\"run\"])` reuses `r` for two roles inside one method (729-747).\nTests exist: tests/sofa/test_delivery.py, test_delivery_records.py, test_delivery_records_guards.py, test_delivery_accept_receipts.py, test_delivery_pin_actor.py, test_delivery_sources.py (ls output); not run in this step.\nScope note: gate() shares the same pattern though item names only _claim/_advance/model/correct/accept.",
+      "step_runs": [
+        "2bccd5a3ac35417ea8d58e0779753736"
+      ],
+      "last_step_run": "e237afef28944cd5a6db169b68fdce21",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "538ee06e182e2b3517a298351e65ed39202c0d43860f83d61e175797acdf627d",
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
+}

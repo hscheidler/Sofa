@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-g65a22evlfmvtfcm",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:32:30Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "2cef33672ef2ca165adfa48f825a5e6d68d9bd5bc9eaed788c8be42ff7356220"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:NotDispatched / CredentialsExpired",
+        "finding_key": "credentials-fallback-taxonomy"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:NotDispatched / CredentialsExpired",
+        "finding_key": "credentials-fallback-taxonomy",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "medium",
+        "observed": "The exception hierarchy conflates 'safe to retry/fallback' with 'must stop for operator repair' and forces callers to use isinstance side checks.",
+        "expected": "CredentialsExpired should not be a NotDispatched subtype, or NotDispatched should expose an explicit fallbackability policy so fatal auth is handled separately.",
+        "evidence": "src/sofa/gateway.py defines CredentialsExpired(NotDispatched) and NotDispatched's docstring says only it permits fallback; _completion's except NotDispatched block special-cases only BudgetExceeded before calling ledger.not_sent.",
+        "sensor": "Add a test that makes the stub infer raise CredentialsExpired and asserts the completion/fallback path does not treat it as a retryable NotDispatched; also guard issubclass(CredentialsExpired, NotDispatched).",
+        "suggested_change": "Make CredentialsExpired a sibling fatal error (or add an explicit retryable/fallback flag) and handle it distinctly from NotDispatched in _completion and higher-level callers.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:NotDispatched / CredentialsExpired",
+        "expected": "CredentialsExpired should not be a NotDispatched subtype, or NotDispatched should expose an explicit fallbackability policy so fatal auth is handled separately.",
+        "observed": "The exception hierarchy conflates 'safe to retry/fallback' with 'must stop for operator repair' and forces callers to use isinstance side checks.",
+        "command": "Add a test that makes the stub infer raise CredentialsExpired and asserts the completion/fallback path does not treat it as a retryable NotDispatched; also guard issubclass(CredentialsExpired, NotDispatched).",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "CredentialsExpired subclasses NotDispatched, whose documented contract says only that error permits fallback, but credentials expiry is an operator-repair condition. The catch site only distinguishes BudgetExceeded, so an expired credential can be handled as a generic no-inference fallback."
+      }
+    }
+  },
+  "master_sha256": "ad6b5cd1e6cc3d5d56008a11c15ebbe15d4b539fc19cc2c6dcada18a2af2d20f"
+}

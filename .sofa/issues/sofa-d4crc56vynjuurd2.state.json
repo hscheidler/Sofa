@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-d4crc56vynjuurd2",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-23T00:02:51Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "610dbdc1b240cc17e9224775c6ed96b30c4a90a25c9fc902e5cef0d25223c1fa"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/provider_budget.py:remember",
+        "finding_key": "gateway-atomic-write-temp-race"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "class",
+        "location": "src/sofa/provider_budget.py:remember",
+        "finding_key": "gateway-atomic-write-temp-race",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Fixed temp path can be written by two processes at once; permissions are applied after the file becomes visible (and missing on two writers); no fsync.",
+        "expected": "One atomic-write helper with a unique `mkstemp` temp in the target directory, mode 0600 before writing secret data, fsync, `os.replace`, and consistent use across gateway_admin/provider_budget.",
+        "evidence": "`remember` uses `temp = path.with_name(path.name + '.new')` then `temp.write_text(...)` and `os.replace(temp, path)`. Smell observations record write_config/save_binding using `.name.new`, only save_binding applying `chmod(0o600)` after replace, and no shared writer.",
+        "sensor": "Run two concurrent `provider_budget.remember`/`save_binding` calls and assert both resulting files are valid JSON/YAML; add a test checking the temp file mode before replace and the final binding mode; static check no fixed `.new` temp.",
+        "suggested_change": "",
+        "affected_paths": [
+          "src/sofa/provider_budget.py",
+          "src/sofa/gateway_admin.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/provider_budget.py:remember",
+        "expected": "One atomic-write helper with a unique `mkstemp` temp in the target directory, mode 0600 before writing secret data, fsync, `os.replace`, and consistent use across gateway_admin/provider_budget.",
+        "observed": "Fixed temp path can be written by two processes at once; permissions are applied after the file becomes visible (and missing on two writers); no fsync.",
+        "command": "Run two concurrent `provider_budget.remember`/`save_binding` calls and assert both resulting files are valid JSON/YAML; add a test checking the temp file mode before replace and the final binding mode; static check no fixed `.new` temp.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The config/budget writers implement atomic replace independently with fixed sibling temp names and different permission hardening. Concurrent writers collide on the same temp path, corrupting JSON/YAML, and secret-bearing binding writes chmod after os.replace rather than creating the temp with 0600, leaving a readable window. Factor one writer that creates a unique temp, sets permissions, fsyncs, and replaces."
+      }
+    }
+  },
+  "master_sha256": "81c84c726fd490247db83c457060c4ccdf5fe22f8018ea40d36245b1ab0a41bb"
+}

@@ -7,7 +7,7 @@ import threading
 import time
 import uuid
 from contextlib import closing, contextmanager
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 
@@ -134,7 +134,7 @@ class Ledger:
                 *CONCURRENCY_INDEXES,
                 "CREATE TABLE requests(id TEXT PRIMARY KEY,run TEXT REFERENCES runs(id),route TEXT,"
                 " max_input INTEGER,max_output INTEGER,state TEXT,receipt TEXT UNIQUE,actual TEXT,"
-                " input INTEGER,output INTEGER,cost INTEGER)",
+                " input INTEGER,output INTEGER,cost INTEGER,reported_cost INTEGER)",
                 "CREATE TABLE corrections(item TEXT,round_id TEXT,cap INTEGER,PRIMARY KEY(item,round_id))",
                 "CREATE TABLE events(at TEXT DEFAULT CURRENT_TIMESTAMP,kind TEXT,detail TEXT)",
             ):
@@ -173,6 +173,12 @@ class Ledger:
                             raise
                 for statement in CONCURRENCY_INDEXES:
                     db.execute(statement)
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='requests'").fetchone():
+                try:
+                    db.execute("ALTER TABLE requests ADD COLUMN reported_cost INTEGER")
+                except sqlite3.OperationalError as exc:
+                    if "duplicate column" not in str(exc).lower():
+                        raise
 
     def hold(self, key, detail):
         if not key or not detail:
@@ -364,6 +370,37 @@ class Ledger:
             db.execute("UPDATE pool SET paused=NULL,reset_at=NULL,period=period+?", (int(elapsed or new_period),))
             self.event(db, "resume", operator or "provider reset")
 
+    def set_budget(self, usd, *, operator=None):
+        """Set the project pool budget (soft and hard), returning the updated state.
+
+        A ledger `budget-exhausted` pause is stale once the new hard limit covers settled spend;
+        clear it so raising the budget actually unblocks dispatch. Provider, unreconciled-request
+        and operator pauses stay intact until lifted by their own authority. The period and
+        settled spend are never reset by a budget edit.
+        """
+        try:
+            amount = units(usd)
+        except (TypeError, ValueError, ArithmeticError) as exc:
+            raise ValueError("budget must be a positive USD amount") from exc
+        if amount <= 0:
+            raise ValueError("budget must be a positive USD amount")
+        with self.transaction() as db:
+            p = db.execute("SELECT * FROM pool").fetchone()
+            if p is None:
+                raise Refused("missing project pool")
+            spent, = db.execute("SELECT COALESCE(SUM(cost),0) FROM requests JOIN runs ON runs.id=run "
+                                "WHERE period=?", (p["period"],)).fetchone()
+            db.execute("UPDATE pool SET soft=?,hard=?", (amount, amount))
+            self.event(db, "budget", encode({"hard_usd": amount / 1e12, "soft_usd": amount / 1e12}))
+            resumed = False
+            if p["paused"] == "budget-exhausted" and amount > spent:
+                db.execute("UPDATE pool SET paused=NULL,reset_at=NULL")
+                self.event(db, "resume", str(operator or "budget raised"))
+                resumed = True
+            paused = None if resumed else p["paused"]
+        return {"soft_usd": amount / 1e12, "hard_usd": amount / 1e12,
+                "spent_usd": spent / 1e12, "paused": paused, "resumed": resumed}
+
     def cancel(self, run, reason, *, error=None, error_class=None):
         with self.transaction() as db:
             uncertain = db.execute("SELECT 1 FROM requests WHERE run=? AND state='pending'", (run,)).fetchone()
@@ -544,28 +581,38 @@ class Ledger:
                           (request,)).rowcount != 1:
                 raise Refused("request not pending")
 
-    def settle(self, request, receipt, actual_route, input_tokens, output_tokens):
+    def settle(self, request, receipt, actual_route, input_tokens, output_tokens, *,
+               reported_cost=None):
         if not isinstance(receipt, str) or not receipt.strip() or any(type(n) is not int or n < 0 for n in
                                                                      (input_tokens, output_tokens)):
             raise ValueError("invalid metering receipt")
         actual = encode(identity(actual_route))
         cost = input_tokens * units(actual_route["input_usd_per_token"]) + output_tokens * units(
             actual_route["output_usd_per_token"])
-        evidence = (receipt, actual, input_tokens, output_tokens, cost)
+        provider_cost = None
+        if reported_cost is not None:
+            if isinstance(reported_cost, bool) or not isinstance(reported_cost, (int, float)):
+                raise ValueError("invalid reported provider cost")
+            amount = Decimal(str(reported_cost)) * 10**12
+            if not amount.is_finite() or amount < 0 or amount >= 2**62:
+                raise ValueError("invalid reported provider cost")
+            provider_cost = int(amount.to_integral_value(rounding=ROUND_HALF_UP))
+        evidence = (receipt, actual, input_tokens, output_tokens, cost, provider_cost)
         with self.transaction() as db:
             q = db.execute("SELECT * FROM requests WHERE id=?", (request,)).fetchone()
             if q is None:
                 raise Refused("unknown provider request")
             if q["state"] == "settled":
-                if tuple(q[k] for k in ("receipt", "actual", "input", "output", "cost")) != evidence:
+                if tuple(q[k] for k in ("receipt", "actual", "input", "output", "cost",
+                                        "reported_cost")) != evidence:
                     raise Refused("conflicting receipt replay")
                 return
             if q["state"] != "pending":
                 raise Refused("receipt for request that did not run")
             mismatch = (encode(json.loads(q["route"])) != encode(actual_route) or
                         input_tokens > q["max_input"] or output_tokens > q["max_output"])
-            db.execute("UPDATE requests SET state='settled',receipt=?,actual=?,input=?,output=?,cost=? WHERE id=?",
-                       (*evidence, request))
+            db.execute("UPDATE requests SET state='settled',receipt=?,actual=?,input=?,output=?,cost=?,"
+                       "reported_cost=? WHERE id=?", (*evidence, request))
             pin = json.loads(db.execute("SELECT pin FROM runs WHERE id=?", (q["run"],)).fetchone()[0])
             if pin.get("recovery_event"):
                 db.execute("UPDATE recovery_ops SET progress=? WHERE id=?", (time.time(), pin["recovery_event"]))

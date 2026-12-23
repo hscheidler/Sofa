@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "id": "sofa-kg6l5hs62e2o5ilo",
+  "rev": 4,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "a01579f220fa8024aaf8175b",
+    "expires": 1797988938.8006263
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:retry:internal-intake.separate-defects:1"
+  ],
+  "updated": "2026-12-23T00:24:27Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "5467db6dfb3a533c6d4ecf200c36a04be38068c8546451b585155c667e82cc0b"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-performance",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "finding_key": "json-extract-run-scan"
+      },
+      "quality_review": {
+        "perspective": "review-performance",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "finding_key": "json-extract-run-scan",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "The replay match cannot use an index, so its cost is linear in the number of admitted runs (i.e. total metered turns) on every step; DDL and ad-hoc SELECTs run through the delivery instance rather than the ledger API, so construction performs a write statement that serialises against concurrent claimers.",
+        "expected": "Replay lookup is a point lookup on an indexed column; schema creation happens once in the ledger's own migration; delivery reads run state and pool state only through ledger methods, so no DDL or unindexed scan occurs on the hot admission path.",
+        "evidence": "Recorded observations of the file: `Delivery.__init__` runs `\"CREATE TABLE IF NOT EXISTS deliveries(...)\"`; `Delivery.model` queries `runs` by `json_extract(pin,'$.delivery_key')` and inspects run states; `claim` runs `SELECT paused FROM pool` / `SELECT 1 FROM runs WHERE state NOT IN (...)`; `accept` runs `SELECT * FROM deliveries WHERE item=?`. No index or expression index on the JSON path is created anywhere in the module.",
+        "sensor": "Test with a fake ledger DB seeded with 5k runs asserting `EXPLAIN QUERY PLAN` for the replay lookup reports an index search, and a construction test that records `db.execute` calls (extend tests/sofa/test_delivery_pin_actor.py's `_DB` recorder) asserting no `CREATE TABLE` is issued by `Delivery(...)`.",
+        "suggested_change": "Add a `delivery_key` column (populated at admit) with an index, have the ledger expose `run_by_delivery_key()` and own `deliveries` table creation, and switch `Delivery.__init__`/`model`/`accept` to those methods.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "src/diwan/__init__.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.model",
+        "expected": "Replay lookup is a point lookup on an indexed column; schema creation happens once in the ledger's own migration; delivery reads run state and pool state only through ledger methods, so no DDL or unindexed scan occurs on the hot admission path.",
+        "observed": "The replay match cannot use an index, so its cost is linear in the number of admitted runs (i.e. total metered turns) on every step; DDL and ad-hoc SELECTs run through the delivery instance rather than the ledger API, so construction performs a write statement that serialises against concurrent claimers.",
+        "command": "Test with a fake ledger DB seeded with 5k runs asserting `EXPLAIN QUERY PLAN` for the replay lookup reports an index search, and a construction test that records `db.execute` calls (extend tests/sofa/test_delivery_pin_actor.py's `_DB` recorder) asserting no `CREATE TABLE` is issued by `Delivery(...)`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The optimistic-resume lookup for a delivery turn filters `runs` by a JSON path with no expression index, so each metered model turn scans a table that grows by one row per turn, and the class creates its `deliveries` table on every construction. Workload: one admission per model step per task round; ledger rows accumulate for the project's whole history. Store `delivery_key` in a real column (or add an index on `json_extract(pin,'$.delivery_key')`), move `CREATE TABLE` into the ledger's schema/`Ledger.create` path, and run the lookup outside the admission write transaction."
+      },
+      "research_carry": "- `cd /source && sed -n '1,200p' src/sofa/delivery.py` -> \"\"\"One explicit, revision-pinned implementation/review transition in a private Chufu experiment.\"\"\" import fnmatch import hashlib import json import os import re import subprocess import sys import uuid import xml.etree.ElementTree as ET from collections.abc import Mapping from pathlib import Path, PurePosixPath from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace from\n- `cd /source && grep -n \"json_extract\\|CREATE TABLE\\|class Delivery\\|def model\\|def claim\\|def accept\\|deliveries\" src/sofa/delivery.py | head -80` -> 529:class Delivery: 544: db.execute(\"CREATE TABLE IF NOT EXISTS deliveries(item TEXT PRIMARY KEY,base TEXT,head TEXT UNIQUE,\" 553: def claim(self): 596: def model(self, step, task, context, *, perspective=None, reviewer=0): 608: old = db.execute(\"SELECT id FROM runs WHERE json_extract(pin,'$.delivery_key')=? \" 610: prior = db.execute(\"SELECT id,error_class FROM runs WHERE json_extract(pin,'$.deliv\n- `cd /source && sed -n '520,800p' src/sofa/delivery.py` -> from .promote import finding_status findings = {} for key, items in occurrences.items(): open_items = [f for f in items if finding_status(f) == \"open\"] pool = open_items or items findings[key] = max(pool, key=lambda f: sev_rank(f[\"severity\"])) return (\"blocked\" if blocked else \"reject\" if findings else \"LGTM\"), findings class Delivery: \"\"\"Trusted coordinator API. Never expose this object, Git refs\n- `cd /source && grep -n \"CREATE TABLE\\|def create\\|def admit\\|delivery_key\\|pin\\|class Ledger\\|def runs\\|def __init__\" src/diwan/__init__.py | head -120; wc -l src/diwan/__init__.py; ls tests/sofa/test_delivery_pin_actor.py 2>/dev/null && grep -n \"_DB\\|class _DB\\|execute\" tests/sofa/test_delivery_pin_actor.py | head -40` -> 51:def classifier_pin(pin): 52: routes = pin.get(\"routes\", []) 53: if not (pin.get(\"classifier_slot\") and pin.get(\"claim_actor\") == PROJECT_ACTOR and 54: pin.get(\"process\") == \"internal-intake\" and pin.get(\"step\") == \"separate-defects\" and 55: len(routes) == 1 and pin[\"classifier_slot\"] == routes[0][\"model\"] and zero_rate(routes[0])): 62:def project_flat_rate_pin(pin): 64: local route, a fully met\n- `cd /source && sed -n '40,180p' src/diwan/__init__.py && sed -n '650,690p' src/diwan/__init__.py` -> INDEPENDENT = {\"define-done\", \"protect-tests\", \"verify-done\", \"verify-quality\", \"adversarial-review\"} PROJECT_ACTOR = \"sofa-project-controller\" MODEL_UNAVAILABLE = \"model unavailable before inference: \" def zero_rate(route): return route[\"input_usd_per_token\"] == route[\"output_usd_per_token\"] == 0 def classifier_pin(pin): routes = pin.get(\"routes\", []) if not (pin.get(\"classifier_slot\") and pin.ge\n- `cd /source && cat tests/sofa/test_delivery_pin_actor.py && grep -rn \"delivery_key\\|run_by_delivery_key\\|deliveries\" src/ tests/ | head -80` -> \"\"\"C8 sensor: the delivery admission carries a project claim without touching the pin digest. The delivery run pin (src/sofa/delivery.py, Delivery.model) feeds digest(pin) into delivery_key, and the replay lookup matches publishing/done runs on that key, so claim_actor must stay out of the digest input. The admitted candidate must carry claim_actor=PROJECT_ACTOR so diwan.project_flat_rate_pin admi"
+    }
+  },
+  "master_sha256": "d86a9bd0ca83ec72d258a6e0a688c346ae3b10a07edea6b756c2e3c8ca811a10",
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
+}

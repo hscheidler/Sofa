@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "sofa-44c7aeef1fb8dc0dfb5f6d0da39b62fe",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 3,
+  "labels": [
+    "sofa:task-sofa-44c7aeef1fb8dc0dfb5f6d0da39b62fe",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-22T23:27:57Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "f4d3c825eb7740f6ad0c380ed3424f45",
+      "parent": "sofa-2anmvpmxlwralm43",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "enhancement",
+      "assessment": {
+        "basis": "class=enhancement. Reporter premise false: src/sofa/delivery.py Delivery.accept (read at f80fa52c) inserts 'prepared' row before ref ('INSERT INTO deliveries VALUES(?,?,?,?,'prepared',?)'), replays early on state='accepted', refuses 'conflicting acceptance replay', CAS guard 'if git(repo,\"rev-parse\",REF)!=head' before update-ref, then 'UPDATE deliveries SET state='accepted'' in same ledger transaction. Not defect: no observed misbehavior; crash after 'prepared' replays to completion. Not refactoring: adds new state literal 'ref_written', named refusal, new guarantee. Residual real gaps confirmed by grep: recovery.py inspect tolerates only state=='prepared' (line ~280); experiment.py queries prepared/accepted only (~254-255); project_gc.py ACCEPTED='accepted' (~41); grep of tests/sofa/test_delivery*.py and delivery_conformance.py found no fault-injection/crash test (only unrelated mount comment). Impact=prospective-benefit: durability hardening, no evidenced stuck item; likelihood/severity not-applicable: enhancement, crash window rare with existing replay as partial workaround. Risk=high: change_risk criteria met - persisted deliveries.state contract crosses module readers (delivery.py, recovery.py, experiment.py, project_gc.py), and coverage of changed behavior missing (no crash test). Extreme rejected: no b-tree format change, no new component dependencies - text state column extended. Rejected defect/minor reading: primary claim contradicted by source; crash-after-accepted retry replays accept early and resumes. Cost=l over m: reporter effort l; chosen scope spans delivery.py accept+_advance, recovery.py inspect, state readers, plus new fault-injection tests; m lost because state-contract readers make it multi-module. Priority=low: impact prospective only (no blocked workflow, replay already covers prepared window) lowers; cost l lowers; risk high lowers; normal rejected because no evidenced current beneficiary or stuck item. value=modest: benefit real but unmeasured; not-worth-it rejected - durable-ledger guarantee is core factory data, benefit not below overhead floor.",
+        "change_risk": "high",
+        "cost_band": "l",
+        "disposition": "assessed",
+        "evidence_strength": "confirmed-by-check",
+        "impact": "prospective-benefit",
+        "likelihood": "not-applicable",
+        "measurement": "runner-observed value_threshold (median_cost_usd 0.0524, 904 items, 30d window) cited as the not-worth-it floor; item benefit exceeds it, so schedule-eligible.",
+        "performance_only": false,
+        "priority": "low",
+        "question": "",
+        "reversibility": "coordinated",
+        "rollback": "Revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible.",
+        "scope_changes_cost": false,
+        "severity": "not-applicable",
+        "source_trust": "reported-only",
+        "value": "modest"
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept (marker txn before `git(repo,\"update-ref\",REF,head,base)`); tests/sofa/test_delivery_accept_crash.py",
+          "check": "New case in tests/sofa/test_delivery_accept_crash.py (class AcceptCrashReplay) patches sofa.delivery.git so `update-ref` raises CalledProcessError on first call; runs accept on a new candidate; reads `SELECT state FROM deliveries WHERE item=?`",
+          "expected": "row state == 'ref_written' (not 'prepared'); experiment ref still at base; no acceptance recorded; the crash point is distinguishable. Red at revision f80fa52c (state stays 'prepared')",
+          "id": "c4",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept replay branch for `ref_written` at ref==base; tests/sofa/test_delivery_accept_crash.py",
+          "check": "Same module: after the c4 crash, re-run accept with unchanged task inputs",
+          "expected": "no refusal; ref == head; deliveries.state == 'accepted'; exactly one row for item",
+          "id": "c5",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept replay branch for `ref_written` at ref==head; tests/sofa/test_delivery_accept_crash.py",
+          "check": "Same module: patch git to commit `update-ref` then raise; re-run accept",
+          "expected": "no refusal; ref == head; deliveries.state == 'accepted'. Green today as a guard (prepared+ref==head completes) and must stay green after the marker",
+          "id": "c6",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/delivery.py Delivery.accept; tests/sofa/test_delivery_accept_crash.py",
+          "check": "Same module: seed a `deliveries` row state='ref_written' matching item/base/head/evidence, move experiment ref to an unrelated commit, call accept",
+          "expected": "raises Refused whose message contains 'half-committed acceptance' and names item, base, head. Red at f80fa52c (message is 'experiment target moved; no merge' or 'conflicting acceptance replay')",
+          "id": "c7",
+          "kind": "executable"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-2anmvpmxlwralm43",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py Delivery.accept (txn1 prepared insert, new txn2 ref_written, txn3 update-ref + accepted)",
+        "src/sofa/delivery.py Delivery.accept replay branches (row['state'] 'accepted'/'prepared'/'ref_written')",
+        "tests/sofa/test_delivery_accept_crash.py new module class AcceptCrashReplay"
+      ],
+      "next_step": "human-gate",
+      "released_by": "f4d3c825eb7740f6ad0c380ed3424f45",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-syatfwooxry5xrk3",
+        "run": "f4d3c825eb7740f6ad0c380ed3424f45",
+        "owner": "vscode",
+        "question": "Approve high risk for Add ref_written marker txn and replay branches in Delivery.accept? Rollback: Revert patch restores code, but rows already written with state='ref_written' remain in existing ledgers; old code paths (recovery.py inspect, experiment.py accepted/prepared queries) do not recognize the new literal, so rollback needs ledger cleanup or tolerant readers - coordinated, not readily-reversible.",
+        "deadline": "2026-12-29T23:27:56+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "New case in tests/sofa/test_delivery_accept_crash.py (class AcceptCrashReplay) patches sofa.delivery.git so `update-ref` raises CalledProcessError on first call; runs accept on a new candidate; reads `SELECT state FROM deliveries WHERE item=?` -> row state == 'ref_written' (not 'prepared'); experiment ref still at base; no acceptance recorded; the crash point is distinguishable. Red at revision f80fa52c (state stays 'prepared')\nSame module: after the c4 crash, re-run accept with unchanged task inputs -> no refusal; ref == head; deliveries.state == 'accepted'; exactly one row for item\nSame module: patch git to commit `update-ref` then raise; re-run accept -> no refusal; ref == head; deliveries.state == 'accepted'. Green today as a guard (prepared+ref==head completes) and must stay green after the marker\nSame module: seed a `deliveries` row state='ref_written' matching item/base/head/evidence, move experiment ref to an unrelated commit, call accept -> raises Refused whose message contains 'half-committed acceptance' and names item, base, head. Red at f80fa52c (message is 'experiment target moved; no merge' or 'conflicting acceptance replay')",
+  "master_sha256": "1ac6a8f0243aed72008e417319ef32dc91e4e42459fe3029ebee8e11c26fe7c5"
+}

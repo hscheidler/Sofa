@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "id": "sofa-oei7dvh6zaq2blgk",
+  "rev": 6,
+  "status": "open",
+  "assignee": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "6a8c71a45dddad28df0e1510",
+    "expires": 1797988619.3640635
+  },
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues",
+    "sofa:step-pending",
+    "sofa:next-dedupe"
+  ],
+  "updated": "2026-12-23T00:17:53Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "9c55d697e32feb1a8f19ed68d7e1ac1d229e1141207e73db219f657f8f10543a"
+      },
+      "work_class": "defect",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-error-handling",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery.py:CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
+        "finding_key": "review-result-refusal-contract"
+      },
+      "quality_review": {
+        "perspective": "review-error-handling",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "function",
+        "location": "tests/sofa/test_delivery.py:CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
+        "finding_key": "review-result-refusal-contract",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "medium",
+        "observed": "For review_result both outcomes are accepted, so a report missing a load-bearing field can raise bare KeyError and the suite stays green; no case asserts the refusal names the missing field.",
+        "expected": "review_result refuses a report that lacks load-bearing fields with a single named Refused that identifies the perspective and the missing field, and the guard asserts exactly that type and message.",
+        "evidence": "`with self.assertRaises((Refused, KeyError)): review_result({\"review-behavior\": {\"probability\": 1.0}}, [\"review-behavior\"])`, while the sibling cases in the same class require exactly `Refused` from check_verification (`with self.assertRaises(Refused): check_verification(verdict, {\"a\", \"b\"})`) and the class `test_missing_verification_fields_are_a_clean_refusal` documents \"a reply that dropped a load-bearing field ... is a clear refusal, never a KeyError\".",
+        "sensor": "Tighten the guard to `assertRaises(Refused)` and add a case per missing required finding field asserting the refusal names it; a mutation that removes one field check must then fail with the named message rather than a KeyError.",
+        "suggested_change": "Guard the required-field reads in review_result with `need(field in report, ...)`/explicit message so the failure is a Refused naming perspective+field, then narrow the test to assert that Refused and its text.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_delivery.py:CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review",
+        "expected": "review_result refuses a report that lacks load-bearing fields with a single named Refused that identifies the perspective and the missing field, and the guard asserts exactly that type and message.",
+        "observed": "For review_result both outcomes are accepted, so a report missing a load-bearing field can raise bare KeyError and the suite stays green; no case asserts the refusal names the missing field.",
+        "command": "Tighten the guard to `assertRaises(Refused)` and add a case per missing required finding field asserting the refusal names it; a mutation that removes one field check must then fail with the named message rather than a KeyError.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "review_result is the entry point for every reviewer report and validates fourteen required finding fields. Its error contract for a malformed report is not pinned: the only guard tolerates a bare KeyError as a valid refusal, which means an unguarded field read inside review_result (or an unrelated KeyError from the caller's fixture) is indistinguishable from the intended refusal, and the merge/review step can die on a KeyError instead of a named, actionable refusal."
+      },
+      "research_carry": "- `grep -n \"def review_result\\|def need\\|class Refused\\|Refused(\" -n src/sofa/delivery.py | head -50; echo ---; grep -n \"test_failed_criterion_or_prediction_cannot_stand_in_for_review\\|test_missing_verification_fields_are_a_clean_refusal\" tests/sofa/test_delivery.py` -> 476:def review_result(reports, perspectives, *, clean_lgtm=True): 652: raise Refused(\"metered turn lacks a durable result: \" + run) from exc 857: raise Refused(\"check incomplete; inspect before retrying the same round: \" + result[\"directory\"]) --- 49: def test_failed_criterion_or_prediction_cannot_stand_in_for_review(self): 59: def test_missing_verification_fields_are_a_clean_refusal(self):\n- `sed -n 430,570p src/sofa/delivery.py; echo ---TEST---; sed -n 1,100p tests/sofa/test_delivery.py` -> def sev_rank(severity): \"\"\"Known-only rank: an unrated finding sits below every known severity, never above them.\"\"\" return SEVERITY_RANK.get(severity, -1) def worsened(previous, findings): \"\"\"True when this round's worst known severity outranks the previous round's worst known severity.\"\"\" return bool(previous and findings and max(sev_rank(f[\"severity\"]) for f in findings.values()) > max(sev_rank\n- `grep -n \"^def need\\|^def text\\|^def seq\\|^def check_verification\\|^from\\|^import\" src/sofa/delivery.py | head -30; echo ---; sed -n 395,432p src/sofa/delivery.py; echo ---; grep -n \"def test_\" tests/sofa/test_delivery.py` -> 3:import fnmatch 4:import hashlib 5:import json 6:import os 7:import re 8:import subprocess 9:import sys 10:import uuid 11:import xml.etree.ElementTree as ET 12:from collections.abc import Mapping 13:from pathlib import Path, PurePosixPath 15:from .candidate_checks import REF, checks_pass, clean, git, run_checks, workspace 16:from .decisions import offers, open_decision, validate_task 17:from .gat\n- `sed -n 315,345p src/sofa/delivery.py; echo ---; grep -n \"^def need\\|^def text\\|^def seq\" -A12 src/sofa/planning.py; echo ---RUN---; PYTHONPATH=/source/src python -c \"\nfrom sofa.delivery import review_result\nfrom diwan import Refused\nfor r in ({}, {'review-behavior': {'probability': 1.0}}, {'review-behavior': {'change_risk':'low','verdict':'LGTM','evidence':'x','findings':[]}}):\n    try: print(review_result(r, ['review-behavior']))\n    except Exception as e: print(type(e).__name__, repr(str(e)))\n\"` -> def check_verification(output, defined, records=None): \"\"\"Gate the verify-done reply, optionally cross-checked against executed criterion records. ``records`` maps a criterion id to ``{id, status, exit}``; ``None`` means the caller holds no run records, so only the reply's own shape decides. \"\"\" # Read the two load-bearing fields defensively: a reply that dropped one is a clean refusal here, not a\n- `grep -rn \"review_result\" src/ tests/ docs/ 2>/dev/null | head -20; echo ---; grep -rn \"missing required perspective\\|review coverage\" src/ tests/ 2>/dev/null | head; echo ---; git -C /source log --oneline -5 -- src/sofa/delivery.py` -> src/sofa/promote.py:21:from .delivery import review_result src/sofa/promote.py:835: _, findings = review_result(reports, names, clean_lgtm=False) src/sofa/delivery.py:476:def review_result(reports, perspectives, *, clean_lgtm=True): src/sofa/delivery.py:744: need(review_result(d[\"review\"][\"reports\"], d[\"perspectives\"])[0] == \"LGTM\", \"missing required review\") src/sofa/delivery.py:1045: verdict, fi",
+      "disposition": "assessed",
+      "evidence": "Reporter observed tests/sofa/test_delivery.py:CandidateEvidence.test_failed_criterion_or_prediction_cannot_stand_in_for_review accepts (Refused, KeyError) for review_result and no case asserts a named missing field. Source confirms this in /source/src/sofa/delivery.py: `review_result` indexes `r[\"change_risk\"]`, `r[\"verdict\"]`, `text(r[\"evidence\"], \"review coverage\")`, `seq(r[\"findings\"], ...)`, and `text(f[k], k)` without guarding the required keys, so a missing load-bearing field raises bare KeyError. `need` in src/sofa/planning.py raises Refused(message), and the only report-shape guard is `need(set(reports) == set(perspectives), \"missing required perspective\")`, which names neither perspective nor missing field. The sibling test `test_missing_verification_fields_are_a_clean_refusal` requires exactly Refused and documents that a dropped load-bearing field is never a KeyError. This is an observed-versus-expected error-contract mismatch with a required behavior change, not behavior-preserving refactoring. No named-message assertion or per-field mutation test exists.",
+      "step_runs": [
+        "ffb8edf8f5eb4a51bc2d82c12dfb43cb"
+      ],
+      "last_step_run": "4e22adaced9644dba542120c285bac9e",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "dedupe"
+    }
+  },
+  "master_sha256": "bcec3ffd4b9564d3d2cab1574e3c782f96969c45802fea642ff126478f5fa699",
+  "notes": "Sofa step internal-intake.separate-defects exited 1; attempt 1/3, queued for retry; cause: planning; last progress: near-done"
+}

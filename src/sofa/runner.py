@@ -46,6 +46,7 @@ from pathlib import Path
 
 from .gateway import BudgetExceeded, NotDispatched, TOOL_MARKUP, bridge
 from diwan import HardLimit, Refused, encode, identity, zero_rate
+from .model_values import canonicalize_step_output
 from .planning import planning_input, structured_text
 from .sandbox import CAPACITY_PROBE
 
@@ -202,7 +203,9 @@ INPUT_GUIDANCE = (
     "boundaries. Current workspace sources, the supplied diff and runner-executed results are authoritative; "
     "work-item metadata, criteria, descriptions and prior findings may carry stale line numbers or line ranges "
     "because other tasks change the same files. Treat every line number as a hint and locate code by path, "
-    "symbol or quoted content; do not reject work or spend time re-deriving a moved line.")
+    "symbol or quoted content; do not reject work or spend time re-deriving a moved line. Required JSON keys and "
+    "enum fields are machine tokens: even when prose is written in another language, use the exact English keys "
+    "and enum values named in the contract for every required field; never translate machine tokens.")
 
 
 def internal_style(step):
@@ -234,6 +237,16 @@ def bundle_for_step(settings, p, versions, version, pinned, process, step, gate_
     budget = settings["budget_classes"][band["budget_class"]]
     contract = ("Mode: category-only. Return work_class, disposition, evidence (nonempty text)."
                 if step == "separate-defects" else (DELIVERY_CONTRACTS if delivery else CONTRACTS)[step])
+    if process == "operations-planning" and step == "classify":
+        contract += (" This is an operations diagnostic task: work_class stays operations and assessment.impact "
+                     "is indirect. Prioritize from the diagnostic value of the change: how likely the underlying "
+                     "failure is and how much the new diagnostic shortens detection, reporting or diagnosis, "
+                     "balanced against estimated effort and change risk. Vary priority across the queue instead "
+                     "of leaving every task at normal; use low or backlog for narrow, rare or expensive gaps and "
+                     "high or urgent where the diagnostic covers a frequent, severe or blocking failure.")
+    if process == "operations-planning" and step == "define-done":
+        contract += (" Preserve every grouped operations task's requirement in the design and criteria; a "
+                     "grouped task is one implementation unit, not a reason to drop any member's check.")
     # dedupe compares wording and scope-check decides scope; neither assigns a class, rank or band, and neither
     # gets the classification vocabulary, whose ratings their step contracts forbid.
     unrated = ("dedupe", "scope-check")
@@ -388,6 +401,9 @@ def answer_schema(bundle):
                              "evidence": string},
         "dedupe": {"decision": {"type": "string", "enum": ["unique", "duplicate", "unresolved"]},
                    "evidence": string, "original": string, "question": string},
+        "group-operations": {"members": {"type": "array", "items": string},
+                             "touchpoints": {"type": "array", "items": string},
+                             "evidence": string},
         "assess-finding": {"impact": string, "likelihood": string, "evidence-strength": string,
                            "source-trust": string, "disposition": string, "check": string, "risk": string},
         "classify": {"assessment": assessment},
@@ -416,6 +432,8 @@ def answer_schema(bundle):
         "scope-check": {"in_scope": {"type": "boolean"}, "reason": string},
         "design": {"design": string},
     }.get(bundle.get("step"), {})
+    if bundle.get("step") == "classify" and bundle.get("process") == "operations-planning":
+        step_keys = {"assessment": indirect}
     # The common report blocks are wanted but non-load-bearing, so they are properties rather than
     # required keys: a model that omits or malforms one is normalized, never re-asked into failure.
     reports = tuple(fields)
@@ -460,6 +478,7 @@ def result(text, bundle):
                          f"({exc.msg}, line {exc.lineno}, column {exc.colno}); see the step transcript") from None
     if not isinstance(value, dict):
         raise ValueError(f"{step}: expected a JSON object in the assistant reply, got {type(value).__name__}")
+    canonicalize_step_output(step, value)
     if bundle.get("delivery"):
         # An implementation step's evidence is its own step keys (edits, verdicts, guards); the retrospective
         # and hand-over blocks are wanted but not load-bearing, so a model that omits or malforms one must not

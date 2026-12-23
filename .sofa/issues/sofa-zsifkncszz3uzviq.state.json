@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-zsifkncszz3uzviq",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:40:25Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "b27625bde3cc2bb021a5bc901acdba3799c63b9394ccb84ab57f56600793067c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-behavior",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_context.py:test_repeated_compaction_carries_earlier_rounds_forward",
+        "finding_key": "gateway-compaction-missing-carry-assertion"
+      },
+      "quality_review": {
+        "perspective": "review-behavior",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_context.py:test_repeated_compaction_carries_earlier_rounds_forward",
+        "finding_key": "gateway-compaction-missing-carry-assertion",
+        "impact": "medium",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "A regression that drops `req-1` during the second compaction passes the test.",
+        "expected": "The second blurb asserts all earlier carried rounds, including `req-1`, remain present with the new round.",
+        "evidence": "The first compaction asserts `req-0` and `req-1` are in the blurb. The second compaction asserts only `req-0` and `req-2` in `blurb2`, although `req-1` was present in the first blurb and the test name promises earlier rounds are carried forward.",
+        "sensor": "Add `self.assertIn('req-1', blurb2)` (and the existing `req-0`/`req-2` assertions); the test should go red if the second compaction drops an earlier round.",
+        "suggested_change": "Extend the second-compaction assertions to cover every round retained by the first compaction.",
+        "affected_paths": [
+          "tests/sofa/test_gateway_context.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_context.py:test_repeated_compaction_carries_earlier_rounds_forward",
+        "expected": "The second blurb asserts all earlier carried rounds, including `req-1`, remain present with the new round.",
+        "observed": "A regression that drops `req-1` during the second compaction passes the test.",
+        "command": "Add `self.assertIn('req-1', blurb2)` (and the existing `req-0`/`req-2` assertions); the test should go red if the second compaction drops an earlier round.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The repeated-compaction test does not verify that a round present in the first blurb survives the second compaction, so the stated carry-forward behavior is unguarded."
+      }
+    }
+  },
+  "master_sha256": "ccfeca05fa1cb8f3df424412bdeebfd3d98d5b3e9f9f760b4ef834f51d1cb847",
+  "notes": "Re-observed by quality daily review (review-test-evidence) at revision f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nWork class: refactoring\nQuality review: daily \u00b7 review-test-evidence \u00b7 component gateway \u00b7 component level\nLocation: tests/sofa/test_gateway_context.py:GatewayContextContractTests.test_repeated_compaction_carries_earlier_rounds_forward\nObserved: No assertion verifies that `req-1` survives the second compaction; the test can pass while losing an earlier round.\nExpected: After the second compaction, assert all previously carried rounds that should survive are present in `blurb2`, including `req-1`.\nEvidence: The first compaction asserts `req-0` and `req-1` in the blurb. The second compaction asserts only `req-0` and `req-2` in `blurb2`, although the stated purpose is carrying earlier rounds forward and `req-1` was present in the first blurb.\nSuggested change: Add the missing `req-1` assertion to `blurb2` and, if practical, assert the full expected set of carried round ids in order.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: high\nCheck/sensor: Modify the compaction output in the test fixture to drop `req-1` on the second compaction; the test currently stays green. Add `self.assertIn(\"req-1\", blurb2)` or equivalent.\nAffected paths: tests/sofa/test_gateway_context.py\nHeatmap context: component score 30.4 (status provisional, coverage 1.0)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\nThe test's stated purpose is carrying earlier rounds forward, but after the second compaction it only asserts req-0 and req-2; req-1, which was present after the first compaction, is never checked. A regression that drops req-1 on the second compaction passes.\nFinding key: gateway-compaction-missing-req1-assertion"
+}

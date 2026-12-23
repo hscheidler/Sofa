@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-gyhrkwipiagpqn3o",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:40:16Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "4879765f9f49b8ec68e4e5af8e549b4bb70749978e5015dd83acc86e73b60ce6"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-test-evidence",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_context.py:GatewayStub.infer",
+        "finding_key": "gateway-stub-options-mismatch"
+      },
+      "quality_review": {
+        "perspective": "review-test-evidence",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "tests/sofa/test_gateway_context.py:GatewayStub.infer",
+        "finding_key": "gateway-stub-options-mismatch",
+        "impact": "high",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "The test double is more permissive than the production collaborator, masking an interface mismatch in the `_completion` to `gateway.infer` call path.",
+        "expected": "The stub should mirror the real client's accepted parameters, or the real client should be changed to accept the options. At least one test should exercise `_completion` with a real `LiteLLM` instance or a strict fake that rejects unexpected kwargs.",
+        "evidence": "The test stub is `def infer(self, request, route, messages, max_output, **options): ...`; the real client in `src/sofa/gateway.py` is `LiteLLM.infer(self, request, route, messages, max_output)`. `_completion` passes `options[\"timeout\"]` and `options[\"tools\"]` from the bridge path.",
+        "sensor": "Call `_completion` with the real `LiteLLM` or a fake whose `infer` signature matches `LiteLLM.infer` and a route/source that sets `options[\"timeout\"]`; currently the real client would raise `TypeError: infer() got an unexpected keyword argument 'timeout'`.",
+        "suggested_change": "Either add `**options` support to `LiteLLM.infer` and cover it, or remove `**options` from `GatewayStub` and add an integration test that drives `_completion` with the real client interface.",
+        "affected_paths": [
+          "tests/sofa/test_gateway_context.py",
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/test_gateway_context.py:GatewayStub.infer",
+        "expected": "The stub should mirror the real client's accepted parameters, or the real client should be changed to accept the options. At least one test should exercise `_completion` with a real `LiteLLM` instance or a strict fake that rejects unexpected kwargs.",
+        "observed": "The test double is more permissive than the production collaborator, masking an interface mismatch in the `_completion` to `gateway.infer` call path.",
+        "command": "Call `_completion` with the real `LiteLLM` or a fake whose `infer` signature matches `LiteLLM.infer` and a route/source that sets `options[\"timeout\"]`; currently the real client would raise `TypeError: infer() got an unexpected keyword argument 'timeout'`.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "GatewayStub.infer accepts `**options`, so `_completion` tests exercise timeout/tools options without proving the real gateway client's interface supports them. The real `LiteLLM.infer` signature is `(request, route, messages, max_output)`, so a production call with `options` would raise TypeError while the stub-based tests stay green."
+      }
+    }
+  },
+  "master_sha256": "0f9107033f97e19939c930a138ed93a9bac3bd04e85c01a3f13aa06c8d38a33a"
+}

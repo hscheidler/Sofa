@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "sofa-vits7rf24jbljunz",
+  "rev": 2,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-21T08:25:23Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "be260f622bac6e153ea80ea95200937afc76bdaefa132d21382c6ab1b9788d81"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-security-memory-concurrency",
+        "component": "delivery",
+        "level": "class",
+        "location": "tests/sofa/delivery_conformance.py:stopped_child",
+        "finding_key": "delivery-stopped-child-timeout"
+      },
+      "quality_review": {
+        "perspective": "review-security-memory-concurrency",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "class",
+        "location": "tests/sofa/delivery_conformance.py:stopped_child",
+        "finding_key": "delivery-stopped-child-timeout",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "Parent wait is unbounded; the original child exception is lost across the process boundary.",
+        "expected": "Parent-side deadline/alarm and waitpid loop with WNOHANG; carry the child exception text/exit status into the parent failure.",
+        "evidence": "Recorded smell: stopped_child catches BaseException, prints a traceback, and exits with os._exit(88); the parent wait has no timeout and raises a generic RuntimeError when the child did not stop. The helper uses os.fork, SIGSTOP/SIGKILL, and os.waitpid(pid, os.WUNTRACED).",
+        "sensor": "Run the helper test with a child that sleeps before stop_here; the test must fail within a bounded time rather than hang.",
+        "suggested_change": "Add signal.alarm or a monotonic deadline in the parent, poll waitpid with WNOHANG, kill on deadline, and propagate the child traceback via a pipe or exit-code mapping.",
+        "affected_paths": [
+          "tests/sofa/delivery_conformance.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "tests/sofa/delivery_conformance.py:stopped_child",
+        "expected": "Parent-side deadline/alarm and waitpid loop with WNOHANG; carry the child exception text/exit status into the parent failure.",
+        "observed": "Parent wait is unbounded; the original child exception is lost across the process boundary.",
+        "command": "Run the helper test with a child that sleeps before stop_here; the test must fail within a bounded time rather than hang.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The test helper forks a child, stops/kills it, and calls os.waitpid(pid, os.WUNTRACED) with no parent timeout; only the child sets signal.alarm(90). If the child hangs before stop_here or exits without stopping, the test suite can block indefinitely; child exceptions are converted to os._exit(88) and a generic RuntimeError in the parent."
+      },
+      "duplicate_sources": {
+        "sofa-tgkrvugtlu2g5lak": "Work class: refactoring\nQuality review: daily \u00b7 review-state-resources \u00b7 component delivery \u00b7 component level\nLocation: tests/sofa/delivery_conformance.py:stopped_child\nObserved: Process control is unbounded on the parent side and the child's failure is swallowed into an opaque fixture error.\nExpected: Bounded parent wait, unconditional kill+reap, and the child's exception surfaced to the test runner.\nEvidence: Helper uses os.fork, os.kill with SIGSTOP/SIGKILL and os.waitpid(pid, os.WUNTRACED); the child wraps its body in `except BaseException`, prints a traceback and `os._exit(88)`; only the child calls signal.alarm(90); the parent raises a generic RuntimeError when the child did not stop.\nSuggested change: Wait with a deadline (poll waitpid with WNOHANG plus a sleep budget), kill and waitpid after every path in a finally, and have the child report its exception through a pipe or its exit status so the parent re-raises it with the traceback.\nImpact: medium \u00b7 Effort: s \u00b7 Confidence: medium\nCheck/sensor: Patch stop_here() to raise in the child and assert the case fails fast with the original exception (and no leaked pid) rather than raising RuntimeError or hanging; run the suite with a global timeout to catch the unbounded wait.\nAffected paths: tests/sofa/delivery_conformance.py\nHeatmap context: component score 27.21 (status provisional, coverage 0.7575)\nHeatmap revision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933 (2026-12-20T02:57:34Z)\nRevision: f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933\n\ntests/sofa/delivery_conformance.py:stopped_child catches BaseException in the forked child, prints a traceback and calls os._exit(88); the parent then waits with os.waitpid(pid, os.WUNTRACED) and, if the child did not stop, raises a generic RuntimeError. Only the child sets signal.alarm(90). Scenario: the child fails or hangs before stop_here(), the parent blocks in waitpid indefinitely (no timeout) while holding a stopped or dead process; the recorded child exception is converted into a fixture-boundary failure so the real cause and its traceback are lost from the runner. Repeated kills also leave children unreaped if the assertion path short-circuits. Expected: the parent waits with a bounded timeout, SIGKILLs and reaps the child on every path (success, timeout, assertion failure), and re-raises the child's captured exception instead of a generic RuntimeError.\nFinding key: conformance-child-no-timeout"
+      }
+    }
+  },
+  "master_sha256": "bcb4bd9d6f0296f80ed09aaa1b8fbc3c2ef8e30ec364a836881f3b130b07e617"
+}

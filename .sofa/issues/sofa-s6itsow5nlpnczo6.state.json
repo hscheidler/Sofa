@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "id": "sofa-s6itsow5nlpnczo6",
+  "rev": 8,
+  "status": "closed",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:step-pending"
+  ],
+  "updated": "2026-12-22T23:37:13Z",
+  "closed": {
+    "at": "2026-12-22T23:37:13Z",
+    "reason": "Duplicate of sofa-3gro5ww6rujdvrkk: Same root, same component, one fix clears both. Lead asks executed accept cases for mismatched criterion_records head and widened receipt instead of inspect.getsource needles. Candidate sofa-3gro5ww6rujdvrkk asks the same, same file: \"Each refusal is executed at least once: stored verification made against another head, criterion records bound to another head, and the unbound-receipt equality refusing a reply that carries extra state\"; location tests/sofa/test_delivery_accept_receipts.py:CandidateNeedBinding. Both cite accept_text() = re.sub(\"\\s+\", \" \", inspect.getsource(Delivery.accept)) and needles 'd[\"verification\"][\"head\"] == head', 'records.get(\"head\") == head' (src/sofa/delivery.py:Delivery.accept inline need, line ~740). Both cite AcceptBehaviour._accept hardcoding criterion_records={\"head\": self.HEAD, ...} varying only exit_code (tests/sofa/test_delivery_records.py, ~line 626) \u2014 verified. Rejected: sofa-atjhpydi72w6usqb (same tests, framed as docstring/behaviour mismatch; narrower doc-side fix, related), sofa-rpkrv3gczixvi4h7 (broader file-level, spans delivery_sources/records_guards: superset, related not equal), sofa-its6i2xxeevr4z5x (assert specific Refused type in accept negative case: separate fix), sofa-itl6cnlryskdc46b (stale verify-done records plumbing: separate defect), sofa-c2syapaalam3r53s (production bug verify-done head check), sofa-nxk6pittrpc3scpe, sofa-vdaga4dgxni4qpii, sofa-fpst3nbd6g4b3whm, sofa-ibia5kfs63x2hasw (other delivery defects). Search method: 2 search_issues queries (accept_text/getsource needles; contract pinned by source needles), pool 8 matches, 30-day open+closed window."
+  },
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f82309f8aad33e36f226bd6614fb55bf88e0ccf1abaa726f8f9f6e3db985e1f8"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-contract",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.accept; tests/sofa/test_delivery_accept_receipts.py; tests/sofa/test_delivery_records.py:AcceptWiring",
+        "finding_key": "accept-contract-only-source-needles"
+      },
+      "quality_review": {
+        "perspective": "review-api-contract",
+        "mode": "daily",
+        "component": "delivery",
+        "level": "component",
+        "location": "src/sofa/delivery.py:Delivery.accept; tests/sofa/test_delivery_accept_receipts.py; tests/sofa/test_delivery_records.py:AcceptWiring",
+        "finding_key": "accept-contract-only-source-needles",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "No test observes a mismatched records head being refused; the contract exists only as text that survives unless the exact statement is reformatted.",
+        "expected": "Behavioural contract tests that exercise accept with a records head differing from the acceptance head and with a widened receipt, asserting the refusal type and message, so both refactors and regressions are classified correctly.",
+        "evidence": "tests/sofa/test_delivery_accept_receipts.py: `accept_text()` is `re.sub(r\"\\s+ \", \" \", inspect.getsource(Delivery.accept))` and the guards assert `self.assertIn('d[\"verification\"][\"head\"] == head', text, ...)` and `assertEqual(accept_text().count(<needle>), 1, ...)`; test_delivery_records.py AcceptWiring asserts `self.assertIn('records.get(\"head\") == head', text)`. The sibling AcceptBehaviour fixture (`object.__new__(Delivery)`, stubbed ledger/Db/Tx) always sets `criterion_records={\"head\": self.HEAD, ...}` and varies only the exit code, so the mismatched-head refusal is never executed.",
+        "sensor": "New test tests/sofa/test_delivery_records.py:AcceptBehaviour.test_mismatched_records_head_refuses using the existing stubbed fixture, asserting Refused (not a text needle); python -m unittest tests.sofa.test_delivery_records -v; the existing source-text cases can then be reduced.",
+        "suggested_change": "Extract accept's candidate checks into a small pure function (e.g. candidate_refusal(d, task, head, records)) that can be called directly from tests, and assert its typed refusal for stale head, mismatched records head and widened receipt instead of reading acceptance source text.",
+        "affected_paths": [
+          "src/sofa/delivery.py",
+          "tests/sofa/test_delivery_accept_receipts.py",
+          "tests/sofa/test_delivery_records.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/delivery.py:Delivery.accept; tests/sofa/test_delivery_accept_receipts.py; tests/sofa/test_delivery_records.py:AcceptWiring",
+        "expected": "Behavioural contract tests that exercise accept with a records head differing from the acceptance head and with a widened receipt, asserting the refusal type and message, so both refactors and regressions are classified correctly.",
+        "observed": "No test observes a mismatched records head being refused; the contract exists only as text that survives unless the exact statement is reformatted.",
+        "command": "New test tests/sofa/test_delivery_records.py:AcceptBehaviour.test_mismatched_records_head_refuses using the existing stubbed fixture, asserting Refused (not a text needle); python -m unittest tests.sofa.test_delivery_records -v; the existing source-text cases can then be reduced.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "The acceptance preconditions (stored verification bound to this head, records head equal to the accepted head, receipt equality over model fields only) are asserted as whitespace-normalised source text. A refactor breaks the guards without changing behaviour, and a behavioural regression inside the pinned text passes as long as the string survives. Expected: executed cases that call accept with a stale-head records map and a mismatched receipt and assert a typed refusal."
+      },
+      "disposition": "assessed",
+      "evidence": "Reporter observations confirmed by reading source at revision f80fa52c. src/sofa/delivery.py Delivery.accept (symbol `accept`, \"records = d.get(\\\"criterion_records\\\") or {}\" then need clause containing \"records.get(\\\"head\\\") == head\" and message \"missing independent verification, protected sensor or LGTM on this candidate\") holds the whole contract inline in one need() conjunction. tests/sofa/test_delivery_accept_receipts.py defines module-level accept_text() = re.sub(r\"\\s+\", \" \", inspect.getsource(Delivery.accept)) and asserts needles 'd[\"verification\"][\"head\"] == head', the need message, and count==1 for the receipt-equality needle. tests/sofa/test_delivery_records.py AcceptWiring.accept_text()/test_mismatched_record_head_refuses asserts needles 'records = d.get(\"criterion_records\") or {}' and 'records.get(\"head\") == head' from source text, not execution. Behavioural fixture AcceptBehaviour._accept(exit_code) hardcodes criterion_records={\"head\": self.HEAD, \"records\": {\"c8\": record(\"c8\", \"executed\", exit_code)}} and its two cases vary only exit_code (0 accepted, 1 refused); no case passes a records head != HEAD, so the mismatched-records-head refusal path is never executed. Refusal is signalled by need() as an exception carrying a message, not a named Refused type \u2014 the item's sensor wording \"asserting Refused\" names a type I did not find; tests assert via assertRaises(Exception) plus message substring. So: refactoring of tests/structure preserving acceptance behaviour; intent and scope unambiguous, code facts verified, no human question. Ratings belong to the assessment step.",
+      "step_runs": [
+        "7b2f1df2dc2e4de0a0b19c344c44ae4e",
+        "fec486c893764e6e9e7350d3933d3404"
+      ],
+      "last_step_run": "850654cc278648c3ab9f182587d6699d",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "next_step": "closed",
+      "dedupe": {
+        "decision": "duplicate",
+        "evidence": "Same root, same component, one fix clears both. Lead asks executed accept cases for mismatched criterion_records head and widened receipt instead of inspect.getsource needles. Candidate sofa-3gro5ww6rujdvrkk asks the same, same file: \"Each refusal is executed at least once: stored verification made against another head, criterion records bound to another head, and the unbound-receipt equality refusing a reply that carries extra state\"; location tests/sofa/test_delivery_accept_receipts.py:CandidateNeedBinding. Both cite accept_text() = re.sub(\"\\s+\", \" \", inspect.getsource(Delivery.accept)) and needles 'd[\"verification\"][\"head\"] == head', 'records.get(\"head\") == head' (src/sofa/delivery.py:Delivery.accept inline need, line ~740). Both cite AcceptBehaviour._accept hardcoding criterion_records={\"head\": self.HEAD, ...} varying only exit_code (tests/sofa/test_delivery_records.py, ~line 626) \u2014 verified. Rejected: sofa-atjhpydi72w6usqb (same tests, framed as docstring/behaviour mismatch; narrower doc-side fix, related), sofa-rpkrv3gczixvi4h7 (broader file-level, spans delivery_sources/records_guards: superset, related not equal), sofa-its6i2xxeevr4z5x (assert specific Refused type in accept negative case: separate fix), sofa-itl6cnlryskdc46b (stale verify-done records plumbing: separate defect), sofa-c2syapaalam3r53s (production bug verify-done head check), sofa-nxk6pittrpc3scpe, sofa-vdaga4dgxni4qpii, sofa-fpst3nbd6g4b3whm, sofa-ibia5kfs63x2hasw (other delivery defects). Search method: 2 search_issues queries (accept_text/getsource needles; contract pinned by source needles), pool 8 matches, 30-day open+closed window.",
+        "compared": [
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-3gro5ww6rujdvrkk",
+          "sofa-7cd0b846dd08cd84cd361ba744a63223",
+          "sofa-atjhpydi72w6usqb",
+          "sofa-c2syapaalam3r53s",
+          "sofa-dechoawvomzpqwpj",
+          "sofa-fpst3nbd6g4b3whm",
+          "sofa-ibia5kfs63x2hasw",
+          "sofa-itl6cnlryskdc46b",
+          "sofa-its6i2xxeevr4z5x",
+          "sofa-nxk6pittrpc3scpe",
+          "sofa-rf4omlr6enbovo6f",
+          "sofa-rpkrv3gczixvi4h7",
+          "sofa-tqgwlhchavyzwnkp",
+          "sofa-vdaga4dgxni4qpii"
+        ]
+      },
+      "duplicate_of": "sofa-3gro5ww6rujdvrkk"
+    }
+  },
+  "master_sha256": "12cae819b8a6312145c3bd2038e00e556efad55e5f864b183c4a9fee4711a75c"
+}

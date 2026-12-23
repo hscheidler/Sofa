@@ -1,16 +1,23 @@
 {
   "schema": 1,
   "id": "sofa-498c21dbfacf40973ffa1bd83b5f5653",
-  "rev": 4,
-  "status": "open",
-  "assignee": null,
-  "lease": null,
-  "priority": 2,
+  "rev": 32,
+  "status": "in_progress",
+  "assignee": "sofa-project-controller",
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "3eb515b249c6ee08b32ba95d",
+    "expires": 1797988855.2691898
+  },
+  "priority": 3,
   "labels": [
     "sofa:task-sofa-498c21dbfacf40973ffa1bd83b5f5653",
-    "sofa:q-operations"
+    "sofa:deferred:operations-planning.define-done:3",
+    "sofa:q-ready-for-implementation",
+    "sofa:next-protect-tests",
+    "sofa:deferred:implement.protect-tests:1"
   ],
-  "updated": "2026-12-17T02:20:59Z",
+  "updated": "2026-12-23T00:20:55Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -20,7 +27,7 @@
       "base": "a5095af1850f2de88a0a285f4a85729aa3915a22",
       "work_class": "operations",
       "assessment": {
-        "basis": "src/sofa/report.py:75-95 _failures counts only step.error. Provider refusals leave ledger MODEL_UNAVAILABLE at src/sofa/controller.py:342 but no report aggregate. Reporter overnight 429/502 untrusted.",
+        "basis": "Confirmed gap: src/sofa/report.py `_failures` matches only '\"event\":\"step.error\"' lines; `build`/`failed` aggregate transient vs fatal only, no per-model deferral count. Event source exists: src/sofa/controller.py `defer_model` emits activity(\"model.deferred\", model=model, reason=...) at one site (:685); MODEL_UNAVAILABLE appears only as run-blocker prefix (:342), never counted. Runner observation corroborates: diagnostic_gaps include \"No metric counts provider-error deferrals per model; overnight stall invisible. dashboard\"; reproduction is self-contained sensor run (tests/sofa/test_controller_model_fallback.py, base 829d08f). No existing test: tests/sofa/ has 4 report test modules (test_report.py 9 tests), none matching 'deferred'; target module tests/sofa/test_report_model_deferrals.py absent. Scope: additive counter in report.py build/render + one new test module; depends on sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e for enriched event fields. Not performance_only: report is new diagnostic capability, not workload speedup.",
         "change_risk": "low",
         "cost_band": "s",
         "disposition": "assessed",
@@ -28,23 +35,73 @@
         "impact": "indirect",
         "likelihood": "regular",
         "performance_only": false,
-        "priority": "normal",
+        "priority": "low",
         "question": "",
         "reversibility": "readily-reversible",
-        "rollback": "['Revert commit; report output additive only.', 'No persisted data or schema change.']",
+        "rollback": "Revert commit. Report output additive only; no persisted data or schema change; no consumers of the new field yet.",
         "scope_changes_cost": false,
         "severity": "minor",
         "source_trust": "confirmed-in-code",
-        "value": "Overnight stall becomes a visible per-model count."
+        "value": "Overnight provider stalls become visible as per-model deferral counts in status report.",
+        "measurement": "value_threshold: ledger-median-completed-item, median_cost_usd 0.056162 (837 items). Expected benefit (per-model stall visibility) well above the tiny overhead floor, so not not-worth-it; priority reflects narrow gap only."
       },
       "pool": "chufu",
-      "process_version": "e8f760b1fa382109ab2afa9c1549996c3ead6c9d5b7d3bc211b0f3390595e535",
+      "process_version": "f7a7de03e937be31807bc4ab685c38e90ac38b91941a93f67d227b1c3cddebcf",
       "done_criteria": [
         {
-          "artifact": "tests/sofa/test_report_model_deferrals.py",
-          "check": "Construct active controller log with provider-refusal events for model A and model B. Run report status.",
-          "expected": "Report shows per-model deferral counts for A and B and run total.",
-          "id": "t2-c1",
+          "artifact": "tests/sofa/test_report.py",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report -v",
+          "expected": "exit 0; every test in the module passes; no failure or error",
+          "id": "dc-guard-report-suite",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_render_parity.py `RenderParityGuardTests.test_render_table_agrees_with_the_relabelled_ledger`",
+          "check": "PYTHONPATH=src python -m unittest tests.sofa.test_report_render_parity -v",
+          "expected": "exit 0; render of a dict without a `deferred` key still prints the relabelled cost table and Total row",
+          "id": "dc-guard-render-parity",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_model_deferrals.py `DeferralCountTests` + src/sofa/report.py `_deferrals`",
+          "check": "New test in tests/sofa/test_report_model_deferrals.py (absent at base): write an active controller.log with two `model.deferred` lines for model A and one for model B, point the log record at it, call report.build and report.render",
+          "expected": "build()['deferred'] == {'total': 3, 'per_model': {'A': 2, 'B': 1}}; text has a per-model deferral line naming A=2 and B=1 and a run total 3; test exits 0",
+          "id": "dc-report-count",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_report_model_deferrals.py `DeferralWindowTests` + src/sofa/report.py `_active_log`/`_deferrals`",
+          "check": "Same module: active log with one `model.deferred` for A plus a dated rotated log with five `model.deferred` lines; call report.build",
+          "expected": "counts match the active log only (A=1, total 1); rotated history is not re-counted; exit 0",
+          "id": "dc-report-active-log",
+          "kind": "executable"
+        },
+        {
+          "artifact": "src/sofa/project.py `main` action `report` calling src/sofa/report.py `build`",
+          "check": "sofa report --json in a scratch project (or PYTHONPATH=src python -c 'from sofa import project; project.main()' report --json .)",
+          "expected": "exit 0; stdout parses as JSON; `deferred.per_model` is an object and `deferred.total` an integer; invocation reaches the report subcommand without error",
+          "id": "dc-report-cli",
+          "kind": "executable"
+        },
+        {
+          "artifact": "pyproject.toml `[tool.ruff]` and `[tool.mypy]` sections",
+          "check": "PYTHONPATH=src python -m unittest discover -s tests && ruff check . && mypy",
+          "expected": "exit 0 for all three; full unfiltered suite, zero failures or errors; no new ruff (E4,E9,F) or mypy diagnostic",
+          "id": "dc-build",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_diagnostics.py + src/sofa/controller.py `defer_model`/`finish`",
+          "check": "Grouped task sofa-4b2baa4: controller with two approved models; scripted gateway returns HTTP 429 on routed model; drive tick to refusal. File absent at base.",
+          "expected": "Activity event names step, issue, refused model, provider status 429, reject reason, alternate model left; test exits 0",
+          "id": "t1-c1",
+          "kind": "executable"
+        },
+        {
+          "artifact": "tests/sofa/test_controller_diagnostics.py + src/sofa/controller.py `defer_model`/`finish`",
+          "check": "Grouped task sofa-4b2baa4: controller with two approved models; scripted gateway returns 429 for both; drive tick to final deferral",
+          "expected": "Deferral activity event names inventory exhaustion and lists both models tried; test exits 0",
+          "id": "t1-c2",
           "kind": "executable"
         }
       ],
@@ -54,12 +111,211 @@
           "discovered-from"
         ]
       ],
-      "touchpoints": [],
-      "next_step": "worktree",
+      "touchpoints": [
+        "src/sofa/report.py",
+        "src/sofa/controller.py",
+        "tests/sofa/test_report_model_deferrals.py",
+        "tests/sofa/test_controller_diagnostics.py"
+      ],
+      "next_step": "protect-tests",
       "released_by": "36ad026d2fc94570acd367060ea7ae44",
-      "approval_required": false
+      "approval_required": false,
+      "source": {
+        "path": "internal",
+        "revision": "a5095af1850f2de88a0a285f4a85729aa3915a22",
+        "entry_sha256": "21b3dd30897284335888394437ecc6fcab61e711f5d59d94404d20827fa891b3"
+      },
+      "dedupe": {
+        "decision": "unique",
+        "evidence": "Searched dedupe pool (8 matches, 2 queries: provider-error deferrals report; model.deferred aggregate report). No candidate aggregates provider-refusal events into status report. Closest: sofa-4b2baa4 (log fallback/exhaustion events at controller.py deferral path) \u2014 upstream dependency, emits events only, no report aggregate. sofa-9e12d, sofa-08c4b0ef, sofa-d4a20354 count human gates \u2014 different component. sofa-0dd697 scopes reproduce waiting count, not deferrals. sofa-8084dc3 is reconcile/held counts in health, not provider refusals. Confirmed gap in code: src/sofa/report.py `build`/`_failures` only count step.error classes; `controller.py` `defer_model` emits `model.deferred` with model field, and MODEL_UNAVAILABLE appears only as run blocker, never per-model count. No existing test tests/sofa/test_report_model_deferrals.py; report tests cover unrelated aspects.",
+        "compared": [
+          "sofa-08c4b0efbee346c1efdb1eacb13c384a",
+          "sofa-0dd69700537a6f305d415230b6ed44a1",
+          "sofa-3019036ddcc36165dab7b6a2f20ef9ac",
+          "sofa-38e0b8d2dc374ea65e0a3e29e853d29f",
+          "sofa-4461406c3104a9683fa8efb66864404b",
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "sofa-4d6211c3a4554089dcb5cb29aeefba8e",
+          "sofa-5b2abad89fcf723b14d4f962d2d72956",
+          "sofa-5ebc751f636f1403095f6eea2ac8b3bc",
+          "sofa-70327299c59557a13dfc85911e2e4238",
+          "sofa-8084dc3a147cdc908330027448ffbd29",
+          "sofa-9e12d0200a2ba2bc7d32a76d99f5c29f",
+          "sofa-9e7ac83e1c42e39f68f0948419f267c1",
+          "sofa-a0fed1fe592f06da433b3c1f8d5ef446",
+          "sofa-b33d1d128d59fdcf615773507217dd39",
+          "sofa-b42b16f45c1957394ee2558f80f6b284",
+          "sofa-c31090abb3d194c0d16d36737284995e",
+          "sofa-cd8e3feca3b2deb851b595ff3aabdb0b",
+          "sofa-d4a20354f3cb322c0006afb0168f1f89",
+          "sofa-ec9818824346d4ea82d7ccd915669a78"
+        ]
+      },
+      "step_runs": [
+        "a32b4d15a32b4d8bb9a9c783b49e0584",
+        "3d636d8aa09f4a87a56409f847ec69f6",
+        "89204c44eef34d35a7eaca0598f98bff",
+        "bc22a18a3a704bbea6fe1a64e96b1c4c"
+      ],
+      "last_step_run": "c2db08da55ab437c9406a08df1869404",
+      "grouped_tasks": [
+        {
+          "id": "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e",
+          "title": "Log fallback chain and exhaustion reason per step",
+          "description": "Mechanism: structured activity logging. Location src/sofa/controller.py:648-672 refusal/deferral path. Emit event each provider refusal. Fields: step, issue, model, provider status, reject reason, eligible alternates left. On final deferral emit event naming inventory exhaustion and models tried. Batches gap 2. Cost: one activity call per refusal. No extra gateway call. No b-tree hot-path work.",
+          "parent": "sofa-o4xkfuwwyu2tzogf",
+          "touchpoints": [],
+          "criteria": [
+            {
+              "artifact": "tests/sofa/test_controller_diagnostics.py",
+              "check": "Controller with two approved models; scripted gateway returns HTTP 429 on routed model. Drive tick to refusal.",
+              "expected": "Activity event names step, issue, refused model, provider status 429, reject reason, alternate model left.",
+              "id": "t1-c1",
+              "kind": "executable"
+            },
+            {
+              "artifact": "tests/sofa/test_controller_diagnostics.py",
+              "check": "Controller with two approved models; scripted gateway returns 429 for both. Drive tick to final deferral.",
+              "expected": "Deferral activity event names inventory exhaustion and lists both models tried.",
+              "id": "t1-c2",
+              "kind": "executable"
+            }
+          ],
+          "assessment": {
+            "basis": "src/sofa/controller.py:648-651 defers one model only; :672 marks one model unavailable. src/sofa/report.py:75-95 counts only step.error. tests/sofa/test_runner.py:510-535 pins deferral, not fallback chain. Reporter overnight 429/502 untrusted.",
+            "change_risk": "low",
+            "cost_band": "s",
+            "disposition": "assessed",
+            "evidence_strength": "confirmed-by-check",
+            "impact": "indirect",
+            "likelihood": "regular",
+            "performance_only": false,
+            "priority": "normal",
+            "question": "",
+            "reversibility": "readily-reversible",
+            "rollback": "['Revert commit; additive activity fields only.', 'No ledger or schema change; unknown log fields ignored.']",
+            "scope_changes_cost": false,
+            "severity": "minor",
+            "source_trust": "confirmed-in-code",
+            "value": "Next provider stall names models tried and reason. Triage stops guessing."
+          },
+          "base": "a5095af1850f2de88a0a285f4a85729aa3915a22"
+        }
+      ],
+      "grouping": {
+        "evidence": "Shared area: provider-deferral event family at controller deferral path plus its report aggregate. sofa-4b2baa4 (same_defect=true) emits per-step fallback/exhaustion fields on the same `model.deferred` activity event (src/sofa/controller.py `defer_model`: `activity(\"model.deferred\", model=model, reason=reason, retry_seconds=...)`); current task scans active log and counts those per-model events in src/sofa/report.py. One implementation writes the event fields and adds the count to build()/render. src/sofa/report.py `_failures` today only matches '\"event\":\"step.error\"'; no deferred aggregate exists. Excluded: sofa-d4a20354, sofa-08c4b0ef, sofa-aee3723 (human-gate count area, not deferrals), sofa-3019036, sofa-0dd697, sofa-5da9a02, sofa-19c348a (digest audit, reproduce scope, ledger opener, diwan settle), sofa-e7908585 (dashboard worktree) \u2014 different diagnostics paths.",
+        "members": [
+          "sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e"
+        ],
+        "run": "4413718f2d2c4b57a46296c2be972658"
+      },
+      "disposition": "assessed",
+      "research_carry": "- `cd /source && sed -n '1,200p' src/sofa/report.py` -> \"\"\"A read-only status report over a project's work records, step ledger and controller log. No dashboard yet: this presents the work as the queues a user thinks in \u2014 the input queues that accept new issues, the internal queues where work waits, and the outputs that left the backlog \u2014 plus step-run health (fatal vs transient failures) and cost by provider and model. It never writes. \"\"\" import coll\n- `cd /source && sed -n '640,700p' src/sofa/controller.py; echo ====; sed -n '870,890p' src/sofa/controller.py; echo ====; ls tests/sofa | grep -i -E \"report|diagnostic|fallback\"` -> failed_issue(self.repo, self.env, row, name, failure, forced=forced) elif not planner: nxt = self.steps[name][\"next\"] _store(self.repo).update(iid, guard={\"assignee\": ACTOR, \"status\": \"in_progress\"}, set={\"assignee\": None, \"status\": \"open\" if nxt else \"closed\"}, remove=[PREFIX+name, *worker.retries], add=[PREFIX+nxt] if nxt else []) if outcome == \"step.deferred\": # A transient refusal (provider ra",
+      "design": "Add `_deferrals(log_dir)` next to `_failures` in src/sofa/report.py. Reuse `_active_log` (symbol), scan the one active controller log only, keep lines containing the literal `\"event\":\"model.deferred\"`, json.loads each, Counter on the `model` field; line without a string `model` is skipped, so total = sum of per-model counts. `build()` adds `deferred=dict(total=n, per_model=dict(counts))`. `render()` prints in the STEP RUNS block `model deferrals (since this launch): total N` plus one line per model, reading `data.get('deferred') or {}` so hand-built render dicts in existing tests stay green. Read-only, no new event, no gateway call, no ledger or schema work. Rejected: (a) folding deferrals into `_failures` transient/fatal classes \u2014 destroys per-model attribution and pollutes the step-error breakdown; (b) a ledger table or persisted aggregate \u2014 needs a write/migration, beyond 'log scan at report time'. Boundaries: `_failures`, `failure_class`, `_relabel_cost`, `_upstream_providers`, queues and OUTPUTS unchanged; JSON only gains keys; `report` CLI flags unchanged. Grouped task sofa-4b2baa4a16aaf0c4a5f9bffe29343a0e keeps its own requirement: emit step/issue/model/status/reject-reason/alternates on each refusal and an exhaustion event naming models tried at src/sofa/controller.py `defer_model`/`finish`; its tests tests/sofa/test_controller_diagnostics.py are absent at base and stay its criteria. This counter depends only on the `model` field already emitted at src/sofa/controller.py `defer_model` (`activity(\"model.deferred\", model=model, reason=reason, retry_seconds=...)`); new fields are additive and ignored here.",
+      "impl": {
+        "base": "9d86eb205672688b5db48efb70bf7ec2f68e619e",
+        "branch": "sofa/task-sofa-498c21dbfacf40973ffa1bd83b5f5653",
+        "tree": "/home/vscode/devtools/state/sofa/projects/a26d469db3441389ca0cb084bf980cb6cc548f496027e46d75031a23c3a6573a/work/sofa-498c21dbfacf40973ffa1bd83b5f5653",
+        "head": "9d86eb205672688b5db48efb70bf7ec2f68e619e",
+        "candidate_ids": [
+          "sofa-013ffe5b007123d1bcc0c5beb35e1ae8",
+          "sofa-0255da12876c80ad05666a3fc59e5b30",
+          "sofa-0703046cbfb1906a9dc03101f70ae182",
+          "sofa-0a36c3daf3a6b7fe6c97e8679f471c9d",
+          "sofa-12a6b8fd98f3c7e84f74d22f93b08a5e",
+          "sofa-146d89aa4f33355155040bb5086ecc14",
+          "sofa-14b367f24fd72eeec720f39f44c6f8a7",
+          "sofa-156e1b5c977d261d78f59f925e7a6495",
+          "sofa-17160c4a8dc91187cb462c95da4706cd",
+          "sofa-1cc26eccb3475a3e83e4c9dfc19b8bcf",
+          "sofa-1f6c8151e37514c2d7494ac4686144da",
+          "sofa-25fbc596c7ecd55b4996b96feae2a0e9",
+          "sofa-26ec23f27f852304d0615d943671b7bc",
+          "sofa-2a9f003a01e671a0a5230d9e5b4fd014",
+          "sofa-2eadbdea2081dbd638407a9ac42fb275",
+          "sofa-3084675eb5836c01c07ad6d2107500b1",
+          "sofa-31bf8634db2b613e4c161ecd0450dd8f",
+          "sofa-33acd89b29854ba8ded430064135a0c1",
+          "sofa-3bbdafaafde4567345e36f1e5cf78437",
+          "sofa-3cc98f3922d3f3fa249177a13d6d1fbc",
+          "sofa-3d34d20d50760e52fd6820f1904f3877",
+          "sofa-3f7d6f5eceb09f3407742596c3af10a6",
+          "sofa-3fd024b9a0ce83220468bd5642c9a061",
+          "sofa-428e3a921542c694df41f24d7c860025",
+          "sofa-44699cc5c14dcf58a8dc9b0ec7e88c41",
+          "sofa-4c6f1e0e30a8d0c4b666c943844197bf",
+          "sofa-4hfm7td35koicl3l",
+          "sofa-511119b5e59c9e8c0e4a4f132a372fb2",
+          "sofa-527f470ab611e22da804aa0b1a333591",
+          "sofa-529067391859c36e8a76c3a824b6a850",
+          "sofa-541da4d1d292a5eb0e978e368d10b5f8",
+          "sofa-55bad4648940e3ea24bd365e4dcf7554",
+          "sofa-55f8455a48c57ee20dd0799e7e0edd60",
+          "sofa-582dc502baed0f97c300f03114134bfc",
+          "sofa-5a50425daff6d26d1e1835d71e5ac5ac",
+          "sofa-64a400d39416a23aced1cb00b5dcebeb",
+          "sofa-64cd9ba4d9f7a95eb1bf3e1e20fb9413",
+          "sofa-65a1fd51d479b8db7cadeda667ce895d",
+          "sofa-66s4zyrdyuavd7x7",
+          "sofa-67d0792b1a662686acfe3c0b8ed9c0b9",
+          "sofa-6ca05cab5d1e2ab34e33732b927c5f46",
+          "sofa-6d022b0ec9b932d2183cdf24e16e67db",
+          "sofa-6e92e9bbf2f39b67f8cccefa5f609198",
+          "sofa-6ee0b1fbb03ef5e3224adb8b51c3f3f1",
+          "sofa-7269ac30273e10369b47ba61f42beb15",
+          "sofa-7342fecbcebab08a17ccb089e8717034",
+          "sofa-7cf71189aed0b3a916da0c3075e9272c",
+          "sofa-7efe76cc60b7223e11ab490f99c30e98",
+          "sofa-7f1f56bb57a5159dcf96872af266d46b",
+          "sofa-8059515b215af5e847d015900bf77996",
+          "sofa-8aa8e0ed2cd84295d1310093c43f36bf",
+          "sofa-8b4b05b31626638364d3f27f08388246",
+          "sofa-9066cc8726f28cb35a05769a8e653fd6",
+          "sofa-961d6b4ebc8519f315393c6e9538e917",
+          "sofa-9889cad08aaf52a7ff10a758c46e856e",
+          "sofa-9952e593edeadfadd4a26ad4dc7caea7",
+          "sofa-99e851a4324a0fb2c26cd2d71c16fe73",
+          "sofa-9bf5ee22a8ab71e9ad3099db6c4679e5",
+          "sofa-a3d08abfd959092bd0e5bd2729cc4bd7",
+          "sofa-a4d970d2bfac690ea86ea31485dc0870",
+          "sofa-b3698c0f9ec300d6ea51c6742d04114b",
+          "sofa-b934d03aec19e50b41d3beed9b838575",
+          "sofa-bdfc0d3df6162e05d0781a17cf61b87e",
+          "sofa-c064aa6daf01c5b16fd0f52881c0b111",
+          "sofa-c90bac1efc42e20b3f524d1d4d35d12c",
+          "sofa-c9e48054c069f770d81d8b67b37de712",
+          "sofa-cca1b3cbf40852b555b334c826263426",
+          "sofa-cd2d2b929d9bb74e04cf22781de854a4",
+          "sofa-cfbc7e288700b94ec15132c132279843",
+          "sofa-d0bf2df4d67a45c6b002e19340a4fd39",
+          "sofa-d219d5c090860b3241232f55a1497a25",
+          "sofa-d620278c199634e52399abd88fda0041",
+          "sofa-db1d282a6b558a3e5a663cd0ee988183",
+          "sofa-dd6f371dab37ca49c0e4f68e851183da",
+          "sofa-dfa6b160a2861d63b97bb9d06eb69d98",
+          "sofa-e28608143ee0f3f720468426a93ebdcd",
+          "sofa-e524306954749bea791d98c02b34497e",
+          "sofa-eac48b22227e7f74d349cf267281d755",
+          "sofa-ecc24f79156586fb2cc11a36423193d8",
+          "sofa-f0a7e7481c6074b4182c8335df98ef86",
+          "sofa-f285a197cf57fa70659264e0782a5389",
+          "sofa-f5a58820af7958c34ea3ef6744b75a07",
+          "sofa-fafc8c1f66b6c478f37ea90efa027c4d",
+          "sofa-fb24c73c90fcba9e7b0a898642dcf410",
+          "sofa-fbf5c39115bdc36b7e7460fa0fb12165",
+          "sofa-fd6156f1529516128a09b95b2ff6b004",
+          "sofa-i2wvnpiur5h7gc2j",
+          "sofa-pcuxytl6fn4kfsvo",
+          "sofa-phvjmx43d6wvt5j3",
+          "sofa-r5p7xudlrjadfbzo",
+          "sofa-sy6llyqkxqbpvyzz",
+          "sofa-taacsu5w444lndkw"
+        ],
+        "related": []
+      }
     }
   },
   "acceptance_criteria": "Construct active controller log with provider-refusal events for model A and model B. Run report status. -> Report shows per-model deferral counts for A and B and run total.",
-  "master_sha256": "12093d4ed647ecf4185112277453c3a27dc63102e995e51bf0fda86723199dbe"
+  "master_sha256": "12093d4ed647ecf4185112277453c3a27dc63102e995e51bf0fda86723199dbe",
+  "notes": "Planning paused: ValueError: cited path absent at base revision: last-logs.json; deferred 1; no retry charged\nPlanning paused: ValueError: cited path absent at base revision: last-logs.json; deferred 2; no retry charged\nPlanning paused: Sofa step interrupted: deadline exceeded; deferred 3; no retry charged\nPlanning paused: Refused: provider did not finish the answer (truncated or filtered); deferred 1; no retry charged"
 }

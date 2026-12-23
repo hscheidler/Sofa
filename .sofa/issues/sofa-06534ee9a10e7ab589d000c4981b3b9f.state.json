@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "id": "sofa-06534ee9a10e7ab589d000c4981b3b9f",
+  "rev": 3,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:task-sofa-06534ee9a10e7ab589d000c4981b3b9f",
+    "sofa:waiting"
+  ],
+  "updated": "2026-12-22T23:51:01Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "origin_run": "115032101a58433097249b1c604c91c4",
+      "parent": "sofa-ncrtzgwqx2fgyk5e",
+      "base": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+      "work_class": "refactoring",
+      "assessment": {
+        "basis": "Item is refactoring (indirect). Signature verified in src/sofa/delivery.py Delivery.__init__: `(state, ledger, store, bundles, *, gateway, traces, transport, select_route, allow_crc_skip=False, approval_paths=(), approval_lines=None, output_cap=4096)`; `output_cap=4096` inline literal, validated then combined via `min(self.output_cap, route[\"max_output_tokens\"])`; `allow_crc_skip` stored into `self.rules`. Store capability probing in src/sofa/promote.py Promoter.record_observation (`if not (hasattr(self.store, \"memory_put\") and hasattr(self.store, \"memory_keys\")): return self.file_followup(...)`), documented as test-double intent; repeated in src/sofa/implement.py and src/sofa/improvements.py. Real store implements memory_put/memory_keys (src/sofa/storage.py:462,470; src/ottoman/store.py:545). Protocol precedent: src/sofa/inbox.py `class Channel(Protocol)`. Tests named by item exist: tests/sofa/test_delivery.py (516 lines), tests/sofa/test_delivery_pin_actor.py (88 lines); both also use Delivery.__new__ (tests/sofa/test_delivery.py:121,214; tests/sofa/test_delivery_pin_actor.py:59). Construction sites confirmed: src/sofa/chufu.py:231 `Delivery(state, ledger, store, bindings[\"delivery\"], gateway=gateway, ...)`, tests/sofa/delivery_conformance.py, tests/sofa/experiment_conformance.py, tests/sofa/recovery_conformance.py, tests/sofa/test_recovery.py. Combined keyword-only + constructor validation is a small API change for internal callers (~8 sites) and changes behaviour for partial test doubles; decide boundary: production store has full surface, so production behaviour unchanged -> stays refactoring, though the required test for missing-method refusal is explicitly asked. Severity minor: indirect_criteria 'recurring extra work confined to one component with a known workaround' \u2014 no evidenced repeated defects or blocked changes tied to this constructor; value is local readability and fail-fast. Risk high: several files touched (delivery.py, promote.py, callers, tests) with thin explicit tests for construction-time validation and potential signature break at every construction site; low rollback though (revert patch). Cost m: one component (delivery), ~2 source files + callers + tests extended, no persistent format change. Priority normal: refactoring class default normal; no customer workflow blocked, no current beneficiary beyond maintenance. Threshold: this item came from quality review, not a numeric statistic threshold (heatmap component score 27.21, coverage 0.7575, revision f80fa52) \u2014 no threshold/measured pair applies, though the score is recorded. Evidence strength static-reasoning: no test run this step; item's sensor command not executed. Rejected alternative: classify as enhancement because constructor signature changes; rejected because production callers unchanged in behaviour and change is internal API hygiene.",
+        "change_risk": "high",
+        "cost_band": "m",
+        "disposition": "assessed",
+        "evidence_strength": "static-reasoning",
+        "impact": "indirect",
+        "likelihood": "not-applicable",
+        "measurement": "{\"value_threshold\":{\"basis\":\"ledger-median-completed-item\",\"median_cost_usd\":0.052222,\"median_requests\":22,\"median_runs\":10,\"sample_items\":913},\"window_seconds\":2592000}",
+        "performance_only": false,
+        "priority": "normal",
+        "question": "",
+        "reversibility": "readily-reversible",
+        "rollback": "Revert commit touching src/sofa/delivery.py, src/sofa/promote.py and test/caller updates; no persisted data format or external state affected. Recovery evidence: git revert restores prior constructor signature; any consumer import error immediately visible in unit tests. Residual effect: new constructor validation tests would fail after revert and must be reverted with the patch.",
+        "scope_changes_cost": false,
+        "severity": "minor",
+        "source_trust": "not-applicable",
+        "value": "Low-moderate indirect value: Delivery is the central coordinator (src/sofa/delivery.py:Delivery, ~1087 lines), constructed at src/sofa/chufu.py:231 and ~8 test sites; local reasoning and confusion cost are the real benefits; construction fail-fast for partial doubles is a test-ergonomics gain, not production behaviour change."
+      },
+      "pool": "chufu",
+      "process_version": "3cc3cb04024f4fbaa754e69d128e1c9753acdcdd9db0bdc1516823f7cd37bfef",
+      "done_criteria": [
+        {
+          "id": "c1",
+          "kind": "executable",
+          "check": "New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery.",
+          "expected": "A constructor that names each collaborator and fails fast when one lacks the declared surface, with the skip gate and output cap as named policy values. (observed: Construction sites must know argument order and every collaborator's informal method set; a partially-implemented double silently changes production behaviour rather than failing at construction.)",
+          "artifact": "New"
+        }
+      ],
+      "required_links": [
+        [
+          "sofa-ncrtzgwqx2fgyk5e",
+          "parent-child"
+        ]
+      ],
+      "touchpoints": [
+        "src/sofa/delivery.py"
+      ],
+      "next_step": "human-gate",
+      "released_by": "115032101a58433097249b1c604c91c4",
+      "approval_required": true,
+      "decision": {
+        "id": "sofa-q7rqtv73p3mipjrp",
+        "run": "115032101a58433097249b1c604c91c4",
+        "owner": "vscode",
+        "question": "Approve high risk for Delivery is constructed from four positional collaborators plus four keyword collaborators with an unnamed boolean gate? Rollback: Revert commit touching src/sofa/delivery.py, src/sofa/promote.py and test/caller updates; no persisted data format or external state affected. Recovery evidence: git revert restores prior constructor signature; any consumer import error immediately visible in unit tests. Residual effect: new constructor validation tests would fail after revert and must be reverted with the patch.",
+        "deadline": "2026-12-29T23:51:00+00:00",
+        "state": "waiting",
+        "queue": "ready-for-implementation",
+        "resume": "worktree"
+      }
+    }
+  },
+  "acceptance_criteria": "New test constructing Delivery with a store double missing one declared method and asserting a named refusal at construction (not a silent fallback), plus a signature check that every collaborator is keyword-only; python -m unittest tests.sofa.test_delivery_pin_actor tests.sofa.test_delivery. -> A constructor that names each collaborator and fails fast when one lacks the declared surface, with the skip gate and output cap as named policy values. (observed: Construction sites must know argument order and every collaborator's informal method set; a partially-implemented double silently changes production behaviour rather than failing at construction.)",
+  "master_sha256": "ec2179c74878f91e059263def37263aad24ac2a1d16613a1c245b98c0dd71927"
+}

@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-qdgk5exry2smkibx",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:43:17Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "eeb2d218ab459de00663875473d131ea674d32d4258c7150f9c7c07cc9a03c6c"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-readability",
+        "component": "gateway",
+        "level": "file",
+        "location": "src/sofa/gateway.py:bridge/Handler.do_POST",
+        "finding_key": "gateway-bridge-dopost-lifetime"
+      },
+      "quality_review": {
+        "perspective": "review-readability",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "file",
+        "location": "src/sofa/gateway.py:bridge/Handler.do_POST",
+        "finding_key": "gateway-bridge-dopost-lifetime",
+        "impact": "high",
+        "effort": "l",
+        "confidence": "high",
+        "observed": "A reader following one request must jump between nested closures, a thread callback, a shared dict written by three different owners, and an undeclared instance attribute (self.response_started) to know when a turn is refused, charged, streamed or failed.",
+        "expected": "Transport handler and completion engine are separate units with declared inputs/outputs; per-request lifecycle state is an object (used/charged/error/response_started) owned by one place, and send paths (JSON envelope vs SSE frames) read as small focused helpers.",
+        "evidence": "Recorded observation: do_POST 'carries at least seven responsibilities: capability-path/turn-reuse refusal (self.path != path + \"/chat/completions\", state[\"used\"]), body size and alias validation, message sanitisation that strips tools, streaming setup plus a background heartbeat thread, delegation to _completion, OpenAI/SSE envelope and usage-chunk framing (two separate response builders), and error capture into state[\"error\"]'; bridge() takes 15 parameters and forwards 13 to _completion; `state = {'used': False, 'charged': False, 'error': None}` is mutated by Handler.do_POST (used/error), _completion (charged), and read in bridge's finally.",
+        "sensor": "python -m unittest tests.sofa.test_gateway_context tests.sofa.test_gateway_local_json; an AST/inspection check (e.g. `python -c \"import ast,pathlib;t=ast.parse(pathlib.Path('src/sofa/gateway.py').read_text());print([n.name for n in ast.walk(t) if isinstance(n,ast.FunctionDef) and n.name=='do_POST'])\"` plus a grep for `state[` and `response_started`) confirms Handler.do_POST no longer references a shared state dict or carries envelope+heartbeat+validation inline.",
+        "suggested_change": "Move Handler/Server/heartbeat into a bridge transport module (or top-level classes) with an explicit bridge() request dataclass; split do_POST into _read_and_validate_request, _serve_stream and _serve_json helpers; replace state dict with a RequestState object passed to _completion.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:bridge/Handler.do_POST",
+        "expected": "Transport handler and completion engine are separate units with declared inputs/outputs; per-request lifecycle state is an object (used/charged/error/response_started) owned by one place, and send paths (JSON envelope vs SSE frames) read as small focused helpers.",
+        "observed": "A reader following one request must jump between nested closures, a thread callback, a shared dict written by three different owners, and an undeclared instance attribute (self.response_started) to know when a turn is refused, charged, streamed or failed.",
+        "command": "python -m unittest tests.sofa.test_gateway_context tests.sofa.test_gateway_local_json; an AST/inspection check (e.g. `python -c \"import ast,pathlib;t=ast.parse(pathlib.Path('src/sofa/gateway.py').read_text());print([n.name for n in ast.walk(t) if isinstance(n,ast.FunctionDef) and n.name=='do_POST'])\"` plus a grep for `state[` and `response_started`) confirms Handler.do_POST no longer references a shared state dict or carries envelope+heartbeat+validation inline.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "bridge() defines a nested BaseHTTPRequestHandler subclass, a heartbeat thread closure, an HTTPServer subclass and cleanup, while do_POST additionally does turn-reuse refusal, body/alias validation, tool stripping, streaming setup, delegation to _completion, envelope construction and error capture \u2014 and shares a bare string-keyed `state` dict ({'used','charged','error'}) plus an undeclared `self.response_started` attribute across scopes. Extract the HTTP/SSE plumbing into a handler that consumes a small request object and a response event source, and replace the state dict with an explicit per-request object (or drop `state` by having _completion return what bridge needs). This makes the public behaviour (one turn, one charge, one error) visible instead of reconstructed from three writers."
+      }
+    }
+  },
+  "master_sha256": "36542890aa8c58c56589130b902cb5f8151223491f36a6f6fedf5e843bcded89"
+}

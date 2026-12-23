@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "sofa-txkiql4ft5ygkfox",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:34:35Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "f211dd7a1e9f23e4b07668d32c6a701684cd06ab2a8f7638a08f4bfe0a2763cc"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-api-consumer-fit",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:installed_catalog/build_config",
+        "finding_key": "gateway-catalog-upstream-canonical"
+      },
+      "quality_review": {
+        "perspective": "review-api-consumer-fit",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway_admin.py:installed_catalog/build_config",
+        "finding_key": "gateway-catalog-upstream-canonical",
+        "impact": "medium",
+        "effort": "m",
+        "confidence": "high",
+        "observed": "There is no single consumer-facing way to read a row's upstream. The loader and renderer expose different row shapes, and comments say parity checkers read whichever view they were written against.",
+        "expected": "Catalog loading exposes a canonical row/accessor for upstream; rendering emits only LiteLLM keys. Consumers should not need to probe row, litellm_params, and model_info for the same join value.",
+        "evidence": "installed_catalog performs `info.setdefault(\"upstream\", upstream)`, `params.setdefault(\"upstream\", upstream)`, and `row.setdefault(\"upstream\", upstream)`; build_config pops `upstream` from params, row, and model_info. tests/sofa/test_gateway_admin.py:test_catalog_rows_carry_the_upstream_join_key_and_config_drops_it and :test_catalog_upstream_join_values_match_the_route_suffix pin all three views.",
+        "sensor": "Run `python -m unittest tests.sofa.test_gateway_admin` plus the concurrency parity tests after centralizing the accessor; add a test that a parity checker reads one documented accessor and still joins all rows.",
+        "suggested_change": "Represent catalog rows with a typed/normalized upstream accessor and make build_config derive LiteLLM rows from that accessor rather than stripping three duplicated keys.",
+        "affected_paths": [
+          "src/sofa/gateway_admin.py",
+          "tests/sofa/test_gateway_admin.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway_admin.py:installed_catalog/build_config",
+        "expected": "Catalog loading exposes a canonical row/accessor for upstream; rendering emits only LiteLLM keys. Consumers should not need to probe row, litellm_params, and model_info for the same join value.",
+        "observed": "There is no single consumer-facing way to read a row's upstream. The loader and renderer expose different row shapes, and comments say parity checkers read whichever view they were written against.",
+        "command": "Run `python -m unittest tests.sofa.test_gateway_admin` plus the concurrency parity tests after centralizing the accessor; add a test that a parity checker reads one documented accessor and still joins all rows.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "installed_catalog injects the `upstream` join key into the row, litellm_params, and model_info, and build_config removes it from all three. Consumers must know which view the current parity checker or renderer reads, and the same catalog record has different shapes depending on which accessor is used."
+      }
+    }
+  },
+  "master_sha256": "7234e0ee6eeee2f0b9b0f334ba56cd6ebd226e3e7177202f7785022a332dc6c5"
+}

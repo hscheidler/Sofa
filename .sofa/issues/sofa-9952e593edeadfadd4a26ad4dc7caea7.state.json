@@ -1,17 +1,21 @@
 {
   "schema": 1,
   "id": "sofa-9952e593edeadfadd4a26ad4dc7caea7",
-  "rev": 9,
+  "rev": 17,
   "status": "open",
   "assignee": null,
-  "lease": null,
+  "lease": {
+    "actor": "sofa-project-controller",
+    "token": "f9438d887d1a7b403afaabdd",
+    "expires": 1797989031.220874
+  },
   "priority": 3,
   "labels": [
     "sofa:task-sofa-9952e593edeadfadd4a26ad4dc7caea7",
     "sofa:q-ready-for-implementation",
     "sofa:next-implement"
   ],
-  "updated": "2026-12-17T13:15:00Z",
+  "updated": "2026-12-23T00:24:31Z",
   "closed": null,
   "metadata": {
     "sofa": {
@@ -103,7 +107,7 @@
         "base": "d970450f8e5d3c21bb58c35510e9ea7f0b4e2efd",
         "branch": "sofa/task-sofa-9952e593edeadfadd4a26ad4dc7caea7",
         "tree": "/home/vscode/devtools/state/sofa/projects/bfc41345761fea2e83700b148781763d9d00b4f32b14ec1c18ec18a483791db9/work/sofa-9952e593edeadfadd4a26ad4dc7caea7",
-        "head": "575835618897ac231a179e2551def033f9e77750",
+        "head": "85b4d7d6b43ff14928e31863e05dae85db916568",
         "candidate_ids": [
           "sofa-00628b1e8324c86db974050ccfa3d3c3",
           "sofa-03998eebcc38e79a5462e84d7c92c130",
@@ -255,21 +259,17 @@
               "command": "PYTHONPATH=src python -m unittest discover -s tests -t . -p 'test_*.py'",
               "exit": 1,
               "diagnostics": [
-                "FAIL: test_the_abandon_docstring_names_the_unconditional_pr_reconcile_pop (tests.sofa.test_promote.AbandonDocumentationGuards.test_the_abandon_docstring_names_the_unconditional_pr_reconcile_pop)",
-                "AssertionError: 'pr_reconcile' not found in \"Close the task's pull request once; the marker makes a retry a no-op.\\n\\nThe marker is stored only after the forge call succeeds, so a resumed run can retry a\\nfailed abandon without closing a second pull request.\"",
                 "FAIL: test_the_park_branches_carry_the_abandon_before_store_update_comment (tests.sofa.test_promote.AbandonDocumentationGuards.test_the_park_branches_carry_the_abandon_before_store_update_comment)",
                 "AssertionError: 0 != 2 : src/sofa/implement.py: expected the parked-branch abandon call",
-                "FAILED (failures=2)",
-                "Traceback (most recent call last):",
+                "FAILED (failures=1)",
                 "Traceback (most recent call last):"
               ],
               "counts": {
                 "total": 1825,
-                "passed": 1823,
-                "failed": 2
+                "passed": 1824,
+                "failed": 1
               },
               "failures": [
-                "test_the_abandon_docstring_names_the_unconditional_pr_reconcile_pop",
                 "test_the_park_branches_carry_the_abandon_before_store_update_comment"
               ],
               "passed": false
@@ -2194,7 +2194,44 @@
             "wrong_change": "The docstring work rewrites or removes the pre-existing marker-after-success sentence ('The marker is stored only after the forge call succeeds...'), so the change stops being the promised comment-plus-docstring-prose-only diff and drops a documented promise",
             "evidence": "New case pins that the existing marker-after-success sentence survives in getdoc(Worker.abandon_pull_request) alongside the new clause \u2014 the retained-text leg of c6's no-behavior-change property; the executable-statement leg is judged from the implement diff by the referee and risk audit, where any added executable statement fails. Differential revert of the implement edit removes the added prose region and fails the case."
           }
-        ]
+        ],
+        "implement_head": "85b4d7d6b43ff14928e31863e05dae85db916568",
+        "corrections": 2,
+        "acknowledgement": {
+          "criteria": [
+            {
+              "id": "c4-call-site-comments",
+              "state": "blocked",
+              "evidence": "src/sofa/implement.py Worker.project parked branch has `if parked or nxt is None:` with no `self.abandon_pull_request(task, m)`; src/sofa/promote.py Promoter.project_validate parked branch has `elif parked or nxt is None:` with no abandon call. tests/sofa/test_promote.py AbandonDocumentationGuards expects two exact call lines per file, but head has zero per file; previous_attempt_failed confirms `0 != 2 : src/sofa/implement.py`."
+            },
+            {
+              "id": "c5-docstring-pop-clause",
+              "state": "satisfied-in-head",
+              "evidence": "src/sofa/implement.py Worker.abandon_pull_request docstring already contains: `Any stale impl.pr_reconcile marker is dropped here, unconditionally and before the early returns, so even an already-abandoned park clears it.`"
+            },
+            {
+              "id": "c6-comment-only-diff",
+              "state": "blocked",
+              "evidence": "Permitted change is comment-only plus docstring prose; precondition calls are absent and description forbids adding abandon call or pr_reconcile pop. Adding executable statements to satisfy c4 would violate c6 and the task boundary."
+            },
+            {
+              "id": "c1-lint-types",
+              "state": "not-run-here",
+              "evidence": "check-build is runner-owned; no edits introduced diagnostics because no edits returned."
+            },
+            {
+              "id": "c3-abandon-guards",
+              "state": "unchanged",
+              "evidence": "tests/sofa/test_promote.py AbandonIdempotencyTests method tests remain unchanged; Worker.abandon_pull_request behavior unchanged at head."
+            },
+            {
+              "id": "c2-full-suite",
+              "state": "red-at-head",
+              "evidence": "previous_attempt_failed reports unit-tests failure in tests.sofa.test_promote.AbandonDocumentationGuards.test_the_park_branches_carry_the_abandon_before_store_update_comment."
+            }
+          ]
+        },
+        "last_correction": "check-build failed: unit-tests: FAIL: test_the_park_branches_carry_the_abandon_before_store_update_comment (tests.sofa.test_promote.AbandonDocumentationGuards.test_the_park_branches_carry_the_abandon_before_store_update_comment) | AssertionError: 0 != 2 : src/sofa/implement.py: expected the parked-branch abandon call | FAILED (failures=1)"
       }
     }
   },

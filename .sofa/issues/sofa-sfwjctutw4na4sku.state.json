@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "id": "sofa-sfwjctutw4na4sku",
+  "rev": 1,
+  "status": "open",
+  "assignee": null,
+  "lease": null,
+  "priority": 2,
+  "labels": [
+    "sofa:q-internal-issues"
+  ],
+  "updated": "2026-12-22T23:26:39Z",
+  "closed": null,
+  "metadata": {
+    "sofa": {
+      "schema_version": 1,
+      "source": {
+        "path": "internal",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "entry_sha256": "df262ff1a1c185d47ebd6a6a7d35327bbd8c73e423d8d972cfd7c4bb28c2a5de"
+      },
+      "work_class": "refactoring",
+      "origin": {
+        "kind": "quality-review",
+        "mode": "daily",
+        "perspective": "review-state-resources",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion:while True",
+        "finding_key": "window-size-accounting"
+      },
+      "quality_review": {
+        "perspective": "review-state-resources",
+        "mode": "daily",
+        "component": "gateway",
+        "level": "component",
+        "location": "src/sofa/gateway.py:_completion:while True",
+        "finding_key": "window-size-accounting",
+        "impact": "high",
+        "effort": "s",
+        "confidence": "high",
+        "observed": "Admission/compaction and ledger booking can use different accounting for the same message list.",
+        "expected": "One token/window accounting function used by admission, compaction, and booking.",
+        "evidence": "First check: sum(len((m['content'] if source is None else json.dumps(m)).encode()) + 64 for m in messages) + 64; post-compaction loop: sum(len(json.dumps(m).encode()) + 64 for m in messages) + 64. _window_size is not called at either site.",
+        "sensor": "Run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; add a test asserting both checks call the same helper.",
+        "suggested_change": "Replace both inline formulas with _window_size(messages, output, source=...); add a focused unit test for the source=None and source-set cases.",
+        "affected_paths": [
+          "src/sofa/gateway.py"
+        ],
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "heatmap_generated_at": "2026-12-20T02:57:34Z"
+      },
+      "intake_evidence": {
+        "location": "src/sofa/gateway.py:_completion:while True",
+        "expected": "One token/window accounting function used by admission, compaction, and booking.",
+        "observed": "Admission/compaction and ledger booking can use different accounting for the same message list.",
+        "command": "Run python -m unittest tests.sofa.test_gateway_context.GatewayContextContractTests.test_over_threshold_research_is_compacted_before_the_request tests.sofa.test_gateway_context.GatewayContextContractTests.test_begin_request_books_the_token_estimate_not_raw_bytes; add a test asserting both checks call the same helper.",
+        "revision": "f80fa52cec3b8723ec93fc9c8fe15d2e8ec85933",
+        "scenario": "_window_size is documented as the request window cost, but _completion bypasses it with two inline formulas that differ: the first check uses content-only bytes when source is None, while the post-compaction loop always JSON-dumps messages. The same request can be measured differently before and after compaction."
+      }
+    }
+  },
+  "master_sha256": "db0931f8310156188131ac467eaba86e4a0ef537e912c8c13c18523d742a075c"
+}
